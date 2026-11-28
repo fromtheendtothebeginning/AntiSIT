@@ -18,50 +18,45 @@ class KernelWebViewHost implements WebViewHost {
     String proxy = '',
     required void Function(WebViewHost host, String message) onMessage,
     required void Function(WebViewHost host) onPageReady,
-  }) : _url = url,
-       _cookies = cookies,
-       _proxy = proxy {
+  })  : _url = url,
+        _cookies = cookies,
+        _proxy = proxy {
     _ctrl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..addJavaScriptChannel(
-        channel,
-        onMessageReceived: (m) => onMessage(this, m.message),
-      )
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onProgress: (p) {
-            if (_disposed) return;
-            _progress.value = p / 100;
-          },
-          onUrlChange: (change) {
-            final u = change.url;
-            if (u == null || u.isEmpty || u == 'about:blank') return;
-            _url = u;
-            _error.value = null;
-          },
-          // 每次主文档加载完成都回调：换页后调用方要重新注入脚本。
-          onPageFinished: (_) {
-            if (_disposed) return;
-            _progress.value = 0;
-            _error.value = null;
-            onPageReady(this);
-          },
-          onWebResourceError: (e) {
-            // 子资源（图片 / 字体）失败不打扰，只有主文档失败才算这页挂了。
-            if (_disposed || !(e.isForMainFrame ?? false)) return;
-            _progress.value = 0;
-            _error.value = e.description;
-          },
-        ),
-      );
+      ..addJavaScriptChannel(channel, onMessageReceived: (m) => onMessage(this, m.message))
+      ..setNavigationDelegate(NavigationDelegate(
+        onProgress: (p) {
+          if (_disposed) return;
+          _progress.value = p / 100;
+        },
+        onUrlChange: (change) {
+          final u = change.url;
+          if (u == null || u.isEmpty || u == 'about:blank') return;
+          _url = u;
+          _error.value = null;
+        },
+        // 每次主文档加载完成都回调：换页后调用方要重新注入脚本。
+        onPageFinished: (_) {
+          if (_disposed) return;
+          _progress.value = 0;
+          _error.value = null;
+          onPageReady(this);
+        },
+        onWebResourceError: (e) {
+          // 子资源（图片 / 字体）失败不打扰，只有主文档失败才算这页挂了。
+          if (_disposed || !(e.isForMainFrame ?? false)) return;
+          _progress.value = 0;
+          _error.value = e.description;
+        },
+      ));
     if (url.trim().isNotEmpty) unawaited(_boot(url));
   }
 
   late final WebViewController _ctrl;
   final Map<String, String> _cookies;
 
-  /// HTTP 代理（`http://host:port`）：评教页 / 校内网页经用户配的代理打开时用。
-  /// 空 = 不改 WebView 的代理（设备本来就在校园网里）。
+  /// HTTP 代理（`http://host:port`）：服务器模式的评教页经校园隧道打开时用。
+  /// 空 = 不改 WebView 的代理（直连模式）。
   final String _proxy;
 
   /// 代理是进程级的（Android WebView ProxyController），原生侧用这条通道设置 / 清除。
@@ -117,9 +112,7 @@ class KernelWebViewHost implements WebViewHost {
   Future<void> _applyProxy() async {
     if (_proxy.isEmpty) return;
     try {
-      final ok = await _proxyChannel.invokeMethod<bool>('setProxy', {
-        'url': _proxy,
-      });
+      final ok = await _proxyChannel.invokeMethod<bool>('setProxy', {'url': _proxy});
       if (ok != true) debugPrint('[WebViewHost] 当前内核不支持网页代理，按直连处理');
     } catch (e) {
       // iOS / 桌面端没有这条通道：保持直连，页面自己会给出加载失败。
@@ -135,14 +128,12 @@ class KernelWebViewHost implements WebViewHost {
     final manager = WebViewCookieManager();
     for (final entry in _cookies.entries) {
       try {
-        await manager.setCookie(
-          WebViewCookie(
-            name: entry.key,
-            value: entry.value,
-            domain: uri.host,
-            path: '/',
-          ),
-        );
+        await manager.setCookie(WebViewCookie(
+          name: entry.key,
+          value: entry.value,
+          domain: uri.host,
+          path: '/',
+        ));
       } catch (e) {
         debugPrint('[WebViewHost] 写 Cookie 失败 ${entry.key}：$e');
       }

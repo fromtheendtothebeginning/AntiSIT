@@ -9,13 +9,12 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await AppState.I.load();
-    // 只要求登录态：两张卡只在登录后出现（不走演示数据，免得模拟定时器收尾还挂着）。
-    AppState.I.creds
-      ..studentId = '20230001'
-      ..password = 'pw';
+    // 只要求登录态：两张卡只在登录后出现，用服务器模式 token（不走演示数据，免得模拟定时器收尾还挂着）。
+    AppState.I.mode = AppMode.server;
+    AppState.I.token = 'test-token';
   });
 
-  tearDown(() => AppState.I.creds = CampusCreds());
+  tearDown(() => AppState.I.token = null);
 
   Future<void> pumpPage(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2400);

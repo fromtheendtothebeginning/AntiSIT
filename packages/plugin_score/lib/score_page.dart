@@ -27,7 +27,7 @@ class _ScorePageState extends State<ScorePage> {
   /// 达标线按入学年级（nj）取：远端配置 / 本机自定义优先，未配置时用默认规则。
   ScoreTargetPolicy _policy = const ScoreTargetPolicy();
 
-  /// 当前生效的入学年：教务返回优先，连接设置里手填兜底。
+  /// 当前生效的入学年：教务返回优先，直连模式手填兜底。
   String _cohort = '';
 
   int _tab = 0; // 0=分数概览，1=加分明细
@@ -133,8 +133,7 @@ class _ScorePageState extends State<ScorePage> {
     String key(Map<String, dynamic> r) =>
         '${(r['start'] ?? '').toString().trim().isNotEmpty ? r['start'] : r['date'] ?? ''}'
             .trim();
-    final sorted = [...list]
-      ..sort((a, b) {
+    final sorted = [...list]..sort((a, b) {
         final ka = key(a);
         final kb = key(b);
         if (ka == kb) return 0;
@@ -200,11 +199,11 @@ class _ScorePageState extends State<ScorePage> {
     await _load();
   }
 
-  /// 达标线策略与当前年级：连接设置里手填的年级优先，其次教务返回的年级。
+  /// 达标线策略与当前年级：直连手填的年级优先，其次教务返回的年级。
   void _applyCohort(ScoreTargets targets, Map<String, dynamic>? data) {
     final student = data?['student'];
     final apiNj = student is Map ? '${student['nj'] ?? ''}'.trim() : '';
-    final manual = AppState.I.creds.grade.trim();
+    final manual = AppState.I.direct ? AppState.I.creds.grade.trim() : '';
     _cohort = manual.isNotEmpty ? manual : apiNj;
     _policy = targets.forCohort(_cohort);
   }

@@ -12,6 +12,7 @@ Widget buildWeekGrid({
   required int? todayWeek,
   required List<TtCourse> allCourses,
   required bool loggedIn,
+  required bool directMode,
   required bool loading,
   required void Function(TtCourse course, int week) onCourseTap,
   required ValueChanged<TtEvent> onEventTap,
@@ -40,7 +41,9 @@ Widget buildWeekGrid({
           Text('还没有课程', style: TextStyle(color: SemColors.textMuted)),
           const SizedBox(height: 4),
           Text(
-            '点右上角 + 手动添加，或在连接设置填好凭据后从教务导入',
+            directMode
+                ? '点右上角 + 手动添加，或在连接设置填好凭据后从教务导入'
+                : '点右上角 + 手动添加，或登录后从教务导入',
             style: TextStyle(fontSize: 12, color: SemColors.textMuted),
           ),
           const SizedBox(height: 60),

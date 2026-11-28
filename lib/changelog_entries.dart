@@ -19,16 +19,6 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
-    version: '1.48.1-dev.13',
-    date: '2026-11-28',
-    notes: [
-      '重写服务器模式：现在只有一条数据通路，账号密码与直连一致，全部由本机直接访问学校系统',
-      '连接设置不再分「服务器 / 直连」，统一填学号 + 统一身份认证密码 + 学校信息',
-      '最下面新增可选的代理服务器（SOCKS5 / HTTP(S)）：不在校园网时靠它进内网，内嵌网页也一起走代理',
-      '课表只存本机，云端同步与 anticraft 账号一并下线；原有的校园凭据继续有效，不用重填',
-    ],
-  ),
-  ChangelogEntry(
     version: '1.48.1-dev.12',
     date: '2026-11-28',
     notes: [

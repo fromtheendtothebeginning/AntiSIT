@@ -4,12 +4,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api_error.dart';
 import '../secure_store.dart';
-import 'proxy_config.dart';
-import 'proxy_transport.dart';
 
 /// 单次请求结果。[redirect]=false 时不跟随跳转，便于识别 302（登录失效 / SSO 握手）。
 class HttpResult {
@@ -22,13 +21,11 @@ class HttpResult {
 
   String get text => utf8.decode(body, allowMalformed: true);
 
-  String get contentType => (headers['content-type']?.isNotEmpty ?? false)
-      ? headers['content-type']!.first
-      : '';
+  String get contentType =>
+      (headers['content-type']?.isNotEmpty ?? false) ? headers['content-type']!.first : '';
 
-  String get location => (headers['location']?.isNotEmpty ?? false)
-      ? headers['location']!.first
-      : '';
+  String get location =>
+      (headers['location']?.isNotEmpty ?? false) ? headers['location']!.first : '';
 
   dynamic get json {
     try {
@@ -47,7 +44,6 @@ class HttpSession {
     required this.trustHosts,
     this.persistKey,
     this.allowSelfSigned = false,
-    this.proxy,
   });
 
   /// 允许自签/校内 CA 证书的主机（后缀匹配）。
@@ -59,27 +55,18 @@ class HttpSession {
   /// 非空时把 Cookie 持久化（跨启动复用登录态）。
   final String? persistKey;
 
-  /// 校园网出口（SOCKS5 / HTTP(S) 代理）；空 = 直连，要求设备在校园网内。
-  final CampusProxyConfig? proxy;
-
   late final http.Client _client = _buildClient();
   final Map<String, Map<String, String>> _jar = {};
   Future<void>? _loading;
 
   http.Client _buildClient() {
     final io = HttpClient()..connectionTimeout = const Duration(seconds: 20);
-    io.badCertificateCallback = (_, host, __) =>
-        allowSelfSigned && _trusted(host);
-    return campusClient(
-      io,
-      proxy,
-      acceptBadCert: allowSelfSigned && trustHosts.isNotEmpty,
-    );
+    io.badCertificateCallback = (_, host, __) => allowSelfSigned && _trusted(host);
+    return IOClient(io);
   }
 
-  bool _trusted(String host) => trustHosts.any(
-    (t) => t.isNotEmpty && (host == t || host.endsWith('.$t')),
-  );
+  bool _trusted(String host) =>
+      trustHosts.any((t) => t.isNotEmpty && (host == t || host.endsWith('.$t')));
 
   void dispose() => _client.close();
 
@@ -161,9 +148,7 @@ class HttpSession {
       if (obj is Map) {
         obj.forEach((host, cookies) {
           if (cookies is Map) {
-            _jar[host.toString()] = cookies.map(
-              (k, v) => MapEntry(k.toString(), v.toString()),
-            );
+            _jar[host.toString()] = cookies.map((k, v) => MapEntry(k.toString(), v.toString()));
           }
         });
       }
@@ -194,15 +179,13 @@ class HttpSession {
     Map<String, String>? headers,
     bool redirect = true,
     Duration timeout = const Duration(seconds: 30),
-  }) => _send(
-    'POST',
-    url,
-    body: Uri(queryParameters: data).query,
-    contentType: 'application/x-www-form-urlencoded;charset=UTF-8',
-    headers: headers,
-    redirect: redirect,
-    timeout: timeout,
-  );
+  }) =>
+      _send('POST', url,
+          body: Uri(queryParameters: data).query,
+          contentType: 'application/x-www-form-urlencoded;charset=UTF-8',
+          headers: headers,
+          redirect: redirect,
+          timeout: timeout);
 
   Future<HttpResult> postJson(
     String url,
@@ -210,15 +193,13 @@ class HttpSession {
     Map<String, String>? headers,
     bool redirect = true,
     Duration timeout = const Duration(seconds: 30),
-  }) => _send(
-    'POST',
-    url,
-    body: jsonEncode(data ?? {}),
-    contentType: 'application/json',
-    headers: headers,
-    redirect: redirect,
-    timeout: timeout,
-  );
+  }) =>
+      _send('POST', url,
+          body: jsonEncode(data ?? {}),
+          contentType: 'application/json',
+          headers: headers,
+          redirect: redirect,
+          timeout: timeout);
 
   Future<HttpResult> _send(
     String method,
@@ -271,16 +252,11 @@ class HttpSession {
       final location = resp.headersSplitValues['location']?.first ?? '';
       if (!redirect || location.isEmpty || !_isRedirect(resp.statusCode)) {
         return HttpResult(
-          resp.statusCode,
-          uri.toString(),
-          resp.bodyBytes,
-          resp.headersSplitValues,
-        );
+            resp.statusCode, uri.toString(), resp.bodyBytes, resp.headersSplitValues);
       }
       // 302/303 跟随时改 GET 并丢掉请求体（浏览器与 requests 的默认行为）
       if (resp.statusCode == 303 ||
-          ((resp.statusCode == 301 || resp.statusCode == 302) &&
-              currentMethod != 'GET')) {
+          ((resp.statusCode == 301 || resp.statusCode == 302) && currentMethod != 'GET')) {
         currentMethod = 'GET';
         currentBody = null;
         currentType = null;
@@ -293,14 +269,9 @@ class HttpSession {
   static const int _maxRedirects = 10;
 
   static bool _isRedirect(int status) =>
-      status == 301 ||
-      status == 302 ||
-      status == 303 ||
-      status == 307 ||
-      status == 308;
+      status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
 
-  /// 网络失败提示：把「内网要求」与代理入口讲清楚。
+  /// 直连模式的网络失败提示：把「内网要求」讲清楚（服务器模式才有 VPN 代连）。
   static String _netHint(String host, String what) =>
-      '$what学校系统（$host）：请确认设备已连接校园网 / 校内 VPN，'
-      '或在「连接设置 → 代理服务器」填好校园网代理后重试';
+      '$what学校系统（$host）：直连模式不走服务器，请确认设备已连接校园网 / 校内 VPN 后重试';
 }

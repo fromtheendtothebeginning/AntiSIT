@@ -4,7 +4,7 @@ import '../direct/school.dart';
 import '../widgets/common.dart';
 import 'connect_common.dart';
 
-/// 「学校信息」卡（默认收起）：当前学校、四套系统地址与高级选项。
+/// 直连模式的「学校信息」卡（默认收起）：当前学校、四套系统地址与高级选项。
 class ConnectSchoolCard extends StatefulWidget {
   const ConnectSchoolCard({
     super.key,

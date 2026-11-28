@@ -17,30 +17,21 @@ import 'xg.dart';
 export 'direct_probe.dart';
 
 /// 验证码输入回调：UI 层注入（返回 null = 用户取消；refresh 用于「换一张」）。
-typedef CaptchaPrompt =
-    Future<String?> Function(
-      Uint8List image,
-      String hint,
-      Future<Uint8List> Function() refresh, {
-      String? error,
-    });
+typedef CaptchaPrompt = Future<String?> Function(
+  Uint8List image,
+  String hint,
+  Future<Uint8List> Function() refresh, {
+  String? error,
+});
 
-/// 校园数据总控：App 用校园凭据直接访问学校系统（教务 / 学工 / 校付宝）。
-///
-/// 设备在校园网或校内 VPN 内时直连；不在时把「代理服务器」填成 SOCKS5 / HTTP(S)
-/// 出口即可——三个客户端都按同一份代理配置走网。
+/// 直连模式总控：App 用校园凭据直接访问学校系统（教务 / 学工 / 校付宝），需设备在校园网或校内 VPN。
 class CampusDirect {
   static final CampusDirect I = CampusDirect._();
   CampusDirect._();
 
   /// 验证码输入回调：由 UI 层注入（返回 null = 用户取消）。
-  Future<String?> Function(
-    Uint8List image,
-    String hint,
-    Future<Uint8List> Function() refresh, {
-    String? error,
-  })?
-  captchaPrompt;
+  Future<String?> Function(Uint8List image, String hint, Future<Uint8List> Function() refresh,
+      {String? error})? captchaPrompt;
 
   JwxtClient? _jwxt;
   XgClient? _xg;
@@ -55,16 +46,9 @@ class CampusDirect {
   /// 学校档案变化时重建三个客户端并清掉缓存。
   void _syncClients() {
     final s = AppState.I.school;
-    final p = AppState.I.proxy;
     final key = [
-      s.name,
-      s.authBase,
-      s.jwxtBase,
-      s.xgBase,
-      s.ecardBase,
-      s.dektAesKey,
+      s.name, s.authBase, s.jwxtBase, s.xgBase, s.ecardBase, s.dektAesKey,
       s.allowSelfSigned,
-      p?.url ?? '',
     ].join('|');
     if (key == _schoolKey) return;
     _jwxt?.dispose();
@@ -86,7 +70,6 @@ class CampusDirect {
       aesKey: AppState.I.school.dektAesKey,
       authBase: AppState.I.school.authBase,
       allowSelfSigned: AppState.I.school.allowSelfSigned,
-      proxy: AppState.I.proxy,
     );
   }
 
@@ -96,7 +79,6 @@ class CampusDirect {
       authBase: AppState.I.school.authBase,
       xgBase: AppState.I.school.xgBase,
       allowSelfSigned: AppState.I.school.allowSelfSigned,
-      proxy: AppState.I.proxy,
     );
   }
 
@@ -105,7 +87,6 @@ class CampusDirect {
     return _epay ??= EpayClient(
       AppState.I.school.ecardBase,
       allowSelfSigned: AppState.I.school.allowSelfSigned,
-      proxy: AppState.I.proxy,
     );
   }
 
@@ -140,7 +121,7 @@ class CampusDirect {
 
   void _requireCreds() {
     if (!_cred.hasLogin) {
-      throw ApiError('请先在「连接设置」填写学号和统一身份认证密码');
+      throw ApiError('请先在「连接设置 → 直连模式」填写学号和统一身份认证密码');
     }
   }
 
@@ -160,10 +141,7 @@ class CampusDirect {
 
   /// 账号 / 密码被学校拒绝（不是验证码错）——教务账号密码登录走不通时改试统一身份认证。
   static bool _isCredentialError(String msg) =>
-      msg.contains('密码') ||
-      msg.contains('账号') ||
-      msg.contains('用户名') ||
-      msg.contains('用户不存在');
+      msg.contains('密码') || msg.contains('账号') || msg.contains('用户名') || msg.contains('用户不存在');
 
   /// 学工 CAS 登录（持久化 Cookie 仍有效时免验证码）。
   Future<void> _ensureXg() {
@@ -250,9 +228,7 @@ class CampusDirect {
         lastError = e.message;
         if (_isCaptchaError(lastError)) continue; // 换一张重输
         // 正方账号密码被拒：改走统一认证 SSO（jziotlogin），密码不变。
-        if (!casTried &&
-            _isCredentialError(lastError) &&
-            await client.enableCasLogin()) {
+        if (!casTried && _isCredentialError(lastError) && await client.enableCasLogin()) {
           casTried = true;
           if (client.loggedIn) return; // SSO 直通：持久化的统一认证会话直接建好了业务会话
           attempt--; // 切换登录方式不算一次验证码尝试
@@ -261,11 +237,9 @@ class CampusDirect {
         }
         // 被拒且没有可用的 SSO 入口：把「教务密码可能不同于统一认证密码」说清楚。
         if (_isCredentialError(lastError)) {
-          throw ApiError(
-            '$lastError。教务系统的密码可能与统一身份认证密码不是同一个'
-            '（2026 级新生尤其常见）：请在校园网内到教务登录页点「忘记密码」自助重置，'
-            '或向学校确认自己的教务密码后再试。',
-          );
+          throw ApiError('$lastError。教务系统的密码可能与统一身份认证密码不是同一个'
+              '（2026 级新生尤其常见）：请在校园网内到教务登录页点「忘记密码」自助重置，'
+              '或向学校确认自己的教务密码后再试。');
         }
         rethrow;
       }
@@ -294,7 +268,8 @@ class CampusDirect {
   Future<Map<String, dynamic>> _withRelogin(
     Future<Map<String, dynamic>> Function() run,
     Future<void> Function() login,
-  ) => _withReloginT(run, login);
+  ) =>
+      _withReloginT(run, login);
 
   /// 校付宝登录用的真实姓名：优先用填写值，其次查学工补全。
   Future<String> _realName() async {
@@ -314,10 +289,8 @@ class CampusDirect {
         return xm;
       }
     } catch (_) {}
-    throw ApiError(
-      '校园卡登录需要真实姓名：请在「连接设置」填写姓名'
-      '（或先查询第二课堂分数自动补全）',
-    );
+    throw ApiError('校园卡登录需要真实姓名：请在「连接设置 → 直连模式」填写姓名'
+        '（或在校园网下先查询第二课堂分数自动补全）');
   }
 
   Future<Map<String, dynamic>> status() async {
@@ -327,54 +300,45 @@ class CampusDirect {
       'direct': true,
       'school': AppState.I.school.name,
       'configured': cred.hasLogin,
-      'student_id_masked': cred.studentId.isEmpty
-          ? null
-          : maskStudentId(cred.studentId),
+      'student_id_masked': cred.studentId.isEmpty ? null : maskStudentId(cred.studentId),
       'has_pay_password': cred.hasPay,
       'has_dorm': cred.hasDorm,
-      'auto_captcha': false, // 验证码由本机弹框手动输入
-      'session': {
-        'connected': true,
-        'status': 'direct',
-        'error': null,
-        // 有代理时 status 里也回代理类型，界面「服务状态」据此说明出口
-        'proxy': AppState.I.proxy?.kind.name,
-      },
+      'auto_captcha': false, // 直连模式为手动输入验证码
+      'session': {'connected': true, 'status': 'direct', 'error': null},
       'cas_ready': _xg?.loggedIn ?? false,
       'jwxt_ready': _jwxt?.loggedIn ?? false,
     };
   }
 
   Future<Map<String, dynamic>> score() => _withRelogin(() async {
-    await _ensureXg();
-    final data = await _xg!.score(_cred.studentId);
-    final xm = ((data['student'] as Map?)?['xm'] ?? '').toString().trim();
-    if (xm.isNotEmpty && _cred.realName.trim().isEmpty) {
-      _cred.realName = xm;
-      await AppState.I.persistDirect();
-    }
-    return {'ok': true, 'data': data};
-  }, _ensureXg);
+        await _ensureXg();
+        final data = await _xg!.score(_cred.studentId);
+        final xm = ((data['student'] as Map?)?['xm'] ?? '').toString().trim();
+        if (xm.isNotEmpty && _cred.realName.trim().isEmpty) {
+          _cred.realName = xm;
+          await AppState.I.persistDirect();
+        }
+        return {'ok': true, 'data': data};
+      }, _ensureXg);
 
   Future<Map<String, dynamic>> activities() => _withRelogin(() async {
-    await _ensureXg();
-    return {'ok': true, 'data': await _xg!.activitiesPayload()};
-  }, _ensureXg);
+        await _ensureXg();
+        return {'ok': true, 'data': await _xg!.activitiesPayload()};
+      }, _ensureXg);
 
   /// 已报名的第二课堂活动（我的报名）。
   Future<Map<String, dynamic>> signedActivities() => _withRelogin(() async {
-    await _ensureXg();
-    return {'ok': true, 'activities': await _xg!.signedActivities()};
-  }, _ensureXg);
+        await _ensureXg();
+        return {'ok': true, 'activities': await _xg!.signedActivities()};
+      }, _ensureXg);
 
   /// 第二课堂加分明细（每次活动参与记录 + 学分）。
   Future<Map<String, dynamic>> creditRecords() => _withRelogin(() async {
-    await _ensureXg();
-    return {'ok': true, 'records': await _xg!.creditRecords()};
-  }, _ensureXg);
+        await _ensureXg();
+        return {'ok': true, 'records': await _xg!.creditRecords()};
+      }, _ensureXg);
 
-  Future<Map<String, dynamic>> activityDetail(String aid) =>
-      _withRelogin(() async {
+  Future<Map<String, dynamic>> activityDetail(String aid) => _withRelogin(() async {
         await _ensureXg();
         final data = await _xg!.fetchActivityDetail(aid);
         final hdms = (data['hdms'] ?? '').toString();
@@ -402,38 +366,28 @@ class CampusDirect {
       }, _ensureXg);
 
   /// 活动报名（写操作：只提交一次，报名内容由学校表单预填）。
-  Future<Map<String, dynamic>> activitySignup(String aid) =>
-      _withRelogin(() async {
+  Future<Map<String, dynamic>> activitySignup(String aid) => _withRelogin(() async {
         await _ensureXg();
         return {'ok': true, 'data': await _xg!.signupActivity(aid)};
       }, _ensureXg);
 
   /// 扫码签到 / 签退（写操作：只提交一次）；hdId / hdActId 来自签到二维码的路径段。
-  Future<Map<String, dynamic>> activitySignInOrSignOut(
-    Object hdId,
-    Object hdActId,
-  ) => _withRelogin(() async {
-    await _ensureXg();
-    return {'ok': true, 'data': await _xg!.signInOrSignOut(hdId, hdActId)};
-  }, _ensureXg);
+  Future<Map<String, dynamic>> activitySignInOrSignOut(Object hdId, Object hdActId) =>
+      _withRelogin(() async {
+        await _ensureXg();
+        return {'ok': true, 'data': await _xg!.signInOrSignOut(hdId, hdActId)};
+      }, _ensureXg);
 
   /// 报名（培训）二维码的扫码签到（写操作：只提交一次）；hdId / pxId 来自二维码的路径段。
-  Future<Map<String, dynamic>> activityTrainingSignIn(
-    Object hdId,
-    Object pxId,
-  ) => _withRelogin(() async {
-    await _ensureXg();
-    return {'ok': true, 'data': await _xg!.trainingSignIn(hdId, pxId)};
-  }, _ensureXg);
-
-  Future<Map<String, dynamic>> grades({String? xnm, String? xqm}) =>
+  Future<Map<String, dynamic>> activityTrainingSignIn(Object hdId, Object pxId) =>
       _withRelogin(() async {
+        await _ensureXg();
+        return {'ok': true, 'data': await _xg!.trainingSignIn(hdId, pxId)};
+      }, _ensureXg);
+
+  Future<Map<String, dynamic>> grades({String? xnm, String? xqm}) => _withRelogin(() async {
         await _ensureJwxt();
-        final data = await _jwxt!.grades(
-          _cred.studentId,
-          xnm: xnm ?? '',
-          xqm: xqm ?? '',
-        );
+        final data = await _jwxt!.grades(_cred.studentId, xnm: xnm ?? '', xqm: xqm ?? '');
         return {'ok': true, 'data': data};
       }, _ensureJwxt);
 
@@ -444,37 +398,33 @@ class CampusDirect {
         return {'ok': true, 'zs': zs, ...data};
       }, _ensureJwxt);
 
-  Future<Map<String, dynamic>> exams(String xnm, String xqm) =>
-      _withRelogin(() async {
+  Future<Map<String, dynamic>> exams(String xnm, String xqm) => _withRelogin(() async {
         await _ensureJwxt();
         return {'ok': true, 'exams': await _jwxt!.exams(xnm, xqm)};
       }, _ensureJwxt);
 
   /// 学业情况（学生学业情况查询）：整体统计 + 各类别学分要求 + 类别课程明细。
   Future<Map<String, dynamic>> academicStatus() => _withRelogin(() async {
-    await _ensureJwxt();
-    return {'ok': true, 'data': await _jwxt!.academicStatus()};
-  }, _ensureJwxt);
+        await _ensureJwxt();
+        return {'ok': true, 'data': await _jwxt!.academicStatus()};
+      }, _ensureJwxt);
 
   Future<List<CourseScope>> courseScopes() => _withReloginT(() async {
-    await _ensureJwxt();
-    return _jwxt!.courseScopes();
-  }, _ensureJwxt);
+        await _ensureJwxt();
+        return _jwxt!.courseScopes();
+      }, _ensureJwxt);
 
   Future<List<CourseOffer>> courseOffers(
     CourseScope scope, {
     String keyword = '',
     int start = 0,
     int pageSize = 50,
-  }) => _withReloginT(() async {
-    await _ensureJwxt();
-    return _jwxt!.courseOffers(
-      scope,
-      keyword: keyword,
-      start: start,
-      pageSize: pageSize,
-    );
-  }, _ensureJwxt);
+  }) =>
+      _withReloginT(() async {
+        await _ensureJwxt();
+        return _jwxt!.courseOffers(scope,
+            keyword: keyword, start: start, pageSize: pageSize);
+      }, _ensureJwxt);
 
   Future<List<CourseSection>> courseSections(CourseOffer offer) =>
       _withReloginT(() async {
@@ -484,12 +434,11 @@ class CampusDirect {
 
   /// 提交一次选课；名额满等业务结果用返回值表达，登录失效会抛「失效」触发重登重试。
   Future<CourseSelectResult> selectCourse(
-    CourseOffer offer,
-    CourseSection section,
-  ) => _withReloginT(() async {
-    await _ensureJwxt();
-    return _jwxt!.selectCourse(offer, section);
-  }, _ensureJwxt);
+          CourseOffer offer, CourseSection section) =>
+      _withReloginT(() async {
+        await _ensureJwxt();
+        return _jwxt!.selectCourse(offer, section);
+      }, _ensureJwxt);
 
   Future<List<SelectedCourse>> selectedCourses(CourseScope scope) =>
       _withReloginT(() async {
@@ -499,16 +448,8 @@ class CampusDirect {
 
   Future<Map<String, dynamic>> ecard() async {
     final name = await _realName();
-    final code = (await _epayClient.qrcode(
-      _cred.studentId,
-      name,
-      _cred.payPassword,
-    ))['code'];
-    final balance = await _epayClient.cardBalance(
-      _cred.studentId,
-      name,
-      _cred.payPassword,
-    );
+    final code = (await _epayClient.qrcode(_cred.studentId, name, _cred.payPassword))['code'];
+    final balance = await _epayClient.cardBalance(_cred.studentId, name, _cred.payPassword);
     return {
       'ok': true,
       'data': {'code': code, 'card_balance': balance, 'refresh': 55},
@@ -516,18 +457,14 @@ class CampusDirect {
   }
 
   void _requireDorm() {
-    if (!_cred.hasDorm) throw ApiError('请先在「连接设置」填写寝室号（如「24号楼1016」）');
+    if (!_cred.hasDorm) throw ApiError('请先在「连接设置 → 直连模式」填写寝室号（如「24号楼1016」）');
   }
 
   Future<Map<String, dynamic>> electricityQuery() async {
     _requireDorm();
     final name = await _realName();
-    final data = await _epayClient.queryElectricity(
-      _cred.studentId,
-      name,
-      _cred.payPassword,
-      _cred.dorm,
-    );
+    final data =
+        await _epayClient.queryElectricity(_cred.studentId, name, _cred.payPassword, _cred.dorm);
     await appendElectricityHistory(
       balance: (data['balance'] as num?)?.toDouble(),
       remain: (data['remain'] as num?)?.toDouble(),
@@ -541,12 +478,7 @@ class CampusDirect {
     _requireDorm();
     final name = await _realName();
     final r = await _epayClient.rechargeElectricity(
-      _cred.studentId,
-      name,
-      _cred.payPassword,
-      _cred.dorm,
-      amount.toDouble(),
-    );
+        _cred.studentId, name, _cred.payPassword, _cred.dorm, amount.toDouble());
     await appendElectricityHistory(
       balance: (r['balance'] as num?)?.toDouble(),
       remain: null,
@@ -568,15 +500,11 @@ class CampusDirect {
     final sp = await SharedPreferences.getInstance();
     final records = readElectricityHistory(sp);
     final since = DateTime.now().subtract(Duration(days: days.clamp(1, 365)));
-    final out =
-        records
-            .where((r) => parseHistoryTime(r['time'])?.isAfter(since) ?? false)
-            .toList()
-          ..sort(
-            (a, b) => (parseHistoryTime(a['time']) ?? DateTime(0)).compareTo(
-              parseHistoryTime(b['time']) ?? DateTime(0),
-            ),
-          );
+    final out = records
+        .where((r) => parseHistoryTime(r['time'])?.isAfter(since) ?? false)
+        .toList()
+      ..sort((a, b) => (parseHistoryTime(a['time']) ?? DateTime(0))
+          .compareTo(parseHistoryTime(b['time']) ?? DateTime(0)));
     return {'ok': true, 'records': out};
   }
 

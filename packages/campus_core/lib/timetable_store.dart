@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_client.dart';
+import 'app_state.dart';
 import 'json_num.dart';
 import 'plugins/course_cloud_capability.dart';
 import 'plugins/home_widget_capability.dart';
@@ -382,8 +384,74 @@ class TimetableStore {
     ]..sort((a, b) => a.start.compareTo(b.start));
   }
 
-  /// 课表只存本机：没有云端（数据源是学校教务 + 本机编辑）。
-  Future<void> save() => persist();
+  /// 本地写入 + 登录状态下回推云端（网站同款 PUT /api/timetable {data}）。
+  Future<void> save() async {
+    await persist();
+    _pushCloud();
+  }
+
+  /// 云端回推串行队列：连续两次 save 会发两次 PUT，若不排队，先发的可能后到，
+  /// 服务端按「后到者胜」存下来就会把新数据覆盖成旧数据。
+  Future<void> _pushQueue = Future.value();
+
+  void _pushCloud() {
+    if (!AppState.I.loggedIn || AppState.I.demo || AppState.I.direct) return;
+    final data = toJson();
+    _pushQueue = _pushQueue.then((_) async {
+      try {
+        await ApiClient.I.timetableCloudPut(data);
+      } catch (_) {
+        // 回推失败不影响本地：下次 save / 下次登录会再推一次
+      }
+    });
+  }
+
+  /// 登录后拉云端合并：云端较新则整体采纳（返回 true），本地较新则回推。
+  /// 直连模式没有云端课表（数据源是学校教务 + 本机存储）。
+  ///
+  /// 云端的 `data` 必须先完整解析成功才动手：解析失败当作「这次没同步」，
+  /// 既不清内存也不落盘——旧实现先 `semesters = {}` 再吞掉解析异常，
+  /// 一份脏数据就会把本地课表换成空表写盘，还会在下次回推时污染云端。
+  Future<bool> syncCloud() async {
+    if (!AppState.I.loggedIn || AppState.I.demo || AppState.I.direct) {
+      return false;
+    }
+    try {
+      final r = await ApiClient.I.timetableCloudGet();
+      final data = r['data'];
+      if (data is! Map<String, dynamic>) {
+        _pushCloud(); // 云端还没有数据：把本地推上去
+        return false;
+      }
+      final cloudAt = _saneUpdatedAt(asInt(data['updatedAt']) ?? 0);
+      if (cloudAt > updatedAt) {
+        if (!_adoptJson(data)) return false; // 云端结构不对：保持本地原样
+        await persist(touch: false);
+        return true;
+      }
+      if (updatedAt > cloudAt) {
+        _pushCloud();
+      } else if (updatedAt == cloudAt && semesters.isNotEmpty) {
+        // 时间戳相同不代表内容相同（两台设备同一毫秒各存一次）：内容有差异时
+        // 以本机为准回推一次，否则两边会永远各持己见、谁也发现不了分叉。
+        if (_canonicalJson(toJson()) != _canonicalJson(data)) {
+          debugPrint('[课表] 云端与本机 updatedAt 相同但内容不同，以本机为准回推');
+          _pushCloud();
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// 规范化 JSON（对象键递归排序）：只比较内容，不受键顺序 / 数字写法影响。
+  static String _canonicalJson(dynamic v) {
+    if (v is Map) {
+      final keys = v.keys.map((k) => '$k').toList()..sort();
+      return '{${keys.map((k) => '${jsonEncode(k)}:${_canonicalJson(v[k])}').join(',')}}';
+    }
+    if (v is List) return '[${v.map(_canonicalJson).join(',')}]';
+    return jsonEncode(v);
+  }
 
   /// 教务导入成功响应里的年级（用于学期命名）。
   String? get nj => _nj;

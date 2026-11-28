@@ -1,4 +1,4 @@
-/// 统一 API 错误：学校系统报错与网络失败共用同一套语义。
+/// 统一 API 错误：服务器模式（HTTP detail）与直连模式（校园系统报错）共用。
 class ApiError implements Exception {
   final String message;
   final int? code;
@@ -18,12 +18,7 @@ class ApiError implements Exception {
   /// 在业务失败后重登再提交一次，凭空多出一条申请记录。
   final bool sessionLost;
 
-  ApiError(
-    this.message, [
-    this.code,
-    this.writeUncertain,
-    this.sessionLost = false,
-  ]);
+  ApiError(this.message, [this.code, this.writeUncertain, this.sessionLost = false]);
   @override
   String toString() => message;
 }

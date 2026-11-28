@@ -12,7 +12,9 @@ bool ensureLoggedIn(BuildContext context) {
   if (AppState.I.loggedIn) return true;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text('该功能需要先在「连接设置」填写学号与统一身份认证密码'),
+      content: Text(
+        AppState.I.direct ? '该功能需要先在「连接设置 → 直连模式」填写校园凭据' : '该功能需要先登录服务器账号',
+      ),
       behavior: SnackBarBehavior.floating,
     ),
   );
@@ -69,9 +71,9 @@ void storeSemesterWeek(SemesterTt tt, int week, Map<String, dynamic> resp) {
     }
   }
   final nj = resp['nj'];
-  final manual = AppState.I.creds.grade.trim();
+  final manual = AppState.I.direct ? AppState.I.creds.grade.trim() : '';
   if (manual.isNotEmpty) {
-    // 连接设置里手填的年级优先：教务没回或回的年级不合用时以用户填的为准。
+    // 直连模式手填的年级优先：教务没回或回的年级不合用时以用户填的为准。
     TimetableStore.instance.nj = manual;
   } else if (nj is String && nj.isNotEmpty) {
     TimetableStore.instance.nj = nj; // 内部会 persist
@@ -208,8 +210,8 @@ Future<void> importExamEvents(
   if (!ensureLoggedIn(context)) return;
   try {
     final r = await ApiClient.I.exams(xnm, xqm);
-    final exams = ((r['exams'] as List?) ?? const [])
-        .cast<Map<String, dynamic>>();
+    final exams =
+        ((r['exams'] as List?) ?? const []).cast<Map<String, dynamic>>();
     final added = TimetableStore.addExamEvents(tt, exams);
     await TimetableStore.instance.save();
     if (!context.mounted) return;
@@ -256,24 +258,26 @@ Future<({String xnm, String xqm, bool isNew})?> showSemesterPicker(
       xn,
       xq,
       label ??
-          '$xn-${int.tryParse(xn) != null ? int.parse(xn) + 1 : '?'}学年 ${xq == '3'
-              ? '第一'
-              : xq == '12'
-              ? '第二'
-              : '短'}学期',
+          '$xn-${int.tryParse(xn) != null ? int.parse(xn) + 1 : '?'}学年 ${xq == '3' ? '第一' : xq == '12' ? '第二' : '短'}学期',
     ));
   }
 
   final inferred = AppState.inferSemester(DateTime.now());
   addOpt(inferred.$1, inferred.$2);
   for (final t in known ?? const <Map<String, dynamic>>[]) {
-    addOpt('${t['xnm']}', '${t['xqm']}', label: '${t['xnmmc']} ${t['xqmmc']}');
+    addOpt(
+      '${t['xnm']}',
+      '${t['xqm']}',
+      label: '${t['xnmmc']} ${t['xqmmc']}',
+    );
   }
   for (final k in TimetableStore.instance.semesters.keys) {
     final p = k.split('-');
     if (p.length == 2) addOpt(p[0], p[1]);
   }
-  opts.sort((a, b) => '${b.$1}-${b.$2}'.compareTo('${a.$1}-${a.$2}')); // 新 → 旧
+  opts.sort(
+    (a, b) => '${b.$1}-${b.$2}'.compareTo('${a.$1}-${a.$2}'),
+  ); // 新 → 旧
 
   if (!context.mounted) return null;
   final t = await showModalBottomSheet<Object?>(
@@ -291,7 +295,8 @@ Future<({String xnm, String xqm, bool isNew})?> showSemesterPicker(
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
-            if (opts.isEmpty) _genericSemesterPicker(ctx, xnm: xnm, xqm: xqm),
+            if (opts.isEmpty)
+              _genericSemesterPicker(ctx, xnm: xnm, xqm: xqm),
             for (final o in opts)
               ListTile(
                 title: Text(o.$3),
@@ -302,7 +307,10 @@ Future<({String xnm, String xqm, bool isNew})?> showSemesterPicker(
               ),
             const Divider(height: 1),
             ListTile(
-              leading: Icon(Icons.add_circle_outline, color: SemColors.accent),
+              leading: Icon(
+                Icons.add_circle_outline,
+                color: SemColors.accent,
+              ),
               title: Text('新建学期', style: TextStyle(color: SemColors.accent)),
               subtitle: const Text(
                 '建一个空学期，手动排课或稍后从教务导入',
@@ -345,9 +353,17 @@ Future<({String xnm, String xqm})?> showNewSemesterPicker(
         children: [
           const Padding(
             padding: EdgeInsets.all(8),
-            child: Text('新建学期', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: Text(
+              '新建学期',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
-          _genericSemesterPicker(ctx, xnm: xnm, xqm: xqm, confirmLabel: '创建'),
+          _genericSemesterPicker(
+            ctx,
+            xnm: xnm,
+            xqm: xqm,
+            confirmLabel: '创建',
+          ),
         ],
       ),
     ),

@@ -4,7 +4,7 @@ import '../direct/campus_direct.dart';
 import '../widgets/common.dart';
 import 'connect_common.dart';
 
-/// 「校园凭据」卡（默认展开）：学号 / 密码 / 支付密码 / 寝室 / 姓名 / 年级。
+/// 直连模式的「校园凭据」卡（默认展开）：学号 / 密码 / 支付密码 / 寝室 / 姓名 / 年级。
 class ConnectCredentialsCard extends StatefulWidget {
   const ConnectCredentialsCard({
     super.key,
@@ -130,10 +130,8 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
           Row(
             children: [
               Expanded(
-                child: FilledButton(
-                  onPressed: widget.onSave,
-                  child: const Text('保存'),
-                ),
+                child:
+                    FilledButton(onPressed: widget.onSave, child: const Text('保存')),
               ),
               const SizedBox(width: 8),
               Expanded(

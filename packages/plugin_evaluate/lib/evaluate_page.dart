@@ -41,8 +41,8 @@ class _EvaluatePageState extends State<EvaluatePage> {
   List<EvalTarget> _targets = const [];
   EvalSummary _summary = const EvalSummary();
 
-  /// 连接设置里配的校园网代理（SOCKS5 / HTTP(S)）；空 = 设备直连校园网。
-  String _proxyUrl = '';
+  /// 服务器模式要用的校园隧道代理地址（`http://host:port`）；直连模式恒为空。
+  String _serverProxyUrl = '';
 
   @override
   void initState() {
@@ -54,8 +54,8 @@ class _EvaluatePageState extends State<EvaluatePage> {
 
   EvaluateApi _buildApi() => EvaluateApi(
     session: _session,
-    // 空 = 设备本来就在校园网里；否则按连接设置里的代理出去
-    proxyUrl: _proxyUrl,
+    // 直连模式为空（设备自己在校园网里）；服务器模式走服务器给的校园隧道
+    proxyUrl: AppState.I.direct ? '' : _serverProxyUrl,
     onLog: (line) {
       if (!mounted) return;
       setState(() => _log = line);
@@ -121,15 +121,63 @@ class _EvaluatePageState extends State<EvaluatePage> {
       });
       return;
     }
-    // 配了代理：评教页的流量都从它出去（SOCKS5 / HTTP(S) 都支持）
-    setState(
-      () => _log = AppState.I.proxy == null
-          ? ''
-          : '经 ${AppState.I.proxy!.label}连接教务…',
-    );
-    _proxyUrl = AppState.I.proxy?.url ?? '';
+    // 服务器模式：先要到校园隧道代理，否则设备根本到不了教务。
+    // 隧道可能还在建（服务器回 202 的那段时间），所以这里带重试，而不是一次拿不到就报错。
+    if (!AppState.I.direct) {
+      setState(() => _log = '正在连接校园隧道…');
+      final proxy = await _ensureProxy();
+      if (!mounted) return;
+      if (proxy.isEmpty) {
+        setState(
+          () => _fail(
+            '连不上校园隧道：请先到「我的 → 校园服务」连接校园网，'
+            '或切到直连模式再进来',
+          ),
+        );
+        return;
+      }
+    }
     _api = _buildApi();
     await _loadTargets();
+  }
+
+  /// 拿到（必要时等出来）服务器模式的校园隧道代理地址。
+  ///
+  /// 服务器侧隧道建立是**按需**的：只有隧道类请求收到 202 才会开始建，建好之前
+  /// `/status` 里没有 `http_port`，代理地址就是空串。以前这里只探一次，隧道还没
+  /// 建好就报「先连接校园网」，看起来像评教在服务器模式下坏了。现在探不到就先发
+  /// 一个轻量隧道请求把建隧道流程推起来，然后按 3 秒一轮等最多 90 秒。
+  Future<String> _ensureProxy({bool force = false}) async {
+    if (AppState.I.direct) return '';
+    // 没填服务器地址：等再久也不会有隧道，直接返回空（由调用方给出配置引导）。
+    if (AppState.I.serverUrl.isEmpty) return '';
+    if (!force && _serverProxyUrl.isNotEmpty) return _serverProxyUrl;
+    final deadline = DateTime.now().add(const Duration(seconds: 90));
+    var attempt = 0;
+    var warmupStarted = false;
+    while (mounted && DateTime.now().isBefore(deadline)) {
+      attempt++;
+      try {
+        final proxy = await ApiClient.I.serverWebProxy();
+        if (proxy.isNotEmpty) {
+          _serverProxyUrl = proxy;
+          return proxy;
+        }
+      } catch (e) {
+        debugPrint('[学生评教] 取校园隧道代理失败（第 $attempt 次）：$e');
+      }
+      // 第一次探测失败：顺手发一个轻量隧道请求，让服务器开始建隧道
+      if (!warmupStarted) {
+        warmupStarted = true;
+        unawaited(
+          ApiClient.I.score().catchError((Object _) => <String, dynamic>{}),
+        );
+      }
+      if (!mounted) return '';
+      setState(() => _log = '正在连接校园隧道…（第 $attempt 次探测）');
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
+    return _serverProxyUrl;
   }
 
   /// 取 App 已登录的教务会话（与成绩 / 课表同一条路），灌进 [EvaluateSession]。
@@ -158,21 +206,34 @@ class _EvaluatePageState extends State<EvaluatePage> {
       _error = null;
     });
     try {
-      // 连接设置可能刚改过代理：重建 API 让这一轮走新出口
-      final proxy = AppState.I.proxy?.url ?? '';
-      if (proxy != _proxyUrl) {
-        _proxyUrl = proxy;
-        _api = _buildApi();
+      // 服务器模式：每轮都确认隧道代理还在（服务器重连后端口可能变）。
+      if (!AppState.I.direct) {
+        final proxy = await _ensureProxy();
+        if (proxy.isEmpty) {
+          throw const EvaluateError('连不上校园隧道：先到「我的 → 校园服务」连接校园网后再试');
+        }
+        if (proxy != _serverProxyUrl) {
+          _serverProxyUrl = proxy;
+          _api = _buildApi();
+        }
       }
       await _adoptSharedSession();
       if (!_session.hasCookies) {
         throw const EvaluateError('教务还没登录：先到「我的 → 连接设置」登录一次教务，再回来评教');
       }
       if (!await _api.checkSession()) {
-        // 会话半失效：重新向 App 要一次（会走一遍验证码登录）
+        // 会话半失效：重新向 App 要一次（直连模式会走一遍验证码登录，服务器模式让服务器重连）
         await _adoptSharedSession();
         if (!await _api.checkSession()) {
           throw const EvaluateError('教务会话已失效：到「我的 → 连接设置」重新登录后再进来');
+        }
+      }
+      // 服务器模式：隧道代理可能中途重连（端口变了 / 会话掉了），写操作前重建一次 API
+      if (!AppState.I.direct) {
+        final proxy = await _ensureProxy();
+        if (proxy.isNotEmpty && proxy != _serverProxyUrl) {
+          _serverProxyUrl = proxy;
+          _api = _buildApi();
         }
       }
       await _api.acknowledgeNotice();
@@ -417,7 +478,7 @@ class _EvaluatePageState extends State<EvaluatePage> {
       failed: _refreshFailed,
       onRefresh: _loadTargets,
     ),
-    connectionLabel: AppState.I.proxy == null ? '校园网直连' : '经代理',
+    connectionLabel: AppState.I.direct ? '直连' : '校园隧道',
     onTapTarget: _openTarget,
     onRefresh: _loadTargets,
     onFillAll: _fillAllTargets,

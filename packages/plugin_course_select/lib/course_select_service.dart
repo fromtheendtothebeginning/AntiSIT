@@ -5,6 +5,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   /// 当前选课轮次（页面实现）。
   CourseScope? get _scope;
 
+  /// 能拿选课数据：直连或演示模式（页面实现）。
+  bool get _isDirect;
+
   bool _loadingScopes = true;
   String? _scopesErr;
   List<CourseScope> _scopes = [];
@@ -37,6 +40,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   /// 加载选课轮次，成功后自动拉第一轮课程。
   Future<void> _loadScopes() async {
+    if (!_isDirect) {
+      setState(() => _loadingScopes = false);
+      return;
+    }
     _stopGrab(silent: true);
     setState(() {
       _loadingScopes = true;
@@ -242,9 +249,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
           );
         case CourseSelectStatus.needCaptcha:
           _stopGrab(
-            message: result.message.isEmpty
-                ? '教务要求验证码，请重新登录后再试'
-                : result.message,
+            message:
+                result.message.isEmpty ? '教务要求验证码，请重新登录后再试' : result.message,
           );
         case CourseSelectStatus.sessionExpired:
           _stopGrab(message: '教务登录已失效，请返回重新进入后重试');
@@ -256,8 +262,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         case CourseSelectStatus.networkRetryable:
         case CourseSelectStatus.unknown:
           _stopGrab(
-            message:
-                '提交结果不确定，已停止自动重试。请到「已选课程」确认是否已选上'
+            message: '提交结果不确定，已停止自动重试。请到「已选课程」确认是否已选上'
                 '${result.message.isEmpty ? '' : '\n${result.message}'}',
           );
       }

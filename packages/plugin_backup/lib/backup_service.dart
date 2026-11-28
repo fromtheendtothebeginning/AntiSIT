@@ -5,7 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 本机数据备份 / 恢复：只备份可重建不了的用户数据（课表、学期与作息、设置、学校档案、插件偏好）。
-/// 不含账号密码、代理账号密码、Cookie、AI Key（在 SecureStore，不该随明文 JSON 泄露）。
+/// 不含账号密码、登录 token、直连 Cookie、AI Key（在 SecureStore，不该随明文 JSON 泄露）。
 /// 拓展及其数据也不备份：它们含下载的文件，只恢复偏好会留下指向不存在文件的坏条目。
 class BackupService {
   BackupService._();
@@ -22,7 +22,6 @@ class BackupService {
     'username',
     'password',
     'direct_creds',
-    'campus_proxy',
     'ai_config',
     'ai_debug_api_key',
     // 缓存 / 临时状态。
@@ -68,7 +67,7 @@ class BackupService {
       'exportedAt': DateTime.now().toIso8601String(),
       'appVersion': appVersion,
       'excluded': const [
-        '账号密码 / 代理密码 / Cookie / AI Key',
+        '账号密码 / 登录 token / 直连 Cookie / AI Key',
         '工具页缓存（成绩、活动、电费等，可重新拉取）',
         '拓展（插件市场安装的网页拓展）及其数据',
         '课表自定义背景图路径（图片文件本身不备份）',
@@ -149,6 +148,8 @@ class BackupService {
     await ToolCache.clear();
     AppState.I.studentInfo = null;
     AppState.I.statusInfo = null;
+    AppState.I.username = null;
+    AppState.I.password = null;
 
     // 课表：先清内存再重读，备份里没有课表时不会残留旧数据。
     TimetableStore.instance.resetForImport();
@@ -162,12 +163,7 @@ class BackupService {
     if (value is int) return {'t': 'i', 'v': value};
     if (value is double) return {'t': 'd', 'v': value};
     if (value is String) return {'t': 's', 'v': value};
-    if (value is List) {
-      return {
-        't': 'l',
-        'v': [for (final e in value) '$e'],
-      };
-    }
+    if (value is List) return {'t': 'l', 'v': [for (final e in value) '$e']};
     return {'t': 's', 'v': '$value'};
   }
 

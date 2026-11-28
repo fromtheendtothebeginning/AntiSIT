@@ -1,31 +1,85 @@
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 教务内嵌网页的会话材料：只用 App 已登录的教务 Cookie，原先的「服务器下发结构」
-/// 与「校园隧道代理地址」随服务器模式一起下线。
+/// 服务器模式评教页依赖的两块数据：服务器下发的教务会话 + 校园隧道代理地址（结构一变就是「打开是登录页」）。
 void main() {
-  test('Cookie 与教务域名逐字带上', () {
-    final s = JwxtWebSession(
-      cookies: const {'JSESSIONID': 'abc', 'route': '123'},
-      base: 'https://jwxt.sit.edu.cn',
-    );
-    expect(s.cookies, {'JSESSIONID': 'abc', 'route': '123'});
-    expect(s.base, 'https://jwxt.sit.edu.cn');
+  group('服务器教务网页会话', () {
+    test('解析 cookies / jwxt_base，Cookie 值统一成字符串', () {
+      final s = JwxtWebSession.fromServer({
+        'cookies': {'JSESSIONID': 'abc', 'route': 123},
+        'jwxt_base': ' https://jwxt.sit.edu.cn ',
+      });
+      expect(s.cookies, {'JSESSIONID': 'abc', 'route': '123'});
+      expect(s.base, 'https://jwxt.sit.edu.cn');
+    });
+
+    test('结构不对时返回空会话，不抛', () {
+      expect(JwxtWebSession.fromServer(null).cookies, isEmpty);
+      expect(JwxtWebSession.fromServer('x').base, isEmpty);
+      expect(JwxtWebSession.fromServer({'cookies': []}).cookies, isEmpty);
+      expect(
+        JwxtWebSession.fromServer({
+          'cookies': {'a': null},
+        }).cookies,
+        isEmpty,
+      );
+    });
   });
 
-  test('默认空会话：没有 Cookie 时顶栏仍能渲染', () {
-    const s = JwxtWebSession();
-    expect(s.cookies, isEmpty);
-    expect(s.base, isEmpty);
-  });
+  group('校园隧道网页代理', () {
+    test('已连接时拼出 http://host:port', () {
+      expect(
+        campusProxyFromStatus({
+          'session': {
+            'connected': true,
+            'host': 'anticraft.top',
+            'http_port': 10004,
+          },
+        }),
+        'http://anticraft.top:10004',
+      );
+    });
 
-  test('内嵌网页代理：只有 HTTP(S) 能挂，SOCKS5 返回空串', () {
-    AppState.I.demo = false;
-    AppState.I.proxy = CampusProxyConfig.parse('http://anticraft.top:10004');
-    expect(ApiClient.I.webProxy(), 'http://anticraft.top:10004');
-    AppState.I.proxy = CampusProxyConfig.parse('socks5://anticraft.top:10104');
-    expect(ApiClient.I.webProxy(), '', reason: 'WebView 只认 HTTP(S) 代理');
-    AppState.I.proxy = null;
-    expect(ApiClient.I.webProxy(), '');
+    test('host 带 scheme / 尾部斜杠也能归一', () {
+      expect(
+        campusProxyFromStatus({
+          'session': {
+            'connected': true,
+            'host': 'https://anticraft.top/',
+            'http_port': 10004,
+          },
+        }),
+        'http://anticraft.top:10004',
+      );
+    });
+
+    test('未连接 / 缺端口 / 结构不对返回空串', () {
+      expect(campusProxyFromStatus(null), '');
+      expect(
+        campusProxyFromStatus({
+          'session': {'connected': false, 'host': 'a', 'http_port': 1},
+        }),
+        '',
+      );
+      expect(
+        campusProxyFromStatus({
+          'session': {'connected': true, 'host': 'a'},
+        }),
+        '',
+      );
+      expect(
+        campusProxyFromStatus({
+          'session': {'connected': true, 'host': '', 'http_port': 1},
+        }),
+        '',
+      );
+      expect(
+        campusProxyFromStatus({
+          'session': {'connected': true, 'host': '127.0.0.1', 'http_port': 10004},
+        }),
+        '',
+      );
+      expect(campusProxyFromStatus({'session': 'x'}), '');
+    });
   });
 }

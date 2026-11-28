@@ -101,7 +101,8 @@ Widget buildTimetableBody({
                 ),
                 child: Column(
                   children: [
-                    if (!AppState.I.loggedIn) buildGuestBanner(),
+                    if (!AppState.I.loggedIn)
+                      buildGuestBanner(AppState.I.direct),
                     if (filterBanner != null) filterBanner(),
                     todayCard(),
                     examStrip(),
@@ -127,7 +128,7 @@ Widget buildTimetableBody({
 }
 
 /// 未登录 / 未填凭据时的顶部提示条。
-Widget buildGuestBanner() => Container(
+Widget buildGuestBanner(bool directMode) => Container(
   width: double.infinity,
   margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -137,7 +138,9 @@ Widget buildGuestBanner() => Container(
     border: Border.all(color: SemColors.info.withValues(alpha: 0.3)),
   ),
   child: Text(
-    '未填写校园凭据：手动编辑 / 调休等本地功能可正常使用，填好后可从教务导入课表与考试。',
+    directMode
+        ? '未填写校园凭据：手动编辑 / 调休等本地功能可正常使用，填写后可从教务导入课表与考试（需校园网）。'
+        : '未登录：手动编辑 / 调休等本地功能可正常使用，登录后可从教务导入课表与考试。',
     style: TextStyle(fontSize: 12, color: SemColors.info, height: 1.5),
   ),
 );

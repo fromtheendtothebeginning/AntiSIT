@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:campus_core/campus_core.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'cordis_bundle.dart';
 import 'ext_bridge.dart';
+import 'ext_bridge_consent.dart';
 import 'extension_item.dart';
 import 'extension_store.dart';
 
@@ -61,8 +63,8 @@ Future<void> openExtension(
   }
   // 版本门 / 读文件都 await 过了：页面可能已经不在树上
   if (!context.mounted) return;
-  // 校内网页（融合门户这类只有内网能到的站点）：连接设置里配了 HTTP(S) 代理就走它，
-  // 没配就按设备当前网络直连（那时手机本来就在校内网 / 自建 VPN 里）。
+  // 校内网页（融合门户这类只有内网能到的站点）：服务器模式下走校园隧道，
+  // 与大物实验提醒同一个出口；直连模式 / 演示直接加载（那时手机本来就在校内网里）。
   final plan = await campusOpenPlan(e);
   if (!context.mounted) return;
   await kernel.openPage(
@@ -73,13 +75,9 @@ Future<void> openExtension(
     bridge: ExtBridge(extId: e.id, context: context, item: e),
     proxy: plan.proxy,
   );
-  if (plan.intranet && plan.proxy.isEmpty) {
-    // 有代理但它是 SOCKS5：WebView 只认 HTTP(S) 代理，这一页仍然会打不开。
-    say(
-      AppState.I.proxy == null
-          ? '「${e.name}」只有校内网能打开：请接入校园网 / 校内 VPN，或到「连接设置 → 代理服务器」填好校园网代理'
-          : '「${e.name}」只有校内网能打开：当前是 SOCKS5 代理，网页只能走 HTTP(S) 代理，请改填 HTTP(S) 代理或直接接入校园网',
-    );
+  // 直连模式不挂代理也不提示：那时手机本来就在校内网（或用户自己负责网络）。
+  if (plan.intranet && plan.proxy.isEmpty && !AppState.I.direct) {
+    say('「${e.name}」只有校内网能打开：请先到「我的 → 校园服务」连接校园网，或切到直连模式');
   }
 }
 
@@ -128,33 +126,51 @@ bool isPrivateAddress(InternetAddress address) {
   return false;
 }
 
-/// 取校园网网页代理的入口（测试里换成固定值）。SOCKS5 网页挂不上，统一返回空串。
+/// 取校园隧道网页代理的探测入口（测试里换成固定值）。
 @visibleForTesting
-String Function() campusProxyProbe = webProxyFromSettings;
+Future<String> Function() campusProxyProbe = campusProxyUrl;
 
-/// 连接设置里配的代理能不能给网页用：只有 HTTP(S) 能（WebView 不认 SOCKS）。
-String webProxyFromSettings() {
-  final p = AppState.I.proxy;
-  if (p == null || p.isSocks) return '';
-  return p.webViewProxy;
-}
+/// 探测之间的间隔（测试里改成零，免得用例真的等 2 秒）。
+@visibleForTesting
+Duration campusProxyRetryDelay = const Duration(seconds: 2);
 
-/// 测试收尾：把探测入口与解析入口还原成真实实现。
+/// 测试收尾：把探测入口与间隔还原成真实实现。
 @visibleForTesting
 void resetCampusProxyProbe() {
-  campusProxyProbe = webProxyFromSettings;
+  campusProxyProbe = campusProxyUrl;
+  campusProxyRetryDelay = const Duration(seconds: 2);
   campusHostLookup = (host) =>
       InternetAddress.lookup(host).timeout(const Duration(seconds: 3));
 }
 
-/// 打开前的结论：是不是校内网页（要提示「先连校园网」）、以及该挂的网页代理。
+/// 打开前的结论：是不是校内网页（要提示「先连校园网」）、以及该挂的隧道代理。
 typedef CampusOpenPlan = ({bool intranet, String proxy});
 
-/// 这一次打开要不要挂校园网代理：校内网页 + 设置里配了 HTTP(S) 代理才挂。
+/// 这一次打开要不要挂校园隧道代理。服务器侧的隧道是**按需**建的：只有隧道请求收到
+/// 202 才开始建，建好之前 `/status` 里没有 `http_port`。所以探不到就先发一个轻量
+/// 隧道请求把流程推起来，再按 2 秒一轮等几轮（用户可能刚点开、隧道还在建；等更久
+/// 的话页面迟迟不出现，比直连失败更难受）。一直拿不到就按直连打开，由调用方提示。
 Future<CampusOpenPlan> campusOpenPlan(ExtensionItem e) async {
   final intranet = await wantsCampusPage(e);
-  if (!intranet) return (intranet: false, proxy: '');
-  return (intranet: true, proxy: campusProxyProbe());
+  // 没填服务器地址 / 直连模式：等再久也不会有隧道，直接直连（此时手机本来就在校内网）。
+  if (!intranet || AppState.I.direct || AppState.I.serverUrl.isEmpty) {
+    return (intranet: intranet, proxy: '');
+  }
+  var warmupStarted = false;
+  for (var attempt = 0; attempt < 3; attempt++) {
+    final proxy = await campusProxyProbe();
+    if (proxy.isNotEmpty) return (intranet: true, proxy: proxy);
+    if (!warmupStarted) {
+      warmupStarted = true;
+      // 顺手推一下建隧道：隧道类接口收到 202 才会开始连校园网。
+      unawaited(
+        ApiClient.I.score().catchError((Object _) => <String, dynamic>{}),
+      );
+      continue;
+    }
+    await Future<void>.delayed(campusProxyRetryDelay);
+  }
+  return (intranet: true, proxy: '');
 }
 
 /// 删除 / 卸载一条拓展前跟用户确认：说清会连带清掉什么。

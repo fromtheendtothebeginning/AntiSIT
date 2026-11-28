@@ -45,7 +45,7 @@ void main() {
   hostShellBuilder = () => const HomePage();
   // 风险提醒拦下付款码 / 充值时，引导按钮要跳到本包的插件管理页
   hostPluginManagerBuilder = () => const PluginManagerPage();
-  // 学校系统的验证码输入弹窗（AI 识别失败时手动输入）
+  // 直连模式的学校系统验证码输入弹窗（服务器模式用不到）
   installDirectCaptchaPrompt();
   // 后台定时任务（二课新活动提醒）：注册在 Android WorkManager 上，每小时醒一次。
   // 不 await：注册要走平台通道，别挡着首帧。

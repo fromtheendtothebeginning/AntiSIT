@@ -3,9 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../api_error.dart';
 import 'activities_util.dart';
 import 'crypto.dart';
-import 'http_session.dart';
-import 'proxy_config.dart';
 import 'xg_parser.dart';
+import 'http_session.dart';
 
 /// 学工（zftal-xgxt）客户端：统一身份认证 CAS 登录、第二课堂分数、活动列表 / 详情 / 报名。
 class XgClient {
@@ -13,19 +12,14 @@ class XgClient {
     required String authBase,
     required String xgBase,
     bool allowSelfSigned = false,
-    this.proxy,
   }) : authBase = authBase.replaceAll(RegExp(r'/+$'), ''),
        xgBase = xgBase.replaceAll(RegExp(r'/+$'), '') {
     _http = HttpSession(
       trustHosts: [Uri.parse(this.authBase).host, Uri.parse(this.xgBase).host],
       persistKey: 'direct_cookies_xg',
       allowSelfSigned: allowSelfSigned,
-      proxy: proxy,
     );
   }
-
-  /// 校园网出口代理；空 = 直连。
-  final CampusProxyConfig? proxy;
 
   final String authBase; // 统一身份认证（含 /authserver）
   final String xgBase; // 学工

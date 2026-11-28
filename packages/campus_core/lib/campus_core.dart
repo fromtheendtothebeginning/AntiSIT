@@ -26,9 +26,6 @@ export 'direct/crypto.dart';
 export 'direct/epay.dart';
 export 'direct/http_session.dart';
 export 'direct/jwxt.dart';
-export 'direct/proxy_config.dart';
-export 'direct/proxy_transport.dart';
-export 'direct/socks5.dart';
 // ⚠️ 仅调试用的本地模拟校园服务：连接设置页手动启动，release 构建里整块被
 // 摇树剔除。插件作者不要依赖它——它是给直连链路调试用的,不是对外契约。
 export 'direct/mock_campus_server.dart';
@@ -71,11 +68,11 @@ export 'widgets/theme_picker.dart';
 export 'widgets/floating_tabs_header.dart';
 export 'pages/connect_common.dart';
 export 'pages/connect_credentials_card.dart';
+export 'pages/connect_direct_section.dart';
 export 'pages/connect_mock_card.dart';
 export 'pages/connect_school_card.dart';
 export 'pages/connect_self_host_card.dart';
-export 'pages/connect_proxy_card.dart';
-export 'pages/connect_proxy_probe.dart';
+export 'pages/connect_server_section.dart';
 export 'widgets/card_size_bar.dart';
 export 'widgets/flexible_grid_drag.dart';
 export 'widgets/flexible_grid_motion.dart';

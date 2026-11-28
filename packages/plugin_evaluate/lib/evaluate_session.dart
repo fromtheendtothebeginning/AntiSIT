@@ -1,7 +1,7 @@
 import 'package:campus_core/campus_core.dart';
 
 /// 评教用的教务会话：直接复用 App 已有的教务登录态（[ApiClient.jwxtWebSession]），不再自己登录。
-/// Cookie 来自本机已登录的教务会话，域名缺省用学校档案里的教务地址。
+/// 直连模式是本机已登录的 Cookie，服务器模式是服务器代连的 Cookie + 它给的教务域名。
 class EvaluateSession {
   EvaluateSession({this.fallbackBase = ''});
 
@@ -18,9 +18,7 @@ class EvaluateSession {
 
   /// 教务根地址（不带尾斜杠）。
   String get base {
-    final raw = serverBase.trim().isNotEmpty
-        ? serverBase.trim()
-        : fallbackBase.trim();
+    final raw = serverBase.trim().isNotEmpty ? serverBase.trim() : fallbackBase.trim();
     return raw.replaceAll(RegExp(r'/+$'), '');
   }
 

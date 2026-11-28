@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'extensions/harness.dart';
 
-/// 融合门户这类「只有校内网能打开」的网页拓展：连接设置里配了 HTTP(S) 校园网代理时
-/// 必须把 WebView 的流量指过去，否则手机在外网只能看到一个加载失败页。
+/// 融合门户这类「只有校内网能打开」的网页拓展：服务器模式必须把 WebView 的
+/// 流量指到校园隧道代理上，否则手机在外网只能看到一个加载失败页。
 class _RecordingKernel extends WebViewCapability {
   _RecordingKernel();
 
@@ -36,12 +36,14 @@ class _RecordingKernel extends WebViewCapability {
 void main() {
   setUpExtensionEnv();
   setUp(() {
+    campusProxyRetryDelay = Duration.zero;
     // 默认当公网：真查 DNS 会让用例依赖网络
     campusHostLookup = (host) async => [InternetAddress('203.0.113.9')];
   });
   tearDown(() {
     resetCampusProxyProbe();
-    AppState.I.proxy = null;
+    AppState.I.mode = AppMode.server;
+    AppState.I.serverUrl = '';
   });
 
   ExtensionItem portal({
@@ -77,18 +79,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  void useProxy(String? url) {
-    AppState.I.proxy = url == null ? null : CampusProxyConfig.parse(url);
-  }
-
-  testWidgets('配了 HTTP 代理：校内网页经代理打开', (tester) async {
+  testWidgets('服务器模式：校内网页经校园隧道代理打开', (tester) async {
     final kernel = _RecordingKernel();
     PluginRegistry.I = PluginRegistry(
       features: const [ExtPlugin(), WebViewPlugin()],
       themes: const [GlassTheme()],
       capabilities: {PluginIds.webview: kernel},
     );
-    useProxy('http://anticraft.top:10004');
+    AppState.I.mode = AppMode.server;
+    AppState.I.serverUrl = 'https://anticraft.top';
+    campusProxyProbe = () async => 'http://anticraft.top:10004';
 
     final said = <String>[];
     await open(tester, portal(), said);
@@ -96,18 +96,42 @@ void main() {
     expect(kernel.urls, ['https://portal.sit.edu.cn/']);
     expect(kernel.proxies, [
       'http://anticraft.top:10004',
-    ], reason: '融合门户在内网，配了代理就必须走它出去');
-    expect(said, isEmpty, reason: '代理拿到了，不该再提示打不开');
+    ], reason: '融合门户在内网，服务器模式下必须走校园隧道出去');
+    expect(said, isEmpty, reason: '代理拿到了，不该再提示「只有校内网能打开」');
   });
 
-  testWidgets('没配代理：本机直连加载，并提示接入校园网', (tester) async {
+  testWidgets('直连模式：本机就在校内网，直接加载不带代理', (tester) async {
     final kernel = _RecordingKernel();
     PluginRegistry.I = PluginRegistry(
       features: const [ExtPlugin(), WebViewPlugin()],
       themes: const [GlassTheme()],
       capabilities: {PluginIds.webview: kernel},
     );
-    useProxy(null);
+    AppState.I.mode = AppMode.direct;
+    var probed = 0;
+    campusProxyProbe = () async {
+      probed++;
+      return 'http://anticraft.top:10004';
+    };
+
+    final said = <String>[];
+    await open(tester, portal(), said);
+
+    expect(kernel.proxies, [''], reason: '直连模式不该碰隧道代理');
+    expect(probed, 0);
+    expect(said, isEmpty);
+  });
+
+  testWidgets('隧道一直没连上：按直连打开并提示先连校园网', (tester) async {
+    final kernel = _RecordingKernel();
+    PluginRegistry.I = PluginRegistry(
+      features: const [ExtPlugin(), WebViewPlugin()],
+      themes: const [GlassTheme()],
+      capabilities: {PluginIds.webview: kernel},
+    );
+    AppState.I.mode = AppMode.server;
+    AppState.I.serverUrl = 'https://anticraft.top';
+    campusProxyProbe = () async => '';
 
     final said = <String>[];
     await open(tester, portal(), said);
@@ -116,30 +140,20 @@ void main() {
     expect(said.single, contains('校园'), reason: '没代理要让用户知道为什么打不开');
   });
 
-  testWidgets('SOCKS5 代理：网页挂不上，按直连打开并说明原因', (tester) async {
+  testWidgets('公网网页（没声明 campus_net）：不探测代理，也不提示', (tester) async {
     final kernel = _RecordingKernel();
     PluginRegistry.I = PluginRegistry(
       features: const [ExtPlugin(), WebViewPlugin()],
       themes: const [GlassTheme()],
       capabilities: {PluginIds.webview: kernel},
     );
-    useProxy('socks5://anticraft.top:10104');
-
-    final said = <String>[];
-    await open(tester, portal(), said);
-
-    expect(kernel.proxies, [''], reason: 'WebView 只认 HTTP(S) 代理');
-    expect(said.single, contains('SOCKS5'));
-  });
-
-  testWidgets('公网网页（没声明 campus_net）：不挂代理，也不提示', (tester) async {
-    final kernel = _RecordingKernel();
-    PluginRegistry.I = PluginRegistry(
-      features: const [ExtPlugin(), WebViewPlugin()],
-      themes: const [GlassTheme()],
-      capabilities: {PluginIds.webview: kernel},
-    );
-    useProxy('http://anticraft.top:10004');
+    AppState.I.mode = AppMode.server;
+    AppState.I.serverUrl = 'https://anticraft.top';
+    var probed = 0;
+    campusProxyProbe = () async {
+      probed++;
+      return 'http://anticraft.top:10004';
+    };
 
     final said = <String>[];
     await open(
@@ -155,11 +169,12 @@ void main() {
       said,
     );
 
+    expect(probed, 0, reason: '公网站点不需要校园隧道，别白等');
     expect(kernel.proxies, ['']);
     expect(said, isEmpty);
   });
 
-  testWidgets('没声明 campus_net 但域名解析到内网：也走代理', (tester) async {
+  testWidgets('没声明 campus_net 但域名解析到内网：也走隧道', (tester) async {
     // 存量用户装的是「只有 network」的旧条目：靠 DNS 判出来，不必等作者发新版
     final kernel = _RecordingKernel();
     PluginRegistry.I = PluginRegistry(
@@ -167,7 +182,9 @@ void main() {
       themes: const [GlassTheme()],
       capabilities: {PluginIds.webview: kernel},
     );
-    useProxy('http://anticraft.top:10004');
+    AppState.I.mode = AppMode.server;
+    AppState.I.serverUrl = 'https://anticraft.top';
+    campusProxyProbe = () async => 'http://anticraft.top:10004';
     campusHostLookup = (host) async => [
       InternetAddress('172.24.9.115'),
       InternetAddress('210.35.96.2'),
@@ -178,7 +195,7 @@ void main() {
 
     expect(kernel.proxies, [
       'http://anticraft.top:10004',
-    ], reason: '融合门户解析到 172.24.x，配了代理就走它');
+    ], reason: '融合门户解析到 172.24.x，服务器模式下必须走隧道');
     expect(said, isEmpty);
   });
 
