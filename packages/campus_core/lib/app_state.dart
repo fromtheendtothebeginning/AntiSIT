@@ -4,18 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'direct/proxy_config.dart';
 import 'direct/school.dart';
 import 'secure_store.dart';
 import 'tool_cache.dart';
 import 'tool_page_cache.dart';
 
-// 工具页快照（ScoreSnapshot / ElectricitySnapshot / ToolCache）随本文件一并暴露。
+// 工具页快照（ScoreSnapshot / ToolCache）随本文件一并暴露。
 export 'tool_cache.dart';
-
-/// 数据来源模式：
-/// - server：服务器账号登录远程服务器，由服务器代连校园内网（原模式）
-/// - direct：用校园凭据直接访问学校系统，不走服务器，需设备在校园网 / 校内 VPN 内
-enum AppMode { server, direct }
 
 /// 预测式返回（系统返回手势）的视觉样式。
 enum PredictiveBackStyle {
@@ -27,7 +23,10 @@ enum PredictiveBackStyle {
 }
 
 /// 全局登录态与设置（内存态 + SharedPreferences 持久化）。
-/// 服务器模式登录 = 服务器账号换 30 天 JWT；直连模式登录 = 本机保存的校园凭据。
+///
+/// 只有一种数据通路：本机用校园凭据直接访问学校系统（教务 / 学工 / 校付宝）；
+/// [proxy] 是可选出口——填了就让校园请求走它（SOCKS5 或 HTTP(S) 代理），
+/// 不填则要求设备本来就在校园网 / 校内 VPN 内。
 class AppState extends ChangeNotifier {
   AppState._();
   static final AppState I = AppState._();
@@ -36,13 +35,16 @@ class AppState extends ChangeNotifier {
 
   bool loaded = false;
   bool demo = false;
-  AppMode mode = AppMode.server;
 
-  String serverUrl = ''; // 空 = 尚未配置，引导去「连接设置」填写
+  /// 学校档案（可多个）+ 当前学校 + 校园凭据。
+  List<SchoolProfile> schools = [];
+  SchoolProfile school = SchoolProfile.sit();
+  CampusCreds creds = CampusCreds();
 
-  String? token; // JWT，持久化（30 天有效，服务重启不失效）
-  String? username;
-  String? password; // 仅勾选「记住密码」时持久化
+  /// 校园网出口代理（可选）：空 = 直连，要求设备在校园网 / 校内 VPN 内。
+  CampusProxyConfig? proxy;
+
+  /// 是否「记住密码并自动重登」：关掉后密码不落盘，掉线时不自动登回。
   bool remember = true;
 
   /// 外观模式：跟随系统 / 浅色 / 深色。
@@ -67,9 +69,6 @@ class AppState extends ChangeNotifier {
   bool glassTopBar = true;
 
   /// 启动动画开关：关 = 直接进主页，不播开机那几秒的 logo 装配。
-  ///
-  /// 名字写全（boot / startup）而不是 `animation`：以后再加别的动画开关时
-  /// 不必改名，键名也不会跟已有存档撞。
   bool bootAnimation = true;
 
   /// 工具页进入时是否自动刷新；关掉后只展示本机缓存，靠右上角按钮更新。
@@ -78,28 +77,18 @@ class AppState extends ChangeNotifier {
   /// 校园码换码间隔（秒）：动态付款码每 N 秒重取一张，服务端给的有效期更短时听服务端的。
   int ecardRefreshSeconds = 10;
 
-  /// 直连模式：学校档案（可多个）+ 当前学校 + 校园凭据。
-  List<SchoolProfile> schools = [];
-  SchoolProfile school = SchoolProfile.sit();
-  CampusCreds creds = CampusCreds();
-
-  /// /status 返回缓存（configured / has_pay_password / auto_captcha 等）。
+  /// /status 返回缓存（configured / has_pay_password 等）。
   Map<String, dynamic>? statusInfo;
 
   /// /score 返回的 student 节点缓存（院系/专业/班级等）。
   Map<String, dynamic>? studentInfo;
 
-  bool get direct => mode == AppMode.direct;
-
   /// 读回持久化的设置与加密凭据，并做旧明文值的迁移。
   Future<void> load() async {
     final sp = await SharedPreferences.getInstance();
     final secure = SecureStore.I;
-    serverUrl = sp.getString('server_url') ?? '';
     demo = kDebugMode && (sp.getBool('demo') ?? false); // 演示模式仅 debug 构建可用
     remember = sp.getBool('remember') ?? true;
-    // 敏感值走加密存储；早期版本留在明文 SharedPreferences 里的旧值一次性迁入
-    token = await _migrate(secure, sp, 'token');
     themeMode = switch (sp.getString('theme_mode')) {
       'light' => ThemeMode.light,
       'dark' => ThemeMode.dark,
@@ -121,9 +110,6 @@ class AppState extends ChangeNotifier {
       5,
       30,
     );
-    mode = sp.getString('app_mode') == 'direct'
-        ? AppMode.direct
-        : AppMode.server;
     schools = SchoolProfile.decodeList(sp.getString('direct_schools'));
     if (schools.isEmpty) schools = [SchoolProfile.sit()];
     final active = sp.getString('direct_school') ?? '';
@@ -134,15 +120,17 @@ class AppState extends ChangeNotifier {
     creds = CampusCreds.fromJson(
       _decodeObj(await _migrate(secure, sp, 'direct_creds')),
     );
-    if (remember) {
-      username = await _migrate(secure, sp, 'username');
-      password = await _migrate(secure, sp, 'password');
-    }
+    proxy = _readProxy(await _migrate(secure, sp, 'campus_proxy'));
     await ToolCache.load(); // 工具卡副标题 / 子页首屏直接用上次的快照
     studentInfo ??= ToolCache.score?.student; // 「我的 → 学籍信息」也不必等分数页先加载
     loaded = true;
     // 主题等偏好可能在首帧后才异步加载完成，通知根组件按持久化偏好重建
     notifyListeners();
+  }
+
+  static CampusProxyConfig? _readProxy(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    return CampusProxyConfig.fromJson(_decodeObj(raw));
   }
 
   /// 加密存储优先；它没有而明文 SharedPreferences 里有（旧版本写入的）→
@@ -175,7 +163,6 @@ class AppState extends ChangeNotifier {
     final sp = await SharedPreferences.getInstance();
     final secure = SecureStore.I;
     await sp.setBool('demo', demo);
-    await sp.setString('server_url', serverUrl);
     await sp.setBool('remember', remember);
     await sp.setString('theme_mode', switch (themeMode) {
       ThemeMode.light => 'light',
@@ -191,17 +178,26 @@ class AppState extends ChangeNotifier {
     await sp.setBool('boot_animation', bootAnimation);
     await sp.setBool('tool_auto_refresh', autoRefreshTools);
     await sp.setInt('ecard_refresh_seconds', ecardRefreshSeconds);
-    await sp.setString('app_mode', direct ? 'direct' : 'server');
     await sp.setString('direct_schools', SchoolProfile.encodeList(schools));
     await sp.setString('direct_school', school.name);
     await _putSecure(secure, sp, 'direct_creds', jsonEncode(creds.toJson()));
-    await _putSecure(secure, sp, 'token', token);
-    if (remember && username != null && password != null) {
-      await _putSecure(secure, sp, 'username', username!);
-      await _putSecure(secure, sp, 'password', password!);
-    } else {
-      await _putSecure(secure, sp, 'username', null);
-      await _putSecure(secure, sp, 'password', null);
+    // 代理可能带账号密码：与校园凭据一样走加密存储
+    await _putSecure(
+      secure,
+      sp,
+      'campus_proxy',
+      proxy == null ? null : jsonEncode(proxy!.toJson()),
+    );
+    // 旧版本按「服务器模式 / 直连模式」分流：那些键不再读，顺手清掉免得回流
+    for (final legacy in [
+      'app_mode',
+      'server_url',
+      'token',
+      'username',
+      'password',
+    ]) {
+      await sp.remove(legacy);
+      await secure.remove(legacy);
     }
   }
 
@@ -220,60 +216,19 @@ class AppState extends ChangeNotifier {
     await sp.remove(key);
   }
 
-  /// 直连模式的学校 / 凭据改动落盘（不改登录 token）。
+  /// 学校 / 凭据 / 代理的改动落盘（不改登录态）。
   Future<void> persistDirect() => _persist();
 
-  Future<void> setMode(AppMode m) async {
-    mode = m;
-    await _persist();
-    notifyListeners();
-  }
-
-  /// 登录成功后写入会话；[remember] 为 false 时密码只留在内存。
-  Future<void> saveLogin({
-    required String token,
-    required String username,
-    String? password,
-  }) async {
-    // 只有真的换账号才清工具页缓存：token 续期 / 掉线自动重登也走这里，
-    // 每次都清会把用户上次看过的数据全抹掉，再进二级页就只剩转圈。
-    final switchedAccount =
-        username.isNotEmpty &&
-        this.username != null &&
-        this.username != username;
-    this.token = token;
-    this.username = username;
-    if (password != null && password.isNotEmpty) this.password = password;
-    demo = false;
-    if (switchedAccount) {
-      await ToolPageCache.clearAll();
-      await ToolCache.clear();
-    }
-    await _persist();
-    notifyListeners();
-  }
-
+  /// 演示模式开关（仅 debug 构建的入口会调到）。
   Future<void> setDemo(bool v) async {
     demo = v;
-    if (v) token = null;
     await _persist();
     notifyListeners();
   }
 
-  /// 服务器地址（服务器模式）：自动补协议、去尾部斜杠。
-  static String normalizeServer(String raw) {
-    var s = raw.trim();
-    if (s.isEmpty) return s;
-    final hasScheme = s.startsWith('http://') || s.startsWith('https://');
-    final host = s.split('://').last.split('/').first.split(':').first;
-    final isIp = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(host);
-    final isLocal = host == 'localhost' || host == '127.0.0.1';
-    if (!hasScheme) s = (isIp || isLocal) ? 'http://$s' : 'https://$s';
-    return s.replaceAll(RegExp(r'/+$'), '');
-  }
-
-  Future<void> setServer(String url) async {
-    serverUrl = normalizeServer(url);
+  /// 设置出口代理；[url] 为空表示不使用代理。格式不对抛 [FormatException]。
+  Future<void> setProxyUrl(String url) async {
+    proxy = CampusProxyConfig.parse(url);
     await _persist();
     notifyListeners();
   }
@@ -363,6 +318,7 @@ class AppState extends ChangeNotifier {
 
   /// 工具页进入时是否自动刷新。
   Future<void> setAutoRefreshTools(bool v) async {
+    if (autoRefreshTools == v) return;
     autoRefreshTools = v;
     await _persist();
     notifyListeners();
@@ -375,7 +331,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 直连模式：切换当前学校（保留各校凭据不区分，切换即重新登录）。
+  /// 切换当前学校（保留各校凭据不区分，切换即重新登录）。
   Future<void> setSchool(SchoolProfile s) async {
     school = s;
     await _persist();
@@ -403,22 +359,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 清除会话；[manual] 为 true（用户主动退出）时连记住密码一起关掉，
-  /// 否则下次 401 会用加密存储里的旧密码自动重登。
+  /// 清除会话；[manual] 为 true（用户主动退出）时连「记住密码」一起关掉，
+  /// 否则下次查询会自己登回去。
   Future<void> clearSession({
     bool keepCreds = true,
     bool manual = false,
   }) async {
-    token = null;
     statusInfo = null;
     studentInfo = null;
     if (manual) {
-      // 主动退出：密码与自动重登都清掉（服务器地址 / 用户名仍保留，方便重新登录）
       remember = false;
-      password = null;
+      creds.password = '';
     } else if (!keepCreds) {
-      username = null;
-      password = null;
+      creds = CampusCreds();
     }
     await ToolPageCache.clearAll();
     await ToolCache.clear();
@@ -426,8 +379,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 直连模式退出：清校园密码（保留学号/寝室/姓名便于再次登录）。
-  /// [manual] 为 true 时连记住密码一起关掉，否则下次查询会自己登回去。
+  /// 退出登录：清校园密码与支付密码（保留学号/寝室/姓名便于再次登录）。
+  /// [manual] 为 true 时连「记住密码」一起关掉，否则下次查询会自己登回去。
   Future<void> clearDirectSession({bool manual = false}) async {
     creds.password = '';
     creds.payPassword = '';
@@ -440,9 +393,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get loggedIn => demo || (direct ? creds.hasLogin : token != null);
-  bool get hasCreds =>
-      (username ?? '').isNotEmpty && (password ?? '').isNotEmpty;
+  bool get loggedIn => demo || creds.hasLogin;
+  bool get hasCreds => creds.hasLogin;
 
   /// 按日期推算当前学年学期：xqm 3=第一学期，12=第二学期（正方约定）。
   static (String, String) inferSemester(DateTime now) {

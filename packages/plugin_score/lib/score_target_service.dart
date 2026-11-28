@@ -2,12 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
-/// 当前年级：直连手填优先，其次传入年级，最后学籍缓存。
+/// 当前年级：连接设置里手填的优先，其次传入年级，最后学籍缓存。
 String resolveScoreCohort(String? passed) {
-  if (AppState.I.direct) {
-    final creds = AppState.I.creds.grade.trim();
-    if (creds.isNotEmpty) return creds;
-  }
+  final creds = AppState.I.creds.grade.trim();
+  if (creds.isNotEmpty) return creds;
   final passedCohort = (passed ?? '').trim();
   if (passedCohort.isNotEmpty) return passedCohort;
   final info = AppState.I.studentInfo;

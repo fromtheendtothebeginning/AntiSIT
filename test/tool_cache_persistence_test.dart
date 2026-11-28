@@ -29,23 +29,23 @@ void main() {
     expect(ToolCache.electricity?.balance, 3.5);
   });
 
-  test('token 续期 / 同账号重登不清工具页缓存，换账号才清', () async {
-    AppState.I.username = 'u1';
+  test('退出登录清空工具页缓存，不留上一个人的数据', () async {
+    AppState.I.creds
+      ..studentId = 'u1'
+      ..password = 'p';
     await ToolPageCache.write('activities', {
       'data': {
         'activities': [
-          {'id': '1'}
-        ]
-      }
+          {'id': '1'},
+        ],
+      },
     });
+    expect(await ToolPageCache.read('activities'), isNotNull);
 
-    // 掉线自动重登 / 滑动续期：还是同一个账号
-    await AppState.I.saveLogin(token: 't2', username: 'u1', password: 'p');
-    expect(await ToolPageCache.read('activities'), isNotNull,
-        reason: '同账号续期不能把上次的数据抹掉');
-
-    // 换账号：必须清掉，别把上一个人的数据显示给下一个人
-    await AppState.I.saveLogin(token: 't3', username: 'u2', password: 'p');
+    AppState.I.creds
+      ..studentId = 'u2'
+      ..password = 'p2';
+    await AppState.I.clearSession(keepCreds: false);
     expect(await ToolPageCache.read('activities'), isNull);
   });
 
@@ -55,20 +55,26 @@ void main() {
     final sp = await SharedPreferences.getInstance();
     // 达标线用本地缓存顶掉网络请求，避免测试等到超时
     await sp.setString('score_targets_v1', '{}');
-    await sp.setInt('score_targets_v1_at', DateTime.now().millisecondsSinceEpoch);
+    await sp.setInt(
+      'score_targets_v1_at',
+      DateTime.now().millisecondsSinceEpoch,
+    );
     await ToolPageCache.write('score', {
       'data': {
         'student': {'xh': '25110001', 'xm': '张三'},
         'total': 8,
         'credit': 5,
         'groups': [],
-      }
+      },
     });
 
     await tester.pumpWidget(const MaterialApp(home: ScorePage()));
     await tester.pump(); // 读缓存这一帧
-    expect(find.byType(CircularProgressIndicator), findsNothing,
-        reason: '有缓存就不该先转圈');
+    expect(
+      find.byType(CircularProgressIndicator),
+      findsNothing,
+      reason: '有缓存就不该先转圈',
+    );
     await tester.pumpAndSettle();
     expect(find.textContaining('25110001'), findsOneWidget);
   });

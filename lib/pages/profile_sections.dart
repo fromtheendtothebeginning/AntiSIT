@@ -17,23 +17,25 @@ Widget profileHeaderCard(
               CircleAvatar(
                 radius: 28,
                 backgroundColor: SemColors.accentSoft,
-                child: st.direct
-                    ? Text(
-                        st.school.name.characters.first.toUpperCase(),
-                        style: TextStyle(
-                            fontSize: 22, fontWeight: FontWeight.bold,
-                            color: SemColors.accent),
-                      )
-                    // 用户名 / 学号不外显（截图隐私）：服务器模式放通用人像
-                    : Icon(Icons.person_outline, size: 30, color: SemColors.accent),
+                child: Text(
+                  st.school.name.characters.first.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: SemColors.accent,
+                  ),
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Text(
-                    st.direct ? '直连模式 · ${st.school.name}' : '服务器模式',
-                    style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.bold,
-                        color: SemColors.textPrimary)),
+                  '${st.school.name} · ${st.creds.studentId}',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: SemColors.textPrimary,
+                  ),
+                ),
               ),
             ],
           )
@@ -42,26 +44,38 @@ Widget profileHeaderCard(
               CircleAvatar(
                 radius: 28,
                 backgroundColor: SemColors.accentSoft,
-                child: Icon(Icons.person_outline, size: 30, color: SemColors.accent),
+                child: Icon(
+                  Icons.person_outline,
+                  size: 30,
+                  color: SemColors.accent,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(st.demo ? '演示模式' : (st.direct ? '未填写校园凭据' : '未登录'),
-                        style: TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.bold,
-                            color: SemColors.textPrimary)),
+                    Text(
+                      st.demo ? '演示模式' : '未填写校园凭据',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: SemColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     FilledButton(
                       onPressed: st.demo
                           ? null
-                          : () => Navigator.of(context).push(MaterialPageRoute(
-                              builder: (_) => const LoginPage())),
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const LoginPage(),
+                              ),
+                            ),
                       style: FilledButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 18)),
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                      ),
                       child: Text(st.demo ? '演示数据，退出后可登录' : '去登录'),
                     ),
                   ],
@@ -78,15 +92,15 @@ Widget profileGuestCard({required AppState st, required VoidCallback onTap}) {
     padding: EdgeInsets.zero,
     child: ListTile(
       leading: Icon(Icons.login_rounded, color: SemColors.accent),
-      title: Text(st.direct ? '点击填写校园凭据' : '点击登录',
-          style: const TextStyle(fontWeight: FontWeight.w600)),
-      subtitle: Text(
-          st.demo
-              ? (st.direct ? '退出演示模式并填写校园凭据' : '退出演示模式并登录服务器账号')
-              : (st.direct
-                  ? '填写学号与统一身份认证密码后可直接查询校园数据（需校园网）'
-                  : '登录后可查看课表导入、校园码、成绩等校园数据'),
-          style: const TextStyle(fontSize: 12)),
+      title: const Text(
+        '点击填写校园凭据',
+        style: TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: const Text(
+        '填好学号与统一身份认证密码后即可查询校园数据；'
+        '不在校园网时到「连接设置」填代理服务器',
+        style: TextStyle(fontSize: 12),
+      ),
       trailing: const Icon(Icons.chevron_right),
       onTap: onTap,
     ),
@@ -94,7 +108,7 @@ Widget profileGuestCard({required AppState st, required VoidCallback onTap}) {
 }
 
 /// 校园凭据未填写完整的提示条。
-Widget profileCredentialsBanner({required bool direct}) {
+Widget profileCredentialsBanner() {
   return Container(
     padding: const EdgeInsets.all(12),
     margin: const EdgeInsets.only(bottom: 10),
@@ -104,9 +118,7 @@ Widget profileCredentialsBanner({required bool direct}) {
       border: Border.all(color: SemColors.danger.withValues(alpha: 0.3)),
     ),
     child: Text(
-      direct
-          ? '校园凭据未填写完整：请在「连接设置 → 直连模式」填写学号与统一身份认证密码，才能查询校园数据。'
-          : '校园凭据未配置：请登录所用服务器的网站 →「我的 → 校园服务」填写学号与 VPN 密码，隧道类查询才能使用。',
+      '校园凭据未填写完整：请在「连接设置」填写学号与统一身份认证密码，才能查询校园数据。',
       style: TextStyle(fontSize: 12.5, color: SemColors.danger, height: 1.6),
     ),
   );
@@ -153,8 +165,9 @@ Widget profileStudentCard({
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                      configured ? '打开「工具 → 二课分数」后自动获取' : '配置校园凭据后自动获取',
-                      style: TextStyle(fontSize: 12, color: SemColors.textMuted)),
+                    configured ? '打开「工具 → 二课分数」后自动获取' : '配置校园凭据后自动获取',
+                    style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+                  ),
                 )
               else ...[
                 profileKv('年级', '${info['nj'] ?? '-'}'),
@@ -187,36 +200,46 @@ Widget profileServiceCard({
       children: [
         Row(
           children: [
-            const Text('服务状态', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+            const Text(
+              '服务状态',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            ),
             const Spacer(),
             if (loading)
               const SizedBox(
-                  width: 14, height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2))
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
             else
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
                 decoration: BoxDecoration(
-                  color: (connected ? SemColors.success : SemColors.warning).withValues(alpha: 0.12),
+                  color: (connected ? SemColors.success : SemColors.warning)
+                      .withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                      color: (connected ? SemColors.success : SemColors.warning)
-                          .withValues(alpha: 0.5)),
+                    color: (connected ? SemColors.success : SemColors.warning)
+                        .withValues(alpha: 0.5),
+                  ),
                 ),
                 child: Text(
-                  st.direct
-                      ? '本机直连学校系统'
-                      : (connected ? '校园网隧道已连接' : '隧道未连接（首次查询时建立）'),
+                  st.proxy == null ? '本机直连学校系统' : '经 ${st.proxy!.label}访问学校系统',
                   style: TextStyle(
-                      fontSize: 11,
-                      color: (st.direct || connected)
-                          ? SemColors.success
-                          : SemColors.warning),
+                    fontSize: 11,
+                    color: connected ? SemColors.success : SemColors.warning,
+                  ),
                 ),
               ),
             const SizedBox(width: 4),
-            Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                size: 20, color: SemColors.textMuted),
+            Icon(
+              open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+              size: 20,
+              color: SemColors.textMuted,
+            ),
           ],
         ),
         profileCollapsible(
@@ -231,22 +254,24 @@ Widget profileServiceCard({
                 children: [
                   profileReadyChip('学工登录', status?['cas_ready'] as bool?),
                   profileReadyChip('教务登录', status?['jwxt_ready'] as bool?),
-                  profileReadyChip('支付密码', status?['has_pay_password'] as bool?),
+                  profileReadyChip(
+                    '支付密码',
+                    status?['has_pay_password'] as bool?,
+                  ),
                   profileReadyChip('默认寝室', status?['has_dorm'] as bool?),
                 ],
               ),
-              if (connected || st.direct)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: onDisconnect,
-                    style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        foregroundColor: SemColors.textSecondary),
-                    child: Text(st.direct ? '清除直连会话' : '断开 VPN',
-                        style: const TextStyle(fontSize: 12)),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: onDisconnect,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: SemColors.textSecondary,
                   ),
+                  child: const Text('清除校园会话', style: TextStyle(fontSize: 12)),
                 ),
+              ),
             ],
           ),
         ),
@@ -261,9 +286,10 @@ Widget profileLogoutCard({required VoidCallback onLogout}) {
     padding: EdgeInsets.zero,
     child: ListTile(
       leading: Icon(Icons.logout, color: SemColors.danger),
-      title: Text('退出登录',
-          style: TextStyle(
-              color: SemColors.danger, fontWeight: FontWeight.w600)),
+      title: Text(
+        '退出登录',
+        style: TextStyle(color: SemColors.danger, fontWeight: FontWeight.w600),
+      ),
       onTap: onLogout,
     ),
   );
@@ -275,9 +301,10 @@ Widget profileDemoExitCard() {
     padding: EdgeInsets.zero,
     child: ListTile(
       leading: Icon(Icons.science_outlined, color: SemColors.accent),
-      title: Text('退出演示模式',
-          style: TextStyle(
-              color: SemColors.accent, fontWeight: FontWeight.w600)),
+      title: Text(
+        '退出演示模式',
+        style: TextStyle(color: SemColors.accent, fontWeight: FontWeight.w600),
+      ),
       onTap: () async {
         await AppState.I.setDemo(false);
       },
@@ -293,21 +320,21 @@ List<Widget> profileFooter({
 }) {
   return [
     const SizedBox(height: 14),
-    if (st.direct)
-      PageNotes(lines: [
-        '直连模式：数据由本机直接访问学校系统，不走任何服务器，'
-            '需在校园网 / 校内 VPN 内；登录验证码由 AI 自动识别'
-            '（可在「AI 设置」里配置），未配置则弹框手动输入。',
-      ]),
+    PageNotes(
+      lines: [
+        st.proxy == null
+            ? '数据由本机直接访问学校系统，需在校园网 / 校内 VPN 内；'
+                  '登录验证码由 AI 自动识别（可在「AI 设置」里配置），未配置则弹框手动输入。'
+            : '数据由本机经 ${st.proxy!.url} 访问学校系统；'
+                  '登录验证码由 AI 自动识别（可在「AI 设置」里配置），未配置则弹框手动输入。',
+      ],
+    ),
     const SizedBox(height: 6),
     Center(
       child: Text(
-          st.direct
-              ? 'AntiSIT · 直连模式（本机访问学校系统，数据不经过服务器）'
-              : (st.serverUrl.isEmpty
-                  ? 'AntiSIT · 服务器模式（地址未填写，见连接设置）'
-                  : 'AntiSIT · 数据来自 ${st.serverUrl} 开放接口'),
-          style: TextStyle(fontSize: 11, color: SemColors.textMuted)),
+        st.proxy == null ? 'AntiSIT · 本机直连学校系统' : 'AntiSIT · 本机经代理访问学校系统',
+        style: TextStyle(fontSize: 11, color: SemColors.textMuted),
+      ),
     ),
     const SizedBox(height: 6),
     Center(
@@ -315,7 +342,11 @@ List<Widget> profileFooter({
         onTap: onLicense,
         child: Text(
           [if (version != null) version, 'GPL-3.0 开源协议'].join(' · '),
-          style: TextStyle(fontSize: 11, color: SemColors.textMuted, height: 1.5),
+          style: TextStyle(
+            fontSize: 11,
+            color: SemColors.textMuted,
+            height: 1.5,
+          ),
         ),
       ),
     ),
@@ -323,22 +354,28 @@ List<Widget> profileFooter({
 }
 
 Widget profileSectionHeader(String title, bool open) => Row(
-      children: [
-        Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-        const Spacer(),
-        Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-            size: 20, color: SemColors.textMuted),
-      ],
-    );
+  children: [
+    Text(
+      title,
+      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+    ),
+    const Spacer(),
+    Icon(
+      open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+      size: 20,
+      color: SemColors.textMuted,
+    ),
+  ],
+);
 
 /// 可收起内容的高度过渡：顶部锚定的 AnimatedSize（默认居中会让内容在动画期间
 /// 整体上下漂移），收起时留一个零高占位保持宽度。
 Widget profileCollapsible(bool open, Widget content) => AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: open ? content : const SizedBox(width: double.infinity, height: 0),
-    );
+  duration: const Duration(milliseconds: 220),
+  curve: Curves.easeOutCubic,
+  alignment: Alignment.topCenter,
+  child: open ? content : const SizedBox(width: double.infinity, height: 0),
+);
 
 Widget profileReadyChip(String label, bool? ready) {
   final color = ready == true ? SemColors.success : SemColors.textMuted;
@@ -346,7 +383,9 @@ Widget profileReadyChip(String label, bool? ready) {
     mainAxisSize: MainAxisSize.min,
     children: [
       Icon(
-        ready == true ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+        ready == true
+            ? Icons.check_circle_rounded
+            : Icons.radio_button_unchecked,
         size: 14,
         color: color,
       ),
@@ -357,14 +396,17 @@ Widget profileReadyChip(String label, bool? ready) {
 }
 
 Widget profileKv(String k, String v) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 64,
-            child: Text(k, style: TextStyle(fontSize: 13, color: SemColors.textMuted)),
-          ),
-          Expanded(child: Text(v, style: const TextStyle(fontSize: 13))),
-        ],
+  padding: const EdgeInsets.symmetric(vertical: 5),
+  child: Row(
+    children: [
+      SizedBox(
+        width: 64,
+        child: Text(
+          k,
+          style: TextStyle(fontSize: 13, color: SemColors.textMuted),
+        ),
       ),
-    );
+      Expanded(child: Text(v, style: const TextStyle(fontSize: 13))),
+    ],
+  ),
+);

@@ -11,16 +11,13 @@ import 'evaluate_session.dart';
 /// 教务评教（正方 9.0 `xspjgl` / 功能码 `N401605`）的客户端：复用 App 已登录的教务会话。
 /// 传输层特殊：教务那台 Tengine 对带 SNI 的 TLS 握手直接 reset，所以走自实现的 HTTP/1.1 + [startNoSniTls]。
 class EvaluateApi {
-  EvaluateApi({
-    required this.session,
-    this.proxyUrl = '',
-    this.onLog,
-  });
+  EvaluateApi({required this.session, this.proxyUrl = '', this.onLog});
 
   /// 已就绪的教务会话（Cookie + 域名）。
   final EvaluateSession session;
 
-  /// 服务器模式给的校园隧道 HTTP 代理（`http://host:port`）；空 = 直连。
+  /// 校园网出口代理（用户在「连接设置 → 代理服务器」填的 SOCKS5 / HTTP(S)）；
+  /// 空 = 直连（那时设备本来就在校园网内）。
   final String proxyUrl;
 
   final void Function(String line)? onLog;
@@ -40,9 +37,13 @@ class EvaluateApi {
   /// 半失效会话那里是空串。
   Future<bool> checkSession() async {
     try {
-      final r = await _request('GET',
-          '$_jwglxt/xspjgl/xspj_cxXspjIndex.html?doType=details&gnmkdm=N999999&layout=default');
-      final m = RegExp('id="sessionUserKey"[^>]*value="([^"]*)"').firstMatch(r.text);
+      final r = await _request(
+        'GET',
+        '$_jwglxt/xspjgl/xspj_cxXspjIndex.html?doType=details&gnmkdm=N999999&layout=default',
+      );
+      final m = RegExp(
+        'id="sessionUserKey"[^>]*value="([^"]*)"',
+      ).firstMatch(r.text);
       return m != null && m.group(1)!.trim().isNotEmpty;
     } catch (_) {
       return false;
@@ -51,7 +52,11 @@ class EvaluateApi {
 
   /// 已阅读须知（零门槛端点，返回 "1" 才算成功；顺便当健康探针）。
   Future<void> acknowledgeNotice() async {
-    final r = await _request('POST', '$_jwglxt/xtgl/rzgl_cxAddRdrz.html', form: const {});
+    final r = await _request(
+      'POST',
+      '$_jwglxt/xtgl/rzgl_cxAddRdrz.html',
+      form: const {},
+    );
     final t = r.text.trim();
     if (t == '"1"' || r.json == 1 || r.json == '1') return;
     throw EvaluateError.rpc(r.status, t, hint: '登录状态失效，请重新登录');
@@ -83,8 +88,12 @@ class EvaluateApi {
 
   /// 评价情况汇总：待评 / 已保存 / 已提交。
   Future<EvalSummary> fetchSummary() async {
-    final r = await _request('POST', '$_jwglxt/xspjgl/xspj_cxXspjqk.html',
-        form: const {}, ajax: true);
+    final r = await _request(
+      'POST',
+      '$_jwglxt/xspjgl/xspj_cxXspjqk.html',
+      form: const {},
+      ajax: true,
+    );
     final j = r.json;
     if (j is! Map) return const EvalSummary();
     return EvalSummary(
@@ -125,14 +134,18 @@ class EvaluateApi {
   /// 保存一节课的评价（可再改）。
   /// **返回值不可信**：服务端对不合法数据也会先回「保存成功！」再静默丢弃，
   /// 判据必须靠 [fetchSummary] / [fetchTargets] 复查。
-  Future<String> saveForm(EvalForm form, Map<String, double> scores,
-          {String comment = ''}) =>
-      _write(form, scores, comment: comment, submit: false);
+  Future<String> saveForm(
+    EvalForm form,
+    Map<String, double> scores, {
+    String comment = '',
+  }) => _write(form, scores, comment: comment, submit: false);
 
   /// 提交一节课的评价（**不可撤销**）。同样需要复查才算成功。
-  Future<String> submitForm(EvalForm form, Map<String, double> scores,
-          {String comment = ''}) =>
-      _write(form, scores, comment: comment, submit: true);
+  Future<String> submitForm(
+    EvalForm form,
+    Map<String, double> scores, {
+    String comment = '',
+  }) => _write(form, scores, comment: comment, submit: true);
 
   Future<String> _write(
     EvalForm form,
@@ -140,7 +153,12 @@ class EvaluateApi {
     required bool submit,
     required String comment,
   }) async {
-    final fields = buildSubmitFields(form, scores, comment: comment, submit: submit);
+    final fields = buildSubmitFields(
+      form,
+      scores,
+      comment: comment,
+      submit: submit,
+    );
     final r = await _request(
       'POST',
       '$_jwglxt/xspjgl/xspj_${submit ? 'tj' : 'bc'}Xspj.html',
@@ -172,8 +190,12 @@ class EvaluateApi {
     };
     for (final entry in checks.entries) {
       try {
-        final r =
-            await _request('POST', _jwglxt + entry.key, form: entry.value, ajax: true);
+        final r = await _request(
+          'POST',
+          _jwglxt + entry.key,
+          form: entry.value,
+          ajax: true,
+        );
         final v = r.text.trim();
         if (v.isEmpty || v == '0' || v == '"0"' || v == '""') continue;
         if (v == '1' || v == '"1"') continue;
@@ -209,8 +231,13 @@ class EvaluateApi {
     }
     var current = uri;
     for (var hop = 0; hop < 6; hop++) {
-      final resp = await _sendOnce(verb, current,
-          body: body, ajax: ajax, referer: referer);
+      final resp = await _sendOnce(
+        verb,
+        current,
+        body: body,
+        ajax: ajax,
+        referer: referer,
+      );
       if (!followRedirect ||
           resp.status < 300 ||
           resp.status >= 400 ||
@@ -283,10 +310,13 @@ class EvaluateApi {
     try {
       bytes = await channel
           .fold<List<int>>(<int>[], (a, b) => a..addAll(b))
-          .timeout(const Duration(seconds: 30), onTimeout: () {
-        channel.destroy();
-        throw const EvaluateError('教务响应超时，请检查校园网络后重试');
-      });
+          .timeout(
+            const Duration(seconds: 30),
+            onTimeout: () {
+              channel.destroy();
+              throw const EvaluateError('教务响应超时，请检查校园网络后重试');
+            },
+          );
     } catch (e) {
       channel.destroy();
       rethrow;
@@ -333,7 +363,8 @@ class _Resp {
   final Uint8List bytes;
 
   String get text => utf8.decode(bytes, allowMalformed: true);
-  String get location => headers['location']?.isEmpty ?? true ? '' : headers['location']!.first;
+  String get location =>
+      headers['location']?.isEmpty ?? true ? '' : headers['location']!.first;
   List<String> get setCookies => headers['set-cookie'] ?? const [];
 
   Object? get json {
@@ -349,7 +380,10 @@ class _Resp {
     if (headEnd < 0) {
       throw const EvaluateError('校园代理返回了不完整的响应（可能链路被中断）');
     }
-    final headText = latin1.decode(Uint8List.sublistView(all, 0, headEnd), allowInvalid: true);
+    final headText = latin1.decode(
+      Uint8List.sublistView(all, 0, headEnd),
+      allowInvalid: true,
+    );
     final lines = headText.split('\r\n');
     final statusLine = lines.isEmpty ? '' : lines.first;
     final m = RegExp('HTTP/1\\.[01] (\\d{3})').firstMatch(statusLine);
@@ -363,7 +397,9 @@ class _Resp {
       (headers[k] ??= <String>[]).add(v);
     }
     var body = Uint8List.sublistView(all, headEnd + 4);
-    final te = headers['transfer-encoding'] == null ? '' : headers['transfer-encoding']!.join(',');
+    final te = headers['transfer-encoding'] == null
+        ? ''
+        : headers['transfer-encoding']!.join(',');
     if (te.toLowerCase().contains('chunked')) body = _dechunk(body);
     return _Resp(status: status, headers: headers, bytes: body);
   }
@@ -383,10 +419,16 @@ class _Resp {
     final out = BytesBuilder(copy: false);
     var i = 0;
     while (i < data.length) {
-      final lineEnd = _indexOf(Uint8List.sublistView(data, i), const <int>[13, 10]);
+      final lineEnd = _indexOf(Uint8List.sublistView(data, i), const <int>[
+        13,
+        10,
+      ]);
       if (lineEnd < 0) break;
       final sizeText = latin1
-          .decode(Uint8List.sublistView(data, i, i + lineEnd), allowInvalid: true)
+          .decode(
+            Uint8List.sublistView(data, i, i + lineEnd),
+            allowInvalid: true,
+          )
           .split(';')
           .first;
       final size = int.tryParse(sizeText.trim(), radix: 16);
@@ -418,7 +460,8 @@ Map<String, String> buildSubmitFields(
   ];
   if (missing.isNotEmpty) {
     throw EvaluateError(
-        '还有 ${missing.length} 项指标没打分，无法${submit ? '提交' : '保存'}');
+      '还有 ${missing.length} 项指标没打分，无法${submit ? '提交' : '保存'}',
+    );
   }
   final fields = <String, String>{
     'ztpjbl': form.ztpjbl,

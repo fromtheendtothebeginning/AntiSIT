@@ -72,17 +72,19 @@ void main() {
       expect(campusOf({'hdmc': '奉贤校区 + 徐汇校区联合活动'}), '奉贤+徐汇');
       expect(campusOf({'hdmc': '线上活动'}), '未标注');
       expect(
-          isBackfill({
-            'hdkssj': '2026-03-01 09:00:00',
-            'hdbmkssj': '2026-03-05 09:00:00',
-          }),
-          isTrue);
+        isBackfill({
+          'hdkssj': '2026-03-01 09:00:00',
+          'hdbmkssj': '2026-03-05 09:00:00',
+        }),
+        isTrue,
+      );
       expect(
-          isBackfill({
-            'hdkssj': '2026-03-10 09:00:00',
-            'hdbmkssj': '2026-03-05 09:00:00',
-          }),
-          isFalse);
+        isBackfill({
+          'hdkssj': '2026-03-10 09:00:00',
+          'hdbmkssj': '2026-03-05 09:00:00',
+        }),
+        isFalse,
+      );
     });
 
     test('活动快照字段与开放接口同形', () {
@@ -118,7 +120,10 @@ void main() {
     });
 
     test('JSON 往返（多学校存档）', () {
-      final list = [SchoolProfile.sit(), SchoolProfile.fromDomain('example.edu.cn')];
+      final list = [
+        SchoolProfile.sit(),
+        SchoolProfile.fromDomain('example.edu.cn'),
+      ];
       final back = SchoolProfile.decodeList(SchoolProfile.encodeList(list));
       expect(back.length, 2);
       expect(back[0].name, '上海应用技术大学');
@@ -131,14 +136,42 @@ void main() {
     });
   });
 
-  group('服务器地址规范化（IP/域名:端口）', () {
-    test('IP 与 localhost 默认 http，域名默认 https，去尾部斜杠', () {
-      expect(AppState.normalizeServer('192.168.1.10:8000'), 'http://192.168.1.10:8000');
-      expect(AppState.normalizeServer('127.0.0.1:8000'), 'http://127.0.0.1:8000');
-      expect(AppState.normalizeServer('localhost:8000'), 'http://localhost:8000');
-      expect(AppState.normalizeServer('my.server.cn:8443'), 'https://my.server.cn:8443');
-      expect(AppState.normalizeServer('http://my.server.cn:8000/'), 'http://my.server.cn:8000');
-      expect(AppState.normalizeServer('https://anticraft.top'), 'https://anticraft.top');
+  group('代理地址解析（socks5 / http）', () {
+    test('不写协议按 HTTP 代理，socks5 前缀识别为 SOCKS5', () {
+      expect(CampusProxyConfig.parse(''), isNull);
+      expect(
+        CampusProxyConfig.parse('10.0.0.2:8888')?.kind,
+        CampusProxyKind.http,
+      );
+      expect(CampusProxyConfig.parse('http://10.0.0.2:8888')?.port, 8888);
+      expect(
+        CampusProxyConfig.parse('https://proxy.example.cn:8443')?.host,
+        'proxy.example.cn',
+      );
+      expect(
+        CampusProxyConfig.parse('socks5://10.0.0.2:1080')?.isSocks,
+        isTrue,
+      );
+    });
+
+    test('账号密码写在 user:pass@host:port 里', () {
+      final p = CampusProxyConfig.parse('socks5://me:secret@10.0.0.2:1080');
+      expect(p?.username, 'me');
+      expect(p?.password, 'secret');
+      expect(p?.url, 'socks5://me:secret@10.0.0.2:1080');
+      expect(p?.findProxy, 'PROXY 10.0.0.2:1080');
+    });
+
+    test('缺端口 / 端口越界 / 不认识的协议都报格式错', () {
+      expect(() => CampusProxyConfig.parse('10.0.0.2'), throwsFormatException);
+      expect(
+        () => CampusProxyConfig.parse('10.0.0.2:99999'),
+        throwsFormatException,
+      );
+      expect(
+        () => CampusProxyConfig.parse('ftp://10.0.0.2:21'),
+        throwsFormatException,
+      );
     });
   });
 }

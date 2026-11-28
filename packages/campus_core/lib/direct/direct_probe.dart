@@ -1,4 +1,4 @@
-/// 直连模式的「测试连接」探测：逐项请求教务 / 学工 / 校园卡并返回可达性。
+/// 连接设置的「测试连接」：逐项请求教务 / 学工 / 校园卡并返回可达性。
 library;
 
 import '../api_error.dart';
@@ -14,37 +14,53 @@ typedef ProbeResult = ({String name, bool ok, String detail});
 Future<List<ProbeResult>> testDirectConnection() async {
   final s = AppState.I.school;
   final out = <ProbeResult>[];
-  out.add(await _probe('教务系统', () async {
-    final c = JwxtClient(s.jwxtBase,
-        aesKey: s.dektAesKey, allowSelfSigned: s.allowSelfSigned);
-    try {
-      final r = await c.probe();
-      return r;
-    } finally {
-      c.dispose();
-    }
-  }));
-  out.add(await _probe('学工系统', () async {
-    final c = XgClient(
-      authBase: s.authBase,
-      xgBase: s.xgBase,
-      allowSelfSigned: s.allowSelfSigned,
-    );
-    try {
-      final r = await c.probe();
-      return r;
-    } finally {
-      c.dispose();
-    }
-  }));
-  out.add(await _probe('校园卡', () async {
-    final c = EpayClient(s.ecardBase, allowSelfSigned: s.allowSelfSigned);
-    try {
-      return await c.probe();
-    } finally {
-      c.dispose();
-    }
-  }));
+  out.add(
+    await _probe('教务系统', () async {
+      final c = JwxtClient(
+        s.jwxtBase,
+        aesKey: s.dektAesKey,
+        authBase: s.authBase,
+        allowSelfSigned: s.allowSelfSigned,
+        proxy: AppState.I.proxy,
+      );
+      try {
+        final r = await c.probe();
+        return r;
+      } finally {
+        c.dispose();
+      }
+    }),
+  );
+  out.add(
+    await _probe('学工系统', () async {
+      final c = XgClient(
+        authBase: s.authBase,
+        xgBase: s.xgBase,
+        allowSelfSigned: s.allowSelfSigned,
+        proxy: AppState.I.proxy,
+      );
+      try {
+        final r = await c.probe();
+        return r;
+      } finally {
+        c.dispose();
+      }
+    }),
+  );
+  out.add(
+    await _probe('校园卡', () async {
+      final c = EpayClient(
+        s.ecardBase,
+        allowSelfSigned: s.allowSelfSigned,
+        proxy: AppState.I.proxy,
+      );
+      try {
+        return await c.probe();
+      } finally {
+        c.dispose();
+      }
+    }),
+  );
   return out;
 }
 

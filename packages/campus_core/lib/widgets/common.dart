@@ -20,25 +20,38 @@ final GlobalKey<NavigatorState> navKey = GlobalKey<NavigatorState>();
 bool _errDialogOpen = false;
 
 /// 统一错误弹窗：完整展示学校 / 服务器返回的原因（可长按复制），同一时间只弹一个。
-void showErr(BuildContext context, Object e, {String title = '操作失败', StackTrace? st}) {
+void showErr(
+  BuildContext context,
+  Object e, {
+  String title = '操作失败',
+  StackTrace? st,
+}) {
   final msg = e is ApiError ? e.message : e.toString();
   if (!context.mounted || _errDialogOpen) return;
   _errDialogOpen = true;
-  unawaited(showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 360),
-        child: SingleChildScrollView(
-          child: SelectableText(msg, style: const TextStyle(fontSize: 13.5, height: 1.6)),
+  unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 360),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              msg,
+              style: const TextStyle(fontSize: 13.5, height: 1.6),
+            ),
+          ),
         ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('知道了'),
+          ),
+        ],
       ),
-      actions: [
-        FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('知道了')),
-      ],
-    ),
-  ).whenComplete(() => _errDialogOpen = false));
+    ).whenComplete(() => _errDialogOpen = false),
+  );
 }
 
 /// 页面级加载中 / 出错重试 / 空数据 三态容器。
@@ -72,17 +85,22 @@ class PageStateView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               const CircularProgressIndicator(),
-              // 服务器模式首次查询要建校园网隧道（几十秒），这里说明在等什么。
+              // 首次查询要先登录学校系统（可能还要过验证码），这里说明在等什么。
               ValueListenableBuilder<int>(
-                valueListenable: ApiClient.tunnelWarmup,
+                valueListenable: ApiClient.campusWarmup,
                 builder: (_, waiting, __) => waiting == 0
                     ? const SizedBox.shrink()
                     : Padding(
                         padding: const EdgeInsets.only(top: 14),
-                        child: Text('正在建立校园网隧道…首次查询可能要几十秒，请稍候',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                fontSize: 12.5, color: SemColors.textMuted, height: 1.6)),
+                        child: Text(
+                          '正在登录学校系统…首次查询可能要十几秒，请稍候',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: SemColors.textMuted,
+                            height: 1.6,
+                          ),
+                        ),
                       ),
               ),
             ],
@@ -95,12 +113,19 @@ class PageStateView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_off_outlined, size: 44, color: SemColors.textMuted),
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 44,
+              color: SemColors.textMuted,
+            ),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(error!, textAlign: TextAlign.center,
-                  style: TextStyle(color: SemColors.textMuted)),
+              child: Text(
+                error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: SemColors.textMuted),
+              ),
             ),
             const SizedBox(height: 12),
             FilledButton.tonal(onPressed: onRetry, child: const Text('重试')),
@@ -145,20 +170,26 @@ class ToolRefreshBar extends StatelessWidget {
     final text = refreshing
         ? '正在刷新…'
         : failed
-            ? '刷新失败，显示本地数据'
-            : fromCache
-                ? '显示本地缓存'
-                : '已是最新数据';
+        ? '刷新失败，显示本地数据'
+        : fromCache
+        ? '显示本地缓存'
+        : '已是最新数据';
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 4, 0),
       child: Row(
         children: [
           if (refreshing)
             const SizedBox(
-                width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2))
+              width: 13,
+              height: 13,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
           else
-            Icon(failed ? Icons.cloud_off_outlined : Icons.schedule_rounded,
-                size: 15, color: color),
+            Icon(
+              failed ? Icons.cloud_off_outlined : Icons.schedule_rounded,
+              size: 15,
+              color: color,
+            ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(text, style: TextStyle(fontSize: 11.5, color: color)),
@@ -175,7 +206,7 @@ class ToolRefreshBar extends StatelessWidget {
   }
 }
 
-/// 未登录提示卡：数据页在游客模式下的占位内容（文案随数据来源模式变化）。
+/// 未登录提示卡：数据页在游客模式下的占位内容。
 class LoginPrompt extends StatelessWidget {
   const LoginPrompt({super.key, this.title = '未登录'});
 
@@ -183,30 +214,38 @@ class LoginPrompt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final st = AppState.I;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.account_circle_outlined, size: 56, color: SemColors.textMuted),
+            Icon(
+              Icons.account_circle_outlined,
+              size: 56,
+              color: SemColors.textMuted,
+            ),
             const SizedBox(height: 12),
-            Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Text(
+              title,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 6),
             Text(
-              st.direct
-                  ? '直连模式：填写学号与统一身份认证密码后\n由本机直接访问学校系统（需在校园网 / 校内 VPN 内）'
-                  : '登录服务器账号后查看校园数据\n校园凭据在该服务器网站「我的 → 校园服务」配置一次即可',
+              '填入学号与统一身份认证密码后\n由本机直接访问学校系统（需在校园网或配好代理）',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: SemColors.textMuted, height: 1.7),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: SemColors.textMuted,
+                height: 1.7,
+              ),
             ),
             const SizedBox(height: 20),
             FilledButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ConnectPage()),
-              ),
-              child: Text(st.direct ? '去填写校园凭据' : '去登录 / 设置服务器'),
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const ConnectPage())),
+              child: const Text('去填写校园凭据'),
             ),
             const SizedBox(height: 10),
             if (kDebugMode)
@@ -235,7 +274,9 @@ class LoginGate extends StatelessWidget {
         final st = AppState.I;
         if (!st.loggedIn) return const LoginPrompt();
         return KeyedSubtree(
-          key: ValueKey('gate_${st.demo}_${st.direct}_${st.token != null}_${st.creds.hasLogin}'),
+          key: ValueKey(
+            'gate_${st.demo}_${st.creds.studentId}_${st.creds.hasLogin}',
+          ),
           child: child,
         );
       },
@@ -256,7 +297,9 @@ class QrPlate extends StatelessWidget {
       width: side,
       height: side,
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark ? Colors.white : null,
+        color: Theme.of(context).brightness == Brightness.dark
+            ? Colors.white
+            : null,
         borderRadius: BorderRadius.circular(12),
       ),
       alignment: Alignment.center,

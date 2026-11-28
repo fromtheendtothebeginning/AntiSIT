@@ -192,17 +192,14 @@ class _TimetablePageState extends State<TimetablePage> {
     super.dispose();
   }
 
-  /// 初始化：载入本地 store、同步云端、定位到今天的周/日。
+  /// 初始化：载入本地 store、定位到今天的周/日。
   ///
-  /// **本地数据就绪就立刻下壳**：云端合并与本周拉取都放到后台跑，有结果再通知重建。
-  /// 以前这里要 await 完 syncCloud()（服务器模式是一次真网络往返，最坏 60s 超时）
-  /// 才把 _booting 置 false，于是启动动画放完了课表页还在转圈——启动页读到的本机
-  /// 课表其实早已就位，那段「课表刷新」等的是这两步网络。
+  /// **本地数据就绪就立刻下壳**：本周教务数据放到后台拉，有结果再通知重建。
   Future<void> _init({bool keepSemester = false}) async {
     if (mounted) setState(() => _booting = true);
     // 启动页已经读过本机课表（见 TimetableStore.load 的一次性守卫），这里不再重复解析
     await TimetableStore.instance.load();
-    final manualGrade = AppState.I.direct ? AppState.I.creds.grade.trim() : '';
+    final manualGrade = AppState.I.creds.grade.trim();
     if (manualGrade.isNotEmpty && TimetableStore.instance.nj != manualGrade) {
       TimetableStore.instance.nj = manualGrade;
     }
@@ -220,28 +217,11 @@ class _TimetablePageState extends State<TimetablePage> {
     unawaited(_refreshInBackground(keepSemester: keepSemester));
   }
 
-  /// 首屏可见之后的后台刷新：先合并云端，再按需拉本周教务数据。
+  /// 首屏可见之后的后台刷新：按需拉本周教务数据。
   ///
-  /// 不在 [_init] 里 await 是有意的：这两步都可能慢（云端往返最坏 60s，教务拉周还要
-  /// 先建校园网隧道），但结果都能靠 setState 增量呈现；中途抛错也不能把页面永远
-  /// 卡在转圈态，所以这里只记日志。
+  /// 不在 [_init] 里 await 是有意的：拉周可能慢（首次还要建校园会话），但结果都能靠
+  /// setState 增量呈现；中途抛错也不能把页面永远卡在转圈态，所以这里只记日志。
   Future<void> _refreshInBackground({bool keepSemester = false}) async {
-    try {
-      final adopted = await TimetableStore.instance.syncCloud();
-      if (mounted && adopted && !keepSemester) {
-        // 云端数据覆盖本地后学期可能变化：重置到推断学期。
-        // 显式切换学期（keepSemester）时不重置，否则切换会被弹回当前学期。
-        final (a, b) = AppState.inferSemester(DateTime.now());
-        setState(() {
-          xnm = a;
-          xqm = b;
-        });
-        _fixWeekCount();
-        _jumpTo(_todayWeek ?? 1, animate: false);
-      }
-    } catch (e) {
-      debugPrint('[课表] 云端同步失败：$e');
-    }
     if (!mounted || !AppState.I.loggedIn) return;
     await _ensureWeek(_todayWeek ?? 1);
   }
@@ -630,7 +610,6 @@ class _TimetablePageState extends State<TimetablePage> {
       todayWeek: _todayWeek,
       allCourses: _allCourses,
       loggedIn: AppState.I.loggedIn,
-      directMode: AppState.I.direct,
       loading: _loadingWeeks.contains(week),
       onCourseTap: _showCourseDetail,
       onEventTap: _showEventDetail,

@@ -33,7 +33,7 @@ class WebViewPage extends StatefulWidget {
   /// 非空时注入 JS 通道（见 [WebBridge]）。
   final WebBridge? bridge;
 
-  /// HTTP 代理（http://host:port）：服务器模式下打开只有校园内网能到的网页时用
+  /// HTTP 代理（http://host:port）：打开只有校园内网能到的网页时用
   /// （融合门户这类）。空 = 直连。代理是进程级的，离开本页必须清掉。
   final String proxy;
 

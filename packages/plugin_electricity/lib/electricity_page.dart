@@ -98,8 +98,8 @@ class _ElectricityPageState extends State<ElectricityPage> {
     try {
       final r = await ApiClient.I.electricityHistory(days: days);
       if (_days != days) return; // 期间切了天数，别把旧请求的结果盖上去。
-      _history =
-          ((r['records'] as List?) ?? const []).cast<Map<String, dynamic>>();
+      _history = ((r['records'] as List?) ?? const [])
+          .cast<Map<String, dynamic>>();
       await ToolPageCache.write(_historyKey(days), {'records': _history});
     } catch (_) {
       // 历史拉取失败保留已有曲线（查余额本身不受影响）。
@@ -254,7 +254,7 @@ class _ElectricityPageState extends State<ElectricityPage> {
           ],
         ),
       );
-      // 失败后也刷一次：直连模式下请求可能已扣款，余额是最直接的证据。
+      // 失败后也刷一次：请求可能已经扣款，余额是最直接的证据。
       if (uncertain && mounted) await _load();
     } finally {
       if (mounted) setState(() => _recharging = false);
@@ -302,174 +302,178 @@ class _ElectricityPageState extends State<ElectricityPage> {
           body: GlassFadedBody(
             barHeight: topInset,
             child: PageStateView(
-            loading: _loading && _data == null,
-            error: _err,
-            onRetry: _refreshAll,
-            child: RefreshIndicator(
-              // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
-              edgeOffset: topInset,
-              onRefresh: _refreshAll,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
-                children: [
-                  ToolRefreshBar(
-                    refreshing: _loading || _historyLoading,
-                    fromCache: _fromCache,
-                    failed: _refreshFailed,
-                    onRefresh: _refreshAll,
-                  ),
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: BigStat(
-                                label: '宿舍电费余额',
-                                value: balance == null
-                                    ? '—'
-                                    : '¥${balance.toStringAsFixed(2)}',
-                                color: low ? SemColors.danger : null,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            BigStat(
-                              label: '校园卡余额',
-                              value: card == null
-                                  ? '—'
-                                  : '¥${card.toStringAsFixed(2)}',
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            FilledButton(
-                              onPressed: _loading || _recharging ? null : _recharge,
-                              style: FilledButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 8,
-                                ),
-                              ),
-                              child: const Text('充值'),
-                            ),
-                            const SizedBox(width: 10),
-                            OutlinedButton(
-                              onPressed: _loading ? null : _load,
-                              style: OutlinedButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 8,
-                                ),
-                              ),
-                              child: Text(_loading ? '查询中…' : '刷新'),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            if (_data?['dorm'] != null)
-                              Capsule('寝室 ${_data?['dorm']}'),
-                            if (remain != null) Capsule('剩余电量 $remain 度'),
-                            if (usage != null)
-                              Capsule('日均 ${usage.$1.toStringAsFixed(1)} 度'),
-                            if (usage != null)
-                              Capsule(
-                                '预计可用 ${usage.$2 < 1 ? '不足 1' : usage.$2.round()} 天',
-                                color: usage.$2 < 5
-                                    ? SemColors.danger
-                                    : SemColors.success,
-                              ),
-                          ],
-                        ),
-                      ],
+              loading: _loading && _data == null,
+              error: _err,
+              onRetry: _refreshAll,
+              child: RefreshIndicator(
+                // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
+                edgeOffset: topInset,
+                onRefresh: _refreshAll,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
+                  children: [
+                    ToolRefreshBar(
+                      refreshing: _loading || _historyLoading,
+                      fromCache: _fromCache,
+                      failed: _refreshFailed,
+                      onRefresh: _refreshAll,
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Center(
-                    child: Text(
-                      '余额低于 10 元、预计可用不足 5 天会标红；充值走校园卡公网直连',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: SemColors.textMuted,
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: BigStat(
+                                  label: '宿舍电费余额',
+                                  value: balance == null
+                                      ? '—'
+                                      : '¥${balance.toStringAsFixed(2)}',
+                                  color: low ? SemColors.danger : null,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              BigStat(
+                                label: '校园卡余额',
+                                value: card == null
+                                    ? '—'
+                                    : '¥${card.toStringAsFixed(2)}',
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              FilledButton(
+                                onPressed: _loading || _recharging
+                                    ? null
+                                    : _recharge,
+                                style: FilledButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 8,
+                                  ),
+                                ),
+                                child: const Text('充值'),
+                              ),
+                              const SizedBox(width: 10),
+                              OutlinedButton(
+                                onPressed: _loading ? null : _load,
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 8,
+                                  ),
+                                ),
+                                child: Text(_loading ? '查询中…' : '刷新'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              if (_data?['dorm'] != null)
+                                Capsule('寝室 ${_data?['dorm']}'),
+                              if (remain != null) Capsule('剩余电量 $remain 度'),
+                              if (usage != null)
+                                Capsule('日均 ${usage.$1.toStringAsFixed(1)} 度'),
+                              if (usage != null)
+                                Capsule(
+                                  '预计可用 ${usage.$2 < 1 ? '不足 1' : usage.$2.round()} 天',
+                                  color: usage.$2 < 5
+                                      ? SemColors.danger
+                                      : SemColors.success,
+                                ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  // 历史余额折线图（接口 /electricity/history）。
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Text(
-                              '历史余额',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                    const SizedBox(height: 8),
+                    Center(
+                      child: Text(
+                        '余额低于 10 元、预计可用不足 5 天会标红；充值走校园卡公网直连',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: SemColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // 历史余额折线图（接口 /electricity/history）。
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Text(
+                                '历史余额',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '每天最低余额（元）',
+                              const SizedBox(width: 8),
+                              Text(
+                                '每天最低余额（元）',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: SemColors.textMuted,
+                                ),
+                              ),
+                              const Spacer(),
+                              SizedBox(
+                                width: 126,
+                                child: GlassTabs(
+                                  labels: const ['7天', '30天', '90天'],
+                                  index: const [7, 30, 90].indexOf(_days),
+                                  onChanged: (i) {
+                                    final d = const [7, 30, 90][i];
+                                    _switchDays(d);
+                                  },
+                                  height: 28,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          if (_historyLoading)
+                            const SizedBox(
+                              height: 120,
+                              child: Center(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          else
+                            BalanceChart(records: _history),
+                          const SizedBox(height: 6),
+                          Center(
+                            child: Text(
+                              '每晚 22:00 自动查询并记录 · 绿点为当天有充值',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 10.5,
                                 color: SemColors.textMuted,
                               ),
                             ),
-                            const Spacer(),
-                            SizedBox(
-                              width: 126,
-                              child: GlassTabs(
-                                labels: const ['7天', '30天', '90天'],
-                                index: const [7, 30, 90].indexOf(_days),
-                                onChanged: (i) {
-                                  final d = const [7, 30, 90][i];
-                                  _switchDays(d);
-                                },
-                                height: 28,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        if (_historyLoading)
-                          const SizedBox(
-                            height: 120,
-                            child: Center(
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                        else
-                          BalanceChart(records: _history),
-                        const SizedBox(height: 6),
-                        Center(
-                          child: Text(
-                            '每晚 22:00 自动查询并记录 · 绿点为当天有充值',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: SemColors.textMuted,
-                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
           ),
         );
       },

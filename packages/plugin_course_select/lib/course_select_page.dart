@@ -7,7 +7,7 @@ import 'package:campus_core/campus_core.dart';
 part 'course_select_service.dart';
 
 /// 抢课：正方教务 9.0「学生选课」——选课轮次 → 课程列表（可搜索）→ 展开教学班 → 自动提交抢课。
-/// 选课是写操作，只支持直连模式；服务器模式的开放接口没有选课端点。
+/// 选课是写操作：本机直连教务提交，失败按「结果未确认」处理。
 class CourseSelectPage extends StatefulWidget {
   const CourseSelectPage({super.key});
 
@@ -21,10 +21,6 @@ class _CourseSelectPageState extends State<CourseSelectPage>
   CourseScope? get _scope => _scopes.isEmpty || _scopeIndex >= _scopes.length
       ? null
       : _scopes[_scopeIndex];
-
-  /// 能拿选课数据：直连模式，或演示模式（演示走本地假数据）。
-  @override
-  bool get _isDirect => AppState.I.direct || AppState.I.demo;
 
   @override
   void initState() {
@@ -97,8 +93,9 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            subtitle:
-                                c.teacher.isEmpty ? null : Text(c.teacher),
+                            subtitle: c.teacher.isEmpty
+                                ? null
+                                : Text(c.teacher),
                           );
                         },
                       ),
@@ -136,175 +133,138 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               ),
               IconButton(
                 tooltip: '刷新',
-                onPressed:
-                    _scope == null ? null : () => _loadOffers(reset: true),
+                onPressed: _scope == null
+                    ? null
+                    : () => _loadOffers(reset: true),
                 icon: const Icon(Icons.refresh_rounded),
               ),
             ],
           ),
           body: GlassFadedBody(
             barHeight: topInset,
-            child: !_isDirect
-              // 非直连时整块提示：用 Padding 顶出悬浮顶栏。
-              ? Padding(
-                  padding: EdgeInsets.only(top: topInset),
-                  child: _modeGate(),
-                )
-              : PageStateView(
-                  loading: _loadingScopes,
-                  error: _scopesErr,
-                  empty:
-                      !_loadingScopes && _scopesErr == null && _scopes.isEmpty,
-                  emptyText: '当前没有开放的选课轮次',
-                  onRetry: _loadScopes,
-                  child: RefreshIndicator(
-                    // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
-                    edgeOffset: topInset,
-                    onRefresh: () => _loadOffers(reset: true),
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
-                      children: [
-                        if (_scopes.length > 1) _scopeChips(),
-                        _searchBar(),
-                        if (_grabActive) _grabBanner(),
-                        if (_loadingOffers && _offers.isNotEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 4),
-                            child: LinearProgressIndicator(minHeight: 2),
+            child: PageStateView(
+              loading: _loadingScopes,
+              error: _scopesErr,
+              empty: !_loadingScopes && _scopesErr == null && _scopes.isEmpty,
+              emptyText: '当前没有开放的选课轮次',
+              onRetry: _loadScopes,
+              child: RefreshIndicator(
+                // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
+                edgeOffset: topInset,
+                onRefresh: () => _loadOffers(reset: true),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
+                  children: [
+                    if (_scopes.length > 1) _scopeChips(),
+                    _searchBar(),
+                    if (_grabActive) _grabBanner(),
+                    if (_loadingOffers && _offers.isNotEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 4),
+                        child: LinearProgressIndicator(minHeight: 2),
+                      ),
+                    if (_offersErr != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          _offersErr!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: SemColors.danger,
                           ),
-                        if (_offersErr != null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text(
-                              _offersErr!,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: SemColors.danger,
-                              ),
-                            ),
+                        ),
+                      ),
+                    if (!_loadingOffers &&
+                        _offers.isEmpty &&
+                        _offersErr == null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        child: Center(
+                          child: Text(
+                            _keyword.isEmpty ? '这个轮次暂时没有课程' : '没有匹配的课程',
+                            style: TextStyle(color: SemColors.textMuted),
                           ),
-                        if (!_loadingOffers &&
-                            _offers.isEmpty &&
-                            _offersErr == null)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 28),
-                            child: Center(
-                              child: Text(
-                                _keyword.isEmpty ? '这个轮次暂时没有课程' : '没有匹配的课程',
-                                style: TextStyle(color: SemColors.textMuted),
-                              ),
-                            ),
-                          ),
-                        for (final offer in _offers) _offerCard(offer),
-                        if (_hasMore)
-                          Center(
-                            child: TextButton(
-                              onPressed: _loadingOffers
-                                  ? null
-                                  : () => _loadOffers(more: true),
-                              child: const Text('加载更多'),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                        ),
+                      ),
+                    for (final offer in _offers) _offerCard(offer),
+                    if (_hasMore)
+                      Center(
+                        child: TextButton(
+                          onPressed: _loadingOffers
+                              ? null
+                              : () => _loadOffers(more: true),
+                          child: const Text('加载更多'),
+                        ),
+                      ),
+                  ],
                 ),
+              ),
+            ),
           ),
         );
       },
     );
   }
 
-  /// 非直连模式的说明与跳转。
-  Widget _modeGate() => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.lock_outline_rounded,
-                size: 44,
-                color: SemColors.textMuted,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '抢课需要在直连模式下使用：\n请到「我的 → 连接设置」切换到直连模式，'
-                '并确认设备已连接校园网 / 校内 VPN。',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: SemColors.textMuted, height: 1.7),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.tonal(
-                onPressed: () => Navigator.of(
-                  context,
-                ).push(MaterialPageRoute(builder: (_) => const ConnectPage())),
-                child: const Text('去连接设置'),
-              ),
-            ],
-          ),
-        ),
-      );
-
   /// 选课轮次切换条。
   Widget _scopeChips() => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            for (var i = 0; i < _scopes.length; i++)
-              ChoiceChip(
-                label: Text(_scopes[i].name),
-                selected: i == _scopeIndex,
-                onSelected: (_) => _switchScope(i),
-                labelStyle: const TextStyle(fontSize: 12),
-                visualDensity: VisualDensity.compact,
-              ),
-          ],
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        for (var i = 0; i < _scopes.length; i++)
+          ChoiceChip(
+            label: Text(_scopes[i].name),
+            selected: i == _scopeIndex,
+            onSelected: (_) => _switchScope(i),
+            labelStyle: const TextStyle(fontSize: 12),
+            visualDensity: VisualDensity.compact,
+          ),
+      ],
+    ),
+  );
 
   /// 课程搜索框。
   Widget _searchBar() => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _search,
-                textInputAction: TextInputAction.search,
-                onChanged: (_) => setState(() {}),
-                onSubmitted: (_) => _searchNow(),
-                decoration: InputDecoration(
-                  hintText: '搜索课程名 / 教师…',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: () {
-                            _search.clear();
-                            setState(() {});
-                          },
-                        ),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                ),
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _search,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _searchNow(),
+            decoration: InputDecoration(
+              hintText: '搜索课程名 / 教师…',
+              prefixIcon: const Icon(Icons.search, size: 20),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () {
+                        _search.clear();
+                        setState(() {});
+                      },
+                    ),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
               ),
             ),
-            const SizedBox(width: 8),
-            FilledButton.tonal(
-              onPressed: _loadingOffers ? null : _searchNow,
-              child: const Text('搜索'),
-            ),
-          ],
+          ),
         ),
-      );
+        const SizedBox(width: 8),
+        FilledButton.tonal(
+          onPressed: _loadingOffers ? null : _searchNow,
+          child: const Text('搜索'),
+        ),
+      ],
+    ),
+  );
 
   /// 抢课进行中的横幅：进度文案 + 停止按钮。
   Widget _grabBanner() {
@@ -511,7 +471,8 @@ class _CourseSelectPageState extends State<CourseSelectPage>
   /// 名额胶囊：已满标红，否则显示余量。
   Widget _capacityCapsule(int? capacity, int? selected) {
     if (capacity == null && selected == null) return const SizedBox.shrink();
-    final full = capacity != null &&
+    final full =
+        capacity != null &&
         selected != null &&
         capacity > 0 &&
         selected >= capacity;
@@ -530,12 +491,12 @@ class _CourseSelectPageState extends State<CourseSelectPage>
 
   /// 课程卡片里的一行元信息。
   Widget _row(String text) => Padding(
-        padding: const EdgeInsets.only(top: 2),
-        child: Text(
-          text,
-          style: TextStyle(fontSize: 12, color: SemColors.textMuted),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      );
+    padding: const EdgeInsets.only(top: 2),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
 }

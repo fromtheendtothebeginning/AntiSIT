@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-/// 学校档案：直连模式下 App 直接访问的校园系统地址（默认上海应用技术大学 SIT）。
+/// 学校档案：App 直接访问的校园系统地址（默认上海应用技术大学 SIT）。
 class SchoolProfile {
   SchoolProfile({
     required this.name,
@@ -23,15 +23,18 @@ class SchoolProfile {
   bool allowSelfSigned;
 
   static SchoolProfile sit() => SchoolProfile(
-        name: '上海应用技术大学',
-        authBase: 'https://authserver.sit.edu.cn/authserver',
-        jwxtBase: 'https://jwxt.sit.edu.cn',
-        xgBase: 'https://xg.sit.edu.cn',
-        ecardBase: 'https://ecard.sit.edu.cn',
-      );
+    name: '上海应用技术大学',
+    authBase: 'https://authserver.sit.edu.cn/authserver',
+    jwxtBase: 'https://jwxt.sit.edu.cn',
+    xgBase: 'https://xg.sit.edu.cn',
+    ecardBase: 'https://ecard.sit.edu.cn',
+  );
 
   bool get isComplete =>
-      authBase.isNotEmpty && jwxtBase.isNotEmpty && xgBase.isNotEmpty && ecardBase.isNotEmpty;
+      authBase.isNotEmpty &&
+      jwxtBase.isNotEmpty &&
+      xgBase.isNotEmpty &&
+      ecardBase.isNotEmpty;
 
   /// 快速填写：按学校域名推导各系统地址（正方/金智最常见的「子系统前缀.学校域名」形态）。
   static SchoolProfile fromDomain(String domain) {
@@ -50,24 +53,24 @@ class SchoolProfile {
   }
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'authBase': authBase,
-        'jwxtBase': jwxtBase,
-        'xgBase': xgBase,
-        'ecardBase': ecardBase,
-        'dektAesKey': dektAesKey,
-        'allowSelfSigned': allowSelfSigned,
-      };
+    'name': name,
+    'authBase': authBase,
+    'jwxtBase': jwxtBase,
+    'xgBase': xgBase,
+    'ecardBase': ecardBase,
+    'dektAesKey': dektAesKey,
+    'allowSelfSigned': allowSelfSigned,
+  };
 
   static SchoolProfile fromJson(Map<String, dynamic> j) => SchoolProfile(
-        name: (j['name'] ?? '').toString(),
-        authBase: (j['authBase'] ?? '').toString(),
-        jwxtBase: (j['jwxtBase'] ?? '').toString(),
-        xgBase: (j['xgBase'] ?? '').toString(),
-        ecardBase: (j['ecardBase'] ?? '').toString(),
-        dektAesKey: (j['dektAesKey'] ?? '').toString(),
-        allowSelfSigned: j['allowSelfSigned'] == true,
-      );
+    name: (j['name'] ?? '').toString(),
+    authBase: (j['authBase'] ?? '').toString(),
+    jwxtBase: (j['jwxtBase'] ?? '').toString(),
+    xgBase: (j['xgBase'] ?? '').toString(),
+    ecardBase: (j['ecardBase'] ?? '').toString(),
+    dektAesKey: (j['dektAesKey'] ?? '').toString(),
+    allowSelfSigned: j['allowSelfSigned'] == true,
+  );
 
   static String encodeList(List<SchoolProfile> list) =>
       jsonEncode(list.map((e) => e.toJson()).toList());
@@ -88,7 +91,7 @@ class SchoolProfile {
   }
 }
 
-/// 直连模式的校园凭据（学号 / 统一认证密码 / 校付宝支付密码 / 寝室 / 姓名），经 SecureStore 加密保存。
+/// 校园凭据（学号 / 统一认证密码 / 校付宝支付密码 / 寝室 / 姓名），经 SecureStore 加密保存。
 class CampusCreds {
   String studentId = '';
   String password = ''; // 统一身份认证密码（= VPN 密码）
@@ -103,13 +106,13 @@ class CampusCreds {
   bool get hasGrade => RegExp(r'^\d{4}$').hasMatch(grade.trim());
 
   Map<String, dynamic> toJson() => {
-        'studentId': studentId,
-        'password': password,
-        'payPassword': payPassword,
-        'dorm': dorm,
-        'realName': realName,
-        'grade': grade,
-      };
+    'studentId': studentId,
+    'password': password,
+    'payPassword': payPassword,
+    'dorm': dorm,
+    'realName': realName,
+    'grade': grade,
+  };
 
   static CampusCreds fromJson(Map<String, dynamic>? j) {
     final c = CampusCreds();
@@ -124,7 +127,7 @@ class CampusCreds {
   }
 }
 
-/// 学号打码（与服务器模式 status 的 student_id_masked 同风格）。
+/// 学号打码（与 /status 的 student_id_masked 同风格）。
 String maskStudentId(String sid) {
   final s = sid.trim();
   if (s.length <= 4) return s.isEmpty ? '' : '****';

@@ -14,13 +14,12 @@ Future<bool> askExtConsent({
   required String extId,
   required ExtensionItem? item,
   required String capability,
-}) =>
-    ExtConsentService.I.ensure(
-      context,
-      extId: extId,
-      extName: item?.name ?? extId,
-      capability: capability,
-    );
+}) => ExtConsentService.I.ensure(
+  context,
+  extId: extId,
+  extName: item?.name ?? extId,
+  capability: capability,
+);
 
 /// 同 [askExtConsent]，用户拒绝时抛错回网页（调用方不应继续）。
 Future<void> ensureExtConsent({
@@ -96,15 +95,12 @@ class ExtPermissionChannel {
   }
 }
 
-/// 服务器模式下的校园隧道代理（`http://host:port`）；直连 / 演示 / 没连上都返回空串。
-Future<String> campusProxyUrl() async {
-  try {
-    final state = AppState.I;
-    if (state.demo || state.direct) return '';
-    return await ApiClient.I.serverWebProxy();
-  } catch (_) {
-    return '';
-  }
+/// 用户在「连接设置 → 代理服务器」填的校园网出口（SOCKS5 则返回 `socks5://host:port`）；
+/// 没填 / 演示模式返回空串（那时拓展页面按设备当前网络直连）。
+String campusProxyUrl() {
+  final state = AppState.I;
+  if (state.demo) return '';
+  return state.proxy?.url ?? '';
 }
 
 /// 打开一个可见的登录页，完成后只返回拓展声明的域名的 Cookie。

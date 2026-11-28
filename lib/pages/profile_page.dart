@@ -102,14 +102,11 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _disconnectVpn() async {
-    final direct = AppState.I.direct;
     await ApiClient.I.disconnect();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          direct ? '已清除直连会话，下次查询会重新登录学校系统' : '已断开 VPN 隧道，下次查询会自动重连',
-        ),
+        content: Text('已清除校园会话，下次查询会重新登录学校系统'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -131,15 +128,10 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _logout() async {
-    final direct = AppState.I.direct;
-    if (!await confirmLogout(context, direct: direct)) return;
+    if (!await confirmLogout(context)) return;
     await ApiClient.I.disconnect();
     // manual: 主动退出要连「记住密码并自动重登」一起关掉，否则下次 401 会拿旧密码登回去。
-    if (direct) {
-      await AppState.I.clearDirectSession(manual: true);
-    } else {
-      await AppState.I.clearSession(keepCreds: false, manual: true);
-    }
+    await AppState.I.clearDirectSession(manual: true);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -213,11 +205,8 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 if (!loggedIn) const SizedBox(height: 10),
                 if (loggedIn) ...[
-                  if (!configured && !st.demo)
-                    profileCredentialsBanner(direct: st.direct),
-                  if (configured &&
-                      status?['auto_captcha'] != true &&
-                      !st.direct)
+                  if (!configured && !st.demo) profileCredentialsBanner(),
+                  if (configured && status?['auto_captcha'] != true)
                     profileCaptchaBanner(),
                   profileStudentCard(
                     info: info,

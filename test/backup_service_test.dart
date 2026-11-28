@@ -24,7 +24,8 @@ void main() {
 
   test('导出：包含课表/设置，排除凭据、缓存、拓展与背景路径', () async {
     SharedPreferences.setMockInitialValues({
-      'server_url': 'https://example.com',
+      'campus_proxy':
+          '{"kind":"http","host":"10.0.0.2","port":8888,"password":"p"}',
       'campus_timetable': '{"semesters":{"2026-3":{}},"active":"2026-3"}',
       'campus_slot_times': '{"starts":[],"ends":[]}',
       'plugin_theme': 'theme.glass',
@@ -45,13 +46,12 @@ void main() {
     expect(j['version'], 1);
     expect(j['appVersion'], '1.33.0+155');
     final prefs = (j['prefs'] as Map).keys.cast<String>().toSet();
-    expect(prefs, containsAll([
-      'server_url',
-      'campus_timetable',
-      'campus_slot_times',
-      'plugin_theme',
-    ]));
+    expect(
+      prefs,
+      containsAll(['campus_timetable', 'campus_slot_times', 'plugin_theme']),
+    );
     for (final key in [
+      'campus_proxy',
       'direct_cookies_jwxt',
       'tool_page_cache_v1_grades',
       'tool_cache_score',
@@ -90,11 +90,15 @@ void main() {
       throwsFormatException,
     );
     expect(
-      () => BackupService.parse('{"format":"antisit-backup","version":99,"prefs":{}}'),
+      () => BackupService.parse(
+        '{"format":"antisit-backup","version":99,"prefs":{}}',
+      ),
       throwsFormatException,
     );
     expect(
-      () => BackupService.parse('{"format":"antisit-backup","version":1,"prefs":{}}'),
+      () => BackupService.parse(
+        '{"format":"antisit-backup","version":1,"prefs":{}}',
+      ),
       throwsFormatException,
     );
   });
@@ -107,18 +111,19 @@ void main() {
         'token': {'t': 's', 'v': 'x'},
         'direct_cookies_jwxt': {'t': 's', 'v': 'x'},
         'plugin.ext.items': {'t': 's', 'v': 'x'},
-        'server_url': {'t': 's', 'v': 'https://example.com'},
+        'campus_proxy': {'t': 's', 'v': '{"host":"x"}'},
+        'campus_slot_times': {'t': 's', 'v': '{"starts":[],"ends":[]}'},
       },
     });
 
     final preview = BackupService.parse(raw);
 
-    expect(preview.values.keys, ['server_url']);
+    expect(preview.values.keys, ['campus_slot_times'], reason: '只留下可备份项');
   });
 
   test('导入：覆盖同名数据、清理旧的可备份项并重载课表', () async {
     SharedPreferences.setMockInitialValues({
-      'server_url': 'https://old.example.com',
+      'campus_slot_times': '{"starts":[0],"ends":[1]}',
       'dim_completed': false,
       'direct_cookies_jwxt': 'keep-me',
     });
@@ -140,32 +145,33 @@ void main() {
       'version': 1,
       'appVersion': '1.33.0+155',
       'prefs': {
-        'server_url': {'t': 's', 'v': 'https://new.example.com'},
+        'dim_completed': {'t': 'b', 'v': false},
         'campus_timetable': {'t': 's', 'v': timetable},
       },
     });
 
     await BackupService.apply(BackupService.parse(raw));
 
-    expect(AppState.I.serverUrl, 'https://new.example.com');
     expect(TimetableStore.instance.semesters.keys, contains('2026-3'));
     final sp = await SharedPreferences.getInstance();
-    expect(sp.getString('server_url'), 'https://new.example.com');
-    expect(sp.getBool('dim_completed'), isNull,
-        reason: '可备份项未出现在备份里时按恢复处理，回到默认');
-    expect(AppState.I.dimCompleted, isTrue);
-    expect(sp.getString('direct_cookies_jwxt'), 'keep-me',
-        reason: '敏感键不在备份/清理范围，保持本机现状');
+    expect(sp.getBool('dim_completed'), isFalse, reason: '备份里的设置按恢复写回');
+    expect(AppState.I.dimCompleted, isFalse);
+    expect(
+      sp.getString('direct_cookies_jwxt'),
+      'keep-me',
+      reason: '敏感键不在备份/清理范围，保持本机现状',
+    );
   });
 
   test('文件名与摘要可读', () {
-    expect(BackupService.fileName(DateTime(2026, 11, 13)), 'antisit-backup-2026-11-13.json');
+    expect(
+      BackupService.fileName(DateTime(2026, 11, 13)),
+      'antisit-backup-2026-11-13.json',
+    );
     final preview = BackupPreview(
       exportedAt: '2026-11-13T08:00:00.000Z',
       appVersion: '1.33.0+155',
-      values: const {
-        'campus_timetable': '{"semesters":{"a":{},"b":{}}}',
-      },
+      values: const {'campus_timetable': '{"semesters":{"a":{},"b":{}}}'},
     );
     expect(preview.semesterCount, 2);
     expect(preview.summary, contains('2 个学期课表'));
