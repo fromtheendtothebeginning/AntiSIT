@@ -31,6 +31,34 @@ class NavSkin {
   final Color inkActive; // 选中项的图标 / 文字。
   final Color inkIdle; // 未选中项的图标 / 文字。
 
+  /// 按 [opacity] 缩放「面 / 滑块 / 描边」的 alpha（字色不动）。
+  ///
+  /// 底栏可选「更透一点」：只有面与块变透、字保持原样，才不会调低不透明度就把
+  /// 未选中项一起调没。0.3 是下限（再透，压在浅色课格上就分不清面在哪）；
+  /// 1.0 = 原样（与色板完全一致）。
+  NavSkin withOpacity(double opacity) {
+    final a = opacity.clamp(0.30, 1.0);
+    if ((a - 1).abs() < 0.0001) return this;
+    Color f(Color c) => c.withValues(alpha: c.a * a);
+    // 顶部高光是不透明合成色（本意就是「压在上面那一层」），按同一比例淡出，
+    // 否则面变透了、顶上那条仍然实心，看起来像一条亮边。
+    Color top(Color c) => Color.lerp(
+      c.withValues(alpha: 1),
+      face,
+      a,
+    )!.withValues(alpha: c.a * a);
+    return NavSkin(
+      face: f(face),
+      faceTop: top(faceTop),
+      thumb: f(thumb),
+      thumbTop: f(thumbTop),
+      border: f(border),
+      thumbBorder: f(thumbBorder),
+      inkActive: inkActive,
+      inkIdle: inkIdle,
+    );
+  }
+
   /// 两档之间按 [t] 插值（「外观」滑块拖动时的实时预览用）。
   static NavSkin lerp(NavSkin a, NavSkin b, double t) {
     if (t <= 0) return a;

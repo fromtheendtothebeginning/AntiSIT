@@ -66,6 +66,12 @@ class AppState extends ChangeNotifier {
   /// 顶栏是否用「悬浮玻璃」样式：开 = 顶栏浮在内容上，靠近它的内容被模糊。
   bool glassTopBar = true;
 
+  /// 底部导航栏的不透明度（0.30–1.00）：1 = 色板原样（最实），越小越透（看得到底下内容）。
+  ///
+  /// 只缩放「面 / 滑块 / 描边」的 alpha，字色不跟着变：调到最透时字仍然读得清，
+  /// 不会出现「越滑越看不清」那种只有单一令牌管不到的情况。
+  double navOpacity = 1.0;
+
   /// 启动动画开关：关 = 直接进主页，不播开机那几秒的 logo 装配。
   ///
   /// 名字写全（boot / startup）而不是 `animation`：以后再加别的动画开关时
@@ -115,6 +121,7 @@ class AppState extends ChangeNotifier {
       orElse: () => PredictiveBackStyle.slide,
     );
     glassTopBar = sp.getBool('glass_top_bar') ?? true;
+    navOpacity = ((sp.getDouble('nav_opacity') ?? 1.0).clamp(0.30, 1.0));
     bootAnimation = sp.getBool('boot_animation') ?? true;
     autoRefreshTools = sp.getBool('tool_auto_refresh') ?? true;
     ecardRefreshSeconds = (sp.getInt('ecard_refresh_seconds') ?? 10).clamp(
@@ -188,6 +195,7 @@ class AppState extends ChangeNotifier {
     await sp.setBool('predictive_back', predictiveBack);
     await sp.setString('predictive_back_style', predictiveBackStyle.name);
     await sp.setBool('glass_top_bar', glassTopBar);
+    await sp.setDouble('nav_opacity', navOpacity);
     await sp.setBool('boot_animation', bootAnimation);
     await sp.setBool('tool_auto_refresh', autoRefreshTools);
     await sp.setInt('ecard_refresh_seconds', ecardRefreshSeconds);
@@ -349,6 +357,15 @@ class AppState extends ChangeNotifier {
   Future<void> setGlassTopBar(bool v) async {
     if (glassTopBar == v) return;
     glassTopBar = v;
+    await _persist();
+    notifyListeners();
+  }
+
+  /// 底栏不透明度：限制在 0.30–1.00（再透字就压不住了）。
+  Future<void> setNavOpacity(double v) async {
+    final q = (v.clamp(0.30, 1.0) * 100).round() / 100; // 1% 一步
+    if ((navOpacity - q).abs() < 0.0001) return;
+    navOpacity = q;
     await _persist();
     notifyListeners();
   }

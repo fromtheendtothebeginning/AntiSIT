@@ -255,6 +255,52 @@ class _AppearanceSettingsPageState extends State<AppearanceSettingsPage> {
                 ],
                 const SizedBox(height: 10),
                 AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.gradient_rounded,
+                            size: 20,
+                            color: SemColors.textSecondary,
+                          ),
+                          const SizedBox(width: 10),
+                          const Text(
+                            '底部导航栏不透明度',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '${(st.navOpacity * 100).round()}%',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: SemColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        '越低越透，底下的课表 / 卡片会透上来；文字颜色不跟着变，调到最透也读得清',
+                        style: TextStyle(fontSize: 12, height: 1.5),
+                      ),
+                      Slider(
+                        value: st.navOpacity,
+                        min: 0.30,
+                        max: 1.00,
+                        divisions: 70,
+                        label: '${(st.navOpacity * 100).round()}%',
+                        onChanged: (v) => st.setNavOpacity(v),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                AppCard(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: SwitchListTile(
                     secondary: const Icon(Icons.movie_filter_outlined),

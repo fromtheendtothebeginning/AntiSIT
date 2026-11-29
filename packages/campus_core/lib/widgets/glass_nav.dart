@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
+import '../app_state.dart';
 import 'theme_palette.dart';
 
 /// 底栏条目：普通态 / 激活态图标 + 标签。
@@ -105,12 +106,13 @@ class _GlassNavBarState extends State<GlassNavBar>
   @override
   Widget build(BuildContext context) {
     final n = widget.items.length;
-    return ValueListenableBuilder<GlassPalette>(
-      // 配色不是 const：换主题 / 切深浅色时必须重建（以前写死 SemColors 的取值，
-      // 页面重建时会被跳过，深浅色切换后底栏还停在旧色）。
-      valueListenable: SemColors.palette,
-      builder: (context, palette, _) {
-        final skin = palette.nav;
+    // 色板 + 不透明度都要跟着变：换主题 / 切深浅色 / 拖不透明度滑块都重建。
+    return ListenableBuilder(
+      listenable: Listenable.merge([SemColors.palette, AppState.I]),
+      builder: (context, _) {
+        final palette = SemColors.p;
+        // 用户可调的不透明度（0.30–1.00）只淡「面 / 滑块 / 描边」，字色保持原样。
+        final skin = palette.nav.withOpacity(AppState.I.navOpacity);
         return SafeArea(
           top: false,
           child: Padding(
