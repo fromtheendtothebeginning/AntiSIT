@@ -116,6 +116,38 @@ void main() {
       reason: '这些包有文案表却没声明资产，运行时读不到（会退回 key）：\n${bad.join('\n')}',
     );
   });
+
+
+  test('每个有文案表的包都有加载时机（自己 init，或被启动期预加载覆盖）', () {
+    // 文案表躺在包里不等于界面上读得到：要么插件自己在 init() 里 load，
+    // 要么被 PluginRegistry 的启动期预加载按 plugin_folders.json 的清单覆盖。
+    // 主题 / AI 提供商插件没有 init() 调用点，只能走后一条——漏了就是界面露 key。
+    final listed = <String>{};
+    final folders = File('assets/plugin_folders.json');
+    if (folders.existsSync()) {
+      final raw = jsonDecode(folders.readAsStringSync());
+      final fs = raw is Map ? raw['folders'] : null;
+      if (fs is List) {
+        for (final f in fs) {
+          if (f is Map) listed.add('${f['package']}');
+        }
+      }
+    }
+    final orphans = <String>[];
+    for (final e in packages.listSync()) {
+      if (e is! Directory) continue;
+      final pkg = e.path.split(Platform.pathSeparator).last;
+      if (!File('${e.path}/assets/i18n/zh.json').existsSync()) continue;
+      if (listed.contains(pkg)) continue;
+      if (sourceOf(pkg).contains('PluginI18n.load(')) continue;
+      orphans.add(pkg);
+    }
+    expect(
+      orphans,
+      isEmpty,
+      reason: '这些包有文案表却没人读（既不在 plugin_folders.json 里、init() 也没 load）：\n${orphans.join('\n')}',
+    );
+  });
 }
 
 /// 找出 `helper('...')` / `helper("...")` 里的字面量。
