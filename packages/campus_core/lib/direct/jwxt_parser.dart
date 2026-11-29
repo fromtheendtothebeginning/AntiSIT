@@ -32,6 +32,10 @@ List<Map<String, dynamic>> parseJwxtGradeRows(Iterable<Object?> raw) {
       'xqmmc': it['xqmmc'],
       'xnmmc': it['xnmmc'],
       'sfxwkc': it['sfxwkc'],
+      'jxb_id': it['jxb_id'],
+      'xh_id': it['xh_id'],
+      'xnm': it['xnm'],
+      'xqm': it['xqm'],
     });
   }
   return grades;
@@ -149,3 +153,83 @@ List<Map<String, dynamic>> parseJwxtExams(Iterable<Object?> items) {
   }
   return exams;
 }
+
+/// 成绩详情页 `#subtab` 的解析结果：分项（名称 / 权重百分比 / 得分）+ 总评。
+class JwxtGradeDetail {
+  const JwxtGradeDetail({required this.items, this.total, this.forcedFinal});
+
+  /// 每个分项：`{'name': '平时', 'ratio': 30.0, 'score': '100'}`；
+  /// `ratio` 为 null = 该行没有权重（总评行、等级制课程）。
+  final List<Map<String, Object?>> items;
+
+  /// 总评得分（详情页「总评」行；取不到时用列表页的 `cj`）。
+  final String? total;
+
+  /// 「本课程期末强制打分为 否」这类整页提示；取不到为 null。
+  final bool? forcedFinal;
+}
+
+/// 解析成绩详情页：只认 `<table id="subtab">` 里的三列（分项 / 比例 / 成绩）。
+///
+/// 要点（见 docs/jwxt-grade-detail-api.md）：
+/// * 分项名不固定：平时 / 期中 / 期末 / 实验 / 过程 / 加分 / 总评…，所以按「行文本」归类，
+///   不假设列序或固定名称；
+/// * 比例列形如 `30%`，总评行与等级制课程为空；
+/// * 校方关掉分项展示时表格只剩总评一行——这种情况要能正常返回，不能当成解析失败。
+JwxtGradeDetail? parseJwxtGradeDetail(String html) {
+  final table = RegExp(
+    r'<table[^>]*id="?subtab"?[^>]*>(.*?)</table>',
+    dotAll: true,
+    caseSensitive: false,
+  ).firstMatch(html);
+  if (table == null) return null;
+
+  final items = <Map<String, Object?>>[];
+  String? total;
+  for (final row in RegExp(r'<tr[^>]*>(.*?)</tr>', dotAll: true, caseSensitive: false)
+      .allMatches(table.group(1)!)) {
+    final cells = [
+      for (final c in RegExp(r'<td[^>]*>(.*?)</td>', dotAll: true, caseSensitive: false)
+          .allMatches(row.group(1)!))
+        _htmlText(c.group(1)!),
+    ];
+    // 表头行（成绩分项 / 成绩分项比例 / 成绩）也会是三个 td，按「比例列必须是数字%」排除。
+    if (cells.length < 3) continue;
+    final name = cells[0];
+    if (name.isEmpty) continue;
+    final ratio = _percent(cells[1]);
+    final score = cells[2];
+    if (name == '成绩分项') continue;
+    if (name.contains('总评') || name.contains('总成绩')) {
+      total = score.isEmpty ? total : score;
+      continue;
+    }
+    items.add({'name': name, 'ratio': ratio, 'score': score});
+  }
+
+  final forced = RegExp(
+    r'期末强制打分(?:为|是)?\s*(是|否)',
+  ).firstMatch(_htmlText(html));
+  return JwxtGradeDetail(
+    items: items,
+    total: total,
+    forcedFinal: forced == null ? null : forced.group(1) == '是',
+  );
+}
+
+/// `30%` → 30.0；空 / 非数字 → null。
+double? _percent(String raw) {
+  final m = RegExp(r'([0-9]+(?:\.[0-9]+)?)\s*%').firstMatch(raw);
+  return m == null ? null : double.tryParse(m.group(1)!);
+}
+
+/// 去标签、解实体、压空白（详情页的单元格里可能嵌 `<font>` / `&nbsp;`）。
+String _htmlText(String html) => html
+    .replaceAll(RegExp(r'<[^>]+>'), ' ')
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll('&amp;', '&')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();

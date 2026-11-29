@@ -61,6 +61,10 @@ Map<String, Object?> _grade(String kcmc, String cj, String xf, String lb, String
       'kcmc': kcmc, 'cj': cj, 'xf': xf, 'jd': '', 'xfjd': '',
       'kclbmc': lb, 'kcxzmc': '主修', 'khfsmc': fs,
       'xqmmc': xqmmc, 'xnmmc': xnmmc, 'sfxwkc': '否', 'xnm': xnm, 'xqm': xqm,
+      // 真实正方列表接口也带这两个内部 ID：成绩详情页（平时/期中/期末）要拿它们查。
+      // 模拟服务缺了这两列，客户端就只查到总评、测不出「分项拿不到」与「拿得到」的差别。
+      'jxb_id': 'mock-jxb-${kcmc.hashCode}',
+      'xh_id': 'mock-xh-25110001',
     };
 
 /// 两个学期的成绩：xnm/xqm 传空时返回全部，客户端据此生成学期列表。

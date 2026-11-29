@@ -358,6 +358,60 @@ class JwxtClient {
   /// 分页兜底上限：学校不返回 totalResult 时靠「短页」结束，这里防止异常时无限拉取。
   static const int _gradesMaxPages = 30;
 
+  /// 一门课的成绩分项（平时 / 期中 / 期末各自的比例与得分）。
+  ///
+  /// 正方只在**成绩详情页**给分项，列表页只有总评，所以这里必须另开一次请求。
+  /// 参数直接取成绩行的四个字段（列表页已经带回来了，见 [parseJwxtGradeRows]）。
+  ///
+  /// 返回 {'items': [{name, ratio, score}], 'total': '99', 'forcedFinal': bool?}。
+  /// 页面结构改版导致解析不了时返回空 items（不是抛错）：分项只是锦上添花，
+  /// 拿不到也该能看到总评，不能因为详情页挂了就整页报错。
+  Future<Map<String, dynamic>> gradeDetail(
+    Map<String, dynamic> grade, {
+    String kcmc = '',
+  }) async {
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
+    final jxbId = '${grade['jxb_id'] ?? ''}'.trim();
+    final xhId = '${grade['xh_id'] ?? ''}'.trim();
+    final xnm = '${grade['xnm'] ?? ''}'.trim();
+    final xqm = '${grade['xqm'] ?? ''}'.trim();
+    final name = kcmc.isNotEmpty ? kcmc : '${grade['kcmc'] ?? ''}'.trim();
+    if (jxbId.isEmpty || xhId.isEmpty) {
+      // 列表页没给内部 ID（老版本 / 别的院校）：分项无从查起，交给页面显示总评。
+      return {'items': const <Map<String, dynamic>>[], 'total': grade['cj']};
+    }
+    // gnmkdm 与 layout **不能省**：缺了会回 911 + 一段登录态 JSON，拿不到页面。
+    final uri = Uri.parse('$_jwglxt/cjcx/cjcx_cxCjxqGjh.html').replace(
+      queryParameters: {
+        'gnmkdm': 'N305005',
+        'layout': 'default',
+        'jxb_id': jxbId,
+        'xnm': xnm,
+        'xqm': xqm,
+        'xh_id': xhId,
+        'kcmc': name,
+      },
+    );
+    final resp = await _http.get(
+      uri.toString(),
+      headers: {
+        'Referer':
+            '$base/jwglxt/cjcx/cjcx_cxDgXscj.html?gnmkdm=N305005&layout=default',
+      },
+      redirect: false,
+    );
+    if (_deadSession(resp)) _sessionLost();
+    final detail = parseJwxtGradeDetail(resp.text);
+    if (detail == null) {
+      return {'items': const <Map<String, dynamic>>[], 'total': grade['cj']};
+    }
+    return {
+      'items': detail.items,
+      'total': detail.total ?? '${grade['cj'] ?? ''}',
+      if (detail.forcedFinal != null) 'forcedFinal': detail.forcedFinal,
+    };
+  }
+
   /// 查询某周课表：courses + 该周日期安排 + 学期名/年级（nj 用于「大一上~大四下」锚定）。
   Future<Map<String, dynamic>> kbcx(
     String studentId,

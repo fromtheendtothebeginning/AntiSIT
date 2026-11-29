@@ -112,6 +112,19 @@ extension MockCampusJwxtRoutes on MockCampusServer {
         final items = from >= all.length ? const [] : all.skip(from).take(size).toList();
         return _json(res, {'items': items, 'totalResult': '${all.length}'});
 
+      // 成绩详情页（平时 / 期中 / 期末的比例与得分）：真实正方是 HTML 的 #subtab 表。
+      case '/jwglxt/cjcx/cjcx_cxCjxqGjh.html':
+        if (!s.jwxt) return _jwxtExpired(res);
+        debugLastGradeDetailQuery = Map<String, String>.from(req.uri.queryParameters);
+        // 缺 gnmkdm / layout 时真实服务端会回 911 + 登录态 JSON：这里照做，
+        // 好让「补 query」这条纪律能被测出来。
+        if ((req.uri.queryParameters['gnmkdm'] ?? '').isEmpty) {
+          return _json(res, {'totalResult': '0', 'userModel': {'usable': false}});
+        }
+        return _html(res, debugGradeDetailHtml ?? _gradeDetailHtml(
+          req.uri.queryParameters['kcmc'] ?? '课程',
+        ));
+
       case '/jwglxt/kbcx/xskbcxMobile_cxXsKb.html':
         if (!s.jwxt) return _jwxtExpired(res);
         final zs = int.tryParse(form['zs'] ?? '') ?? 1;
@@ -317,6 +330,29 @@ extension MockCampusJwxtRoutes on MockCampusServer {
         return _json(res, {'tmpList': _selectedCourses});
     }
     _text(res, 404, 'mock: 未实现的教务路径 $path', 'text/plain; charset=utf-8');
+  }
+
+  /// 成绩详情页样例：平时 30% / 期中 20% / 期末 50%，总评按课程名散列造。
+  String _gradeDetailHtml(String kcmc) {
+    final h = kcmc.hashCode.abs();
+    final usual = 88 + (h % 10);
+    final mid = 82 + ((h ~/ 7) % 14);
+    final fin = 78 + ((h ~/ 13) % 20);
+    final total = (usual * 0.3 + mid * 0.2 + fin * 0.5).round();
+    return '''
+<html><body>
+<h5><span class="red2">$kcmc</span></h5>
+<table id="subtab">
+  <thead><tr><td>成绩分项</td><td>成绩分项比例</td><td>成绩</td></tr></thead>
+  <tbody>
+    <tr><td>平时</td><td>30%</td><td>$usual</td></tr>
+    <tr><td>期中</td><td>20%</td><td>$mid</td></tr>
+    <tr><td>期末</td><td>50%</td><td>$fin</td></tr>
+    <tr><td>总评</td><td></td><td>$total</td></tr>
+  </tbody>
+</table>
+<span class="bigger-120">本课程期末强制打分为 否</span>
+</body></html>''';
   }
 
   String get _loginPageHtml => debugJwxtNoSsoEntry ? _jwxtLoginPageNoSso : _jwxtLoginPage;

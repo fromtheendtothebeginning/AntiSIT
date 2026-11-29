@@ -392,6 +392,26 @@ class ApiClient {
           tunnel: true,
         );
 
+  /// 一门课的成绩分项（平时 / 期中 / 期末各自的权重与得分）。
+  ///
+  /// 直连模式走正方成绩详情页（列表页只有总评）；服务器模式走同名开放接口。
+  /// 分项属于「锦上添花」：拿不到不该挡住看总评，所以失败交给页面降级显示。
+  Future<Map<String, dynamic>> gradeDetail(Map<String, dynamic> grade) =>
+      _useDirect
+      ? CampusDirect.I.gradeDetail(grade)
+      : _call(
+          'GET',
+          '/api/campus-open/grades/detail',
+          query: {
+            'jxb_id': '${grade['jxb_id'] ?? ''}',
+            'xh_id': '${grade['xh_id'] ?? ''}',
+            'xnm': '${grade['xnm'] ?? ''}',
+            'xqm': '${grade['xqm'] ?? ''}',
+            'kcmc': '${grade['kcmc'] ?? ''}',
+          },
+          tunnel: true,
+        );
+
   Future<Map<String, dynamic>> activities() => _useDirect
       ? CampusDirect.I.activities()
       : _call('GET', '/api/campus-open/activities', tunnel: true);

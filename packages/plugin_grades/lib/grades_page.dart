@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'gpa_calculator_page.dart';
+import 'grade_detail_sheet.dart';
+import 'grades_plugin.dart';
 import 'grades_text.dart';
 
 /// 成绩查询页：先读本机缓存立即展示，再按设置后台刷新。
@@ -208,12 +210,14 @@ class _GradesPageState extends State<GradesPage> {
             context,
             title: Text(gr('page.title')),
             actions: [
-              // 绩点计算器：按当前列表挑课 / 按类别与学期批量选，算加权绩点
-              IconButton(
-                tooltip: gr('page.calculator'),
-                onPressed: _all.isEmpty ? null : _openGpaCalculator,
-                icon: const Icon(Icons.calculate_outlined),
-              ),
+              // 绩点计算器：按当前列表挑课 / 按类别与学期批量选，算加权绩点。
+              // 只在计算器插件启用时出现——它依附于成绩单，停用后这里就不该留一个死入口。
+              if (PluginRegistry.I.isEnabled(GpaCalculatorPlugin.pluginId))
+                IconButton(
+                  tooltip: gr('page.calculator'),
+                  onPressed: _all.isEmpty ? null : _openGpaCalculator,
+                  icon: const Icon(Icons.calculate_outlined),
+                ),
             ],
           ),
           body: GlassFadedBody(
@@ -303,68 +307,74 @@ class _GradesPageState extends State<GradesPage> {
                     ),
                     const SizedBox(height: 2),
                     for (final g in list)
-                      Card(
-                        elevation: 0,
-                        margin: const EdgeInsets.only(bottom: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(color: SemColors.border),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
+                      GestureDetector(
+                        // 点一门课 → 底部弹层给出平时 / 期中 / 期末的比例与得分
+                        // （分项只在正方成绩详情页里，列表页只有总评，所以按点击现拉）。
+                        onTap: () => showGradeDetail(context, g),
+                        child: Card(
+                          elevation: 0,
+                          margin: const EdgeInsets.only(bottom: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            side: BorderSide(color: SemColors.border),
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${g['kcmc']}',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          color: SemColors.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: [
+                                          for (final tag in gradeTags(g))
+                                            _chip(tag),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
                                     Text(
-                                      '${g['kcmc']}',
+                                      '${g['cj']}',
                                       style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        color: SemColors.textPrimary,
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.bold,
+                                        color: SemColors.accent,
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 4,
-                                      children: [
-                                        for (final tag in gradeTags(g))
-                                          _chip(tag),
-                                      ],
+                                    Text(
+                                      gr('page.creditAndPoint', [
+                                        '${g['xf']}',
+                                        '${g['jd']}',
+                                      ]),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: SemColors.textMuted,
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              const SizedBox(width: 10),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    '${g['cj']}',
-                                    style: TextStyle(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.bold,
-                                      color: SemColors.accent,
-                                    ),
-                                  ),
-                                  Text(
-                                    gr('page.creditAndPoint', [
-                                      '${g['xf']}',
-                                      '${g['jd']}',
-                                    ]),
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: SemColors.textMuted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),

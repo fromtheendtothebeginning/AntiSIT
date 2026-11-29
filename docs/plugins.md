@@ -145,7 +145,7 @@ packages/plugin_timetable/
 | `plugin_score` | `score` | `network`、`tools` | — | — | ✓ | 工具卡片 + 卡面预取 + 启动初始化 |
 | `plugin_exams` | `exams` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_grades` | `grades` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
-| `plugin_grades` | `gpa_calculator` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
+| `plugin_grades` | `gpa_calculator` | `network`、`grades` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_academic` | `academic` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_course_select` | `course_select` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_timetable` | `timetable` | `network` | `ai`、`reminder` | `ai`、`reminder` | ✓ | 底栏页 + 设置条目 + 启动初始化 |
@@ -188,9 +188,14 @@ packages/plugin_timetable/
   `timetableSettingsTiles` 贡献「上课提醒」那两行。入口两处——课表页右上角菜单、
   「我的 → 设置 → 课程表设置」——进的是同一页；两处宿主共用一套排序（`settingsOrder`）。
 - `score` 的工具卡片顺带缓存学籍给「我的」页；`tools` 的底栏页在没有工具启用时自动隐藏。
-- `plugin_grades` 一个文件夹贡献两个 id：`grades`（成绩单，成绩页右上角有「绩点计算器」入口）
-  与 `gpa_calculator`（绩点计算器，独立工具卡片、可单独停用）。计算器**自己拉全部学期成绩**
+- `plugin_grades` 一个文件夹贡献两个 id：`grades`（成绩单）与 `gpa_calculator`（绩点计算器）。
+  **计算器依附于成绩单**（硬依赖 `grades`）：工具宫格里没有它的卡片，入口只有成绩单页
+  右上角那个图标，成绩单停用它就跟着停用、入口也一起消失。计算器**自己拉全部学期成绩**
   （与成绩单页当前的学期筛选无关），别再把它接回「只算成绩页那一批」。
+- 成绩单上点任意一门课 → 底部弹层给出**平时 / 期中 / 期末的比例与得分**（+ 总评）。
+  数据来自正方成绩详情页 `cjcx_cxCjxqGjh.html` 的 `#subtab`（见 `docs/jwxt-grade-detail-api.md`）：
+  列表接口只给总评，所以分项是按点击现拉的，不预热全部课程。直连与服务器模式各有一条同名接口
+  （`JwxtClient.gradeDetail` / `/api/campus-open/grades/detail`）。
 - `evaluate` 的工具卡片是原生界面（不内嵌 WebView）：一键给全部老师同分，再逐条确认提交。
 - `reminder` 的「上课提醒」开关带一行自检摘要，详情与引导在二级页 `ReminderGuidePage`
   （通知权限 / 精确闹钟 / 省电策略，一键跳系统设置），启动时还负责排期。

@@ -163,6 +163,9 @@ abstract final class PluginIds {
   /// 风险提醒：付款码 / 电费充值前面的拦截闸。
   static const risk = 'risk';
   static const tools = 'tools';
+
+  /// 成绩单：按学期查成绩；绩点计算器挂在它下面（进入点只有它右上角那张图标）。
+  static const grades = 'grades';
   static const webview = 'webview';
 
   /// 学生评教助手：内嵌教务评教页，一键同分 / 逐项调分。

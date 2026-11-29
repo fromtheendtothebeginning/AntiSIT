@@ -152,10 +152,16 @@ void main() {
       final gpa = pluginBundle.features.firstWhere(
         (f) => f.id == GpaCalculatorPlugin.pluginId,
       );
+      // 依附于成绩单：工具宫格里**没有**它的卡片，入口只在成绩单页右上角。
       expect(
-        gpa.tools(PluginRegistry.I).map((t) => t.title),
-        contains('绩点计算器'),
-        reason: '要出现在工具宫格里，插件管理页才会列出这张卡片',
+        gpa.tools(PluginRegistry.I),
+        isEmpty,
+        reason: '绩点计算器不是独立工具卡片，工具页不该出现第二张「绩点计算器」',
+      );
+      expect(
+        gpa.dependencies,
+        contains('grades'),
+        reason: '成绩单被停用时它要跟着停用',
       );
     });
 

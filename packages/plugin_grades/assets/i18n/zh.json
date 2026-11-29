@@ -46,5 +46,21 @@
   },
   "gpa": {
     "unknownTerm": "未知学期"
+  },
+  "detail": {
+    "title": "成绩详情",
+    "subtitle": "平时 / 期中 / 期末各自的权重与得分",
+    "itemHeader": "分项",
+    "ratioHeader": "占比",
+    "scoreHeader": "得分",
+    "total": "总评",
+    "weighted": "贡献 {0}",
+    "noItems": "学校没有公开这门课的分项成绩（只给了总评 {0}）",
+    "noIds": "这门课没有可用于查询分项的内部编号，只能看总评 {0}",
+    "loadFailed": "分项成绩加载失败",
+    "retry": "重新加载",
+    "forcedFinal": "本课程期末强制打分",
+    "noRatio": "—",
+    "formula": "总评 = Σ(分项得分 × 占比)，学校给出的比例与得分原样展示。"
   }
 }

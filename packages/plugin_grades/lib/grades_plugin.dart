@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'gpa_calculator_page.dart';
 import 'grades_page.dart';
 import 'grades_text.dart';
 import 'package:campus_core/campus_core.dart';
@@ -40,11 +39,14 @@ class GradesPlugin extends FeaturePlugin {
   ];
 }
 
-/// 绩点计算器：单独一张工具卡片，插件管理里能单独启停。
+/// 绩点计算器：**依附于成绩单**的插件，入口只有成绩单页右上角那一个图标。
 ///
-/// 与成绩单**拆开**而不是塞进同一个工具列表，是因为它不只算成绩页那一批：
-/// 独立插件打开时自己拉「全部学期」成绩（见 [GpaCalculatorPage]），
-/// 从成绩单页右上角进来时才带上当前那批。
+/// 不是工具卡片的子组件（工具页宫格不出现它），也不是独立入口：
+/// 想在工具页算绩点，应该先从成绩单进去——计算器算的就是成绩单那批课，
+/// 拆成两张卡片会让人以为两者数据不是一回事。
+///
+/// 依赖里写 [PluginIds.grades]：成绩单被停用时它跟着停用，
+/// 成绩单页上的入口也只在它启用时才出现。
 class GpaCalculatorPlugin extends FeaturePlugin {
   const GpaCalculatorPlugin();
 
@@ -57,7 +59,7 @@ class GpaCalculatorPlugin extends FeaturePlugin {
   @override
   String get description => gr('plugin.calcDescription');
   @override
-  List<String> get dependencies => const [PluginIds.network, PluginIds.tools];
+  List<String> get dependencies => const [PluginIds.network, PluginIds.grades];
 
   @override
   Future<void> init() async {
@@ -67,16 +69,7 @@ class GpaCalculatorPlugin extends FeaturePlugin {
     ]);
   }
 
-  @override
-  List<PluginTool> tools(PluginRegistry registry) => [
-    PluginTool(
-      icon: Icons.calculate_outlined,
-      color: Colors.teal,
-      title: gr('calc.toolTitle'),
-      subtitle: () => gr('calc.toolSubtitle'),
-      open: () => const GpaCalculatorPage(),
-    ),
-  ];
+  // 没有 tools()：入口只有成绩单页右上角，工具宫格里不出现它。
 }
 
 /// 插件包入口：tool/gen_plugins.dart 按包名登记；--dart-define=EXCLUDE_GRADES=true 时整包被摇掉。

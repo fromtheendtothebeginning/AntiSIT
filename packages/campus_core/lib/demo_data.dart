@@ -35,6 +35,11 @@ class DemoData {
         return {'ok': true, 'data': demoScore};
       case '/api/campus-open/grades':
         return {'ok': true, 'data': demoGrades(query: query)};
+      case '/api/campus-open/grades/detail':
+        return {
+          'ok': true,
+          'data': demoGradeDetail((query?['kcmc'] ?? '').trim()),
+        };
       case '/api/campus-open/academic':
         return {'ok': true, 'data': demoAcademic()};
       case '/api/campus-open/activities':

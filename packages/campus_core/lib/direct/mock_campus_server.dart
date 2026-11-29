@@ -62,6 +62,13 @@ class MockCampusServer {
   /// 测试用：替换教务成绩单（造多页数据验证分页）。null = 内置样例成绩。
   List<Map<String, Object?>>? debugGrades;
 
+  /// 测试用：替换成绩详情页 HTML（造「只有总评 / 没有 #subtab」等变体）。
+  /// null = 按课程名生成一份平时 30% / 期中 20% / 期末 50% 的样例。
+  String? debugGradeDetailHtml;
+
+  /// 测试用：最近一次成绩详情请求的 query（验证 gnmkdm / layout 有没有带上）。
+  Map<String, String>? debugLastGradeDetailQuery;
+
   /// 测试用：替换学业情况首页 HTML（造「页面改版 / 学校报错 / 缺统计」等变体）。
   /// null = 内置样例页面。
   String? debugAcademicIndexHtml;

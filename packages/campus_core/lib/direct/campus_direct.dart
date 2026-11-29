@@ -445,6 +445,13 @@ class CampusDirect {
         return {'ok': true, 'data': data};
       }, _ensureJwxt);
 
+  /// 一门课的成绩分项（平时 / 期中 / 期末的比例与得分）。参数取自成绩行。
+  Future<Map<String, dynamic>> gradeDetail(Map<String, dynamic> grade) =>
+      _withRelogin(() async {
+        await _ensureJwxt();
+        return {'ok': true, 'data': await _jwxt!.gradeDetail(grade)};
+      }, _ensureJwxt);
+
   Future<Map<String, dynamic>> timetableWeek(String xnm, String xqm, int zs) =>
       _withRelogin(() async {
         await _ensureJwxt();

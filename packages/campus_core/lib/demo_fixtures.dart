@@ -79,10 +79,43 @@ List<Map<String, dynamic>> get _grades25 => [
   _g('中国近现代史纲要', '92', '2.0', 4.2, '必修', '考查', '2025-2026学年', '第一学期'),
 ];
 
-Map<String, dynamic> _g(String kcmc, String cj, String xf, num jd, String lb, String fs, String xn, String xq) => {
-  'kcmc': kcmc, 'cj': cj, 'xf': xf, 'jd': jd, 'xfjd': jd * (double.tryParse(xf) ?? 0),
-  'kclbmc': lb, 'kcxzmc': '主修', 'khfsmc': fs, 'xqmmc': '奉贤校区', 'xnmmc': xn, 'sfxwkc': '否',
-};
+/// 演示成绩行。
+///
+/// 除总评外还要给**成绩详情要用的内部字段**（jxb_id / xh_id / xnm / xqm）：
+/// 演示模式下点开某门课看「平时 / 期中 / 期末」时，靠这四个去取假的分项数据。
+Map<String, dynamic> _g(String kcmc, String cj, String xf, num jd, String lb, String fs, String xn, String xq) {
+  final xnm = RegExp(r'^([0-9]{4})').firstMatch(xn)?.group(1) ?? '';
+  return {
+    'kcmc': kcmc, 'cj': cj, 'xf': xf, 'jd': jd, 'xfjd': jd * (double.tryParse(xf) ?? 0),
+    'kclbmc': lb, 'kcxzmc': '主修', 'khfsmc': fs,
+    // 学期名必须是「第一学期 / 第二学期」：以前这里错填成校区名，
+    // 于是「按学期筛选」在演示模式下永远不生效（xqmmc 里根本没有「第二」）。
+    'xqmmc': xq, 'xnmmc': xn, 'sfxwkc': '否',
+    'xnm': xnm, 'xqm': xq == '第二学期' ? '12' : '3',
+    // 演示用的内部 ID：真实数据由正方返回，这里造两个稳定值供详情接口查。
+    'jxb_id': 'demo-jxb-${kcmc.hashCode}', 'xh_id': 'demo-xh-25110001',
+  };
+}
+
+/// 演示「成绩分项」：按课程名给一份造得出来的平时 / 期中 / 期末，
+/// 让演示模式点开课程也能看到详情页长什么样（真实数据来自正方详情页）。
+Map<String, dynamic> demoGradeDetail(String kcmc) {
+  // 用课程名散列造分数，同一门课每次进来看都一样（不要每次刷新都变）。
+  final h = kcmc.hashCode.abs();
+  final usual = 88 + (h % 10);
+  final mid = 82 + ((h ~/ 7) % 14);
+  final fin = 78 + ((h ~/ 13) % 20);
+  final total = (usual * 0.3 + mid * 0.2 + fin * 0.5).round();
+  return {
+    'items': [
+      {'name': '平时', 'ratio': 30.0, 'score': '$usual'},
+      {'name': '期中', 'ratio': 20.0, 'score': '$mid'},
+      {'name': '期末', 'ratio': 50.0, 'score': '$fin'},
+    ],
+    'total': '$total',
+    'forcedFinal': false,
+  };
+}
 
 /// 演示「我的报名」：两条已报名活动。
 List<Map<String, dynamic>> demoSignedActivities() {
