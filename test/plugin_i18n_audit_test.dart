@@ -19,6 +19,12 @@ void main() {
   /// 带文案表的包：包名 → 拍平后的 key 集合。
   Map<String, Set<String>> loadTables() {
     final out = <String, Set<String>>{};
+    // 宿主自己也算一个包：文案表在 assets/i18n/zh.json。
+    if (File('assets/i18n/zh.json').existsSync()) {
+      final keys = <String>{};
+      _collect(jsonDecode(File('assets/i18n/zh.json').readAsStringSync()), '', keys);
+      out['campus_service'] = keys;
+    }
     for (final e in packages.listSync()) {
       if (e is! Directory) continue;
       final pkg = e.path.split(Platform.pathSeparator).last;
@@ -33,6 +39,18 @@ void main() {
 
   /// 某个包 lib/ 下所有 dart 源码拼起来。
   String sourceOf(String pkg) {
+    if (pkg == 'campus_service') {
+      final buf = StringBuffer();
+      final root = Directory('lib');
+      if (root.existsSync()) {
+        for (final f in root.listSync(recursive: true)) {
+          if (f is File && f.path.endsWith('.dart')) {
+            buf.writeAll(f.readAsLinesSync(), '\n');
+          }
+        }
+      }
+      return buf.toString();
+    }
     final dir = Directory('packages/$pkg/lib');
     if (!dir.existsSync()) return '';
     final buf = StringBuffer();

@@ -23,11 +23,20 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
       .whereType<Directory>()
       .map((d) => d.path.split(Platform.pathSeparator).last)
       .where((p) => File('packages/$p/assets/i18n/zh.json').existsSync());
-  for (final p in packages) {
-    final raw = jsonDecode(
-      File('packages/$p/assets/i18n/zh.json').readAsStringSync(),
-    );
-    PluginI18n.install(p, _flatten(raw, ''));
+  // 宿主自己也算一个「包」：它的文案表在 assets/i18n/zh.json（包名 campus_service）。
+  const hostPackage = 'campus_service';
+  final tables = <String, File>{
+    for (final p in packages) p: File('packages/$p/assets/i18n/zh.json'),
+    if (File('assets/i18n/zh.json').existsSync())
+      hostPackage: File('assets/i18n/zh.json'),
+  };
+  for (final e in tables.entries) {
+    final raw = jsonDecode(e.value.readAsStringSync());
+    PluginI18n.install(e.key, _flatten(raw, ''));
+  }
+  if (File('assets/config.json').existsSync()) {
+    final raw = jsonDecode(File('assets/config.json').readAsStringSync());
+    PluginConfig.install(hostPackage, _flattenConfig(raw, ''));
   }
   // 可调参数同理：插件用 assets/config.json 里的值，测试里也得先装进来。
   for (final p in packages) {
