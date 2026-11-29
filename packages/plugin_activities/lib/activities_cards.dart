@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'activities_text.dart';
+
 import 'activities_state.dart';
 
 /// 一行灰色元信息（单行省略）。
@@ -55,7 +57,7 @@ class ActivityMarketCard extends StatelessWidget {
               children: [
                 Capsule(marketStateText(a), color: marketStateColor(a)),
                 if (a['backfill'] as bool? ?? false)
-                  Capsule('事后补录', color: SemColors.info),
+                  Capsule(act('card.later'), color: SemColors.info),
                 if (campusTagOf(a).isNotEmpty) Capsule(campusTagOf(a)),
               ],
             ),
@@ -78,11 +80,17 @@ class ActivityMarketCard extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 6),
-            MetaRow('主办：${a['host']}  ·  名额：${a['quota'] ?? '—'}'),
+            MetaRow(act('card.host', [a['host'], a['quota'] ?? '—'])),
             const SizedBox(height: 2),
-            MetaRow('活动时间：${shortTimeText(a['start'])} ~ ${shortTimeText(a['end'])}'),
+            MetaRow(act('card.when', [
+              shortTimeText(a['start']),
+              shortTimeText(a['end']),
+            ])),
             MetaRow(
-              '报名窗口：${shortTimeText(a['bm_start'])} ~ ${shortTimeText(a['bm_end'])}',
+              act('card.signupWindow', [
+                shortTimeText(a['bm_start']),
+                shortTimeText(a['bm_end']),
+              ]),
             ),
           ],
         ),
@@ -111,7 +119,7 @@ class SignedActivityCard extends StatelessWidget {
     final status = '${a['status_text'] ?? ''}'.trim();
     final cat = categoryTextOf(a);
     final statusColor = switch (status) {
-      '已报名' => SemColors.success,
+      '已报名' => SemColors.success, // 服务端给的原文，不翻译
       '报名已满' => SemColors.danger,
       '无需报名' => SemColors.textMuted,
       _ => SemColors.accent,
@@ -144,9 +152,12 @@ class SignedActivityCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            MetaRow('活动时间：${shortTimeText(a['start'])} ~ ${shortTimeText(a['end'])}'),
+            MetaRow(act('card.when', [
+              shortTimeText(a['start']),
+              shortTimeText(a['end']),
+            ])),
             if ('${a['place'] ?? ''}'.trim().isNotEmpty)
-              MetaRow('地点：${a['place']}'),
+              MetaRow(act('card.place', [a['place']])),
           ],
         ),
       ),

@@ -5,6 +5,8 @@ import 'activities_page.dart';
 import 'activity_watch_settings_page.dart';
 import 'package:campus_core/campus_core.dart';
 
+import 'activities_text.dart';
+
 /// 二课活动：报名状态看板、关键词搜索、排序。
 class ActivitiesPlugin extends FeaturePlugin {
   const ActivitiesPlugin();
@@ -14,9 +16,9 @@ class ActivitiesPlugin extends FeaturePlugin {
   @override
   String get id => pluginId;
   @override
-  String get name => '二课活动';
+  String get name => '二课活动'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description => '第二课堂活动：报名状态、时间名额与在线报名';
+  String get description => act('plugin.description');
   @override
   List<String> get dependencies => const [PluginIds.network, PluginIds.tools];
 
@@ -32,11 +34,11 @@ class ActivitiesPlugin extends FeaturePlugin {
   List<Widget> configTiles(BuildContext context, PluginRegistry registry) => [
     ListTile(
       leading: const Icon(Icons.notifications_active_outlined),
-      title: const Text('二课新活动提醒'),
+      title: Text(act('plugin.reminder')),
       subtitle: Text(
         ActivityWatchService.I.enabled
-            ? '已开启 · 选中分类出现新活动时弹通知'
-            : '按分类提醒新的第二课堂活动',
+            ? act('plugin.reminderOn')
+            : act('plugin.reminderDesc'),
         style: const TextStyle(fontSize: 12),
       ),
       trailing: const Icon(Icons.chevron_right),
@@ -51,8 +53,8 @@ class ActivitiesPlugin extends FeaturePlugin {
     PluginTool(
       icon: Icons.local_activity_outlined,
       color: Colors.purple,
-      title: '二课活动',
-      subtitle: () => '第二课堂活动：报名状态、时间名额与在线报名',
+      title: act('plugin.name'),
+      subtitle: () => act('plugin.description'),
       open: () => const ActivitiesPage(),
     ),
   ];

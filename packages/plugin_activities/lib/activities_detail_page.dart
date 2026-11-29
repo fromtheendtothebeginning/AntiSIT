@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'activities_text.dart';
+
 import 'activities_state.dart';
 
 /// 活动详情页：展示学校元信息与报名方式，并提交在线报名。
@@ -68,9 +70,9 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
     } catch (e) {
       if (_data == null || _data!.isEmpty) {
         _err = e is ApiError ? e.message : e.toString();
-        if (mounted) showErr(context, e, title: '活动详情加载失败');
+        if (mounted) showErr(context, e, title: act('detail.loadFailed'));
       } else if (mounted) {
-        showErr(context, e, title: '刷新失败');
+        showErr(context, e, title: act('detail.refreshFailed'));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -81,7 +83,7 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
     Clipboard.setData(ClipboardData(text: value));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('已复制$label：$value'),
+        content: Text(act('detail.copied', [label, value])),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -92,19 +94,18 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('确认报名'),
+        title: Text(act('detail.confirmSignup')),
         content: Text(
-          '「${_data?['name'] ?? ''}」\n\n报名信息由学校系统自动填写，'
-          '提交后进入学校审批流。\n重复提交可能生成多条申请，请勿反复点击。',
+          act('detail.confirmBody', [_data?['name'] ?? '']),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(false),
-            child: const Text('取消'),
+            child: Text(act('detail.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogCtx).pop(true),
-            child: const Text('确认报名'),
+            child: Text(act('detail.confirmSignup')),
           ),
         ],
       ),
@@ -143,21 +144,20 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
         showDialog(
           context: context,
           builder: (dialogCtx) => AlertDialog(
-            title: const Text('提交结果不确定'),
+            title: Text(act('detail.uncertain')),
             content: Text(
-              '${e.message}\n\n报名请求可能已提交成功。请先到学工系统「我的申请」确认是否已有'
-              '该活动的申请记录，再决定是否重新提交（重复提交可能生成多条申请）。',
+              '${e.message}\n\n${act('detail.uncertainHint')}',
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogCtx).pop(),
-                child: const Text('知道了'),
+                child: Text(act('detail.ok')),
               ),
             ],
           ),
         );
       } else {
-        showErr(context, e, title: '报名失败');
+        showErr(context, e, title: act('detail.signupFailed'));
       }
       return null;
     } finally {
@@ -169,11 +169,11 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
     showDialog(
       context: context,
       builder: (dialogCtx) => AlertDialog(
-        title: const Text('报名已提交'),
+        title: Text(act('detail.signupSubmitted')),
         content: Text(
           iid.isEmpty
-              ? '申请已进入学校审批流。'
-              : '申请已进入学校审批流。\n\n申请编号：$iid\n（可在学工系统的「我的申请」中查看进度）',
+              ? act('detail.submitDesc')
+              : act('detail.submitDescWithId', [iid]),
         ),
         actions: [
           if (iid.isNotEmpty)
@@ -181,17 +181,17 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: iid));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('已复制申请编号'),
+                  SnackBar(
+                    content: Text(act('detail.codeCopied')),
                     behavior: SnackBarBehavior.floating,
                   ),
                 );
               },
-              child: const Text('复制编号'),
+              child: Text(act('detail.copyCode')),
             ),
           TextButton(
             onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('知道了'),
+            child: Text(act('detail.ok')),
           ),
         ],
       ),
@@ -209,7 +209,7 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
         final topInset = glassTopInset(context);
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
-          appBar: glassAppBar(context, title: const Text('活动详情')),
+          appBar: glassAppBar(context, title: Text(act('detail.title'))),
           bottomNavigationBar: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
@@ -239,9 +239,9 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
                                 color: activityStateColor(activityStateOf(a)),
                               ),
                               if (_signed)
-                                Capsule('已报名', color: SemColors.success),
+                                Capsule(act('card.signedUp'), color: SemColors.success),
                               if (a['backfill'] as bool? ?? false)
-                                Capsule('事后补录', color: SemColors.info),
+                                Capsule(act('card.later'), color: SemColors.info),
                               if ('${a['dlmc'] ?? ''}'.trim().isNotEmpty)
                                 Capsule(
                                   '${a['dlmc']}',
@@ -265,16 +265,16 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
                         ),
                         const Divider(height: 24),
                         _kv(
-                          '活动时间',
+                          act('detail.when'),
                           '${a?['start'] ?? '-'} ~ ${a?['end'] ?? '-'}',
                         ),
                         _kv(
-                          '报名时间',
+                          act('detail.signupWhen'),
                           '${a?['bm_start'] ?? '-'} ~ ${a?['bm_end'] ?? '-'}',
                         ),
-                        _kv('名额', '${a?['quota'] ?? '-'}'),
-                        _kv('校区', '${a?['campus'] ?? '-'}'),
-                        _kv('主办方', '${a?['host'] ?? '-'}'),
+                        _kv(act('detail.quota'), '${a?['quota'] ?? '-'}'),
+                        _kv(act('detail.campus'), '${a?['campus'] ?? '-'}'),
+                        _kv(act('detail.host'), '${a?['host'] ?? '-'}'),
                       ],
                     ),
                   ),
@@ -284,17 +284,17 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            '报名方式',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                          Text(
+                            act('detail.how'),
+                            style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 8),
                           for (final qq
                               in ((signup['qq'] as List?) ?? const []))
-                            _contact('QQ群：', '$qq'),
+                            _contact(act('detail.qq'), '$qq'),
                           for (final ph
                               in ((signup['phone'] as List?) ?? const []))
-                            _contact('电话：', '$ph'),
+                            _contact(act('detail.phone'), '$ph'),
                           for (final tips
                               in ((signup['tips'] as List?) ?? const []))
                             _bullet('$tips'),
@@ -310,13 +310,13 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          '活动说明',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                        Text(
+                          act('detail.about'),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 8),
                         SelectableText(
-                          '${_data?['hdms'] ?? '暂无活动说明'}',
+                          '${_data?['hdms'] ?? act('detail.noAbout')}',
                           style: TextStyle(
                             fontSize: 13,
                             height: 1.7,
@@ -358,7 +358,7 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
       return FilledButton.icon(
         onPressed: null,
         icon: const Icon(Icons.check_circle_rounded, size: 18),
-        label: const Text('已报名'),
+        label: Text(act('card.signedUp')),
       );
     }
     final block = state == ActivityState.signing ? _blockState : null;
@@ -371,7 +371,11 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
               : Icons.block_rounded,
           size: 18,
         ),
-        label: Text(block == SignupBlock.full ? '人满，不可报名' : '条件不符'),
+        label: Text(
+                    block == SignupBlock.full
+                        ? act('detail.fullNoSignup')
+                        : act('detail.notEligible'),
+                  ),
       );
     }
     final enabled = state == ActivityState.signing && !_loading && !_signingUp;
@@ -386,12 +390,12 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
           : const Icon(Icons.how_to_reg_rounded, size: 18),
       label: Text(
         _signingUp
-            ? '提交中…'
+            ? act('detail.submitting')
             : switch (state) {
-                ActivityState.signing => '在线报名',
-                ActivityState.upcoming => '未开始报名',
-                ActivityState.ended => '报名已结束',
-                null => '在线报名',
+                ActivityState.signing => act('detail.online'),
+                ActivityState.upcoming => act('detail.notOpen'),
+                ActivityState.ended => act('detail.closed'),
+                null => act('detail.online'),
               },
       ),
     );

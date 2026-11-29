@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'activities_text.dart';
+
 /// 报名窗口状态：按本机时间对 bm_start / bm_end 判断。
 enum ActivityState { signing, upcoming, ended }
 
@@ -25,9 +27,9 @@ ActivityState activityStateOf(Map<String, dynamic> a) {
 
 /// 状态的展示文案。
 String activityStateText(ActivityState s) => switch (s) {
-  ActivityState.signing => '报名中',
-  ActivityState.upcoming => '即将报名',
-  ActivityState.ended => '报名已结束',
+  ActivityState.signing => act('state.signingUp'),
+  ActivityState.upcoming => act('state.signupSoon'),
+  ActivityState.ended => act('state.ended'),
 };
 
 /// 状态的展示颜色。
@@ -41,7 +43,7 @@ Color activityStateColor(ActivityState s) => switch (s) {
 String marketStateText(Map<String, dynamic> a) {
   final st = activityStateOf(a);
   return st == ActivityState.signing && isFullSignup(a)
-      ? '已人满'
+      ? act('state.full')
       : activityStateText(st);
 }
 
@@ -56,6 +58,7 @@ Color marketStateColor(Map<String, dynamic> a) {
 /// 校区胶囊文字；「未标注」（学校没写校区）返回空串，调用方据此不画胶囊。
 String campusTagOf(Map a) {
   final c = '${a['campus'] ?? ''}'.trim();
+  // 「未标注」是学校原文字段值，不是界面文案：这里照原文比对，别跟着翻译走。
   return c.isEmpty || c == '未标注' || c == 'null' ? '' : c;
 }
 
@@ -73,7 +76,8 @@ String shortTimeText(Object? s) {
 
 /// 学校报名失败文案 → 按钮状态。识别不出返回 null（保持原来的错误弹窗）。
 SignupBlock? signupBlockOfError(String msg) {
-  if (RegExp(r'名额|人数|已满|满员|人满').hasMatch(msg)) return SignupBlock.full;
-  if (RegExp(r'条件|资格|不符|不满足').hasMatch(msg)) return SignupBlock.ineligible;
+  // 学校给的拒绝原因只有中文原文，这里按关键词归类（词表在 assets/i18n/zh.json）。
+  if (RegExp(act('state.fullPattern')).hasMatch(msg)) return SignupBlock.full;
+  if (RegExp(act('state.eligiblePattern')).hasMatch(msg)) return SignupBlock.ineligible;
   return null;
 }

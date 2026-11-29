@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'activities_text.dart';
+
 /// 二课新活动提醒设置：开关 + 按分类（大类 / 小类）挑选要提醒的活动。
 ///
 /// 检查本身由 [ActivityWatchService] 负责；这里只管规则与状态展示。
@@ -69,10 +71,10 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
     if (!mounted) return;
     setState(() => _checking = false);
     final text = r.error != null
-        ? '检查失败：${r.error}'
+        ? act('watch.checkFailed', [r.error])
         : (r.firstRun
-              ? '已记录 ${r.fetched} 个活动作为基线，之后出现新活动才会提醒'
-              : '共 ${r.fetched} 个活动，命中 ${r.matched.length} 个新活动');
+              ? act('watch.baselineDone', [r.fetched])
+              : act('watch.checkDone', [r.fetched, r.matched.length]));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
     );
@@ -90,11 +92,11 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('二课新活动提醒'),
+            title: Text(act('watch.title')),
             actions: [
               if (svc.enabled)
                 IconButton(
-                  tooltip: '立即检查',
+                  tooltip: act('watch.checkNow'),
                   onPressed: _checking ? null : _checkNow,
                   icon: _checking
                       ? const SizedBox(
@@ -115,9 +117,9 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: SwitchListTile(
                     secondary: const Icon(Icons.notifications_active_outlined),
-                    title: const Text('新活动提醒'),
+                    title: Text(act('watch.header')),
                     subtitle: Text(
-                      svc.enabled ? '每小时检查一次，选中的分类出现新活动就弹通知' : '已关闭',
+                      svc.enabled ? act('watch.lead') : act('watch.off'),
                       style: const TextStyle(fontSize: 12),
                     ),
                     value: svc.enabled,
@@ -128,7 +130,7 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
                     child: Text(
-                      '还没选分类：先选「大类」或「小类」，否则任何新活动都会提醒。',
+                      act('watch.noCat'),
                       style: TextStyle(fontSize: 11.5, color: SemColors.warning),
                     ),
                   ),
@@ -143,7 +145,7 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '分类加载失败：$_err',
+                          act('watch.catFailed', [_err]),
                           style: TextStyle(
                             fontSize: 12,
                             color: SemColors.danger,
@@ -152,7 +154,7 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
                         const SizedBox(height: 8),
                         TextButton(
                           onPressed: _loadCategories,
-                          child: const Text('重试'),
+                          child: Text(act('watch.retry')),
                         ),
                       ],
                     ),
@@ -164,7 +166,7 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '一级类别',
+                          act('watch.primary'),
                           style: TextStyle(
                             fontSize: 12,
                             color: SemColors.textSecondary,
@@ -190,7 +192,7 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          '二级类别',
+                          act('watch.secondary'),
                           style: TextStyle(
                             fontSize: 12,
                             color: SemColors.textSecondary,
@@ -222,9 +224,9 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
                       child: Text(
-                        '上次检查：${_hm(svc.lastCheck!)}'
-                        '（${svc.lastFetched} 个活动，命中 ${svc.lastMatched} 个新活动）'
-                        '${svc.lastError == null ? '' : ' · 失败：${svc.lastError}'}',
+                        '${act('watch.lastCheck')}${_hm(svc.lastCheck!)}'
+                        '${act('watch.lastSummary', [svc.lastFetched, svc.lastMatched])}'
+                        '${svc.lastError == null ? '' : act('watch.lastError', [svc.lastError])}',
                         style: TextStyle(
                           fontSize: 11.5,
                           color: SemColors.textMuted,
@@ -232,11 +234,11 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
                       ),
                     ),
                 ],
-                const PageNotes(
+                PageNotes(
                   lines: [
-                    '只按分类筛选：同时选了大类与小类时，活动要两者都命中才会提醒。',
-                    '第一次开启后先记录现有活动作为基线，不会把历史活动全部提醒一遍。',
-                    '后台检查由系统定时任务执行（约每小时一次），省电策略严格的机型可能延后。',
+                    act('watch.filterHint'),
+                    act('watch.baselineHint'),
+                    act('watch.backgroundHint'),
                   ],
                 ),
               ],
@@ -249,9 +251,9 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
 
   String _hm(DateTime t) {
     final diff = DateTime.now().difference(t);
-    if (diff.inMinutes < 1) return '刚刚';
-    if (diff.inHours < 1) return '${diff.inMinutes} 分钟前';
-    if (diff.inDays < 1) return '${diff.inHours} 小时前';
-    return '${diff.inDays} 天前';
+    if (diff.inMinutes < 1) return act('watch.justNow');
+    if (diff.inHours < 1) return act('watch.minutesAgo', [diff.inMinutes]);
+    if (diff.inDays < 1) return act('watch.hoursAgo', [diff.inHours]);
+    return act('watch.daysAgo', [diff.inDays]);
   }
 }

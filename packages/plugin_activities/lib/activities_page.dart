@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'activities_text.dart';
+
 import 'activities_cards.dart';
 import 'activities_detail_page.dart';
 import 'activities_state.dart';
@@ -144,7 +146,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
     } catch (e) {
       if (_signed.isEmpty) {
         _signedErr = e is ApiError ? e.message : e.toString();
-        if (mounted) showErr(context, e, title: '我的报名加载失败');
+        if (mounted) showErr(context, e, title: act('page.mineFailed'));
       } else {
         _signedRefreshFailed = true;
       }
@@ -190,7 +192,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
     } catch (e) {
       if (_list.isEmpty) {
         _err = e is ApiError ? e.message : e.toString();
-        if (mounted) showErr(context, e, title: '活动加载失败');
+        if (mounted) showErr(context, e, title: act('page.loadFailed'));
       } else {
         _refreshFailed = true;
       }
@@ -294,13 +296,13 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('第二课堂活动'),
+            title: Text(act('page.title')),
             actions: [
               // 新活动提醒：开着就给实心铃铛，关着给描边铃铛（一眼看出当前状态）
               IconButton(
                 tooltip: ActivityWatchService.I.enabled
-                    ? '新活动提醒（已开启）'
-                    : '新活动提醒',
+                    ? act('page.newWatchOn')
+                    : act('page.newWatch'),
                 onPressed: () => _openWatchSettings(context),
                 icon: Icon(
                   ActivityWatchService.I.enabled
@@ -314,7 +316,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
               // 扫一扫：扫一扫插件在就显示（按能力取用，不 import 它的包）
               if (scan != null)
                 IconButton(
-                  tooltip: '扫一扫',
+                  tooltip: act('page.scan'),
                   onPressed: () => scan.open(context),
                   icon: const Icon(Icons.qr_code_scanner_outlined),
                 ),
@@ -386,7 +388,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
     flat: true,
     position: _pos,
     dragPosition: _dragPos,
-    labels: const ['活动广场', '我的报名'],
+    labels: [act('page.square'), act('page.mine')],
     index: _tab,
     onChanged: _onTabChanged,
     height: 32,
@@ -400,7 +402,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
       loading: _loading && _list.isEmpty,
       error: _err,
       empty: !_loading && _err == null && _list.isEmpty,
-      emptyText: '暂无活动',
+      emptyText: act('page.empty'),
       onRetry: _load,
       child: RefreshIndicator(
         // 刷新圈落在悬浮切换器下面，别贴着屏幕最上沿（issue #14）
@@ -424,8 +426,8 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
             ),
             TextField(
               onChanged: (v) => setState(() => _query = v.trim()),
-              decoration: const InputDecoration(
-                hintText: '搜索活动名称 / 主办 / 类别，支持拼音…',
+              decoration: InputDecoration(
+                hintText: act('page.search'),
                 prefixIcon: Icon(Icons.search, size: 20),
                 isDense: true,
                 contentPadding: EdgeInsets.symmetric(
@@ -437,11 +439,11 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
             const SizedBox(height: 8),
             GlassTabs(
               labels: [
-                for (final (i, label) in const [
-                  (0, '全部'),
-                  (1, '报名中'),
-                  (2, '即将报名'),
-                  (3, '已结束'),
+                for (final (i, label) in [
+                  (0, act('page.all')),
+                  (1, act('state.signingUp')),
+                  (2, act('state.signupSoon')),
+                  (3, act('state.ended')),
                 ])
                   i == 0 ? label : '$label (${_countOf(i)})',
               ],
@@ -452,14 +454,14 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
             ),
             const SizedBox(height: 8),
             TagFilterRow(
-              title: '一级类别',
+              title: act('page.primary'),
               labels: _dlOptions,
               selected: _dl,
               onSelected: _setDl,
             ),
             const SizedBox(height: 4),
             TagFilterRow(
-              title: '二级类别',
+              title: act('page.secondary'),
               labels: _lbOptions,
               selected: _lb,
               onSelected: (v) => setState(() => _lb = v),
@@ -468,7 +470,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                '共 ${list.length} 个活动',
+                act('page.count', [list.length]),
                 style: TextStyle(fontSize: 12, color: SemColors.textMuted),
               ),
             ),
@@ -478,7 +480,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
                 padding: const EdgeInsets.symmetric(vertical: 28),
                 child: Center(
                   child: Text(
-                    '没有符合条件的活动',
+                    act('page.noMatch'),
                     style: TextStyle(fontSize: 13, color: SemColors.textMuted),
                   ),
                 ),
@@ -504,7 +506,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
     loading: _signedLoading && _signed.isEmpty,
     error: _signedErr,
     empty: !_signedLoading && _signedErr == null && _signed.isEmpty,
-    emptyText: '还没有报名活动',
+    emptyText: act('page.noMine'),
     onRetry: _loadSigned,
     child: RefreshIndicator(
       // 刷新圈落在悬浮切换器下面，别贴着屏幕最上沿（issue #14）
@@ -524,7 +526,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
-              '共 ${_signed.length} 个活动',
+              act('page.count', [_signed.length]),
               style: TextStyle(fontSize: 12, color: SemColors.textMuted),
             ),
           ),
