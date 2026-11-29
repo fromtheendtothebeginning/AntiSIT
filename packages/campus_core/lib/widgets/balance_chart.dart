@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'common.dart';
+import '../core_text.dart';
 import '../json_num.dart';
 
 /// 电费历史折线图（虚线网格 + 主色折线 + 充值点标记）。
@@ -18,10 +19,18 @@ class BalanceChart extends StatelessWidget {
     if (records.length < 2) {
       return SizedBox(
         height: 120,
-        child: Center(child: Text('数据不足，需至少两天的记录', style: TextStyle(fontSize: 12, color: SemColors.textMuted))),
+        child: Center(
+          child: Text(
+            coreT('balance.tooFew'),
+            style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+          ),
+        ),
       );
     }
-    return SizedBox(height: height, child: CustomPaint(size: Size.infinite, painter: _ChartPainter(records)));
+    return SizedBox(
+      height: height,
+      child: CustomPaint(size: Size.infinite, painter: _ChartPainter(records)),
+    );
   }
 }
 
@@ -39,9 +48,7 @@ class _ChartPainter extends CustomPainter {
     final plotH = size.height - _padT - _padB;
     if (plotW <= 0 || plotH <= 0) return;
 
-    final values = records
-        .map((r) => asDouble(r['balance']) ?? 0.0)
-        .toList();
+    final values = records.map((r) => asDouble(r['balance']) ?? 0.0).toList();
     var lo = values.reduce(math.min);
     var hi = values.reduce(math.max);
     if (hi - lo < 1) hi = lo + 1;
@@ -65,7 +72,11 @@ class _ChartPainter extends CustomPainter {
       final dash = 3.0;
       var dx = _padL;
       while (dx < _padL + plotW) {
-        canvas.drawLine(Offset(dx, vy), Offset(math.min(dx + dash, _padL + plotW), vy), gridPaint);
+        canvas.drawLine(
+          Offset(dx, vy),
+          Offset(math.min(dx + dash, _padL + plotW), vy),
+          gridPaint,
+        );
         dx += dash * 2;
       }
       final tp = TextPainter(
@@ -124,5 +135,6 @@ class _ChartPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _ChartPainter oldDelegate) => oldDelegate.records != records;
+  bool shouldRepaint(covariant _ChartPainter oldDelegate) =>
+      oldDelegate.records != records;
 }

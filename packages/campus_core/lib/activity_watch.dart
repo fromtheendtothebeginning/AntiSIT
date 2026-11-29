@@ -8,6 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'app_state.dart';
+import 'core_text.dart';
+import 'plugin_config.dart';
 import 'secure_store.dart';
 
 /// 第二课堂活动提醒的规则：只按分类筛选（大类 / 小类，空集合 = 不限）。
@@ -113,14 +115,18 @@ class ActivityWatchService extends ChangeNotifier {
   static const String _kRule = 'activities.watch_rule';
   static const String _kSeen = 'activities.watch_seen';
   static const String _channelId = 'activity_watch';
-  static const String _channelName = '第二课堂新活动';
-  static const String _channelDesc = '选中分类出现新活动时提醒';
+
+  /// 通知渠道名 / 描述：系统设置里给用户看的那一行，走文案表。
+  /// （渠道在首次 init 时注册，改文案只影响之后新装的设备。）
+  static String get _channelName => coreT('activities.watch.channelName');
+  static String get _channelDesc => coreT('activities.watch.channelDesc');
 
   /// 通知 id 高位：避开上课提醒（< 2^30）与拓展通知（0x40000000）的区间。
   static const int notifyId = 0x60000001;
 
   /// 记住多少个活动 id（够覆盖一学期的新活动）。
-  static const int maxSeen = 800;
+  static int get maxSeen =>
+      PluginConfig.intOf(kCoreTextId, 'activities.watchMaxSeen', 800);
 
   ActivityWatchRule rule = const ActivityWatchRule();
   bool loaded = false;
@@ -252,13 +258,15 @@ class ActivityWatchService extends ChangeNotifier {
         .take(3)
         .map((a) => '${a['name'] ?? ''}'.trim())
         .toList();
-    final extra = matched.length > 3 ? ' 等 ${matched.length} 个活动' : '';
+    final extra = matched.length > 3
+        ? coreT('activities.watch.more', [matched.length])
+        : '';
     try {
       await _plugin.show(
         notifyId,
-        '第二课堂有新活动',
+        coreT('activities.watch.title'),
         '${names.where((n) => n.isNotEmpty).join('、')}$extra',
-        const NotificationDetails(
+        NotificationDetails(
           android: AndroidNotificationDetails(
             _channelId,
             _channelName,
@@ -288,7 +296,7 @@ class ActivityWatchService extends ChangeNotifier {
             AndroidFlutterLocalNotificationsPlugin
           >()
           ?.createNotificationChannel(
-            const AndroidNotificationChannel(
+            AndroidNotificationChannel(
               _channelId,
               _channelName,
               description: _channelDesc,

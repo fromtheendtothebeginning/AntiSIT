@@ -1,0 +1,7 @@
+{
+  "plugin": {
+    "label": "Gemini",
+    "description": "Google AI Studio",
+    "apply": "申请 API Key"
+  }
+}

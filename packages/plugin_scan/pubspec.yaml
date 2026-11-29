@@ -16,3 +16,8 @@ dependencies:
     path: ../campus_core
   # WebView 内核被停用时，扫出的网址改用系统浏览器打开
   url_launcher: ^6.3.2
+
+# 文案随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）。
+flutter:
+  assets:
+    - assets/i18n/

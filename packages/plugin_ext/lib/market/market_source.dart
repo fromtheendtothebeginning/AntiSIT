@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'market_entry.dart';
+import '../ext_text.dart';
 
 /// 市场目录的**签名公钥**（写死在 App 里 = 信任根）：镜像改内容必然验签失败。
 /// 私钥只在维护者本机；换密钥时把新 keyId 加进来，旧的留着（老 App 只认内置的那把）。
@@ -32,8 +33,8 @@ typedef MarketFetcher = Future<List<int>> Function(Uri url);
 
 Future<List<int>> httpFetcher(Uri url) async {
   final res = await http
-      .get(url, headers: const {'Accept': 'application/json,*/*'})
-      .timeout(const Duration(seconds: 12));
+      .get(url, headers: {'Accept': 'application/json,*/*'})
+      .timeout(Duration(seconds: 12));
   if (res.statusCode != 200) {
     throw StateError('HTTP ${res.statusCode}');
   }
@@ -75,10 +76,14 @@ class MarketSource extends ChangeNotifier {
   static const String _kMirror = 'plugin.ext.market.mirror';
 
   /// 目录体积上限（官方那份不到 2 KB；拦的是一反代就吐几十兆的情况）。
-  static const int maxCatalogBytes = 8 * 1024 * 1024;
+  static int get maxCatalogBytes => PluginConfig.intOf(
+    'plugin_ext',
+    'limits.marketMaxCatalogBytes',
+    8 * 1024 * 1024,
+  );
 
   MarketStatus status = MarketStatus.idle;
-  List<MarketEntry> entries = const [];
+  List<MarketEntry> entries = [];
 
   /// 人话的失败原因（网络 / 验签 / 格式），失败时给页面显示。
   String error = '';
@@ -108,7 +113,12 @@ class MarketSource extends ChangeNotifier {
   Future<void> load({bool force = false}) async {
     // 演示模式：目录是内置假数据，不打网络（安装/更新也走捷径，见 MarketInstaller）。
     if (AppState.I.demo) {
-      _use(_demoEntries(), base: 'demo://local', cached: false, at: DateTime.now());
+      _use(
+        _demoEntries(),
+        base: 'demo://local',
+        cached: false,
+        at: DateTime.now(),
+      );
       return;
     }
     if (status == MarketStatus.loading) return;
@@ -124,12 +134,19 @@ class MarketSource extends ChangeNotifier {
       try {
         final catalog = await fetcher(Uri.parse('${base}market.json$bust'));
         if (catalog.length > maxCatalogBytes) {
-          problems.add('$base：目录太大（${(catalog.length / 1024 / 1024).toStringAsFixed(1)} MB）');
+          problems.add(
+            etx('ext.market.source.tooBig', [
+              base,
+              (catalog.length / 1024 / 1024).toStringAsFixed(1),
+            ]),
+          );
           continue;
         }
         // 反代出错时会回 HTTP 200 的 HTML 错误页：单独说清，别被当成验签失败
-        if (!String.fromCharCodes(catalog.take(40)).trimLeft().startsWith('{')) {
-          problems.add('$base：返回的不是目录（像网页或错误页，可能被反代挡了）');
+        if (!String.fromCharCodes(
+          catalog.take(40),
+        ).trimLeft().startsWith('{')) {
+          problems.add(etx('ext.market.source.notCatalog', [base]));
           continue;
         }
         final sig = utf8
@@ -140,7 +157,12 @@ class MarketSource extends ChangeNotifier {
           problems.add('$base：$bad');
           continue;
         }
-        _use(parseCatalog(catalog), base: base, cached: false, at: DateTime.now());
+        _use(
+          parseCatalog(catalog),
+          base: base,
+          cached: false,
+          at: DateTime.now(),
+        );
         await _saveCache(catalog, sig);
         return;
       } catch (e) {
@@ -157,29 +179,35 @@ class MarketSource extends ChangeNotifier {
       final bad = await _verifyProblem(bytes, cachedSig);
       if (bad == null) {
         final at = sp.getInt(_kAt) ?? 0;
-        _use(parseCatalog(bytes),
-            base: '', cached: true, at: at == 0 ? null : DateTime.fromMillisecondsSinceEpoch(at));
-        error = '网络没通，用的是上次缓存的目录'
-            '${problems.isEmpty ? '' : '（${problems.first}）'}';
+        _use(
+          parseCatalog(bytes),
+          base: '',
+          cached: true,
+          at: at == 0 ? null : DateTime.fromMillisecondsSinceEpoch(at),
+        );
+        error = etx('ext.market.source.offlineCache', [
+          problems.isEmpty ? '' : '（${problems.first}）',
+        ]);
         return;
       }
-      problems.add('缓存：$bad');
+      problems.add(etx('ext.market.source.cacheProblem', [bad]));
     }
 
     status = MarketStatus.failed;
-    error = problems.isEmpty ? '拉不到市场目录' : problems.join('\n');
+    error = problems.isEmpty
+        ? etx('ext.market.source.cannotFetch')
+        : problems.join('\n');
     notifyListeners();
   }
 
   /// 演示模式专用的假目录：一条装着旧版（演示「可更新 → 跳市场」），一条没装过。
-  static List<MarketEntry> _demoEntries() => const [
+  static List<MarketEntry> _demoEntries() => [
     MarketEntry(
       id: 'demo-note',
-      name: '演示记事本',
-      desc: '演示模式专用的假拓展：装着 v1.0.0，目录里是 v2.0.0，用来演示'
-          '「有更新 → 跳转插件市场 → 更新」的完整流程。',
-      author: '演示',
-      category: '工具',
+      name: etx('ext.store.demoName'),
+      desc: etx('ext.market.source.demoDesc'),
+      author: etx('ext.market.view.otherCategory'),
+      category: etx('ext.market.view.toolCategory'),
       icon: '📒',
       type: 'bundle',
       version: '2.0.0',
@@ -194,10 +222,10 @@ class MarketSource extends ChangeNotifier {
     ),
     MarketEntry(
       id: 'demo-clock',
-      name: '演示时钟',
-      desc: '演示模式专用的假拓展（还没装）：用来看市场里普通条目的安装入口。',
-      author: '演示',
-      category: '工具',
+      name: etx('ext.market.source.demoClockName'),
+      desc: etx('ext.market.source.demoClockDesc'),
+      author: etx('ext.market.view.otherCategory'),
+      category: etx('ext.market.view.toolCategory'),
       icon: '⏰',
       type: 'bundle',
       version: '1.0.0',
@@ -218,18 +246,26 @@ class MarketSource extends ChangeNotifier {
     try {
       keyId = catalogKeyId(catalog);
     } catch (e) {
-      return '目录读不了（${_shortError(e)}）';
+      return etx('ext.market.source.readFailed', [_shortError(e)]);
     }
     final pub = publicKeys[keyId];
     if (pub == null || pub.trim().isEmpty) {
-      return '目录用的密钥「$keyId」这个版本不认识（要升级 App）';
+      return etx('ext.market.source.unknownKey', [keyId]);
     }
-    final ok = await verifyCatalogSignature(catalog, signature: signature, publicKey: pub);
-    return ok ? null : '目录签名校验不过（内容被改过？）';
+    final ok = await verifyCatalogSignature(
+      catalog,
+      signature: signature,
+      publicKey: pub,
+    );
+    return ok ? null : etx('ext.market.source.signatureFailed');
   }
 
-  void _use(List<MarketEntry> list,
-      {required String base, required bool cached, DateTime? at}) {
+  void _use(
+    List<MarketEntry> list, {
+    required String base,
+    required bool cached,
+    DateTime? at,
+  }) {
     entries = list;
     activeBase = base;
     fromCache = cached;
@@ -265,7 +301,9 @@ class MarketSource extends ChangeNotifier {
   /// 下载一个拓展包（`market.json` 里的相对路径）：先走当前镜像，再依次试别的。
   /// **不校验哈希**——校验交给装的人（[MarketInstaller]），它才有目录里那个值。
   Future<List<int>> download(String relativePath) async {
-    if (relativePath.trim().isEmpty) throw StateError('这条拓展没有下载地址');
+    if (relativePath.trim().isEmpty) {
+      throw StateError(etx('ext.market.source.noDownloadUrl'));
+    }
     final ordered = await _mirrorOrder();
     final bases = [
       if (activeBase.isNotEmpty) activeBase,
@@ -281,7 +319,9 @@ class MarketSource extends ChangeNotifier {
         problems.add('$base：${_shortError(e)}');
       }
     }
-    throw StateError('下载失败：${problems.join('；')}');
+    throw StateError(
+      etx('ext.market.source.downloadFailed', [problems.join('；')]),
+    );
   }
 
   static String _shortError(Object e) {
@@ -304,7 +344,10 @@ Future<bool> verifyCatalogSignature(
     if (pub.length != 32) return false;
     return await Ed25519().verify(
       bytes,
-      signature: Signature(sig, publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519)),
+      signature: Signature(
+        sig,
+        publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519),
+      ),
     );
   } catch (_) {
     return false;

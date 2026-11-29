@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../core_text.dart';
 import '../direct/campus_direct.dart';
 import '../direct/epay.dart';
 import '../direct/mock_campus_server.dart';
@@ -97,14 +98,14 @@ class _ConnectPageState extends State<ConnectPage> {
 
   /// 用表单当前值组一份学校档案草稿。
   SchoolProfile _draftSchool() => SchoolProfile(
-        name: _schoolName.text.trim(),
-        authBase: _authBase.text.trim(),
-        jwxtBase: _jwxtBase.text.trim(),
-        xgBase: _xgBase.text.trim(),
-        ecardBase: _ecardBase.text.trim(),
-        dektAesKey: _aesKey.text.trim(),
-        allowSelfSigned: _allowSelfSigned,
-      );
+    name: _schoolName.text.trim(),
+    authBase: _authBase.text.trim(),
+    jwxtBase: _jwxtBase.text.trim(),
+    xgBase: _xgBase.text.trim(),
+    ecardBase: _ecardBase.text.trim(),
+    dektAesKey: _aesKey.text.trim(),
+    allowSelfSigned: _allowSelfSigned,
+  );
 
   @override
   void dispose() {
@@ -180,108 +181,108 @@ class _ConnectPageState extends State<ConnectPage> {
   /// * 完全滑出屏幕的那套用 [Offstage] 彻底不画 —— 它的 AppCard 外投影会渗回可见区；
   /// * 高度由最贴近滑块的那套决定，另一套用 Positioned 按自身高度布局。
   Widget _slidingSections(AppState st) => ValueListenableBuilder<double>(
-        valueListenable: _tabPos,
-        builder: (context, rawPos, _) {
-          // 开关关掉时两套设置不跟滑块连续滑，只按已落位的模式显示（松手才切）。
-          final pos = AppState.I.followSlider ? rawPos : _tabIndex.toDouble();
-          final w = MediaQuery.sizeOf(context).width;
-          final active = pos.round().clamp(0, 1);
-          final other = 1 - active;
-          // 两套各自补上水平内边距，页面本身铺满整屏（见下方说明）。
-          Widget panel(int i) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: _sidePad),
-                child: i == 0 ? _serverPanel(st) : _directPanel(st),
-              );
-          return AnimatedSize(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            // 顶部锚定：默认的居中会让内容在高度动画期间整体上下漂移。
-            alignment: Alignment.topCenter,
-            // 纵向不裁：默认 hardEdge 会沿这块的边界把 AppCard 的外投影切断。
-            clipBehavior: Clip.none,
-            child: Stack(
-              // 横向也不裁：滑到屏幕外的那半交给外层 ListView 的 viewport 按屏幕
-              // 边缘切。在这里再裁一次，裁剪线会落在这块的内边距内沿（离屏幕边
-              // 12px），拖动时卡片就被竖直切一刀——二课活动 / 二课分数页没有这个。
-              clipBehavior: Clip.none,
-              children: [
-                // 当前这套：既是滑动的一方，也决定这块的高度。
-                Transform.translate(
-                  offset: Offset((active - pos) * w, 0),
-                  child: panel(active),
-                ),
-                // 另一套按自身高度布局（不能 Positioned.fill：会被拉成当前那套的高度）。
-                Positioned(
-                  left: (other - pos) * w,
-                  top: 0,
-                  width: w,
-                  child: Offstage(
-                    offstage: (other - pos).abs() >= 0.999,
-                    child: TickerMode(
-                      enabled: (other - pos).abs() < 0.999,
-                      child: panel(other),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
+    valueListenable: _tabPos,
+    builder: (context, rawPos, _) {
+      // 开关关掉时两套设置不跟滑块连续滑，只按已落位的模式显示（松手才切）。
+      final pos = AppState.I.followSlider ? rawPos : _tabIndex.toDouble();
+      final w = MediaQuery.sizeOf(context).width;
+      final active = pos.round().clamp(0, 1);
+      final other = 1 - active;
+      // 两套各自补上水平内边距，页面本身铺满整屏（见下方说明）。
+      Widget panel(int i) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _sidePad),
+        child: i == 0 ? _serverPanel(st) : _directPanel(st),
       );
+      return AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        // 顶部锚定：默认的居中会让内容在高度动画期间整体上下漂移。
+        alignment: Alignment.topCenter,
+        // 纵向不裁：默认 hardEdge 会沿这块的边界把 AppCard 的外投影切断。
+        clipBehavior: Clip.none,
+        child: Stack(
+          // 横向也不裁：滑到屏幕外的那半交给外层 ListView 的 viewport 按屏幕
+          // 边缘切。在这里再裁一次，裁剪线会落在这块的内边距内沿（离屏幕边
+          // 12px），拖动时卡片就被竖直切一刀——二课活动 / 二课分数页没有这个。
+          clipBehavior: Clip.none,
+          children: [
+            // 当前这套：既是滑动的一方，也决定这块的高度。
+            Transform.translate(
+              offset: Offset((active - pos) * w, 0),
+              child: panel(active),
+            ),
+            // 另一套按自身高度布局（不能 Positioned.fill：会被拉成当前那套的高度）。
+            Positioned(
+              left: (other - pos) * w,
+              top: 0,
+              width: w,
+              child: Offstage(
+                offstage: (other - pos).abs() >= 0.999,
+                child: TickerMode(
+                  enabled: (other - pos).abs() < 0.999,
+                  child: panel(other),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 
   /// 服务器模式段。
   Widget _serverPanel(AppState st) => ConnectServerSection(
-        server: _server,
-        probing: _serverTesting,
-        probe: _serverProbe,
-        onProbe: _probeServer,
-        onSave: _save,
-        demo: st.demo,
-        loggedIn: st.token != null,
-        username: st.username,
-        serverUrl: st.serverUrl,
-      );
+    server: _server,
+    probing: _serverTesting,
+    probe: _serverProbe,
+    onProbe: _probeServer,
+    onSave: _save,
+    demo: st.demo,
+    loggedIn: st.token != null,
+    username: st.username,
+    serverUrl: st.serverUrl,
+  );
 
   /// 直连模式段。
   Widget _directPanel(AppState st) => ConnectDirectSection(
-        mockCard: kDebugMode
-            ? ConnectMockCard(testing: _testing, onUseMock: _useMock)
-            : null,
-        credentials: ConnectCredentialsCard(
-          sid: _sid,
-          pwd: _pwd,
-          payPwd: _payPwd,
-          dormBuilding: _dormBuilding,
-          dormRoom: _dormRoom,
-          realName: _realName,
-          grade: _grade,
-          testing: _testing,
-          probes: _probes,
-          onSave: _save,
-          onTest: _testDirect,
-        ),
-        schoolCard: ConnectSchoolCard(
-          schools: st.schools,
-          school: st.school,
-          name: _schoolName,
-          authBase: _authBase,
-          jwxtBase: _jwxtBase,
-          xgBase: _xgBase,
-          ecardBase: _ecardBase,
-          aesKey: _aesKey,
-          allowSelfSigned: _allowSelfSigned,
-          onSelfSignedChanged: (v) => setState(() => _allowSelfSigned = v),
-          onAdd: _addSchool,
-          onRemove: _removeSchool,
-          onPick: _pickSchool,
-        ),
-      );
+    mockCard: kDebugMode
+        ? ConnectMockCard(testing: _testing, onUseMock: _useMock)
+        : null,
+    credentials: ConnectCredentialsCard(
+      sid: _sid,
+      pwd: _pwd,
+      payPwd: _payPwd,
+      dormBuilding: _dormBuilding,
+      dormRoom: _dormRoom,
+      realName: _realName,
+      grade: _grade,
+      testing: _testing,
+      probes: _probes,
+      onSave: _save,
+      onTest: _testDirect,
+    ),
+    schoolCard: ConnectSchoolCard(
+      schools: st.schools,
+      school: st.school,
+      name: _schoolName,
+      authBase: _authBase,
+      jwxtBase: _jwxtBase,
+      xgBase: _xgBase,
+      ecardBase: _ecardBase,
+      aesKey: _aesKey,
+      allowSelfSigned: _allowSelfSigned,
+      onSelfSignedChanged: (v) => setState(() => _allowSelfSigned = v),
+      onAdd: _addSchool,
+      onRemove: _removeSchool,
+      onPick: _pickSchool,
+    ),
+  );
 
   /// 用空体登录请求探测服务器；空地址就地提示，不发请求。
   Future<void> _probeServer() async {
     final url = AppState.normalizeServer(_server.text);
     if (url.isEmpty) {
-      setState(() => _serverProbe = '请先填写服务器地址');
+      setState(() => _serverProbe = coreT('connect.page.serverUrlFirst'));
       return;
     }
     setState(() {
@@ -354,12 +355,14 @@ class _ConnectPageState extends State<ConnectPage> {
         _dormRoom.text = dorm.room;
         _realName.text = MockCampusServer.realName;
         _grade.text = MockCampusServer.grade;
-        _ok = '已切换到本地模拟服务（${MockCampusServer.instance.baseUrl}）：'
-            '教务 / 统一认证 / 学工 / 校园卡都在本机模拟。返回首页查询会弹出验证码，'
-            '图片上的数字就是答案（日志里也会打印）。';
+        _ok = coreT('connect.page.mockSwitched', [
+          MockCampusServer.instance.baseUrl,
+        ]);
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '本地模拟服务启动失败：$e');
+      if (mounted) {
+        setState(() => _error = coreT('connect.page.mockFailed', [e]));
+      }
     } finally {
       if (mounted) setState(() => _testing = false);
     }
@@ -372,19 +375,26 @@ class _ConnectPageState extends State<ConnectPage> {
     final created = await showDialog<SchoolProfile>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('添加学校'),
+        title: Text(coreT('connect.page.addSchool')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            GlassField(label: '学校名称', controller: name, autofocus: true),
+            GlassField(
+              label: coreT('connect.school.name'),
+              controller: name,
+              autofocus: true,
+            ),
             const SizedBox(height: 12),
-            GlassField(label: '学校域名', controller: domain),
+            GlassField(
+              label: coreT('connect.page.schoolDomain'),
+              controller: domain,
+            ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(coreT('action.cancel')),
           ),
           FilledButton(
             onPressed: () {
@@ -402,7 +412,7 @@ class _ConnectPageState extends State<ConnectPage> {
                 ),
               );
             },
-            child: const Text('添加'),
+            child: Text(coreT('action.add')),
           ),
         ],
       ),
@@ -424,7 +434,7 @@ class _ConnectPageState extends State<ConnectPage> {
   Future<void> _removeSchool() async {
     final name = AppState.I.school.name;
     if (AppState.I.schools.length <= 1) {
-      setState(() => _error = '至少保留一个学校');
+      setState(() => _error = coreT('connect.page.keepOneSchool'));
       return;
     }
     await AppState.I.removeSchool(name);
@@ -460,24 +470,24 @@ class _ConnectPageState extends State<ConnectPage> {
       st.statusInfo = null;
       st.studentInfo = null;
       if (mounted) {
-        setState(() => _ok = '已保存：服务器模式 · ${st.serverUrl}');
+        setState(() => _ok = coreT('connect.page.savedServer', [st.serverUrl]));
       }
       return;
     }
     final school = _draftSchool();
     if (!school.isComplete) {
-      setState(() => _error = '直连模式需要四个学校系统地址（教务 / 学工 / 统一认证 / 校园卡）');
+      setState(() => _error = coreT('connect.page.needFourBases'));
       return;
     }
     final grade = _grade.text.trim();
     if (grade.isNotEmpty && !RegExp(r'^\d{4}$').hasMatch(grade)) {
-      setState(() => _error = '年级请填 4 位入学年，如 2027');
+      setState(() => _error = coreT('connect.page.gradeFormat'));
       return;
     }
     final dormBuilding = _dormBuilding.text.trim();
     final dormRoom = _dormRoom.text.trim();
     if (dormBuilding.isEmpty != dormRoom.isEmpty) {
-      setState(() => _error = '楼号和寝室号请一起填写（电费查询用，不用可都留空）');
+      setState(() => _error = coreT('connect.page.dormPair'));
       return;
     }
     await st.upsertSchool(school);
@@ -497,8 +507,8 @@ class _ConnectPageState extends State<ConnectPage> {
     if (mounted) {
       setState(
         () => _ok = _pwd.text.isEmpty
-            ? '已保存学校信息：还需填写统一身份认证密码才能查询校园数据'
-            : '已保存：直连模式 · ${school.name}（首次查询会要求输入验证码）',
+            ? coreT('connect.page.savedNoPassword')
+            : coreT('connect.page.savedDirect', [school.name]),
       );
     }
   }
@@ -511,15 +521,18 @@ class _ConnectPageState extends State<ConnectPage> {
 
   /// 悬浮玻璃胶囊里的模式切换器（外层玻璃面由 [FloatingTabsHeader] 提供）。
   Widget _tabsRow() => GlassTabs(
-        flat: true,
-        labels: const ['服务器模式', '直连模式'],
-        index: _tabIndex,
-        position: _tabPos,
-        dragPosition: _tabDrag,
-        onChanged: _setTab,
-        height: 32,
-        fontSize: 11.5,
-      );
+    flat: true,
+    labels: [
+      coreT('connect.page.modeServer'),
+      coreT('connect.page.modeDirect'),
+    ],
+    index: _tabIndex,
+    position: _tabPos,
+    dragPosition: _tabDrag,
+    onChanged: _setTab,
+    height: 32,
+    fontSize: 11.5,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -532,7 +545,10 @@ class _ConnectPageState extends State<ConnectPage> {
         final topInset = glassTopInset(context);
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
-          appBar: glassAppBar(context, title: const Text('连接设置')),
+          appBar: glassAppBar(
+            context,
+            title: Text(coreT('connect.page.title')),
+          ),
           body: GlassFadedBody(
             barHeight: topInset,
             // 模式切换器悬浮在顶栏下方：下划收起、上滑展开（同二课活动 / 分数页）。
@@ -559,67 +575,70 @@ class _ConnectPageState extends State<ConnectPage> {
                   children: [
                     // 下方两套设置跟着滑块一起左右滑动（与主界面切页同一套观感）。
                     _slidingSections(st),
-                if (_error != null) ...[
-                  const SizedBox(height: 10),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: _sidePad),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: SemColors.dangerSoft,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: SemColors.danger.withValues(alpha: 0.3),
+                    if (_error != null) ...[
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: _sidePad,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: SemColors.dangerSoft,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: SemColors.danger.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Text(
+                            _error!,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: SemColors.danger,
+                              height: 1.6,
+                            ),
+                          ),
                         ),
                       ),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: SemColors.danger,
-                          height: 1.6,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                if (_ok != null) ...[
-                  const SizedBox(height: 10),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: _sidePad),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: SemColors.successSoft,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: SemColors.success.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Text(
-                        _ok!,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: SemColors.success,
-                          height: 1.6,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-                // 说明文案统一沉到页底。
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: _sidePad),
-                  child: const PageNotes(
-                    lines: [
-                      '服务器模式：由服务器代连校园内网；登录用该服务器的账号密码，'
-                          '校园凭据（学号 / 校园网密码）在该服务器的网站「我的 → 校园服务」配置一次。',
-                      '直连模式：本机凭据直连学校系统，数据不经过任何服务器；需设备在校园网 / 校内 VPN 内。',
-                      '校园凭据仅保存在本机，不会上传到任何服务器。',
-                      '直连模式的「姓名」留空时查学工会自动补全（校园卡登录用）。',
                     ],
-                  ),
-                ),
+                    if (_ok != null) ...[
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: _sidePad,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: SemColors.successSoft,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: SemColors.success.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Text(
+                            _ok!,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: SemColors.success,
+                              height: 1.6,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    // 说明文案统一沉到页底。
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: _sidePad),
+                      child: PageNotes(
+                        lines: [
+                          coreT('connect.page.noteServer'),
+                          coreT('connect.page.noteDirect'),
+                          coreT('connect.page.noteLocalOnly'),
+                          coreT('connect.page.noteName'),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -630,4 +649,3 @@ class _ConnectPageState extends State<ConnectPage> {
     );
   }
 }
-

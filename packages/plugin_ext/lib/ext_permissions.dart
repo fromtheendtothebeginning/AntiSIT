@@ -5,6 +5,8 @@
 /// 「App 的用户数据不进这套接口」那一步。
 library;
 
+import 'ext_text.dart';
+
 /// 敏感权限：市场清单里必须声明才会被放行。
 const Set<String> kSensitivePermissions = {
   'storage',
@@ -22,22 +24,24 @@ const Set<String> kSensitivePermissions = {
 };
 
 /// 权限的中文说明（与市场仓库 `market_manifest.dart` 的文案保持一致）。
-const Map<String, String> kPermissionLabels = {
-  'storage': '在本机保存数据（记设置、记历史）',
-  'network': '运行时联网',
-  'campus_net': '访问校内明文 http 站点（实验系统 / 报告系统这类内网地址）',
-  'ai': '调用 AI 对话（用你配置的模型与 API Key，可能产生费用）',
-  'notification': '给你发通知（可定时提醒，App 没打开也能收到）',
-  'secrets': '保存登录凭据 / Cookie（系统加密存储，按拓展隔离）',
-  'clipboard': '读写剪贴板（读取时会再弹一次确认）',
-  'login': '打开登录页并读取你声明域名的 Cookie（打开前会再弹一次确认）',
-  'background': '在后台保持运行（显示一条常驻通知，可随时停止）',
-  'files': '读取 / 保存你选中的文件（只通过系统文件选择器，不会扫描本机文件）',
-  'voice': '语音输入（点麦克风时录音识别，结果只填进输入框，录音不保存）',
-  'theme': '读取 App 配色（只读）',
-  'toast': '弹一条 App 风格的提示',
-  'close': '关闭自己的页面',
-  'card': '改自己在列表里那张卡片的名字 / 简介 / 图标',
+///
+/// getter 而不是 const：文案在 `PluginI18n.load` 之后才读得到，const 里不能调 `etx()`。
+Map<String, String> get kPermissionLabels => {
+  'storage': etx('ext.perm.storage'),
+  'network': etx('ext.perm.network'),
+  'campus_net': etx('ext.perm.campusNet'),
+  'ai': etx('ext.perm.ai'),
+  'notification': etx('ext.perm.notification'),
+  'secrets': etx('ext.perm.secrets'),
+  'clipboard': etx('ext.perm.clipboard'),
+  'login': etx('ext.perm.login'),
+  'background': etx('ext.perm.background'),
+  'files': etx('ext.perm.files'),
+  'voice': etx('ext.perm.voice'),
+  'theme': etx('ext.perm.theme'),
+  'toast': etx('ext.perm.toast'),
+  'close': etx('ext.perm.close'),
+  'card': etx('ext.perm.card'),
 };
 
 /// 接口 → 需要的敏感权限。不在这张表里的方法属于基础接口，永远放行。
@@ -90,6 +94,6 @@ const Map<String, String> kServicePermissions = {
 
 /// 敏感权限的中文说明列表（市场页 / 安装弹窗 / 详情页共用）。
 List<String> describeSensitivePermissions(Iterable<String> permissions) => [
-      for (final p in kSensitivePermissions)
-        if (permissions.contains(p)) kPermissionLabels[p] ?? p,
-    ];
+  for (final p in kSensitivePermissions)
+    if (permissions.contains(p)) kPermissionLabels[p] ?? p,
+];

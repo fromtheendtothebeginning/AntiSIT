@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'market_entry.dart';
 import 'market_source.dart';
+import '../ext_text.dart';
+import 'package:campus_core/campus_core.dart';
 
 /// 一个「第三方源」：别人在自己仓库里发布的一份签名目录。
 ///
@@ -41,13 +43,13 @@ class ExtSource {
   String get fingerprint => keyFingerprintOf(publicKey);
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'input': input,
-        'base': base,
-        'label': label,
-        'keyId': keyId,
-        'publicKey': publicKey,
-      };
+    'id': id,
+    'input': input,
+    'base': base,
+    'label': label,
+    'keyId': keyId,
+    'publicKey': publicKey,
+  };
 
   static ExtSource? tryParse(Object? raw) {
     if (raw is! Map) return null;
@@ -80,7 +82,11 @@ class ExtSourceStore extends ChangeNotifier {
   static const String _kSources = 'plugin.ext.market.sources';
 
   /// 一次拉取的体积上限：目录只是条目列表，8 MB 已经很宽松。
-  static const int maxCatalogBytes = 8 * 1024 * 1024;
+  static int get maxCatalogBytes => PluginConfig.intOf(
+    'plugin_ext',
+    'limits.marketMaxCatalogBytes',
+    8 * 1024 * 1024,
+  );
 
   List<ExtSource> sources = const [];
 
@@ -95,8 +101,9 @@ class ExtSourceStore extends ChangeNotifier {
 
   /// 所有源合起来的条目（界面把它们接在官方目录后面）。
   List<MarketEntry> get allEntries => [
-        for (final s in sources) ...(entriesBySource[s.id] ?? const <MarketEntry>[]),
-      ];
+    for (final s in sources)
+      ...(entriesBySource[s.id] ?? const <MarketEntry>[]),
+  ];
 
   ExtSource? byId(String id) {
     for (final s in sources) {
@@ -129,20 +136,31 @@ class ExtSourceStore extends ChangeNotifier {
   /// 把用户输入解析成源地址并**试拉一次**（不保存）——给「添加源」对话框用：
   /// 先让用户看到源的名称、条目数与**指纹**，确认了才真正加进来；抛
   /// [StateError] 时消息可以直接给用户看。
-  Future<({ExtSource draft, List<MarketEntry> entries})> preview(String input) async {
+  Future<({ExtSource draft, List<MarketEntry> entries})> preview(
+    String input,
+  ) async {
     final base = resolveBase(input);
     final (bytes: catalog, base: effective) = await _fetchCatalog(base);
     final sig = await _fetchSignature(effective);
     final publicKey = catalogPublicKeyOf(catalog);
     if (publicKey.isEmpty) {
-      throw StateError('这个目录没有自带公钥——它可能不是「作者自己发的源」'
-          '（官方目录不带公钥，因为公钥内置在 App 里）');
+      throw StateError(etx('ext.market.sources.noPublicKey'));
     }
-    if (!await verifyCatalogSignature(catalog, signature: sig, publicKey: publicKey)) {
-      throw StateError('目录签名校验不过：要么不是这个源签的，要么内容被改过');
+    if (!await verifyCatalogSignature(
+      catalog,
+      signature: sig,
+      publicKey: publicKey,
+    )) {
+      throw StateError(etx('ext.market.sources.signatureMismatch'));
     }
-    final entries = parseCatalog(catalog, base: effective, sourceId: sourceIdFor(effective));
-    if (entries.isEmpty) throw StateError('这个源的目录里一条拓展都没有');
+    final entries = parseCatalog(
+      catalog,
+      base: effective,
+      sourceId: sourceIdFor(effective),
+    );
+    if (entries.isEmpty) {
+      throw StateError(etx('ext.market.sources.emptyCatalog'));
+    }
     return (
       draft: ExtSource(
         id: sourceIdFor(effective),
@@ -166,7 +184,10 @@ class ExtSourceStore extends ChangeNotifier {
   }
 
   Future<void> remove(String id) async {
-    sources = [for (final s in sources) if (s.id != id) s];
+    sources = [
+      for (final s in sources)
+        if (s.id != id) s,
+    ];
     entriesBySource = {...entriesBySource}..remove(id);
     errorsBySource = {...errorsBySource}..remove(id);
     await _persist();
@@ -191,14 +212,19 @@ class ExtSourceStore extends ChangeNotifier {
         final (bytes: catalog, base: effective) = await _fetchCatalog(s.base);
         final declared = catalogPublicKeyOf(catalog);
         if (declared.isNotEmpty && declared != s.publicKey) {
-          errors[s.id] = '这个源换了签名密钥（原来 ${s.fingerprint}，现在 '
-              '${keyFingerprintOf(declared)}）。要么作者换了钥匙，要么有人在中间替换——'
-              '已停用它；和作者核对指纹之后再重新添加';
+          errors[s.id] = etx('ext.market.sources.keyChanged', [
+            s.fingerprint,
+            keyFingerprintOf(declared),
+          ]);
           continue;
         }
         final sig = await _fetchSignature(effective);
-        if (!await verifyCatalogSignature(catalog, signature: sig, publicKey: s.publicKey)) {
-          errors[s.id] = '签名校验不过（内容被改过，或作者换了密钥却没在目录里声明）';
+        if (!await verifyCatalogSignature(
+          catalog,
+          signature: sig,
+          publicKey: s.publicKey,
+        )) {
+          errors[s.id] = etx('ext.market.sources.signatureFailed');
           continue;
         }
         entries[s.id] = parseCatalog(catalog, base: effective, sourceId: s.id);
@@ -216,29 +242,34 @@ class ExtSourceStore extends ChangeNotifier {
   /// 按条目自己的源下载字节（官方条目走内置镜像）。
   Future<List<int>> download(MarketEntry entry) {
     if (entry.official) return MarketSource.I.download(entry.zip);
-    return _fetchBytes(Uri.parse('${entry.base}${entry.zip}'),
-        timeout: const Duration(seconds: 60));
+    return _fetchBytes(
+      Uri.parse('${entry.base}${entry.zip}'),
+      timeout: const Duration(seconds: 60),
+    );
   }
 
   /// 把用户输入变成目录地址前缀：`owner/repo` → jsDelivr（分支不是 main 时取数那步
   /// 会自动退到 master）；完整 `https://…` 地址原样用（作者自建托管也行）。
   static String resolveBase(String input) {
     final s = input.trim();
-    if (s.isEmpty) throw StateError('填一个源：`所有者/仓库`，或一个 https 地址');
+    if (s.isEmpty) throw StateError(etx('ext.market.sources.formatHint'));
     if (s.startsWith('http://') || s.startsWith('https://')) {
       final uri = Uri.tryParse(s);
-      if (uri == null || uri.host.isEmpty) throw StateError('这个地址不合法：$s');
+      if (uri == null || uri.host.isEmpty) {
+        throw StateError(etx('ext.market.sources.badAddress', [s]));
+      }
       return s.endsWith('/') ? s : '$s/';
     }
     if (!RegExp(r'^[\w.-]+/[\w.-]+$').hasMatch(s)) {
-      throw StateError('格式不对：要么 `所有者/仓库`，要么一个 https 地址（现在填的是「$s」）');
+      throw StateError(etx('ext.market.sources.badFormat', [s]));
     }
     return 'https://cdn.jsdelivr.net/gh/$s@main/';
   }
 
   /// 源 id（去掉协议、尾斜杠）——也用来判断「同一 id 是不是换了个源在装」。
-  static String sourceIdFor(String base) =>
-      base.replaceFirst(RegExp(r'^https?://'), '').replaceAll(RegExp(r'/+$'), '');
+  static String sourceIdFor(String base) => base
+      .replaceFirst(RegExp(r'^https?://'), '')
+      .replaceAll(RegExp(r'/+$'), '');
 
   static String labelFor(String input, String base) {
     var s = input.trim();
@@ -256,14 +287,19 @@ class ExtSourceStore extends ChangeNotifier {
   /// **不是 JSON** 都单独报错（反代常回 HTTP 200 的 HTML 错误页，只说「验签不过」
   /// 会把排查方向带偏）。
   Future<({List<int> bytes, String base})> _fetchCatalog(String base) async {
-    final candidates = [base, if (_masterFallback(base) != null) _masterFallback(base)!];
+    final candidates = [
+      base,
+      if (_masterFallback(base) != null) _masterFallback(base)!,
+    ];
     List<int>? bytes;
     String? usedBase;
     Object? lastError;
     for (final b in candidates) {
       try {
-        bytes = await _fetchBytes(Uri.parse('${b}market.json'),
-            timeout: const Duration(seconds: 20));
+        bytes = await _fetchBytes(
+          Uri.parse('${b}market.json'),
+          timeout: const Duration(seconds: 20),
+        );
         usedBase = b;
         break;
       } catch (e) {
@@ -271,38 +307,52 @@ class ExtSourceStore extends ChangeNotifier {
       }
     }
     if (bytes == null || usedBase == null) {
-      throw StateError('取不到目录：${_short(lastError ?? '未知原因')}');
+      throw StateError(
+        etx('ext.market.sources.fetchFailed', [
+          _short(lastError ?? etx('ext.market.sources.unknownReason')),
+        ]),
+      );
     }
     if (bytes.length > maxCatalogBytes) {
-      throw StateError('目录太大（${(bytes.length / 1024 / 1024).toStringAsFixed(1)} MB）');
+      throw StateError(
+        etx('ext.market.sources.tooBig', [
+          (bytes.length / 1024 / 1024).toStringAsFixed(1),
+        ]),
+      );
     }
     final head = String.fromCharCodes(bytes.take(40)).trimLeft();
     if (!head.startsWith('{')) {
-      throw StateError('这个地址返回的不是目录（像网页或错误页）——'
-          '可能是加速服务/反代挡了，换成仓库地址或另一个地址再试');
+      throw StateError(etx('ext.market.sources.notCatalog'));
     }
     return (bytes: bytes, base: usedBase);
   }
 
   Future<String> _fetchSignature(String base) async {
     Object? lastError;
-    for (final b in [base, if (_masterFallback(base) != null) _masterFallback(base)!]) {
+    for (final b in [
+      base,
+      if (_masterFallback(base) != null) _masterFallback(base)!,
+    ]) {
       try {
-        final bytes =
-            await _fetchBytes(Uri.parse('${b}market.json.sig'), timeout: const Duration(seconds: 20));
+        final bytes = await _fetchBytes(
+          Uri.parse('${b}market.json.sig'),
+          timeout: const Duration(seconds: 20),
+        );
         return utf8.decode(bytes).trim();
       } catch (e) {
         lastError = e;
       }
     }
-    throw StateError('取不到 market.json.sig（作者是不是忘了跑 publish？）：${_short(lastError ?? '')}');
+    throw StateError(
+      etx('ext.market.sources.sigMissing', [_short(lastError ?? '')]),
+    );
   }
 
   Future<List<int>> _fetchBytes(Uri url, {required Duration timeout}) async {
     try {
       return await fetcher(url).timeout(timeout);
     } on TimeoutException {
-      throw StateError('请求超时：$url');
+      throw StateError(etx('ext.market.sources.timeout', [url]));
     }
   }
 
@@ -314,7 +364,9 @@ class ExtSourceStore extends ChangeNotifier {
   }
 
   static String _short(Object e) {
-    final s = '$e'.replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+    final s = '$e'
+        .replaceFirst('Exception: ', '')
+        .replaceFirst('Bad state: ', '');
     return s.length > 120 ? '${s.substring(0, 120)}…' : s;
   }
 }

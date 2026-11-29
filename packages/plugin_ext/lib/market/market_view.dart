@@ -14,13 +14,19 @@ import 'market_source.dart';
 import 'market_sources.dart';
 import 'market_sources_view.dart';
 import 'market_view_tiles.dart';
+import '../ext_text.dart';
 
 /// 「插件市场」页：列出市场目录里的拓展，装 / 更新 / 打开 / 卸载。
 ///
 /// 目录必须验签通过才显示，安装时再校 sha256；市场拓展按清单声明的权限放行，
 /// 安装弹窗把敏感权限摊给用户看。
 class MarketView extends StatefulWidget {
-  const MarketView({super.key, this.onInstalled, this.focusId, this.topPadding = 0});
+  const MarketView({
+    super.key,
+    this.onInstalled,
+    this.focusId,
+    this.topPadding = 0,
+  });
 
   /// 装完 / 更新完说一句（拓展页拿它弹提示）。
   final void Function(String message)? onInstalled;
@@ -37,7 +43,7 @@ class MarketView extends StatefulWidget {
 
 class _MarketViewState extends State<MarketView> {
   final _search = TextEditingController();
-  String _category = '全部';
+  String _category = etx('ext.market.view.allCategory');
   String _appVersion = '';
   bool _busy = false;
   bool _focusApplied = false;
@@ -75,7 +81,7 @@ class _MarketViewState extends State<MarketView> {
     for (final e in _all) {
       if (e.id == widget.focusId) {
         _focusApplied = true;
-        _category = '全部';
+        _category = etx('ext.market.view.allCategory');
         _search.text = e.name;
         return;
       }
@@ -92,10 +98,12 @@ class _MarketViewState extends State<MarketView> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(msg, style: const TextStyle(fontSize: 13)),
-        behavior: SnackBarBehavior.floating,
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg, style: const TextStyle(fontSize: 13)),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 
   /// 官方目录 + 所有第三方源（第三方排在后面，卡片上标来源）。
@@ -105,7 +113,8 @@ class _MarketViewState extends State<MarketView> {
     final q = _search.text.trim().toLowerCase();
     return [
       for (final e in _all)
-        if ((_category == '全部' || e.category == _category) &&
+        if ((_category == etx('ext.market.view.allCategory') ||
+                e.category == _category) &&
             (q.isEmpty ||
                 e.name.toLowerCase().contains(q) ||
                 e.desc.toLowerCase().contains(q) ||
@@ -118,8 +127,14 @@ class _MarketViewState extends State<MarketView> {
   List<String> get _categories {
     final have = {for (final e in _all) e.category};
     return [
-      '全部',
-      for (final c in ['学习', '工具', '生活', '娱乐', '其他'])
+      etx('ext.market.view.allCategory'),
+      for (final c in [
+        etx('ext.market.view.studyCategory'),
+        etx('ext.market.view.toolCategory'),
+        etx('ext.market.view.lifeCategory'),
+        etx('ext.market.view.funCategory'),
+        etx('ext.market.view.otherCategory'),
+      ])
         if (have.contains(c)) c,
     ];
   }
@@ -148,8 +163,11 @@ class _MarketViewState extends State<MarketView> {
     if (plan.unresolved.isNotEmpty) {
       showErr(
         context,
-        '「${e.name}」依赖的插件在市场里找不到：${plan.unresolved.join('、')}',
-        title: '装不了',
+        etx('ext.market.view.dependencyMissing', [
+          e.name,
+          plan.unresolved.join('、'),
+        ]),
+        title: etx('ext.market.view.cannotInstall'),
       );
       return;
     }
@@ -158,7 +176,8 @@ class _MarketViewState extends State<MarketView> {
       e,
       update: update,
       installedVersion: installer.installed(e.id)?.version,
-      thirdPartyLabel: '${_sources.byId(e.sourceId)?.label ?? e.sourceId}'
+      thirdPartyLabel:
+          '${_sources.byId(e.sourceId)?.label ?? e.sourceId}'
           '${e.author.isEmpty ? '' : '（${e.author}）'}',
       dependencies: needsTree
           ? [for (final n in plan.missing.where((n) => n.id != e.id)) n.name]
@@ -184,9 +203,16 @@ class _MarketViewState extends State<MarketView> {
       );
       if (!mounted) return;
       if (failures.isEmpty) {
-        widget.onInstalled?.call('已安装「${e.name}」及 ${plan.missing.length - 1} 个依赖');
+        widget.onInstalled?.call(
+          etx('ext.market.view.installedWithDeps', [
+            e.name,
+            plan.missing.length - 1,
+          ]),
+        );
       } else {
-        widget.onInstalled?.call('部分插件没装成功（${failures.length} 个）');
+        widget.onInstalled?.call(
+          etx('ext.market.view.depsFailed', [failures.length]),
+        );
       }
       return;
     }
@@ -194,9 +220,21 @@ class _MarketViewState extends State<MarketView> {
     setState(() => _busy = true);
     try {
       await installer.install(e);
-      widget.onInstalled?.call(update ? '已更新「${e.name}」' : '已安装「${e.name}」');
+      widget.onInstalled?.call(
+        update
+            ? etx('ext.market.view.updated', [e.name])
+            : etx('ext.market.view.installed', [e.name]),
+      );
     } catch (err) {
-      if (mounted) showErr(context, err, title: update ? '更新失败' : '安装失败');
+      if (mounted) {
+        showErr(
+          context,
+          err,
+          title: update
+              ? etx('ext.market.view.updateFailed')
+              : etx('ext.market.view.installFailed'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -209,33 +247,46 @@ class _MarketViewState extends State<MarketView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('更新全部拓展？'),
+        title: Text(etx('ext.market.view.updateAllTitle')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('将依次更新 ${targets.length} 个拓展：',
-                  style: const TextStyle(fontSize: 12.5, height: 1.6)),
+              Text(
+                etx('ext.market.view.updateAllList', [targets.length]),
+                style: const TextStyle(fontSize: 12.5, height: 1.6),
+              ),
               const SizedBox(height: 6),
               for (final e in targets)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 3),
-                  child: Text('· ${e.name}${e.version.isEmpty ? '' : ' → v${e.version}'}',
-                      style: const TextStyle(fontSize: 12.5, height: 1.5)),
+                  child: Text(
+                    '· ${e.name}${e.version.isEmpty ? '' : ' → v${e.version}'}',
+                    style: const TextStyle(fontSize: 12.5, height: 1.5),
+                  ),
                 ),
               const SizedBox(height: 10),
               Text(
-                '更新只换页面内容，拓展里存的数据（设置、历史）保留；'
-                '单个失败不会影响其他条目。',
-                style: TextStyle(fontSize: 11.5, color: SemColors.textMuted, height: 1.6),
+                etx('ext.market.view.updateAllNote'),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: SemColors.textMuted,
+                  height: 1.6,
+                ),
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('更新')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(etx('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(etx('common.update')),
+          ),
         ],
       ),
     );
@@ -258,32 +309,42 @@ class _MarketViewState extends State<MarketView> {
     }
     if (!mounted) return;
     if (failed.isEmpty) {
-      widget.onInstalled?.call('已更新 $done 个拓展');
+      widget.onInstalled?.call(etx('ext.market.view.updatedMany', [done]));
       return;
     }
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('部分拓展没更新成功'),
+        title: Text(etx('ext.market.view.updatePartialTitle')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('成功 $done 个，失败 ${failed.length} 个：',
-                  style: const TextStyle(fontSize: 12.5, height: 1.6)),
+              Text(
+                etx('ext.market.view.updatePartialDetail', [
+                  done,
+                  failed.length,
+                ]),
+                style: const TextStyle(fontSize: 12.5, height: 1.6),
+              ),
               const SizedBox(height: 6),
               for (final line in failed)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Text('· $line',
-                      style: const TextStyle(fontSize: 12, height: 1.6)),
+                  child: Text(
+                    '· $line',
+                    style: const TextStyle(fontSize: 12, height: 1.6),
+                  ),
                 ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('知道了')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(etx('ext.market.view.gotIt')),
+          ),
         ],
       ),
     );
@@ -294,7 +355,7 @@ class _MarketViewState extends State<MarketView> {
     if (item == null) return;
     if (!await confirmRemoveExtension(context, item)) return;
     await MarketInstaller().uninstall(e.id);
-    widget.onInstalled?.call('已卸载「${e.name}」');
+    widget.onInstalled?.call(etx('ext.market.view.uninstalled', [e.name]));
   }
 
   Future<void> _open(MarketEntry e) async {
@@ -338,12 +399,14 @@ class _MarketViewState extends State<MarketView> {
                 )
               else if (_source.status == MarketStatus.ready)
                 SliverToBoxAdapter(
-                    child: MarketEmpty(catalogEmpty: _source.entries.isEmpty))
+                  child: MarketEmpty(catalogEmpty: _source.entries.isEmpty),
+                )
               else
                 const SliverToBoxAdapter(child: SizedBox(height: 0)),
               // 底栏是玻璃浮层：列表底部让出底栏这一截，最后一条才不会被压住
               SliverToBoxAdapter(
-                  child: SizedBox(height: MediaQuery.paddingOf(context).bottom)),
+                child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
+              ),
             ],
           ),
         ),
@@ -364,90 +427,103 @@ class _MarketViewState extends State<MarketView> {
   }
 
   Widget _top() => Padding(
-        padding: EdgeInsets.fromLTRB(12, 8 + widget.topPadding, 12, 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    padding: EdgeInsets.fromLTRB(12, 8 + widget.topPadding, 12, 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search, size: 18),
+            hintText: etx('ext.market.view.searchHint'),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () => setState(_search.clear),
+                  ),
+          ),
+        ),
+        if (_updatable.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          MarketUpdateBanner(
+            count: _updatable.length,
+            busy: _busy,
+            onUpdateAll: _updateAll,
+          ),
+        ],
+        if (_categories.length > 1) ...[
+          SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final c in _categories)
+                GestureDetector(
+                  onTap: () => setState(() => _category = c),
+                  child: Capsule(
+                    c,
+                    color: _category == c
+                        ? SemColors.accent
+                        : SemColors.textMuted,
+                    soft: _category == c
+                        ? null
+                        : SemColors.textMuted.withValues(alpha: 0.08),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        SizedBox(height: 8),
+        Row(
           children: [
-            TextField(
-              controller: _search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                isDense: true,
-                prefixIcon: const Icon(Icons.search, size: 18),
-                hintText: '搜名称 / 简介 / 作者',
-                suffixIcon: _search.text.isEmpty
+            TextButton.icon(
+              onPressed: () => showSourceSheet(context, onMessage: _say),
+              icon: Icon(Icons.dns_outlined, size: 16),
+              label: Text(
+                _sources.sources.isEmpty
+                    ? etx('ext.market.view.sourceOfficialOnly')
+                    : etx('ext.market.view.sourceWithThirdParty', [
+                        _sources.sources.length,
+                      ]),
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+            Spacer(),
+            if (_sources.sources.isNotEmpty)
+              TextButton(
+                onPressed: _sources.refreshing
                     ? null
-                    : IconButton(
-                        icon: const Icon(Icons.close, size: 16),
-                        onPressed: () => setState(_search.clear),
-                      ),
-              ),
-            ),
-            if (_updatable.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              MarketUpdateBanner(
-                count: _updatable.length,
-                busy: _busy,
-                onUpdateAll: _updateAll,
-              ),
-            ],
-            if (_categories.length > 1) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final c in _categories)
-                    GestureDetector(
-                      onTap: () => setState(() => _category = c),
-                      child: Capsule(
-                        c,
-                        color: _category == c ? SemColors.accent : SemColors.textMuted,
-                        soft: _category == c ? null : SemColors.textMuted.withValues(alpha: 0.08),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                TextButton.icon(
-                  onPressed: () => showSourceSheet(context, onMessage: _say),
-                  icon: const Icon(Icons.dns_outlined, size: 16),
-                  label: Text(
-                    _sources.sources.isEmpty
-                        ? '插件源：只有官方目录'
-                        : '插件源：官方 + ${_sources.sources.length} 个第三方',
-                    style: const TextStyle(fontSize: 12),
-                  ),
+                    : () => unawaited(_sources.refresh()),
+                child: Text(
+                  etx('ext.market.view.refreshSource'),
+                  style: TextStyle(fontSize: 12),
                 ),
-                const Spacer(),
-                if (_sources.sources.isNotEmpty)
-                  TextButton(
-                    onPressed: _sources.refreshing ? null : () => unawaited(_sources.refresh()),
-                    child: const Text('刷新源', style: TextStyle(fontSize: 12)),
-                  ),
-              ],
-            ),
-            for (final src in _sources.sources)
-              if (_sources.errorsBySource.containsKey(src.id))
-                MarketSourceErrorBox(
-                  label: src.label,
-                  message: _sources.errorsBySource[src.id]!,
-                  onRetry: () => unawaited(_sources.refresh()),
-                ),
-            if (_source.status == MarketStatus.failed)
-              MarketErrorBox(
-                message: _source.error,
-                onRetry: () => _source.load(force: true),
               ),
-            if (_source.status == MarketStatus.ready && _source.fromCache)
-              MarketNoteBox(
-                text: '网络没通，用的是上次缓存的目录（${formatMarketWhen(_source.fetchedAt)}）',
-              ),
-            const SizedBox(height: 6),
           ],
         ),
-      );
+        for (final src in _sources.sources)
+          if (_sources.errorsBySource.containsKey(src.id))
+            MarketSourceErrorBox(
+              label: src.label,
+              message: _sources.errorsBySource[src.id]!,
+              onRetry: () => unawaited(_sources.refresh()),
+            ),
+        if (_source.status == MarketStatus.failed)
+          MarketErrorBox(
+            message: _source.error,
+            onRetry: () => _source.load(force: true),
+          ),
+        if (_source.status == MarketStatus.ready && _source.fromCache)
+          MarketNoteBox(
+            text: etx('ext.market.view.offlineCache', [
+              formatMarketWhen(_source.fetchedAt),
+            ]),
+          ),
+        const SizedBox(height: 6),
+      ],
+    ),
+  );
 }

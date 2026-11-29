@@ -21,3 +21,8 @@ dependencies:
   file_selector: ^1.0.3
   # 内联页里的外链交给系统浏览器打开（内核不做应用内浏览器）
   url_launcher: ^6.3.2
+
+# 文案随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）。
+flutter:
+  assets:
+    - assets/i18n/

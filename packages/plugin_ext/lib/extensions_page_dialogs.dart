@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'extension_item.dart';
+import 'ext_text.dart';
 
 /// 单条拓展的操作菜单：返回用户选的项（detail / consent / edit / delete / demo-downgrade）。
 Future<String?> showExtensionItemMenu(
@@ -10,56 +11,62 @@ Future<String?> showExtensionItemMenu(
   ExtensionItem e, {
   required bool builtin,
   required bool demo,
-}) =>
-    showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text('详情'),
-              subtitle: Text(
-                builtin ? '内置拓展：随 App 发布，不能改' : '看完整信息',
-                style: const TextStyle(fontSize: 12),
-              ),
-              onTap: () => Navigator.pop(ctx, 'detail'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.verified_user_outlined),
-              title: const Text('权限'),
-              subtitle: const Text(
-                '静态权限 + 运行时授权',
-                style: TextStyle(fontSize: 12),
-              ),
-              onTap: () => Navigator.pop(ctx, 'consent'),
-            ),
-            if (demo && e.id == 'demo-note') ...[
-              ListTile(
-                leading: const Icon(Icons.restart_alt_rounded),
-                title: const Text('降级到 v1.0.0（重测演示）'),
-                subtitle: const Text('把这条假拓展降回旧版，重走「可更新 → 跳市场」流程',
-                    style: TextStyle(fontSize: 12)),
-                onTap: () => Navigator.pop(ctx, 'demo-downgrade'),
-              ),
-            ],
-            if (!builtin) ...[
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('编辑'),
-                onTap: () => Navigator.pop(ctx, 'edit'),
-              ),
-              ListTile(
-                leading: Icon(Icons.link_off_rounded, color: SemColors.danger),
-                title: Text('删除', style: TextStyle(color: SemColors.danger)),
-                onTap: () => Navigator.pop(ctx, 'delete'),
-              ),
-            ],
-          ],
+}) => showModalBottomSheet<String>(
+  context: context,
+  builder: (ctx) => SafeArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          leading: Icon(Icons.info_outline),
+          title: Text(etx('ext.dialog.detailTitle')),
+          subtitle: Text(
+            builtin
+                ? etx('ext.dialog.detailSubtitleBuiltin')
+                : etx('ext.dialog.detailSubtitleReadOnly'),
+            style: TextStyle(fontSize: 12),
+          ),
+          onTap: () => Navigator.pop(ctx, 'detail'),
         ),
-      ),
-    );
+        ListTile(
+          leading: Icon(Icons.verified_user_outlined),
+          title: Text(etx('ext.dialog.permissionTitle')),
+          subtitle: Text(
+            etx('ext.dialog.permissionSubtitle'),
+            style: TextStyle(fontSize: 12),
+          ),
+          onTap: () => Navigator.pop(ctx, 'consent'),
+        ),
+        if (demo && e.id == 'demo-note') ...[
+          ListTile(
+            leading: Icon(Icons.restart_alt_rounded),
+            title: Text(etx('ext.dialog.demoDowngradeTitle')),
+            subtitle: Text(
+              etx('ext.dialog.demoDowngradeSubtitle'),
+              style: TextStyle(fontSize: 12),
+            ),
+            onTap: () => Navigator.pop(ctx, 'demo-downgrade'),
+          ),
+        ],
+        if (!builtin) ...[
+          ListTile(
+            leading: Icon(Icons.edit_outlined),
+            title: Text(etx('ext.dialog.editTitle')),
+            onTap: () => Navigator.pop(ctx, 'edit'),
+          ),
+          ListTile(
+            leading: Icon(Icons.link_off_rounded, color: SemColors.danger),
+            title: Text(
+              etx('common.delete'),
+              style: TextStyle(color: SemColors.danger),
+            ),
+            onTap: () => Navigator.pop(ctx, 'delete'),
+          ),
+        ],
+      ],
+    ),
+  ),
+);
 
 /// 添加 / 编辑 / 详情弹窗：输入控制器归它的 State 管——弹窗退场动画期间控件还在
 /// 重建，在外面 await 完就 dispose 会撞上「用了已释放的控制器」。
@@ -112,7 +119,7 @@ class _ExtensionEditDialogState extends State<ExtensionEditDialog> {
         ? widget.item!.url
         : ExtensionItem.normalizeUrl(_url.text);
     if (url == null) {
-      setState(() => _error = '网址要能打开：填完整域名（没写协议会按 https 补）');
+      setState(() => _error = etx('ext.dialog.urlInvalid'));
       return;
     }
     final name = _name.text.trim();
@@ -134,7 +141,9 @@ class _ExtensionEditDialogState extends State<ExtensionEditDialog> {
         name: name.isEmpty
             ? (base.name.isNotEmpty
                   ? base.name
-                  : (_bundled ? '本地拓展' : Uri.parse(url).host))
+                  : (_bundled
+                        ? etx('ext.item.localName')
+                        : Uri.parse(url).host))
             : name,
         url: url,
         desc: desc,
@@ -149,10 +158,10 @@ class _ExtensionEditDialogState extends State<ExtensionEditDialog> {
     return AlertDialog(
       title: Text(
         ro
-            ? '拓展详情'
+            ? etx('ext.dialog.detailTitleLong')
             : widget.isNew
-            ? '添加拓展'
-            : '编辑拓展',
+            ? etx('ext.page.addTitle')
+            : etx('ext.dialog.editTitleLong'),
       ),
       content: SingleChildScrollView(
         child: Column(
@@ -161,9 +170,11 @@ class _ExtensionEditDialogState extends State<ExtensionEditDialog> {
           children: [
             if (ro)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: EdgeInsets.only(bottom: 10),
                 child: Text(
-                  _bundled ? '内置 / 本地拓展：入口是一个本地文件' : '内置拓展：随 App 发布，不能在这里改',
+                  _bundled
+                      ? etx('ext.dialog.entryBundled')
+                      : etx('ext.dialog.entryBuiltin'),
                   style: TextStyle(fontSize: 12, color: SemColors.textMuted),
                 ),
               ),
@@ -171,20 +182,20 @@ class _ExtensionEditDialogState extends State<ExtensionEditDialog> {
               controller: _name,
               enabled: !ro,
               autofocus: !ro,
-              decoration: const InputDecoration(
-                labelText: '名称',
-                hintText: '例如：课程表工具',
+              decoration: InputDecoration(
+                labelText: etx('ext.dialog.nameLabel'),
+                hintText: etx('ext.dialog.nameHint'),
               ),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             if (_bundled)
               // 压缩包导入的：入口是解压出来的本地文件，改它没意义
               TextField(
                 enabled: false,
                 controller: TextEditingController(text: widget.item!.url),
-                decoration: const InputDecoration(
-                  labelText: '入口文件',
-                  helperText: '导入压缩包解压出来的 index.html',
+                decoration: InputDecoration(
+                  labelText: etx('ext.dialog.entryLabel'),
+                  helperText: etx('ext.dialog.entryHint'),
                 ),
               )
             else
@@ -192,32 +203,32 @@ class _ExtensionEditDialogState extends State<ExtensionEditDialog> {
                 controller: _url,
                 enabled: !ro,
                 keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: '网址',
+                decoration: InputDecoration(
+                  labelText: etx('ext.dialog.urlLabel'),
                   hintText: 'https://example.com/app',
                 ),
               ),
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             TextField(
               controller: _desc,
               enabled: !ro,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: '简介（可空）',
-                hintText: '一句话说明它做什么，显示在卡片名称下方',
+              decoration: InputDecoration(
+                labelText: etx('ext.dialog.descLabel'),
+                hintText: etx('ext.dialog.descHint'),
               ),
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: 10),
             TextField(
               controller: _icon,
               enabled: !ro,
-              decoration: const InputDecoration(
-                labelText: '图标（可空）',
-                hintText: 'line:handyman / 图片网址 / emoji；留空用网站 favicon',
+              decoration: InputDecoration(
+                labelText: etx('ext.dialog.iconLabel'),
+                hintText: etx('ext.dialog.iconHint'),
               ),
             ),
             if (_error != null) ...[
-              const SizedBox(height: 4),
+              SizedBox(height: 4),
               Text(
                 _error!,
                 style: TextStyle(
@@ -233,12 +244,12 @@ class _ExtensionEditDialogState extends State<ExtensionEditDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(ro ? '关闭' : '取消'),
+          child: Text(ro ? etx('common.close') : etx('common.cancel')),
         ),
         if (!ro)
           FilledButton(
             onPressed: _submit,
-            child: Text(widget.isNew ? '添加' : '保存'),
+            child: Text(widget.isNew ? etx('common.add') : etx('common.save')),
           ),
       ],
     );
@@ -249,7 +260,7 @@ class _ExtensionEditDialogState extends State<ExtensionEditDialog> {
 Future<List<ExtensionItem>?> showExtensionImportDialog(BuildContext context) =>
     showDialog<List<ExtensionItem>>(
       context: context,
-      builder: (_) => const ExtensionImportDialog(),
+      builder: (_) => ExtensionImportDialog(),
     );
 
 /// 粘贴一份拓展 JSON（单条或数组），解析通过就把整批返回给调用方。
@@ -280,24 +291,21 @@ class _ExtensionImportDialogState extends State<ExtensionImportDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('导入拓展'),
+    title: Text(etx('ext.dialog.importTitle')),
     content: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '粘贴拓展 JSON（单条或数组，字段 name / url / desc / icon）：',
-            style: TextStyle(fontSize: 12.5),
-          ),
-          const SizedBox(height: 10),
+          Text(etx('ext.dialog.importHint'), style: TextStyle(fontSize: 12.5)),
+          SizedBox(height: 10),
           TextField(
             controller: _text,
             maxLines: 6,
             autofocus: true,
-            style: const TextStyle(fontSize: 12, height: 1.5),
-            decoration: const InputDecoration(
-              hintText: '[{"name": "我的拓展", "url": "https://example.com"}]',
+            style: TextStyle(fontSize: 12, height: 1.5),
+            decoration: InputDecoration(
+              hintText: etx('ext.dialog.importSample'),
             ),
           ),
           if (_error != null) ...[
@@ -317,9 +325,9 @@ class _ExtensionImportDialogState extends State<ExtensionImportDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
+        child: Text(etx('common.cancel')),
       ),
-      FilledButton(onPressed: _submit, child: const Text('导入')),
+      FilledButton(onPressed: _submit, child: Text(etx('common.import'))),
     ],
   );
 }
@@ -347,7 +355,8 @@ class ExtensionDownloadDialog<T> extends StatefulWidget {
       _ExtensionDownloadDialogState<T>();
 }
 
-class _ExtensionDownloadDialogState<T> extends State<ExtensionDownloadDialog<T>> {
+class _ExtensionDownloadDialogState<T>
+    extends State<ExtensionDownloadDialog<T>> {
   @override
   void initState() {
     super.initState();
@@ -356,7 +365,9 @@ class _ExtensionDownloadDialogState<T> extends State<ExtensionDownloadDialog<T>>
           if (mounted) Navigator.of(context).pop<Object?>(value);
         })
         .catchError((Object e, StackTrace _) {
-          if (mounted) Navigator.of(context).pop<Object?>(ExtensionDownloadFailure(e));
+          if (mounted) {
+            Navigator.of(context).pop<Object?>(ExtensionDownloadFailure(e));
+          }
         });
   }
 

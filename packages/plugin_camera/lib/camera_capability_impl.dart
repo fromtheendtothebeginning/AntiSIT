@@ -7,6 +7,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'camera_text.dart';
+
 /// [CameraCapability] 的本机实现：`mobile_scanner` 取景识码，`image_picker` 相册取图。
 /// 只覆盖 Android / iOS，桌面端 [available] 为假，消费方据此降级。
 class CameraCapabilityImpl extends CameraCapability {
@@ -22,19 +24,16 @@ class CameraCapabilityImpl extends CameraCapability {
   CameraSession openSession({
     required ValueChanged<String> onDetected,
     Widget Function(CameraFailure failure)? errorBuilder,
-  }) =>
-      _ScannerSession(onDetected: onDetected, errorBuilder: errorBuilder);
+  }) => _ScannerSession(onDetected: onDetected, errorBuilder: errorBuilder);
 }
 
 /// 一路相机会话，包住一个 [MobileScannerController]。
 class _ScannerSession implements CameraSession {
-  _ScannerSession({
-    required this.onDetected,
-    this.errorBuilder,
-  }) : _controller = MobileScannerController(
-          formats: const [BarcodeFormat.qrCode],
-          autoZoom: true,
-        );
+  _ScannerSession({required this.onDetected, this.errorBuilder})
+    : _controller = MobileScannerController(
+        formats: const [BarcodeFormat.qrCode],
+        autoZoom: true,
+      );
 
   final ValueChanged<String> onDetected;
   final Widget Function(CameraFailure failure)? errorBuilder;
@@ -45,17 +44,17 @@ class _ScannerSession implements CameraSession {
 
   @override
   Widget build(BuildContext context) => MobileScanner(
-        controller: _controller,
-        onDetect: _onDetect,
-        errorBuilder: (context, error) =>
-            errorBuilder?.call(_failure(error)) ??
-            Center(
-              child: Text(
-                '相机启动失败，请重试',
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-              ),
-            ),
-      );
+    controller: _controller,
+    onDetect: _onDetect,
+    errorBuilder: (context, error) =>
+        errorBuilder?.call(_failure(error)) ??
+        Center(
+          child: Text(
+            cm('camera.startFailed'),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
+          ),
+        ),
+  );
 
   void _onDetect(BarcodeCapture capture) {
     final code = capture.barcodes
@@ -69,9 +68,10 @@ class _ScannerSession implements CameraSession {
 
   /// 把相机内核异常归一成 [CameraFailure]，权限被拒单独标出。
   CameraFailure _failure(MobileScannerException error) => CameraFailure(
-        message: error.errorDetails?.message ?? error.errorCode.name,
-        permissionDenied: error.errorCode == MobileScannerErrorCode.permissionDenied,
-      );
+    message: error.errorDetails?.message ?? error.errorCode.name,
+    permissionDenied:
+        error.errorCode == MobileScannerErrorCode.permissionDenied,
+  );
 
   @override
   Future<bool> toggleTorch() async {

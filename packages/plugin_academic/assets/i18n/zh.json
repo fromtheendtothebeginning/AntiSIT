@@ -1,0 +1,48 @@
+{
+  "plugin": {
+    "name": "学业情况",
+    "description": "学分要求、已修情况与类别课程明细"
+  },
+  "page": {
+    "title": "学业情况",
+    "loadFailed": "学业情况加载失败",
+    "queryFailed": "学业情况查询失败：{0}",
+    "empty": "暂无学业情况数据：教务系统可能未返回统计与课程类别",
+    "categories": "修读课程类别",
+    "categoryCount": "共 {0} 类",
+    "footer": "数据来自教务系统「学生学业情况查询」，仅含培养方案内的修读要求，供学业规划参考。"
+  },
+  "gpa": {
+    "average": "平均学分绩点",
+    "studentId": "学号 {0}",
+    "plannedTotal": "计划总课程 {0} 门"
+  },
+  "stats": {
+    "planned": "计划内课程",
+    "unplanned": "计划外课程",
+    "total": "总课程",
+    "passed": "通过",
+    "failed": "未通过",
+    "missed": "未修",
+    "ongoing": "在读"
+  },
+  "section": {
+    "unnamed": "未命名",
+    "required": "要求 {0}",
+    "earned": "已得 {0}",
+    "leafCount": "{0} 类"
+  },
+  "category": {
+    "unnamed": "未命名类别",
+    "earned": "已获 {0}",
+    "required": "要求 {0}",
+    "count": "{0} 门",
+    "coursesFailed": "课程明细加载失败（{0}）",
+    "coursesEmpty": "暂无课程明细"
+  },
+  "course": {
+    "unnamed": "未命名课程",
+    "credit": "学分 {0}",
+    "point": "绩点 {0}"
+  }
+}

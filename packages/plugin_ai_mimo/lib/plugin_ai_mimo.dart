@@ -1,5 +1,7 @@
 import 'package:campus_core/campus_core.dart';
 
+import 'mimo_text.dart';
+
 /// AI 提供商插件：MiMo（小米）按量付费。
 class MimoProvider extends AiProviderPlugin {
   const MimoProvider();
@@ -9,9 +11,9 @@ class MimoProvider extends AiProviderPlugin {
   @override
   String get id => pluginId;
   @override
-  String get label => 'MiMo';
+  String get label => mm('plugin.label');
   @override
-  String get description => '小米 MiMo 开放平台（按量付费）';
+  String get description => mm('plugin.description');
   @override
   String get baseUrl => 'https://api.xiaomimimo.com/v1';
   /// 只列支持识图的对话模型（asr / tts 用不上，v2.5 系列已下线）。
@@ -23,7 +25,7 @@ class MimoProvider extends AiProviderPlugin {
   @override
   String get docs => 'https://platform.xiaomimimo.com/#/console/api-keys';
   @override
-  String get applyLabel => '申请 API Key';
+  String get applyLabel => mm('plugin.apply');
   @override
   String get logo => 'packages/plugin_ai_mimo/assets/mimo.svg';
 
@@ -41,9 +43,9 @@ class MimoTokenPlanProvider extends AiProviderPlugin {
   @override
   String get id => pluginId;
   @override
-  String get label => 'MiMo Token Plan';
+  String get label => mm('plan.label');
   @override
-  String get description => '小米 MiMo 订阅套餐（独立域名与 Key）';
+  String get description => mm('plan.description');
   @override
   String get baseUrl => 'https://token-plan-cn.xiaomimimo.com/v1';
   /// 套餐不含 `mimo-v2.6-pro-ultraspeed`，不列。
@@ -54,7 +56,7 @@ class MimoTokenPlanProvider extends AiProviderPlugin {
   @override
   String get docs => 'https://platform.xiaomimimo.com/#/token-plan';
   @override
-  String get applyLabel => '订阅 Token Plan';
+  String get applyLabel => mm('plan.apply');
   @override
   String get logo => 'packages/plugin_ai_mimo/assets/mimo.svg';
 

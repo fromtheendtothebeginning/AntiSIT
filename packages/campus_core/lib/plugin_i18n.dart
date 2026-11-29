@@ -34,24 +34,32 @@ class PluginI18n {
       'packages/$package/assets/i18n/$locale.json';
 
   /// 读一个插件的文案表（重复调用不重复读盘）。[locale] 缺省 = 中文。
-  static Future<void> load(String package, {String locale = defaultLocale}) {
+  ///
+  /// [quiet] = true 时读失败不打印（启动期批量预加载用：没带文案表的包本来就会
+  /// 落到这条分支，逐个 print 只是噪声）。
+  static Future<void> load(
+    String package, {
+    String locale = defaultLocale,
+    bool quiet = false,
+  }) {
     final id = '$package/$locale';
     final running = _loading[id];
     if (running != null) return running;
-    return _loading[id] = _loadOnce(id, package, locale);
+    return _loading[id] = _loadOnce(id, package, locale, quiet);
   }
 
   static Future<void> _loadOnce(
     String id,
     String package,
     String locale,
+    bool quiet,
   ) async {
     try {
       final text = await rootBundle.loadString(_asset(package, locale));
       _tables[id] = _flatten(jsonDecode(text), '');
     } catch (e) {
       // 插件没带文案表 / 表坏了：留空，t() 回落成 key，界面不至于崩。
-      debugPrint('[i18n] $package/$locale 读取失败：$e');
+      if (!quiet) debugPrint('[i18n] $package/$locale 读取失败：$e');
       _tables.putIfAbsent(id, () => {});
     }
   }

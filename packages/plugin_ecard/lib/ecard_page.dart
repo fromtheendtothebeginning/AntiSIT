@@ -9,15 +9,25 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'ecard_text.dart';
+
 /// 校园码刷新间隔上限（秒）；服务端 `refresh` 标的是码的有效期，客户端按配置间隔更频繁地重取。
 const int ecardMaxRefreshSeconds = 30;
 
-/// 刷新倒计时：取配置间隔与服务端有效期的较小值，服务端更短时再提前 3 秒换码。
+/// 倒计时下限（秒）与「服务端有效期更短时提前多少秒换码」：都在
+/// `assets/config.json`（[PluginConfig] 按 key 取），读不到走这里的默认值。
+int ecardMinCountdownSeconds() =>
+    PluginConfig.intOf('plugin_ecard', 'minCountdownSeconds', 5);
+int ecardQuickerBySeconds() =>
+    PluginConfig.intOf('plugin_ecard', 'quickerBySeconds', 3);
+
+/// 刷新倒计时：取配置间隔与服务端有效期的较小值，服务端更短时再提前几秒换码。
 int ecardCountdownSeconds(int? fromServer, {int interval = 10}) {
   final server = fromServer ?? interval;
   final base = math.min(interval, server);
-  final left = server < interval ? base - 3 : base;
-  return left < 5 ? 5 : left;
+  final left = server < interval ? base - ecardQuickerBySeconds() : base;
+  final floor = ecardMinCountdownSeconds();
+  return left < floor ? floor : left;
 }
 
 /// 校园码：复刻网站「校园卡动态码」排版，亮码期间屏幕常亮。
@@ -147,29 +157,32 @@ class _EcardPageState extends State<EcardPage> {
 
   /// 拦截态卡片：二维码区换成引导，本页不请求任何付款码数据。
   Widget _blockedCard() => AppCard(
-        child: Column(
-          children: [
-            Align(
-              alignment: Alignment.topLeft,
-              child: Capsule('校园卡动态码', color: SemColors.textMuted),
-            ),
-            const SizedBox(height: 14),
-            // 引导占二维码原位：至少 220×220，内容更高时让框长高，不裁不溢出。
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 220, minHeight: 220),
-              child: Center(
-                child: _risk!.blockedNotice(context, feature: '校园码付款码'),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '本组件停用后，受拦截行为即行恢复；本组件启用期间，本应用不请求付款码。',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: SemColors.textMuted),
-            ),
-          ],
+    child: Column(
+      children: [
+        Align(
+          alignment: Alignment.topLeft,
+          child: Capsule(ec('page.cardTitle'), color: SemColors.textMuted),
         ),
-      );
+        const SizedBox(height: 14),
+        // 引导占二维码原位：至少 220×220，内容更高时让框长高，不裁不溢出。
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 220, minHeight: 220),
+          child: Center(
+            child: _risk!.blockedNotice(
+              context,
+              feature: ec('page.blockedFeature'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          ec('page.blockedHint'),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 11, color: SemColors.textMuted),
+        ),
+      ],
+    ),
+  );
 
   Widget _qr() {
     final d = _data;
@@ -198,10 +211,10 @@ class _EcardPageState extends State<EcardPage> {
         backgroundColor: Colors.transparent,
       );
     }
-    return const SizedBox(
+    return SizedBox(
       width: 220,
       height: 220,
-      child: Center(child: Text('二维码获取失败')),
+      child: Center(child: Text(ec('page.qrFailed'))),
     );
   }
 
@@ -218,40 +231,40 @@ class _EcardPageState extends State<EcardPage> {
         final topInset = glassTopInset(context);
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
-          appBar: glassAppBar(context, title: const Text('校园码')),
+          appBar: glassAppBar(context, title: Text(ec('page.title'))),
           body: GlassFadedBody(
             barHeight: topInset,
             child: LoginGate(
-            child: Center(
-              child: SingleChildScrollView(
-                // 顶部让出悬浮顶栏，底部让出玻璃浮层底栏。
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  20 + topInset,
-                  20,
-                  20 + MediaQuery.paddingOf(context).bottom,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(
-                    children: [
-                      // 拦截 / 失败 / 正常三张卡片切换走统一高度过渡：顶部锚定，内容不上下漂移。
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: _blocked
-                            ? _blockedCard()
-                            : (_err != null && _data == null
-                                ? _errorCard()
-                                : _codeCard()),
-                      ),
-                    ],
+              child: Center(
+                child: SingleChildScrollView(
+                  // 顶部让出悬浮顶栏，底部让出玻璃浮层底栏。
+                  padding: EdgeInsets.fromLTRB(
+                    20,
+                    20 + topInset,
+                    20,
+                    20 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      children: [
+                        // 拦截 / 失败 / 正常三张卡片切换走统一高度过渡：顶部锚定，内容不上下漂移。
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: _blocked
+                              ? _blockedCard()
+                              : (_err != null && _data == null
+                                    ? _errorCard()
+                                    : _codeCard()),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
           ),
         );
       },
@@ -266,7 +279,7 @@ class _EcardPageState extends State<EcardPage> {
         children: [
           Align(
             alignment: Alignment.topLeft,
-            child: Capsule('校园卡动态码', color: SemColors.success),
+            child: Capsule(ec('page.cardTitle'), color: SemColors.success),
           ),
           const SizedBox(height: 14),
           if (_data == null)
@@ -282,7 +295,7 @@ class _EcardPageState extends State<EcardPage> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                '卡余额 ',
+                ec('page.balanceLabel'),
                 style: TextStyle(fontSize: 12, color: SemColors.textMuted),
               ),
               Text(
@@ -295,7 +308,9 @@ class _EcardPageState extends State<EcardPage> {
               ),
               const SizedBox(width: 14),
               Text(
-                _loading ? '刷新中…' : '$_countdown 秒后自动刷新',
+                _loading
+                    ? ec('action.refreshing')
+                    : ec('page.secondsLeft', [_countdown]),
                 style: TextStyle(fontSize: 12, color: SemColors.textMuted),
               ),
             ],
@@ -308,11 +323,13 @@ class _EcardPageState extends State<EcardPage> {
               side: BorderSide(color: SemColors.border),
               foregroundColor: SemColors.textSecondary,
             ),
-            child: Text(_loading ? '刷新中…' : '立即刷新'),
+            child: Text(
+              _loading ? ec('action.refreshing') : ec('action.refreshNow'),
+            ),
           ),
           const SizedBox(height: 10),
           Text(
-            '动态码仅供本人付款使用，请勿截图转发',
+            ec('page.cardHint'),
             style: TextStyle(fontSize: 11, color: SemColors.textMuted),
           ),
         ],
@@ -322,12 +339,12 @@ class _EcardPageState extends State<EcardPage> {
 
   /// 取码失败且还没有任何数据时的兜底：错误提示 + 重试。
   Widget _errorCard() => Column(
-        children: [
-          Icon(Icons.error_outline, size: 44, color: SemColors.danger),
-          const SizedBox(height: 10),
-          Text(_err!, textAlign: TextAlign.center),
-          const SizedBox(height: 14),
-          FilledButton.tonal(onPressed: _fetch, child: const Text('重试')),
-        ],
-      );
+    children: [
+      Icon(Icons.error_outline, size: 44, color: SemColors.danger),
+      const SizedBox(height: 10),
+      Text(_err!, textAlign: TextAlign.center),
+      const SizedBox(height: 14),
+      FilledButton.tonal(onPressed: _fetch, child: Text(ec('page.retry'))),
+    ],
+  );
 }

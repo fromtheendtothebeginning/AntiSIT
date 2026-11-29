@@ -3,3 +3,4 @@ library;
 
 export 'camera_capability_impl.dart';
 export 'camera_plugin.dart';
+export 'camera_text.dart';

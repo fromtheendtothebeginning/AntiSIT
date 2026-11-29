@@ -1,5 +1,7 @@
 import 'package:campus_core/campus_core.dart';
 
+import 'opencode_go_text.dart';
+
 /// AI 提供商插件：OpenCode Go（opencode.ai 聚合订阅），一个 Key 调多家模型。
 /// 部分模型在聚合侧内部走 Anthropic / responses 端点，此处仍只按 OpenAI 兼容协议调用。
 class OpenCodeGoProvider extends AiProviderPlugin {
@@ -10,9 +12,9 @@ class OpenCodeGoProvider extends AiProviderPlugin {
   @override
   String get id => pluginId;
   @override
-  String get label => 'OpenCode Go';
+  String get label => ocg('plugin.label');
   @override
-  String get description => 'opencode.ai 聚合订阅（一个 Key 用多家模型）';
+  String get description => ocg('plugin.description');
   @override
   String get baseUrl => 'https://opencode.ai/zen/go/v1';
   @override
@@ -28,7 +30,7 @@ class OpenCodeGoProvider extends AiProviderPlugin {
   @override
   String get docs => 'https://opencode.ai/docs/go/';
   @override
-  String get applyLabel => '订阅 / 查看用量';
+  String get applyLabel => ocg('plugin.apply');
   @override
   String get logo => 'packages/plugin_ai_opencode_go/assets/opencode-go.svg';
 

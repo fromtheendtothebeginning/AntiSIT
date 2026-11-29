@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'ext_icon.dart';
 import 'extension_item.dart';
 import 'extension_store.dart';
+import 'ext_text.dart';
 
 /// 拓展排序页：按住右侧手柄上下拖，松手即存（拓展页的宫格立刻跟着变）。
 ///
@@ -30,7 +31,7 @@ class _ExtensionOrderPageState extends State<ExtensionOrderPage> {
   }
 
   Future<void> _reset() async {
-    await _store.setOrder(const []);
+    await _store.setOrder([]);
     if (mounted) setState(() => _items = _store.items);
   }
 
@@ -51,79 +52,85 @@ class _ExtensionOrderPageState extends State<ExtensionOrderPage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('拓展排序'),
+            title: Text(etx('ext.order.title')),
             actions: [
               if (_store.hasCustomSizes)
                 TextButton(
                   onPressed: _resetSizes,
-                  child: const Text('重置大小', style: TextStyle(fontSize: 13)),
+                  child: Text(
+                    etx('ext.order.resetSize'),
+                    style: TextStyle(fontSize: 13),
+                  ),
                 ),
               TextButton(
                 onPressed: _reset,
-                child: const Text('恢复默认', style: TextStyle(fontSize: 13)),
+                child: Text(
+                  etx('ext.order.restoreDefault'),
+                  style: TextStyle(fontSize: 13),
+                ),
               ),
             ],
           ),
           body: GlassFadedBody(
             barHeight: topInset,
             child: ListView(
-            // 顶部让出悬浮顶栏
-            padding: EdgeInsets.fromLTRB(12, 4 + topInset, 12, 24),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
-                child: Text(
-                  '按住右侧手柄上下拖动，松手即生效；拓展页里长按卡片进入整理后，顶部尺寸条可在 1×1 / 1×3 / 2×3 / 2×2 间切换，也能拖右下角弧线细调',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: SemColors.textMuted,
-                    height: 1.5,
+              // 顶部让出悬浮顶栏
+              padding: EdgeInsets.fromLTRB(12, 4 + topInset, 12, 24),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
+                  child: Text(
+                    etx('ext.order.hint'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: SemColors.textMuted,
+                      height: 1.5,
+                    ),
                   ),
                 ),
-              ),
-              AppCard(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: ReorderableListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  buildDefaultDragHandles: false,
-                  padding: EdgeInsets.zero,
-                  itemCount: _items.length,
-                  onReorder: _onReorder,
-                  itemBuilder: (context, i) {
-                    final e = _items[i];
-                    return ListTile(
-                      key: ValueKey(e.id),
-                      leading: ExtIcon(item: e, size: 20),
-                      title: Text(
-                        e.name,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        e.urlLine,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: ReorderableDragStartListener(
-                        index: i,
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: Icon(
-                            Icons.drag_handle_rounded,
-                            color: SemColors.textMuted,
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: ReorderableListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    buildDefaultDragHandles: false,
+                    padding: EdgeInsets.zero,
+                    itemCount: _items.length,
+                    onReorder: _onReorder,
+                    itemBuilder: (context, i) {
+                      final e = _items[i];
+                      return ListTile(
+                        key: ValueKey(e.id),
+                        leading: ExtIcon(item: e, size: 20),
+                        title: Text(
+                          e.name,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                    );
-                  },
+                        subtitle: Text(
+                          e.urlLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: ReorderableDragStartListener(
+                          index: i,
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Icon(
+                              Icons.drag_handle_rounded,
+                              color: SemColors.textMuted,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           ),
         );
       },

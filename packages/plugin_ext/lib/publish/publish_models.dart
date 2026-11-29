@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import '../ext_text.dart';
 
 /// 发布目标平台。
 enum PublishProvider {
@@ -14,9 +15,8 @@ enum PublishProvider {
   /// 去这里创建 Personal Access Token。
   final String tokenUrl;
 
-  static PublishProvider fromName(String? name) =>
-      PublishProvider.values.firstWhere((p) => p.name == name,
-          orElse: () => PublishProvider.github);
+  static PublishProvider fromName(String? name) => PublishProvider.values
+      .firstWhere((p) => p.name == name, orElse: () => PublishProvider.github);
 }
 
 /// 发布设置：发到哪个平台的哪个仓库、哪个分支；Token 与私钥走 [SecureStore]。
@@ -38,11 +38,11 @@ class PublishConfig {
   String get repoInput => owner.isEmpty || repo.isEmpty ? '' : '$owner/$repo';
 
   Map<String, Object?> toJson() => {
-        'provider': provider.name,
-        'owner': owner,
-        'repo': repo,
-        if (branch.isNotEmpty) 'branch': branch,
-      };
+    'provider': provider.name,
+    'owner': owner,
+    'repo': repo,
+    if (branch.isNotEmpty) 'branch': branch,
+  };
 
   static PublishConfig? tryParse(Object? raw) {
     if (raw is! Map) return null;
@@ -67,9 +67,8 @@ class PublishConfig {
 
   /// 分享给别人「添加源」时填的值：GitHub 用 `owner/repo`（App 自动拼 jsDelivr），
   /// Gitee 用完整 raw 地址。
-  String sourceInput(String branch) => provider == PublishProvider.github
-      ? '$owner/$repo'
-      : sourceBase(branch);
+  String sourceInput(String branch) =>
+      provider == PublishProvider.github ? '$owner/$repo' : sourceBase(branch);
 
   /// 解析用户填的仓库：`owner/repo`、`https://github.com/owner/repo`、
   /// `https://gitee.com/owner/repo`（可带 .git / 尾斜杠）；[FormatException] 的消息可直接给用户看。
@@ -79,15 +78,21 @@ class PublishConfig {
     String branch = '',
   }) {
     var s = input.trim();
-    if (s.isEmpty) throw const FormatException('填一下仓库，例如 yourname/antisit-plugins');
+    if (s.isEmpty) {
+      throw FormatException(etx('ext.publish.model.repoHint'));
+    }
     if (s.startsWith('http://') || s.startsWith('https://')) {
       final uri = Uri.tryParse(s);
       if (uri == null || uri.host.isEmpty) {
-        throw FormatException('仓库地址不合法：$s');
+        throw FormatException(etx('ext.publish.model.badAddress', [s]));
       }
-      final expected = provider == PublishProvider.github ? 'github.com' : 'gitee.com';
+      final expected = provider == PublishProvider.github
+          ? 'github.com'
+          : 'gitee.com';
       if (uri.host != expected) {
-        throw FormatException('这是 ${provider.label} 发布，仓库地址要是 $expected 的');
+        throw FormatException(
+          etx('ext.publish.model.wrongProvider', [provider.label, expected]),
+        );
       }
       s = uri.path;
     }
@@ -97,7 +102,7 @@ class PublishConfig {
     if (parts.length != 2 ||
         !RegExp(r'^[\w.-]+$').hasMatch(parts[0]) ||
         !RegExp(r'^[\w.-]+$').hasMatch(parts[1])) {
-      throw FormatException('仓库格式不对：要写成 `所有者/仓库`（现在是「$input」）');
+      throw FormatException(etx('ext.publish.model.badFormat', [input]));
     }
     return PublishConfig(
       provider: provider,
@@ -144,26 +149,24 @@ class PublishResult {
   final String version;
 
   /// 给作者复制的一段分享文案。
-  String get shareText => '''
-AntiSIT 拓展：$name v$version
-直装：用 AntiSIT「拓展 → 扫一扫」扫下方二维码，或复制安装码。
-安装码：$installCode
-
-想接收后续更新：在「拓展 → 市场 → 添加第三方源」填
-$sourceInput
-公钥指纹：$fingerprint（添加时会显示，核对一致再确认）
-源二维码：$sourceCode
-''';
+  String get shareText => etx('ext.publish.model.shareText', [
+    name,
+    version,
+    installCode,
+    sourceInput,
+    fingerprint,
+    sourceCode,
+  ]);
 
   /// 源二维码内容：`{"antisit":"source","repo":…,"fingerprint":…}`。
   /// 别人在「市场 → 插件源 → 扫一扫添加源」扫这张码，App 会拉目录并核对指纹。
   String get sourceCode => jsonEncode({
-        'antisit': 'source',
-        'repo': sourceInput,
-        if (branch.isNotEmpty) 'branch': branch,
-        if (fingerprint.isNotEmpty) 'fingerprint': fingerprint,
-        'name': name,
-      });
+    'antisit': 'source',
+    'repo': sourceInput,
+    if (branch.isNotEmpty) 'branch': branch,
+    if (fingerprint.isNotEmpty) 'fingerprint': fingerprint,
+    'name': name,
+  });
 }
 
 /// 发布签名密钥（Ed25519）。私钥只在本机加密存储里，绝不上传。
@@ -183,10 +186,10 @@ class PublishKey {
   final String publicKey;
 
   Map<String, Object?> toJson() => {
-        'keyId': keyId,
-        'privateKey': privateKey,
-        'publicKey': publicKey,
-      };
+    'keyId': keyId,
+    'privateKey': privateKey,
+    'publicKey': publicKey,
+  };
 
   static PublishKey? tryParse(Object? raw) {
     if (raw is! Map) return null;

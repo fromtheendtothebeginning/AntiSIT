@@ -29,6 +29,15 @@ class ActivitiesPlugin extends FeaturePlugin {
   @override
   int get settingsOrder => 52;
 
+  /// 启动时读随包走的文案表与配置（都按「读不到就用默认」处理）。
+  @override
+  Future<void> init() async {
+    await Future.wait([
+      PluginI18n.load(kActivitiesTextId),
+      PluginConfig.load('plugin_activities'),
+    ]);
+  }
+
   /// 新活动提醒属于长期偏好，入口收在「我的 → 配置」页。
   @override
   List<Widget> configTiles(BuildContext context, PluginRegistry registry) => [

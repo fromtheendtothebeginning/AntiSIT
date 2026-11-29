@@ -1,0 +1,7 @@
+{
+  "plugin": {
+    "label": "GLM（智谱 AI）",
+    "description": "智谱 AI 开放平台",
+    "apply": "申请 API Key"
+  }
+}

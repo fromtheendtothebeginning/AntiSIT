@@ -6,6 +6,7 @@ import 'package:campus_core/campus_core.dart';
 import 'ext_notification.dart';
 import 'extension_store.dart';
 import 'extensions_page.dart';
+import 'ext_text.dart';
 
 /// 拓展：网页形态的小功能，用户自己填网址 / 导入 JSON 添加，点开就是对应网页。
 ///
@@ -21,7 +22,7 @@ class ExtPlugin extends FeaturePlugin {
   @override
   String get name => '拓展';
   @override
-  String get description => '把网页变成小功能：市场安装、填网址或导入压缩包，点开即用';
+  String get description => etx('ext.plugin.desc');
   @override
   List<String> get dependencies => const [PluginIds.webview];
 
@@ -37,6 +38,11 @@ class ExtPlugin extends FeaturePlugin {
   /// 前台时 Android 会压掉横幅，只能靠巡检从通知栏捞出来补一条页内横幅。
   @override
   Future<void> init() async {
+    // 随包走的文案表与可调参数：读不到就退回 key / 代码默认值，不影响页面起来。
+    await Future.wait([
+      PluginI18n.load(kExtTextId),
+      PluginConfig.load('plugin_ext'),
+    ]);
     // 横幅上要显示「哪个拓展发的」：把清单查询注入给通知模块，避免它反向依赖清单
     ExtNotificationService.extNameResolver = (extId) {
       for (final item in ExtensionStore.I.items) {
@@ -52,15 +58,18 @@ class ExtPlugin extends FeaturePlugin {
   }
 
   @override
-  List<PluginNavItem> navItems(PluginRegistry registry, ValueListenable<int> tab) => [
-        PluginNavItem(
-          icon: Icons.extension_outlined,
-          activeIcon: Icons.extension,
-          label: '拓展',
-          order: 40,
-          build: (_) => const ExtensionsPage(),
-        ),
-      ];
+  List<PluginNavItem> navItems(
+    PluginRegistry registry,
+    ValueListenable<int> tab,
+  ) => [
+    PluginNavItem(
+      icon: Icons.extension_outlined,
+      activeIcon: Icons.extension,
+      label: etx('ext.plugin.navLabel'),
+      order: 40,
+      build: (_) => const ExtensionsPage(),
+    ),
+  ];
 }
 
 /// 插件包入口：清单生成器（tool/gen_plugins.dart）按包名登记这个常量。

@@ -1,0 +1,64 @@
+{
+  "plugin": {
+    "description": "相机取景与相册识码；二课签到码一键提交，扫出的网址用内置浏览器打开"
+  },
+  "common": {
+    "back": "返回",
+    "copy": "复制",
+    "copied": "已复制",
+    "copyCode": "复制码内容",
+    "copiedCode": "已复制码内容",
+    "continueScan": "继续扫码"
+  },
+  "page": {
+    "hint": "对准二维码，自动识别",
+    "close": "收起扫一扫",
+    "torchOn": "手电筒",
+    "torchOff": "关灯",
+    "picking": "识别中…",
+    "pickImage": "相册识别"
+  },
+  "camera": {
+    "permission": "需要相机权限：请在系统设置里允许 AntiSIT 使用相机",
+    "failed": "相机启动失败，请重试",
+    "unavailable": "摄像头不可用：请在「我的 → 插件管理」里启用「摄像头」插件"
+  },
+  "snack": {
+    "invalidExtensionCode": "拓展安装码格式不对：需要 https 下载地址和 64 位 sha256",
+    "noQrInImage": "这张图片里没识别出二维码",
+    "imageAnalyzeFailed": "图片识别失败，换一张试试",
+    "linkCopied": "已复制链接，可粘贴到浏览器打开"
+  },
+  "picker": {
+    "title": "识别到 {0} 个二维码，点选要用的一个"
+  },
+  "sign": {
+    "title": "第二课堂 · 扫码签到",
+    "titleTrain": "第二课堂 · 报名签到",
+    "lead": "扫到的是第二课堂活动的签到码，点下方按钮提交，由学校判定本次算签到还是签退。",
+    "leadTrain": "扫到的是第二课堂活动的报名（培训）签到码，点下方按钮完成签到。",
+    "done": "完成",
+    "failed": "签到失败，请重试",
+    "submitting": "提交中…",
+    "submit": "完成签到 / 签退",
+    "submitTrain": "完成签到"
+  },
+  "detail": {
+    "title": "第二课堂 · 活动码",
+    "lead": "扫到的是第二课堂活动的详情码：点下方按钮查看活动介绍并报名，报名状态与提交都在 App 内完成。",
+    "open": "查看活动详情"
+  },
+  "extension": {
+    "sourceTitle": "第三方插件源",
+    "bundleTitle": "拓展安装码",
+    "linkTitle": "网址",
+    "sourceAction": "添加插件源",
+    "bundleAction": "下载拓展",
+    "linkAction": "添加链接",
+    "fingerprint": "公钥指纹：{0}"
+  },
+  "result": {
+    "title": "扫码结果",
+    "open": "打开链接"
+  }
+}

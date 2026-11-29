@@ -14,7 +14,9 @@ dependencies:
   campus_core:
     path: ../campus_core
 
-# 品牌 logo 随包走：删掉这个包，它的图标也不再进构建（key = packages/<包名>/assets/x.svg）
+# 品牌 logo 随包走：删掉这个包，它的图标也不再进构建（key = packages/<包名>/assets/x.svg）。
+# 文案随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）。
 flutter:
   assets:
     - assets/
+    - assets/i18n/

@@ -1,0 +1,9 @@
+{
+  "//": "评教的可调参数：默认分数与校园隧道 / 教务响应的等待时长。改这里不用动代码。",
+  "defaultScore": 95,
+  "tunnel": {
+    "probeSeconds": 3,
+    "waitSeconds": 90
+  },
+  "responseTimeoutSeconds": 30
+}

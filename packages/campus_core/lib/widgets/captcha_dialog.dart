@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../api_client.dart';
+import '../core_text.dart';
 import '../direct/campus_direct.dart';
 import '../plugins/ai_capability.dart';
 import '../plugins/plugin.dart';
@@ -48,7 +49,9 @@ Future<String?> _aiThenManual(
   }
   // 密码类错误说明验证码本来就是对的，别再折腾 AI。
   final captchaWrong = error != null && error.contains('验证码');
-  if (!((ai?.available ?? false) && _aiTries < maxAiTries && (noError || captchaWrong))) {
+  if (!((ai?.available ?? false) &&
+      _aiTries < maxAiTries &&
+      (noError || captchaWrong))) {
     return _showCaptcha(image, hint, refresh, error);
   }
   final attempt = ++_aiTries;
@@ -77,8 +80,13 @@ Future<String?> _showCaptcha(
   return showDialog<String>(
     context: ctx,
     barrierDismissible: false,
-    builder: (_) =>
-        CaptchaDialog(image: image, hint: hint, onRefresh: refresh, error: error, ai: ai),
+    builder: (_) => CaptchaDialog(
+      image: image,
+      hint: hint,
+      onRefresh: refresh,
+      error: error,
+      ai: ai,
+    ),
   );
 }
 
@@ -125,7 +133,11 @@ class _CaptchaDialogState extends State<CaptchaDialog> {
     _aiPending = true;
     ai.then((text) {
       if (!mounted) return;
-      final useIt = text != null && text.isNotEmpty && !_stale && _ctrl.text.trim().isEmpty;
+      final useIt =
+          text != null &&
+          text.isNotEmpty &&
+          !_stale &&
+          _ctrl.text.trim().isEmpty;
       setState(() => _aiPending = false);
       if (!useIt) return;
       _ctrl.text = text;
@@ -178,10 +190,18 @@ class _CaptchaDialogState extends State<CaptchaDialog> {
               decoration: BoxDecoration(
                 color: SemColors.dangerSoft,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: SemColors.danger.withValues(alpha: 0.3)),
+                border: Border.all(
+                  color: SemColors.danger.withValues(alpha: 0.3),
+                ),
               ),
-              child: Text('上次提交失败：${widget.error}',
-                  style: TextStyle(fontSize: 12.5, color: SemColors.danger, height: 1.5)),
+              child: Text(
+                coreT('captcha.lastFailed', [widget.error]),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: SemColors.danger,
+                  height: 1.5,
+                ),
+              ),
             ),
             const SizedBox(height: 10),
           ],
@@ -192,10 +212,18 @@ class _CaptchaDialogState extends State<CaptchaDialog> {
               decoration: BoxDecoration(
                 color: SemColors.dangerSoft,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: SemColors.danger.withValues(alpha: 0.3)),
+                border: Border.all(
+                  color: SemColors.danger.withValues(alpha: 0.3),
+                ),
               ),
-              child: Text('换验证码失败：$_refreshError',
-                  style: TextStyle(fontSize: 12.5, color: SemColors.danger, height: 1.5)),
+              child: Text(
+                coreT('captcha.refreshFailed', [_refreshError]),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: SemColors.danger,
+                  height: 1.5,
+                ),
+              ),
             ),
             const SizedBox(height: 10),
           ],
@@ -219,9 +247,12 @@ class _CaptchaDialogState extends State<CaptchaDialog> {
                 onPressed: _refreshing ? null : _refresh,
                 icon: _refreshing
                     ? const SizedBox(
-                        width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Icon(Icons.refresh),
-                tooltip: '换一张',
+                tooltip: coreT('captcha.refresh'),
               ),
             ],
           ),
@@ -232,17 +263,25 @@ class _CaptchaDialogState extends State<CaptchaDialog> {
               child: Row(
                 children: [
                   const SizedBox(
-                      width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2)),
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text('AI 正在后台识别，认出来会自动提交；想自己输就直接输',
-                        style: TextStyle(fontSize: 11.5, color: SemColors.textMuted)),
+                    child: Text(
+                      coreT('captcha.aiHint'),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: SemColors.textMuted,
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
           GlassField(
-            label: '验证码',
+            label: coreT('captcha.label'),
             controller: _ctrl,
             autofocus: true,
             textInputAction: TextInputAction.done,
@@ -251,14 +290,21 @@ class _CaptchaDialogState extends State<CaptchaDialog> {
           ),
           const SizedBox(height: 10),
           Text(
-            '服务器模式配置识图模型后由 AI 自动识别；未配置或识别失败时，与直连模式一样需手动输入。',
-            style: TextStyle(fontSize: 11.5, color: SemColors.textMuted, height: 1.6),
+            coreT('captcha.modelHint'),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: SemColors.textMuted,
+              height: 1.6,
+            ),
           ),
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
-        FilledButton(onPressed: _submit, child: const Text('确定')),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(coreT('action.cancel')),
+        ),
+        FilledButton(onPressed: _submit, child: Text(coreT('action.ok'))),
       ],
     );
   }

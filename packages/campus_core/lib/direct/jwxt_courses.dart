@@ -6,10 +6,10 @@ extension JwxtCourseApi on JwxtClient {
       '$_jwglxt$zfCourseIndexPath?gnmkdm=$zfCourseGnmkdm&layout=default';
 
   Map<String, String> get _courseHeaders => {
-        'Referer': _courseReferer,
-        'X-Requested-With': 'XMLHttpRequest',
-        'Origin': base,
-      };
+    'Referer': _courseReferer,
+    'X-Requested-With': 'XMLHttpRequest',
+    'Origin': base,
+  };
 
   String get _courseIndexUrl =>
       '$_jwglxt$zfCourseIndexPath?gnmkdm=$zfCourseGnmkdm&layout=default';
@@ -17,7 +17,7 @@ extension JwxtCourseApi on JwxtClient {
   /// 选课轮次：先读首页隐藏域与 queryCourse 类别，再逐类别请求展示页拿最新的
   /// xkkz_id / xkkz_xh；返回空表示当前没有开放选课。
   Future<List<CourseScope>> courseScopes() async {
-    if (!loggedIn) throw ApiError('未登录教务系统');
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
     final resp = await _http.get(
       _courseIndexUrl,
       headers: {'Referer': '$_jwglxt/xtgl/index_initMenu.html'},
@@ -29,11 +29,15 @@ extension JwxtCourseApi on JwxtClient {
     final hidden = parseZfHiddenFields(resp.text);
     final categories = parseZfCourseCategories(resp.text, hidden);
     if (categories.isEmpty && (hidden['xkxnm'] ?? '').trim().isEmpty) {
-      throw ApiError('未找到选课入口参数：当前可能未开放选课，或教务选课页面已改版');
+      throw ApiError(coreT('campus.jwxt.noCourseEntry'));
     }
     if (categories.isEmpty) {
       return [
-        CourseScope(id: 'zf-default', name: '选课', params: hidden),
+        CourseScope(
+          id: 'zf-default',
+          name: coreT('campus.jwxt.courseSelectName'),
+          params: hidden,
+        ),
       ];
     }
 
@@ -50,20 +54,26 @@ extension JwxtCourseApi on JwxtClient {
       if (_deadSession(display)) _sessionLost();
       if (isZfLoginPage(display.text)) _sessionLost();
       if (display.status >= 400) {
-        throw ApiError('选课轮次「${cat.name.isEmpty ? cat.category : cat.name}」加载失败'
-            '（HTTP ${display.status}）');
+        throw ApiError(
+          coreT('campus.jwxt.scopeLoadFailed', [
+            cat.name.isEmpty ? cat.category : cat.name,
+            display.status,
+          ]),
+        );
       }
       final params = cat.merge(hidden, parseZfHiddenFields(display.text));
       final name = cat.name.isNotEmpty
           ? cat.name
           : ((params['kklxmc'] ?? '').trim().isNotEmpty
-              ? params['kklxmc']!.trim()
-              : cat.category);
-      scopes.add(CourseScope(
-        id: 'zf-$i-${cat.category}',
-        name: name.isEmpty ? '选课' : name,
-        params: params,
-      ));
+                ? params['kklxmc']!.trim()
+                : cat.category);
+      scopes.add(
+        CourseScope(
+          id: 'zf-$i-${cat.category}',
+          name: name.isEmpty ? coreT('campus.jwxt.courseSelectName') : name,
+          params: params,
+        ),
+      );
     }
     return scopes;
   }
@@ -75,9 +85,13 @@ extension JwxtCourseApi on JwxtClient {
     int start = 0,
     int pageSize = 50,
   }) async {
-    if (!loggedIn) throw ApiError('未登录教务系统');
-    final body = buildZfCourseListParams(scope.params,
-        keyword: keyword, start: start, pageSize: pageSize);
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
+    final body = buildZfCourseListParams(
+      scope.params,
+      keyword: keyword,
+      start: start,
+      pageSize: pageSize,
+    );
     final resp = await _http.postForm(
       '$_jwglxt$zfCourseListPath?gnmkdm=$zfCourseGnmkdm',
       body,
@@ -88,14 +102,16 @@ extension JwxtCourseApi on JwxtClient {
     if (isZfLoginPage(resp.text)) _sessionLost();
     final j = _parse(resp);
     if (j == null) {
-      throw ApiError('选课列表解析失败（教务返回的不是 JSON）：${loginPageSnippet(resp.text)}');
+      throw ApiError(
+        coreT('campus.jwxt.offerParseFailed', [loginPageSnippet(resp.text)]),
+      );
     }
     return parseZfCourseOffers(j, scopeId: scope.id, scopeParams: scope.params);
   }
 
   /// 某门课的教学班。
   Future<List<CourseSection>> courseSections(CourseOffer offer) async {
-    if (!loggedIn) throw ApiError('未登录教务系统');
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
     final body = buildZfSectionParams(offer);
     final resp = await _http.postForm(
       '$_jwglxt$zfCourseSectionsPath?gnmkdm=$zfCourseGnmkdm',
@@ -107,15 +123,19 @@ extension JwxtCourseApi on JwxtClient {
     if (isZfLoginPage(resp.text)) _sessionLost();
     final j = _parse(resp);
     if (j == null) {
-      throw ApiError('教学班列表解析失败（教务返回的不是 JSON）：${loginPageSnippet(resp.text)}');
+      throw ApiError(
+        coreT('campus.jwxt.sectionParseFailed', [loginPageSnippet(resp.text)]),
+      );
     }
     return parseZfCourseSections(j, offer);
   }
 
   /// 提交一次选课（写操作）；名额满等业务结果通过 [CourseSelectResult] 返回。
   Future<CourseSelectResult> selectCourse(
-      CourseOffer offer, CourseSection section) async {
-    if (!loggedIn) throw ApiError('未登录教务系统');
+    CourseOffer offer,
+    CourseSection section,
+  ) async {
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
     final resp = await _http.postForm(
       '$_jwglxt$zfSelectCoursePath?gnmkdm=$zfCourseGnmkdm',
       buildZfSelectParams(offer, section),
@@ -130,7 +150,7 @@ extension JwxtCourseApi on JwxtClient {
 
   /// 已选课程（用于确认抢课结果）。
   Future<List<SelectedCourse>> selectedCourses(CourseScope scope) async {
-    if (!loggedIn) throw ApiError('未登录教务系统');
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
     final resp = await _http.postForm(
       '$_jwglxt$zfSelectedCoursesPath?gnmkdm=$zfCourseGnmkdm',
       buildZfSelectedParams(scope.params),
@@ -141,7 +161,9 @@ extension JwxtCourseApi on JwxtClient {
     if (isZfLoginPage(resp.text)) _sessionLost();
     final j = _parse(resp);
     if (j == null) {
-      throw ApiError('已选课程解析失败（教务返回的不是 JSON）：${loginPageSnippet(resp.text)}');
+      throw ApiError(
+        coreT('campus.jwxt.selectedParseFailed', [loginPageSnippet(resp.text)]),
+      );
     }
     return parseZfSelectedCourses(j);
   }

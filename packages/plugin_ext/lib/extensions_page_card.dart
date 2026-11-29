@@ -4,6 +4,7 @@ import 'package:campus_core/campus_core.dart';
 
 import 'extension_item.dart';
 import 'ext_icon.dart';
+import 'ext_text.dart';
 
 /// 拓展卡片：按尺寸档位画图标、名称、简介、来源与状态角标。
 class ExtensionCard extends StatelessWidget {
@@ -294,11 +295,15 @@ class ExtensionCard extends StatelessWidget {
 
   Widget? _badge(ExtensionItem e) {
     if (e.needsNewerApp(appVersion)) {
-      return Capsule('需升级 App', color: SemColors.danger);
+      return Capsule(etx('ext.card.needNewerApp'), color: SemColors.danger);
     }
-    if (updatable) return Capsule('可更新', color: SemColors.warning);
-    if (e.builtin) return Capsule('内置', color: SemColors.textMuted);
-    return Capsule('已安装', color: SemColors.success);
+    if (updatable) {
+      return Capsule(etx('ext.card.updatable'), color: SemColors.warning);
+    }
+    if (e.builtin) {
+      return Capsule(etx('ext.card.builtin'), color: SemColors.textMuted);
+    }
+    return Capsule(etx('ext.card.installed'), color: SemColors.success);
   }
 
   /// 卡片底部左侧：远程写域名，本地包写来源（版本单独靠右）。
@@ -307,9 +312,11 @@ class ExtensionCard extends StatelessWidget {
       final host = Uri.tryParse(e.url)?.host ?? '';
       return host.isEmpty ? e.url : host;
     }
-    if (e.runtime == ExtensionItem.runtimeLegacy) return '旧版网页拓展（需迁移）';
-    if (!e.fromMarket) return '本地 Cordis';
-    return '插件市场 · Cordis';
+    if (e.runtime == ExtensionItem.runtimeLegacy) {
+      return etx('ext.item.legacyLabel');
+    }
+    if (!e.fromMarket) return etx('ext.card.localCordis');
+    return etx('ext.item.marketLabel');
   }
 
   /// 紧凑尺寸下用的小圆点状态：只标「需升级 App / 可更新」这类要处理的事。
@@ -354,30 +361,29 @@ class ExtensionCard extends StatelessWidget {
     ExtensionItem e, {
     double size = 30,
     double iconSize = 18,
-  }) =>
-      Tooltip(
-        message: e.builtin ? '详情' : '编辑 / 删除',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onMore,
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              // card 本身带透明度，withValues 会覆盖掉 alpha（深色下变近白）：
-              // 先与页面底色合成，得到实底又不发白
-              color: Color.alphaBlend(SemColors.card, SemColors.bg),
-              border: Border.all(color: SemColors.border),
-            ),
-            child: Icon(
-              Icons.more_horiz,
-              size: iconSize,
-              color: SemColors.textMuted,
-            ),
-          ),
+  }) => Tooltip(
+    message: e.builtin ? etx('ext.card.detail') : etx('ext.card.editOrDelete'),
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onMore,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          // card 本身带透明度，withValues 会覆盖掉 alpha（深色下变近白）：
+          // 先与页面底色合成，得到实底又不发白
+          color: Color.alphaBlend(SemColors.card, SemColors.bg),
+          border: Border.all(color: SemColors.border),
         ),
-      );
+        child: Icon(
+          Icons.more_horiz,
+          size: iconSize,
+          color: SemColors.textMuted,
+        ),
+      ),
+    ),
+  );
 }
 
 /// 虚线圆角边框的「添加拓展」占位卡。
@@ -416,7 +422,7 @@ class ExtensionAddCard extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Text(
-                '添加拓展',
+                etx('ext.page.addTitle'),
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,

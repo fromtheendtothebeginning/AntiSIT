@@ -46,3 +46,6 @@ flutter:
     - assets/anti_ui.js
     # 内置「拓展工坊」：ext.json + main.js + style.css
     - assets/builtin/workshop/
+    # 界面文案（PluginI18n 按 key 取）与可调参数（PluginConfig 读）
+    - assets/i18n/
+    - assets/config.json

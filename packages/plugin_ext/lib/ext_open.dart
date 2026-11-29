@@ -9,6 +9,7 @@ import 'ext_bridge.dart';
 import 'ext_bridge_consent.dart';
 import 'extension_item.dart';
 import 'extension_store.dart';
+import 'ext_text.dart';
 
 /// 打开一条拓展：把入口内容拿给 WebView 内核，带上这条拓展自己的接口通道。
 ///
@@ -23,13 +24,13 @@ Future<void> openExtension(
 
   // App 版本门放在最前：导入的 JSON 没有市场那道安装门，版本比较又便宜
   if (e.needsNewerApp(await ExtensionItem.appVersionLoader())) {
-    say('「${e.name}」需要 App ≥${e.minAppVersion}，请先升级 App 再打开');
+    say(etx('ext.open.needNewerApp', [e.name, e.minAppVersion]));
     return;
   }
 
   // 旧版 html 压缩包：运行时已切到 Cordis，不能再把任意 html 当拓展跑
   if (e.runtime == ExtensionItem.runtimeLegacy) {
-    say('「${e.name}」是旧版网页拓展，当前运行时已停止支持；请让作者用 Cordis 重新打包，或到「拓展工坊」重建');
+    say(etx('ext.open.legacyUnsupported', [e.name]));
     return;
   }
 
@@ -37,11 +38,11 @@ Future<void> openExtension(
     PluginIds.webview,
   );
   if (kernel == null) {
-    say('WebView 内核没启用：到「插件管理」里打开它');
+    say(etx('ext.open.noWebview'));
     return;
   }
   if (!kernel.available) {
-    say('当前平台不支持网页拓展（内核只覆盖 Android / iOS）');
+    say(etx('ext.open.platformUnsupported'));
     return;
   }
   // Cordis 拓展：读 ext.json + main.js，拼一份自包含页面交给内核
@@ -54,10 +55,10 @@ Future<void> openExtension(
       );
       html = page.html;
     } on FormatException catch (err) {
-      say('「${e.name}」加载失败：${err.message}');
+      say(etx('ext.open.loadFailed', [e.name, err.message]));
       return;
     } catch (err) {
-      say('「${e.name}」加载失败：$err');
+      say(etx('ext.open.loadFailed', [e.name, err]));
       return;
     }
   }
@@ -77,7 +78,7 @@ Future<void> openExtension(
   );
   // 直连模式不挂代理也不提示：那时手机本来就在校内网（或用户自己负责网络）。
   if (plan.intranet && plan.proxy.isEmpty && !AppState.I.direct) {
-    say('「${e.name}」只有校内网能打开：请先到「我的 → 校园服务」连接校园网，或切到直连模式');
+    say(etx('ext.open.campusOnly', [e.name]));
   }
 }
 
@@ -183,22 +184,22 @@ Future<bool> confirmRemoveExtension(
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('删除「${e.name}」？'),
+      title: Text(etx('ext.open.deleteTitle', [e.name])),
       content: Text(
         e.bundled
-            ? '会连同装进来的文件一起删掉，它的本地存储也会清掉。'
-            : '只是从列表里去掉，网页本身不受影响；它的本地存储也会一起清掉。',
+            ? etx('ext.open.deleteDetailBundled')
+            : etx('ext.open.deleteDetailWeb'),
         style: const TextStyle(fontSize: 13, height: 1.6),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('取消'),
+          child: Text(etx('common.cancel')),
         ),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: SemColors.danger),
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('删除'),
+          child: Text(etx('common.delete')),
         ),
       ],
     ),

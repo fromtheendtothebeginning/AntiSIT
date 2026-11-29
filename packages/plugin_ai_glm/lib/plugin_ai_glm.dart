@@ -1,5 +1,7 @@
 import 'package:campus_core/campus_core.dart';
 
+import 'glm_text.dart';
+
 /// AI 提供商插件：GLM（智谱 AI）。
 class GlmProvider extends AiProviderPlugin {
   const GlmProvider();
@@ -9,9 +11,9 @@ class GlmProvider extends AiProviderPlugin {
   @override
   String get id => pluginId;
   @override
-  String get label => 'GLM（智谱 AI）';
+  String get label => glx('plugin.label');
   @override
-  String get description => '智谱 AI 开放平台';
+  String get description => glx('plugin.description');
   @override
   String get baseUrl => 'https://open.bigmodel.cn/api/paas/v4';
   @override
@@ -23,7 +25,7 @@ class GlmProvider extends AiProviderPlugin {
   @override
   String get docs => 'https://open.bigmodel.cn/usercenter/apikeys';
   @override
-  String get applyLabel => '申请 API Key';
+  String get applyLabel => glx('plugin.apply');
   @override
   String get logo => 'packages/plugin_ai_glm/assets/glm.svg';
 

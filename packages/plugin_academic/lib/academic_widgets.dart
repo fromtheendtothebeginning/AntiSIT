@@ -8,7 +8,7 @@ Widget _gpaCard(num? gpa, String sid, Map<String, dynamic>? planed) {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         BigStat(
-          label: '平均学分绩点',
+          label: ac('gpa.average'),
           value: gpa == null ? '—' : gpa.toStringAsFixed(2),
           color: SemColors.accent,
         ),
@@ -18,16 +18,13 @@ Widget _gpaCard(num? gpa, String sid, Map<String, dynamic>? planed) {
           children: [
             if (sid.isNotEmpty)
               Text(
-                '学号 $sid',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: SemColors.textSecondary,
-                ),
+                ac('gpa.studentId', [sid]),
+                style: TextStyle(fontSize: 12, color: SemColors.textSecondary),
               ),
             if (total != null) ...[
               const SizedBox(height: 4),
               Text(
-                '计划总课程 $total 门',
+                ac('gpa.plannedTotal', [total]),
                 style: TextStyle(fontSize: 12, color: SemColors.textMuted),
               ),
             ],
@@ -48,30 +45,46 @@ Widget _statsCard(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (planed != null) ...[
-          _sectionLine('计划内课程'),
+          _sectionLine(ac('stats.planned')),
           const SizedBox(height: 10),
           Wrap(
             spacing: 20,
             runSpacing: 12,
             children: [
-              _stat('总课程', planed['total']),
-              _stat('通过', planed['passed'], color: SemColors.success),
-              _stat('未通过', planed['failed'], color: SemColors.danger),
-              _stat('未修', planed['missed']),
-              _stat('在读', planed['in']),
+              _stat(ac('stats.total'), planed['total']),
+              _stat(
+                ac('stats.passed'),
+                planed['passed'],
+                color: SemColors.success,
+              ),
+              _stat(
+                ac('stats.failed'),
+                planed['failed'],
+                color: SemColors.danger,
+              ),
+              _stat(ac('stats.missed'), planed['missed']),
+              _stat(ac('stats.ongoing'), planed['in']),
             ],
           ),
         ],
         if (planed != null && unplaned != null) const SizedBox(height: 16),
         if (unplaned != null) ...[
-          _sectionLine('计划外课程'),
+          _sectionLine(ac('stats.unplanned')),
           const SizedBox(height: 10),
           Wrap(
             spacing: 20,
             runSpacing: 12,
             children: [
-              _stat('通过', unplaned['passed'], color: SemColors.success),
-              _stat('未通过', unplaned['failed'], color: SemColors.danger),
+              _stat(
+                ac('stats.passed'),
+                unplaned['passed'],
+                color: SemColors.success,
+              ),
+              _stat(
+                ac('stats.failed'),
+                unplaned['failed'],
+                color: SemColors.danger,
+              ),
             ],
           ),
         ],
@@ -105,26 +118,26 @@ Widget _stat(String label, Object? value, {Color? color}) {
 }
 
 Widget _sectionLine(String text) => Row(
-      children: [
-        Container(
-          width: 3,
-          height: 12,
-          decoration: BoxDecoration(
-            color: SemColors.accent,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: SemColors.textPrimary,
-          ),
-        ),
-      ],
-    );
+  children: [
+    Container(
+      width: 3,
+      height: 12,
+      decoration: BoxDecoration(
+        color: SemColors.accent,
+        borderRadius: BorderRadius.circular(2),
+      ),
+    ),
+    const SizedBox(width: 6),
+    Text(
+      text,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+        color: SemColors.textPrimary,
+      ),
+    ),
+  ],
+);
 
 /// 分区标题：根节点（主修 / 其他课程…）+ 学分要求 + 该分区的叶子类别数。
 Widget _sectionHeader(Map<String, dynamic> root, int leafCount) {
@@ -146,7 +159,7 @@ Widget _sectionHeader(Map<String, dynamic> root, int leafCount) {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            name.isEmpty ? '未命名' : name,
+            name.isEmpty ? ac('section.unnamed') : name,
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
@@ -154,14 +167,15 @@ Widget _sectionHeader(Map<String, dynamic> root, int leafCount) {
             ),
           ),
         ),
-        if (required != null) _chip('要求 ${_fmtNum(required)}'),
+        if (required != null)
+          _chip(ac('section.required', [_fmtNum(required)])),
         if (earned != null) ...[
           const SizedBox(width: 6),
-          _chip('已得 ${_fmtNum(earned)}'),
+          _chip(ac('section.earned', [_fmtNum(earned)])),
         ],
         const SizedBox(width: 8),
         Text(
-          '$leafCount 类',
+          ac('section.leafCount', [leafCount]),
           style: TextStyle(fontSize: 11, color: SemColors.textMuted),
         ),
       ],
@@ -184,10 +198,14 @@ Widget _leafCategoryCard(
   final creditLabel = (earned != null && required != null)
       ? '${_fmtNum(earned)}/${_fmtNum(required)}'
       : (earned != null
-          ? '已获 ${_fmtNum(earned)}'
-          : (required != null ? '要求 ${_fmtNum(required)}' : null));
+            ? ac('category.earned', [_fmtNum(earned)])
+            : (required != null
+                  ? ac('category.required', [_fmtNum(required)])
+                  : null));
   // 总课程数放标题行右侧；明细拉取失败时数量未知，不显示。
-  final countLabel = coursesError.isEmpty ? '${courses.length} 门' : '';
+  final countLabel = coursesError.isEmpty
+      ? ac('category.count', [courses.length])
+      : '';
   return Container(
     margin: const EdgeInsets.only(bottom: 10),
     decoration: BoxDecoration(
@@ -207,7 +225,7 @@ Widget _leafCategoryCard(
         children: [
           Expanded(
             child: Text(
-              name.isEmpty ? '未命名类别' : name,
+              name.isEmpty ? ac('category.unnamed') : name,
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -244,9 +262,9 @@ Widget _leafCategoryCard(
       ),
       children: [
         if (coursesError.isNotEmpty)
-          _hintRow('课程明细加载失败（$coursesError）')
+          _hintRow(ac('category.coursesFailed', [coursesError]))
         else if (courses.isEmpty)
-          _hintRow('暂无课程明细')
+          _hintRow(ac('category.coursesEmpty'))
         else
           for (final course in courses) _courseCard(context, course),
       ],
@@ -273,8 +291,8 @@ Widget _courseCard(BuildContext context, Map<String, dynamic> c) {
       _tagOrChip(context, statusText, _statusColor(statusText)),
   ];
   final meta = [
-    if (credit != null) '学分 ${_fmtNum(credit)}',
-    if (point != null) '绩点 ${_fmtNum(point)}',
+    if (credit != null) ac('course.credit', [_fmtNum(credit)]),
+    if (point != null) ac('course.point', [_fmtNum(point)]),
   ].join(' · ');
   // 成绩能解析成数字时按及格线着色；「优秀 / 合格」这类文本保持中性色。
   final scoreColor = scoreNum == null
@@ -296,7 +314,7 @@ Widget _courseCard(BuildContext context, Map<String, dynamic> c) {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                name.isEmpty ? '未命名课程' : name,
+                name.isEmpty ? ac('course.unnamed') : name,
                 style: TextStyle(fontSize: 13, color: SemColors.textPrimary),
               ),
               if (code.isNotEmpty || tagWidgets.isNotEmpty) ...[
@@ -335,13 +353,13 @@ Widget _courseCard(BuildContext context, Map<String, dynamic> c) {
 }
 
 Widget _hintRow(String text) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12.5, color: SemColors.textMuted),
-      ),
-    );
+  padding: const EdgeInsets.symmetric(vertical: 10),
+  child: Text(
+    text,
+    textAlign: TextAlign.center,
+    style: TextStyle(fontSize: 12.5, color: SemColors.textMuted),
+  ),
+);
 
 /// 彩色标签：浅色底 + 同色系文字；深色主题下自动提亮文字，保证可读。
 Widget _tagChip(BuildContext context, String text, MaterialColor color) {
@@ -364,30 +382,27 @@ Widget _tagOrChip(BuildContext context, String text, MaterialColor? color) =>
 
 /// 课程性质：必修紫、选修淡蓝；其它性质（实践/限选…）保持中性。
 MaterialColor? _natureColor(String nature) => switch (nature) {
-      '必修' => Colors.purple,
-      '选修' => Colors.lightBlue,
-      _ => null,
-    };
+  '必修' => Colors.purple,
+  '选修' => Colors.lightBlue,
+  _ => null,
+};
 
 /// 修读状态：未修红、在修黄、已修绿；替代/认定等状态保持中性。
 MaterialColor? _statusColor(String status) => switch (status) {
-      '未修' => Colors.red,
-      '在修' => Colors.amber,
-      '已修' => Colors.green,
-      _ => null,
-    };
+  '未修' => Colors.red,
+  '在修' => Colors.amber,
+  '已修' => Colors.green,
+  _ => null,
+};
 
 Widget _chip(String text) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: SemColors.neutralSoft,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: 10, color: SemColors.textMuted),
-      ),
-    );
+  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+  decoration: BoxDecoration(
+    color: SemColors.neutralSoft,
+    borderRadius: BorderRadius.circular(5),
+  ),
+  child: Text(text, style: TextStyle(fontSize: 10, color: SemColors.textMuted)),
+);
 
 /// 宽容取子对象：字段可能缺失 / 为 null / 不是 Map。
 Map<String, dynamic>? _objOf(Object? v) =>

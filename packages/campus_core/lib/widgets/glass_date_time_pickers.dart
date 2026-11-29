@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core_text.dart';
 import 'glass_tabs.dart';
 import 'theme_palette.dart';
 
@@ -9,7 +10,11 @@ import 'theme_palette.dart';
 /// 白底直角、蓝色强调，和 App 里的玻璃卡片完全是两套观感；也不能按 App 的
 /// 「不做实时模糊」约束改。这里用底部玻璃卡片 + 自绘网格 / 滚轮，配色全跟主题。
 
-const _weekLabels = ['一', '二', '三', '四', '五', '六', '日'];
+/// 星期表头：取一条「一二三四五六日」，按字符拆成 7 格。
+List<String> _weekLabels() {
+  final s = coreT('picker.weekNames');
+  return [for (var i = 0; i < s.length; i++) s[i]];
+}
 
 /// 底部玻璃卡片外壳（两个选择器共用）。
 Widget _sheetShell({
@@ -18,7 +23,7 @@ Widget _sheetShell({
   required Widget body,
   required VoidCallback onCancel,
   required VoidCallback onConfirm,
-  String confirmText = '确定',
+  String? confirmText,
 }) {
   return SafeArea(
     top: false,
@@ -51,9 +56,15 @@ Widget _sheetShell({
                   ),
                 ),
               ),
-              TextButton(onPressed: onCancel, child: const Text('取消')),
+              TextButton(
+                onPressed: onCancel,
+                child: Text(coreT('action.cancel')),
+              ),
               const SizedBox(width: 4),
-              FilledButton(onPressed: onConfirm, child: Text(confirmText)),
+              FilledButton(
+                onPressed: onConfirm,
+                child: Text(confirmText ?? coreT('action.ok')),
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -115,7 +126,7 @@ Future<DateTime?> showGlassDatePicker(
         );
         return _sheetShell(
           context: ctx,
-          title: title ?? '选择日期',
+          title: title ?? coreT('picker.dateTitle'),
           onCancel: () => Navigator.pop(ctx, false),
           onConfirm: () => Navigator.pop(ctx, true),
           body: Column(
@@ -133,7 +144,7 @@ Future<DateTime?> showGlassDatePicker(
                   ),
                   Expanded(
                     child: Text(
-                      '${month.year} 年 ${month.month} 月',
+                      coreT('picker.yearMonth', [month.year, month.month]),
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
@@ -150,7 +161,7 @@ Future<DateTime?> showGlassDatePicker(
               ),
               Row(
                 children: [
-                  for (final w in _weekLabels)
+                  for (final w in _weekLabels())
                     Expanded(
                       child: Center(
                         child: Text(
@@ -243,7 +254,7 @@ Future<TimeOfDay?> showGlassTimePicker(
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setS) => _sheetShell(
         context: ctx,
-        title: title ?? '选择时间',
+        title: title ?? coreT('picker.timeTitle'),
         onCancel: () => Navigator.pop(ctx, false),
         onConfirm: () => Navigator.pop(ctx, true),
         body: SizedBox(
@@ -393,7 +404,7 @@ Future<int?> showGlassChoiceSheet(
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('取消'),
+                  child: Text(coreT('action.cancel')),
                 ),
               ],
             ),
@@ -482,10 +493,7 @@ Widget glassPrimaryButton({
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, size: 18),
-            const SizedBox(width: 8),
-          ],
+          if (icon != null) ...[Icon(icon, size: 18), const SizedBox(width: 8)],
           Text(label),
         ],
       ),

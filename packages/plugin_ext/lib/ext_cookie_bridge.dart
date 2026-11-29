@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'ext_text.dart';
 
 class ExtCookieBridge {
   static const MethodChannel _channel = MethodChannel('antisit/cookies');
@@ -13,12 +14,11 @@ class ExtCookieBridge {
 
   static Future<Map<String, String>> read(List<String> urls) async {
     if (!supported) {
-      throw UnsupportedError('登录页目前只支持 Android');
+      throw UnsupportedError(etx('ext.consent.api.androidOnly'));
     }
-    final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
-      'get',
-      {'urls': urls},
-    );
+    final raw = await _channel.invokeMethod<Map<Object?, Object?>>('get', {
+      'urls': urls,
+    });
     final out = <String, String>{};
     if (raw != null) {
       raw.forEach((key, value) {
@@ -40,16 +40,12 @@ class ExtCookieBridge {
   /// **兜底清了整个 CookieStore**（别的 WebView 登录态也没了，要如实告诉用户）。
   static Future<({bool ok, bool scoped})> remove(List<String> urls) async {
     if (!supported) {
-      throw UnsupportedError('登录页目前只支持 Android');
+      throw UnsupportedError(etx('ext.consent.api.androidOnly'));
     }
-    final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
-      'remove',
-      {'urls': urls},
-    );
-    return (
-      ok: raw?['ok'] == true,
-      scoped: raw?['scoped'] != false,
-    );
+    final raw = await _channel.invokeMethod<Map<Object?, Object?>>('remove', {
+      'urls': urls,
+    });
+    return (ok: raw?['ok'] == true, scoped: raw?['scoped'] != false);
   }
 
   /// 把各域的 `a=1; b=2` 按 [order] 从宽到窄合并；同名后写覆盖先写。
@@ -66,7 +62,9 @@ class ExtCookieBridge {
         merged[name] = value;
       }
     }
-    return merged.entries.map((entry) => '${entry.key}=${entry.value}').join('; ');
+    return merged.entries
+        .map((entry) => '${entry.key}=${entry.value}')
+        .join('; ');
   }
 
   /// 一个主机名可能要删的域，从最长到最短（至少保留两级）。
@@ -82,8 +80,7 @@ class ExtCookieBridge {
         .toList();
     if (parts.length < 2) return [parts.join('.')];
     return [
-      for (var i = 0; i <= parts.length - 2; i++)
-        parts.sublist(i).join('.'),
+      for (var i = 0; i <= parts.length - 2; i++) parts.sublist(i).join('.'),
     ];
   }
 }

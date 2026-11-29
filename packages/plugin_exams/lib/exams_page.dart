@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'exams_text.dart';
+
 /// 考试安排页：先读本机缓存立即展示，再按设置后台刷新。
 class ExamsPage extends StatefulWidget {
   const ExamsPage({super.key});
@@ -63,7 +65,7 @@ class _ExamsPageState extends State<ExamsPage> {
       // 有缓存时保留旧列表、只在顶部提示失败，不弹窗打断。
       if (_exams.isEmpty) {
         _err = e is ApiError ? e.message : e.toString();
-        if (mounted) showErr(context, e, title: '考试安排加载失败');
+        if (mounted) showErr(context, e, title: ex('page.loadFailed'));
       } else {
         _refreshFailed = true;
       }
@@ -83,14 +85,14 @@ class _ExamsPageState extends State<ExamsPage> {
         final topInset = glassTopInset(context);
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
-          appBar: glassAppBar(context, title: const Text('考试安排')),
+          appBar: glassAppBar(context, title: Text(ex('page.title'))),
           body: GlassFadedBody(
             barHeight: topInset,
             child: PageStateView(
               loading: _loading && _exams.isEmpty,
               error: _err,
               empty: !_loading && _err == null && _exams.isEmpty,
-              emptyText: '本学期暂无考试安排',
+              emptyText: ex('page.empty'),
               onRetry: _load,
               child: RefreshIndicator(
                 // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
@@ -190,7 +192,7 @@ class _ExamsPageState extends State<ExamsPage> {
                                       .isNotEmpty) ...[
                                     const SizedBox(width: 10),
                                     Text(
-                                      '座位 ${e['seat']}',
+                                      ex('card.seat', [e['seat']]),
                                       style: TextStyle(
                                         color: scheme.outline,
                                         fontSize: 12,
@@ -201,7 +203,7 @@ class _ExamsPageState extends State<ExamsPage> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                '考核方式：${e['ksfs']}',
+                                ex('card.method', [e['ksfs']]),
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: scheme.outline,

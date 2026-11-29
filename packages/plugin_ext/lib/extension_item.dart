@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:package_info_plus/package_info_plus.dart';
+import 'ext_text.dart';
 
 /// 一条拓展：名字 + 打开内容（远程网址，或导入压缩包的本地入口）。
 ///
@@ -132,24 +133,23 @@ class ExtensionItem {
     String? sourceId,
     String? minAppVersion,
     String? runtime,
-  }) =>
-      ExtensionItem(
-        id: id,
-        name: name ?? this.name,
-        url: url ?? this.url,
-        desc: desc ?? this.desc,
-        icon: icon ?? this.icon,
-        bundled: bundled ?? this.bundled,
-        builtin: builtin,
-        version: version ?? this.version,
-        sha256: sha256 ?? this.sha256,
-        permissions: permissions ?? this.permissions,
-        fromMarket: fromMarket ?? this.fromMarket,
-        permissionsEnforced: permissionsEnforced ?? this.permissionsEnforced,
-        sourceId: sourceId ?? this.sourceId,
-        minAppVersion: minAppVersion ?? this.minAppVersion,
-        runtime: runtime ?? this.runtime,
-      );
+  }) => ExtensionItem(
+    id: id,
+    name: name ?? this.name,
+    url: url ?? this.url,
+    desc: desc ?? this.desc,
+    icon: icon ?? this.icon,
+    bundled: bundled ?? this.bundled,
+    builtin: builtin,
+    version: version ?? this.version,
+    sha256: sha256 ?? this.sha256,
+    permissions: permissions ?? this.permissions,
+    fromMarket: fromMarket ?? this.fromMarket,
+    permissionsEnforced: permissionsEnforced ?? this.permissionsEnforced,
+    sourceId: sourceId ?? this.sourceId,
+    minAppVersion: minAppVersion ?? this.minAppVersion,
+    runtime: runtime ?? this.runtime,
+  );
 
   /// 换掉卡片上的显示值；只传要换的字段，null = 保持原值。
   ExtensionItem withCard({String? name, String? desc, String? icon}) =>
@@ -158,28 +158,34 @@ class ExtensionItem {
   /// 卡片副标题那行：市场装的写来源与版本、别人给的包说明来源、远程拓展直接写网址。
   String get urlLine {
     if (!bundled) return url;
-    if (runtime == runtimeLegacy) return '旧版网页拓展（需迁移）';
-    if (!fromMarket) return permissionsEnforced ? '本地导入的 Cordis 拓展' : '本地 Cordis 拓展';
-    return version.isEmpty ? '插件市场 · Cordis' : '插件市场 · Cordis · v$version';
+    if (runtime == runtimeLegacy) return etx('ext.item.legacyLabel');
+    if (!fromMarket) {
+      return permissionsEnforced
+          ? etx('ext.item.localImportedLabel')
+          : etx('ext.item.localLabel');
+    }
+    return version.isEmpty
+        ? etx('ext.item.marketLabel')
+        : etx('ext.item.marketVersionLabel', [version]);
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'url': url,
-        if (desc.isNotEmpty) 'desc': desc,
-        if (icon.isNotEmpty) 'icon': icon,
-        if (bundled) 'bundled': true,
-        if (version.isNotEmpty) 'version': version,
-        if (sha256.isNotEmpty) 'sha256': sha256,
-        if (permissions.isNotEmpty) 'permissions': permissions,
-        if (fromMarket) 'market': true,
-        if (permissionsEnforced) 'enforced': true,
-        if (sourceId.isNotEmpty) 'source': sourceId,
-        if (minAppVersion.isNotEmpty) 'minAppVersion': minAppVersion,
-        if (runtime != runtimeWeb) 'runtime': runtime,
-        // builtin 不落盘：只有编译前的固定清单能置这个标记
-      };
+    'id': id,
+    'name': name,
+    'url': url,
+    if (desc.isNotEmpty) 'desc': desc,
+    if (icon.isNotEmpty) 'icon': icon,
+    if (bundled) 'bundled': true,
+    if (version.isNotEmpty) 'version': version,
+    if (sha256.isNotEmpty) 'sha256': sha256,
+    if (permissions.isNotEmpty) 'permissions': permissions,
+    if (fromMarket) 'market': true,
+    if (permissionsEnforced) 'enforced': true,
+    if (sourceId.isNotEmpty) 'source': sourceId,
+    if (minAppVersion.isNotEmpty) 'minAppVersion': minAppVersion,
+    if (runtime != runtimeWeb) 'runtime': runtime,
+    // builtin 不落盘：只有编译前的固定清单能置这个标记
+  };
 
   /// 生成一个 id：时间戳只到微秒（一次导入多条会撞 id），末尾再加进程内自增序号区分。
   static int _idSeq = 0;
@@ -193,7 +199,9 @@ class ExtensionItem {
     if (s.isEmpty) return null;
     if (!s.contains('://')) s = 'https://$s';
     final uri = Uri.tryParse(s);
-    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return null;
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return null;
+    }
     if (uri.host.isEmpty) return null;
     return uri.toString();
   }
@@ -201,13 +209,17 @@ class ExtensionItem {
   /// 解析一条（导入 / 落盘回读）：缺 id 现生成、缺名字用域名、网址必须合法，
   /// `builtin` 一律忽略；市场字段缺省即为「不是市场装的」。
   static ExtensionItem parse(Object? raw) {
-    if (raw is! Map) throw const FormatException('每条拓展要是一个 JSON 对象');
+    if (raw is! Map) throw FormatException(etx('ext.item.jsonObject'));
     final bundled = raw['bundled'] == true;
     final rawUrl = '${raw['url'] ?? ''}'.trim();
     // 本地包存的是入口文件路径，不走网址校验；远程拓展必须能当网址用
     final url = bundled ? rawUrl : normalizeUrl(rawUrl);
     if (url == null || url.isEmpty) {
-      throw FormatException('网址不对：${rawUrl.isEmpty ? '（空）' : rawUrl}');
+      throw FormatException(
+        etx('ext.item.badUrl', [
+          rawUrl.isEmpty ? etx('ext.item.emptyUrl') : rawUrl,
+        ]),
+      );
     }
     final name = '${raw['name'] ?? ''}'.trim();
     final id = '${raw['id'] ?? ''}'.trim();
@@ -219,7 +231,9 @@ class ExtensionItem {
         : (bundled ? runtimeLegacy : runtimeWeb);
     return ExtensionItem(
       id: id.isEmpty ? newId() : id,
-      name: name.isEmpty ? (bundled ? '本地拓展' : Uri.parse(url).host) : name,
+      name: name.isEmpty
+          ? (bundled ? etx('ext.item.localName') : Uri.parse(url).host)
+          : name,
       url: url,
       desc: '${raw['desc'] ?? ''}'.trim(),
       icon: '${raw['icon'] ?? ''}'.trim(),
@@ -240,7 +254,7 @@ class ExtensionItem {
   static List<ExtensionItem> parseImported(String text) {
     final raw = jsonDecode(text);
     final list = raw is List ? raw : [raw];
-    if (list.isEmpty) throw const FormatException('没有可导入的拓展');
+    if (list.isEmpty) throw FormatException(etx('ext.item.emptyImport'));
     return [for (final e in list) ExtensionItem.parse(e)];
   }
 }
@@ -249,9 +263,9 @@ class ExtensionItem {
 /// 位数不等按 0 补，非数字段当 0（不抛异常，脏数据不该把页面搞崩）。
 int compareVersions(String a, String b) {
   List<int> parts(String v) => [
-        for (final s in v.split('.'))
-          int.tryParse(RegExp(r'^\d+').stringMatch(s) ?? '') ?? 0,
-      ];
+    for (final s in v.split('.'))
+      int.tryParse(RegExp(r'^\d+').stringMatch(s) ?? '') ?? 0,
+  ];
   final x = parts(a), y = parts(b);
   for (var i = 0; i < (x.length > y.length ? x.length : y.length); i++) {
     final xi = i < x.length ? x[i] : 0;

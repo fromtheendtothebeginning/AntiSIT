@@ -1,0 +1,45 @@
+{
+  "plugin": {
+    "name": "成绩单",
+    "description": "各学期成绩、学分与 GPA"
+  },
+  "page": {
+    "title": "成绩查询",
+    "loadFailed": "成绩加载失败",
+    "empty": "暂无成绩记录",
+    "gpa": "平均绩点",
+    "count": "共 {0} 门 · 满分绩点 5.0",
+    "filterHint": "按学年学期筛选",
+    "allTerms": "全部学期",
+    "calculator": "绩点计算器",
+    "creditAndPoint": "学分 {0} · 绩点 {1}"
+  },
+  "term": {
+    "first": "第一学期",
+    "second": "第二学期",
+    "short": "短学期"
+  },
+  "calc": {
+    "title": "绩点计算器",
+    "weightedGpa": "加权绩点",
+    "selected": "已选 {0} 门 · {1} 学分",
+    "skipped": "{0} 门缺学分 / 绩点未参与计算",
+    "formula": "加权绩点 = Σ(绩点 × 学分) / Σ学分，只算勾选的课程",
+    "batch": "批量选择",
+    "selectAll": "全选",
+    "exceptGeneral": "除通识课全选",
+    "clear": "清空",
+    "byCategory": "按类别（可多选）",
+    "byTerm": "按学期（可多选）",
+    "courseList": "课程（{0} 门，勾选即参与计算）",
+    "credit": "{0} 学分",
+    "point": "绩点 {0}",
+    "noPoint": "无绩点",
+    "noteSelection": "勾选状态只在本次打开有效：返回成绩页再进来会重新全选。",
+    "noteSkipped": "缺学分或缺绩点的课程（成绩为「P」「合格」这类）不参与加权，已单独标出。",
+    "noteTags": "类别与学期标签来自学校成绩单字段；学校没给的课不归入任何 tag。"
+  },
+  "gpa": {
+    "unknownTerm": "未知学期"
+  }
+}

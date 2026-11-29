@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/widgets.dart';
 
+import 'course_cloud_text.dart';
+
 /// 课程通知方式（与 [AppState.courseNotifyMode] 的字符串一一对应）。
 abstract final class CourseNotifyMode {
   /// 不通知：课程通知全部关闭（日程 / 考试提醒不受影响）。
@@ -15,10 +17,10 @@ abstract final class CourseNotifyMode {
   static const cloud = 'cloud';
 
   static String label(String mode) => switch (mode) {
-        none => '不通知',
-        cloud => '流体云通知',
-        _ => '弹窗通知',
-      };
+    none => cc('tile.none'),
+    cloud => cc('tile.cloud'),
+    _ => cc('tile.popup'),
+  };
 }
 
 /// 能力实现：课表保存后调它重排流体云（[TimetableStore] 按插件 id 取用）。
@@ -53,14 +55,17 @@ class CourseCloudService with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) unawaited(sync());
   }
 
-  /// 课前多少分钟亮起（与上课提醒一致）。
-  static const int leadMinutes = 15;
+  /// 课前多少分钟亮起（与上课提醒一致）；数值在 `assets/config.json`。
+  static int get leadMinutes =>
+      PluginConfig.intOf(kCourseCloudTextId, 'leadMinutes', 15);
 
   /// 只排未来这么多天（与上课提醒一致，控制原生闹钟数量）。
-  static const int horizonDays = 7;
+  static int get horizonDays =>
+      PluginConfig.intOf(kCourseCloudTextId, 'horizonDays', 7);
 
   /// 最多排多少个窗口。
-  static const int maxWindows = 60;
+  static int get maxWindows =>
+      PluginConfig.intOf(kCourseCloudTextId, 'maxWindows', 60);
 
   FluidCloudCapability? get _cloud =>
       PluginRegistry.I.capability<FluidCloudCapability>(PluginIds.fluidCloud);
@@ -109,17 +114,19 @@ class CourseCloudService with WidgetsBindingObserver {
       await cloud.requestPermission();
     }
     final now = DateTime.now();
-    return cloud.show(FluidCloudWindow(
-      id: 'preview',
-      title: '预览：高等数学',
-      subtitle: '二教E101 · 演示',
-      startAt: now.millisecondsSinceEpoch,
-      endAt: now.add(const Duration(minutes: 1)).millisecondsSinceEpoch,
-      leadMinutes: 0,
-      // 预览固定带一条「下节课」，让用户看清正文长什么样。
-      nextPlace: '二教E201',
-      nextTitle: '大学物理',
-    ));
+    return cloud.show(
+      FluidCloudWindow(
+        id: 'preview',
+        title: cc('demo.previewTitle'),
+        subtitle: cc('demo.previewSubtitle'),
+        startAt: now.millisecondsSinceEpoch,
+        endAt: now.add(const Duration(minutes: 1)).millisecondsSinceEpoch,
+        leadMinutes: 0,
+        // 预览固定带一条「下节课」，让用户看清正文长什么样。
+        nextPlace: cc('demo.nextPlace'),
+        nextTitle: cc('demo.nextTitle'),
+      ),
+    );
   }
 
   /// 未来 [horizonDays] 天内的课程窗口（纯函数，便于测试）。
@@ -128,27 +135,34 @@ class CourseCloudService with WidgetsBindingObserver {
   static List<FluidCloudWindow> planWindows(
     TimetableStore store,
     DateTime now, {
-    int lead = leadMinutes,
-    int horizon = horizonDays,
-    int max = maxWindows,
+    int? lead,
+    int? horizon,
+    int? max,
   }) {
+    final leadM = lead ?? leadMinutes;
+    final horizonDaysM = horizon ?? horizonDays;
+    final maxWindowsM = max ?? maxWindows;
     final starts = [for (final s in TimetableStore.slotStarts) _minutes(s)];
     final ends = [for (final s in TimetableStore.slotEnds) _minutes(s)];
     if (starts.isEmpty || ends.isEmpty) return const [];
-    final until = now.add(Duration(days: horizon));
+    final until = now.add(Duration(days: horizonDaysM));
     final out = <FluidCloudWindow>[];
     final seen = <String>{};
 
     for (final tt in store.semesters.values) {
       final start = DateTime.tryParse(tt.startDate);
       if (start == null || tt.weekCount <= 0) continue;
-      final courses = TimetableStore.deriveImported(tt).followedBy(tt.courses).toList();
+      final courses = TimetableStore.deriveImported(
+        tt,
+      ).followedBy(tt.courses).toList();
       for (var w = 1; w <= tt.weekCount; w++) {
         for (var di = 0; di < 7; di++) {
           final eff = _effectiveDay(tt, w, di);
           if (eff == null) continue; // 调休放假
           for (final c in courses) {
-            if (c.name.trim().isEmpty || c.day != eff || !_meetsIn(c, w)) continue;
+            if (c.name.trim().isEmpty || c.day != eff || !_meetsIn(c, w)) {
+              continue;
+            }
             final day = _dateOfWeekWeek(start, w, di);
             final s = c.slotStart.clamp(0, starts.length - 1);
             final e = c.slotEnd.clamp(s, ends.length - 1);
@@ -158,20 +172,24 @@ class CourseCloudService with WidgetsBindingObserver {
             final key = '${c.name}|${c.place}|${startAt.toIso8601String()}';
             if (!seen.add(key)) continue;
             final range = '${_hhmm(starts[s])}–${_hhmm(ends[e])}';
-            out.add(FluidCloudWindow(
-              id: '${c.name}|${c.day}|${c.slotStart}|${startAt.millisecondsSinceEpoch}',
-              title: c.name,
-              subtitle: c.place.trim().isEmpty ? range : '${c.place.trim()} · $range',
-              startAt: startAt.millisecondsSinceEpoch,
-              endAt: endAt.millisecondsSinceEpoch,
-              leadMinutes: lead,
-            ));
+            out.add(
+              FluidCloudWindow(
+                id: '${c.name}|${c.day}|${c.slotStart}|${startAt.millisecondsSinceEpoch}',
+                title: c.name,
+                subtitle: c.place.trim().isEmpty
+                    ? range
+                    : '${c.place.trim()} · $range',
+                startAt: startAt.millisecondsSinceEpoch,
+                endAt: endAt.millisecondsSinceEpoch,
+                leadMinutes: leadM,
+              ),
+            );
           }
         }
       }
     }
     out.sort((a, b) => a.startAt.compareTo(b.startAt));
-    return out.length > max ? out.sublist(0, max) : out;
+    return out.length > maxWindowsM ? out.sublist(0, maxWindowsM) : out;
   }
 
   /// 该课在第 [week] 周是否开课（周次范围 + 单双周），与上课提醒一致。
@@ -187,7 +205,9 @@ class CourseCloudService with WidgetsBindingObserver {
   /// 第 [week] 周第 [dayIndex] 列实际按星期几上课；放假返回 null（与课表页同规则）。
   static int? _effectiveDay(SemesterTt tt, int week, int dayIndex) {
     if (tt.startDate.isEmpty) return dayIndex;
-    final iso = TimetableStore.iso(TimetableStore.dateOfWeekDay(tt.startDate, week, dayIndex));
+    final iso = TimetableStore.iso(
+      TimetableStore.dateOfWeekDay(tt.startDate, week, dayIndex),
+    );
     for (final a in tt.adjustments) {
       if (a.date != iso) continue;
       return a.type == 'off' ? null : a.day;
@@ -196,8 +216,11 @@ class CourseCloudService with WidgetsBindingObserver {
   }
 
   static DateTime _dateOfWeekWeek(DateTime startDate, int week, int dayIndex) =>
-      DateTime(startDate.year, startDate.month, startDate.day)
-          .add(Duration(days: (week - 1) * 7 + dayIndex));
+      DateTime(
+        startDate.year,
+        startDate.month,
+        startDate.day,
+      ).add(Duration(days: (week - 1) * 7 + dayIndex));
 
   static int _minutes(String hhmm) {
     final p = hhmm.split(':');

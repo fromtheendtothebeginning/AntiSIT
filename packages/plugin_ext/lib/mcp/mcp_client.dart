@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'mcp_store.dart';
+import '../ext_text.dart';
 
 /// 一台 MCP 服务器上的一个工具（`tools/list` 的结果）。
 class McpTool {
@@ -24,7 +25,7 @@ class McpTool {
 /// stdio 在 Android 上等于让拓展跑任意命令，不做。
 class McpClient {
   McpClient({required this.server, http.Client? client})
-      : _client = client ?? http.Client();
+    : _client = client ?? http.Client();
 
   final McpServer server;
   final http.Client _client;
@@ -35,11 +36,11 @@ class McpClient {
   String? _sessionId;
 
   Map<String, String> get _headers => {
-        'content-type': 'application/json',
-        'accept': 'application/json, text/event-stream',
-        if (_sessionId != null) 'mcp-session-id': _sessionId!,
-        ...server.headers,
-      };
+    'content-type': 'application/json',
+    'accept': 'application/json, text/event-stream',
+    if (_sessionId != null) 'mcp-session-id': _sessionId!,
+    ...server.headers,
+  };
 
   Uri get _endpoint => Uri.parse(server.url);
 
@@ -58,18 +59,22 @@ class McpClient {
           .post(_endpoint, headers: _headers, body: body)
           .timeout(const Duration(seconds: 30));
     } on TimeoutException {
-      throw McpError('MCP 服务器 ${server.name} 响应超时');
+      throw McpError(etx('ext.mcp.timeout', [server.name]));
     } catch (e) {
-      throw McpError('连不上 MCP 服务器 ${server.name}：$e');
+      throw McpError(etx('ext.mcp.connectFailed', [server.name, e]));
     }
     // Streamable HTTP 会带会话 id；后续请求要回带，否则服务器认不出这一轮
     final sid = response.headers['mcp-session-id'];
     if (sid != null && sid.isNotEmpty) _sessionId = sid;
     if (response.statusCode >= 400) {
-      throw McpError('MCP 服务器 ${server.name} 返回 HTTP ${response.statusCode}');
+      throw McpError(
+        etx('ext.mcp.httpError', [server.name, response.statusCode]),
+      );
     }
     final text = response.body.trim();
-    if (text.isEmpty) throw McpError('MCP 服务器 ${server.name} 没有返回内容');
+    if (text.isEmpty) {
+      throw McpError(etx('ext.mcp.emptyResponse', [server.name]));
+    }
     final payload = text.startsWith('event:') || text.startsWith('data:')
         ? _parseSse(text)
         : jsonDecode(text);
@@ -77,7 +82,7 @@ class McpClient {
     if (map['error'] != null) {
       final err = map['error'];
       final message = err is Map ? '${err['message'] ?? err}' : '$err';
-      throw McpError('MCP 返回错误：$message');
+      throw McpError(etx('ext.mcp.error', [message]));
     }
     return map['result'];
   }
@@ -93,7 +98,7 @@ class McpClient {
         last = jsonDecode(chunk);
       } catch (_) {}
     }
-    if (last == null) throw McpError('MCP 的 SSE 响应里没有 JSON');
+    if (last == null) throw McpError(etx('ext.mcp.noJsonInSse'));
     return last;
   }
 
@@ -123,10 +128,7 @@ class McpClient {
           .post(
             _endpoint,
             headers: _headers,
-            body: jsonEncode({
-              'jsonrpc': '2.0',
-              'method': method,
-            }),
+            body: jsonEncode({'jsonrpc': '2.0', 'method': method}),
           )
           .timeout(const Duration(seconds: 10));
     } catch (_) {}
@@ -135,7 +137,9 @@ class McpClient {
   /// 列工具；服务器没实现 tools 能力就返回空表。
   Future<List<McpTool>> listTools() async {
     final result = await _rpc('tools/list');
-    final list = result is Map ? (result['tools'] as List?) ?? const [] : const [];
+    final list = result is Map
+        ? (result['tools'] as List?) ?? const []
+        : const [];
     return [
       for (final raw in list)
         if (raw is Map && raw['name'] != null)

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'ext_dependency_plan.dart';
+import '../ext_text.dart';
 
 /// 树状下载界面：把「装应用插件 + 它的依赖」按拓扑顺序画成一棵树，
 /// 每个节点显示下载 / 安装状态（待装 / 下载中 / 已装 / 已跳过 / 失败）。
@@ -86,8 +87,10 @@ class _ExtDependencyDownloadSheetState
                 Expanded(
                   child: Text(
                     _finished
-                        ? (_failedCount == 0 ? '安装完成' : '部分插件没装成功')
-                        : '正在安装插件',
+                        ? (_failedCount == 0
+                              ? etx('ext.market.dep.doneOk')
+                              : etx('ext.market.dep.doneFail'))
+                        : etx('ext.market.dep.installing'),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -97,7 +100,7 @@ class _ExtDependencyDownloadSheetState
                 if (_finished)
                   TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text('完成'),
+                    child: Text(etx('common.done')),
                   ),
               ],
             ),
@@ -124,7 +127,7 @@ class _ExtDependencyDownloadSheetState
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  '先装依赖插件，再装应用插件（拓扑顺序）',
+                  etx('ext.market.dep.hint'),
                   style: TextStyle(fontSize: 11.5, color: SemColors.textMuted),
                 ),
               ),
@@ -157,11 +160,11 @@ class _ExtDependencyDownloadSheetState
       ExtTreeState.failed => (Icons.error_rounded, SemColors.danger),
     };
     final suffix = switch (row.state) {
-      ExtTreeState.pending => '待安装',
-      ExtTreeState.downloading => '下载中…',
-      ExtTreeState.done => '已安装',
-      ExtTreeState.skipped => '已安装（跳过）',
-      ExtTreeState.failed => '失败',
+      ExtTreeState.pending => etx('ext.market.dep.pending'),
+      ExtTreeState.downloading => etx('ext.market.dep.downloading'),
+      ExtTreeState.done => etx('ext.market.dep.done'),
+      ExtTreeState.skipped => etx('ext.market.dep.skipped'),
+      ExtTreeState.failed => etx('ext.market.dep.failed'),
     };
     return Padding(
       padding: EdgeInsets.fromLTRB(indent, 4, 0, 4),
@@ -189,7 +192,10 @@ class _ExtDependencyDownloadSheetState
           if (row.node.isDependency)
             Padding(
               padding: const EdgeInsets.only(right: 6),
-              child: Capsule('依赖', color: SemColors.textMuted),
+              child: Capsule(
+                etx('ext.market.dep.label'),
+                color: SemColors.textMuted,
+              ),
             ),
           Text(suffix, style: TextStyle(fontSize: 11, color: color)),
         ],

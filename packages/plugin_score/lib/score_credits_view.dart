@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'credit_math.dart';
+import 'score_text.dart';
 
 /// 「加分明细」页：记录数 / 累计学分 + 搜索与两级标签筛选 + 每条记录的卡片。
 Widget buildScoreCredits({
@@ -29,7 +30,7 @@ Widget buildScoreCredits({
     loading: loading && credits.isEmpty,
     error: error,
     empty: !loading && error == null && credits.isEmpty,
-    emptyText: '暂无加分明细',
+    emptyText: sc('credits.empty'),
     onRetry: onRefresh,
     child: RefreshIndicator(
       // 刷新圈落在悬浮切换器下面，别贴着屏幕最上沿（issue #14）
@@ -38,12 +39,7 @@ Widget buildScoreCredits({
       child: ListView(
         key: const PageStorageKey<String>('score_credits'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          12,
-          8 + topInset + tabsRowHeight,
-          12,
-          20,
-        ),
+        padding: EdgeInsets.fromLTRB(12, 8 + topInset + tabsRowHeight, 12, 20),
         children: [
           ToolRefreshBar(
             refreshing: loading,
@@ -59,7 +55,7 @@ Widget buildScoreCredits({
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '加分记录',
+                        sc('credits.records'),
                         style: TextStyle(
                           fontSize: 11,
                           color: SemColors.textMuted,
@@ -67,7 +63,7 @@ Widget buildScoreCredits({
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${credits.length} 条',
+                        sc('credits.count', [credits.length]),
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w600,
@@ -81,7 +77,7 @@ Widget buildScoreCredits({
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        '累计学分',
+                        sc('credits.sumTitle'),
                         style: TextStyle(
                           fontSize: 11,
                           color: SemColors.textMuted,
@@ -104,8 +100,8 @@ Widget buildScoreCredits({
             const SizedBox(height: 10),
             TextField(
               onChanged: onQueryChanged,
-              decoration: const InputDecoration(
-                hintText: '搜索活动名 / 类别，支持拼音…',
+              decoration: InputDecoration(
+                hintText: sc('credits.searchHint'),
                 prefixIcon: Icon(Icons.search, size: 20),
                 isDense: true,
                 contentPadding: EdgeInsets.symmetric(
@@ -116,14 +112,14 @@ Widget buildScoreCredits({
             ),
             const SizedBox(height: 8),
             TagFilterRow(
-              title: '大类',
+              title: sc('credits.dlTitle'),
               labels: creditDlOptions(credits),
               selected: dl,
               onSelected: onDlChanged,
             ),
             const SizedBox(height: 4),
             TagFilterRow(
-              title: '类别',
+              title: sc('credits.lbTitle'),
               labels: creditLbOptions(credits, dl),
               selected: lb,
               onSelected: onLbChanged,
@@ -132,8 +128,8 @@ Widget buildScoreCredits({
               const SizedBox(height: 6),
               Text(
                 filtered.isEmpty
-                    ? '没有符合条件的记录'
-                    : '已筛出 ${filtered.length} / ${credits.length} 条',
+                    ? sc('credits.noMatch')
+                    : sc('credits.filtered', [filtered.length, credits.length]),
                 style: TextStyle(fontSize: 11.5, color: SemColors.textMuted),
               ),
             ],
@@ -165,10 +161,7 @@ List<String> creditDlOptions(List<Map<String, dynamic>> records) {
 }
 
 /// 类别选项：选了大类就只列该大类下的（级联）。
-List<String> creditLbOptions(
-  List<Map<String, dynamic>> records,
-  String dl,
-) {
+List<String> creditLbOptions(List<Map<String, dynamic>> records, String dl) {
   final seen = <String>{};
   final out = <String>[];
   for (final r in records) {
@@ -224,7 +217,7 @@ Widget _creditTile(Map<String, dynamic> r) {
             children: [
               if (credit != null)
                 Capsule(
-                  '${formatCredit(credit)} 学分',
+                  sc('credits.creditUnit', [formatCredit(credit)]),
                   color: SemColors.accent,
                 ),
               if (status.isNotEmpty)
@@ -250,7 +243,7 @@ Widget _creditTile(Map<String, dynamic> r) {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                '时间：${_shortTime(when)}',
+                sc('credits.time', [_shortTime(when)]),
                 style: TextStyle(fontSize: 12, color: SemColors.textMuted),
               ),
             ),

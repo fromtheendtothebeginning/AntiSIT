@@ -5,6 +5,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'ext_text.dart';
 
 class ExtBackgroundKeepAlive {
   static const MethodChannel _channel = MethodChannel('antisit/ext_background');
@@ -16,7 +17,7 @@ class ExtBackgroundKeepAlive {
     required String text,
   }) async {
     if (!supported) {
-      throw UnsupportedError('后台保活目前只支持 Android');
+      throw UnsupportedError(etx('ext.background.androidOnly'));
     }
     final ok = await _channel.invokeMethod<bool>('start', {
       'title': title,

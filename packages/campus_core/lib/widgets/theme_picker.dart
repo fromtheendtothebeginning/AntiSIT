@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core_text.dart';
 import '../plugins/json_theme.dart';
 import '../plugins/plugin.dart';
 import '../plugins/registry.dart';
@@ -7,7 +8,11 @@ import 'common.dart';
 
 /// 主题选择列表（单选）：「我的 → 外观」弹层与插件管理页共用这一份实现。
 class ThemePickerList extends StatelessWidget {
-  const ThemePickerList({super.key, this.showHeader = false, this.showDescriptions = true});
+  const ThemePickerList({
+    super.key,
+    this.showHeader = false,
+    this.showDescriptions = true,
+  });
 
   /// 是否显示标题与说明。
   final bool showHeader;
@@ -32,29 +37,46 @@ class ThemePickerList extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('主题',
-                        style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: SemColors.textPrimary)),
+                    Text(
+                      coreT('theme.title'),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: SemColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 2),
-                    Text('主题也是插件：可在「我的 → 插件管理」里查看它们的介绍',
-                        style: TextStyle(fontSize: 12, color: SemColors.textMuted)),
+                    Text(
+                      coreT('theme.subtitle'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: SemColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
               ),
             for (final t in registry.themes)
               ListTile(
                 leading: _Swatch(theme: t),
-                title: Text(t.name,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                title: Text(
+                  t.name,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 subtitle: showDescriptions
                     ? Text(t.description, style: const TextStyle(fontSize: 12))
                     : null,
                 trailing: Icon(
-                  t.id == active ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                  t.id == active
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
                   size: 20,
-                  color: t.id == active ? SemColors.accent : SemColors.textMuted,
+                  color: t.id == active
+                      ? SemColors.accent
+                      : SemColors.textMuted,
                 ),
                 onTap: () => registry.setTheme(t.id),
                 // 只有导入的自定义主题可以长按删除。
@@ -63,15 +85,17 @@ class ThemePickerList extends StatelessWidget {
                         final ok = await showDialog<bool>(
                           context: context,
                           builder: (ctx) => AlertDialog(
-                            title: Text('删除主题「${t.name}」'),
-                            content: const Text('删除后选择器里不再出现；正在使用时会回落默认主题。'),
+                            title: Text(coreT('theme.deleteTitle', [t.name])),
+                            content: Text(coreT('theme.deleteBody')),
                             actions: [
                               TextButton(
-                                  onPressed: () => Navigator.pop(ctx, false),
-                                  child: const Text('取消')),
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: Text(coreT('action.cancel')),
+                              ),
                               FilledButton(
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text('删除')),
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: Text(coreT('action.delete')),
+                              ),
                             ],
                           ),
                         );
@@ -93,7 +117,8 @@ Future<void> showThemePicker(BuildContext context) {
     context: context,
     backgroundColor: SemColors.menuBg,
     shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
     builder: (_) => const SafeArea(
       child: SingleChildScrollView(child: ThemePickerList(showHeader: true)),
     ),

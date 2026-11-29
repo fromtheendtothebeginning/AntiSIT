@@ -1,0 +1,10 @@
+{
+  "//": "宿舍电费的阈值与充值区间：改数值即改口径，不用动代码。",
+  "lowBalanceYuan": 10,
+  "warnDaysLeft": 5,
+  "usageWindowDays": 7,
+  "recharge": {
+    "min": 0.01,
+    "max": 500
+  }
+}

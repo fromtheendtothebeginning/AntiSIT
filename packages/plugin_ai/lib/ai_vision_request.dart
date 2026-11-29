@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:campus_core/campus_core.dart';
 
 import 'ai_config.dart';
+import 'ai_text.dart';
 import 'ai_vision_parse.dart';
 
 /// 关闭思考要往请求体里加的字段：转发给这家提供商插件——写法随包走。
@@ -32,7 +33,8 @@ Map<String, dynamic> buildImagePayload(
     'max_tokens': maxTokens,
     'stream': false,
     'messages': [
-      if (system != null && system.isNotEmpty) {'role': 'system', 'content': system},
+      if (system != null && system.isNotEmpty)
+        {'role': 'system', 'content': system},
       {
         'role': 'user',
         'content': [
@@ -64,7 +66,8 @@ Map<String, dynamic> buildTextPayload(
     'max_tokens': maxTokens,
     'stream': false,
     'messages': [
-      if (system != null && system.isNotEmpty) {'role': 'system', 'content': system},
+      if (system != null && system.isNotEmpty)
+        {'role': 'system', 'content': system},
       {'role': 'user', 'content': prompt},
     ],
     if (thinkingOff) ...thinkingOffPayload(c.providerId, c.model.trim()),
@@ -149,20 +152,26 @@ Future<dynamic> postChatRequest(
   http.Response resp;
   try {
     resp = await client
-        .post(Uri.parse(url),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer ${c.effectiveApiKey}',
-            },
-            body: jsonEncode(body))
+        .post(
+          Uri.parse(url),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ${c.effectiveApiKey}',
+          },
+          body: jsonEncode(body),
+        )
         .timeout(timeout);
   } catch (e) {
-    throw ApiError('调用 AI 失败（${c.provider.label}）：$e');
+    throw ApiError(ait('error.request', [c.provider.label, e]));
   }
   if (resp.statusCode < 200 || resp.statusCode >= 300) {
     final detail = utf8.decode(resp.bodyBytes, allowMalformed: true);
     throw ApiError(
-        'AI 返回 ${resp.statusCode}：${detail.length > 200 ? detail.substring(0, 200) : detail}');
+      ait('error.http', [
+        resp.statusCode,
+        detail.length > 200 ? detail.substring(0, 200) : detail,
+      ]),
+    );
   }
   return decodeJsonBody(resp.bodyBytes);
 }
@@ -187,13 +196,17 @@ Future<AiChatReply> sendChatStream(
       ..body = jsonEncode(body);
     res = await client.send(req).timeout(timeout);
   } catch (e) {
-    throw ApiError('调用 AI 失败（${c.provider.label}）：$e');
+    throw ApiError(ait('error.request', [c.provider.label, e]));
   }
   if (res.statusCode < 200 || res.statusCode >= 300) {
     final bytes = await res.stream.toBytes().timeout(timeout);
     final detail = utf8.decode(bytes, allowMalformed: true);
     throw ApiError(
-        'AI 返回 ${res.statusCode}：${detail.length > 200 ? detail.substring(0, 200) : detail}');
+      ait('error.http', [
+        res.statusCode,
+        detail.length > 200 ? detail.substring(0, 200) : detail,
+      ]),
+    );
   }
   return parseChatStream(
     res,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'core_text.dart';
 import 'timetable_store.dart';
 
 /// 课表 ↔ 日历文件（iCalendar，RFC 5545）。
@@ -126,7 +127,7 @@ class TimetableIcs {
     final name = calendarName.isNotEmpty
         ? calendarName
         : [
-            'AntiSIT 课表',
+            coreT('ics.calendarName'),
             if (tt.name.isNotEmpty) tt.name,
             scope.label,
           ].join(' ');
@@ -187,10 +188,15 @@ class TimetableIcs {
     final s = c.slotStart.clamp(0, slotStarts.length - 1);
     final e = c.slotEnd.clamp(s, slotEnds.length - 1);
     final desc = <String>[
-      if (c.teachers.isNotEmpty) '教师：${c.teachers}',
-      '第 $week 周（${_weekTypeText(c.weekType)}，第 ${c.weekStart}-${c.weekEnd} 周）',
-      '第 ${c.slotStart + 1}-${c.slotEnd + 1} 节',
-      if (c.clazz.isNotEmpty) '班级：${c.clazz}',
+      if (c.teachers.isNotEmpty) coreT('ics.teachers', [c.teachers]),
+      coreT('ics.weekLine', [
+        week,
+        _weekTypeText(c.weekType),
+        c.weekStart,
+        c.weekEnd,
+      ]),
+      coreT('ics.slotLine', [c.slotStart + 1, c.slotEnd + 1]),
+      if (c.clazz.isNotEmpty) coreT('ics.clazz', [c.clazz]),
     ];
     return TtOccurrence(
       uid:
@@ -217,13 +223,15 @@ class TimetableIcs {
     // 结束时界：repeatEnd 有就用到那天；没写就按学期末——不写 UNTIL 等于排到天荒地老。
     final until = DateTime.tryParse(e.repeatEnd) ?? semesterEnd;
     final desc = [
-      if (e.kind == 'exam') '考试',
+      if (e.kind == 'exam') coreT('ics.exam'),
       if (e.isCustomRepeat)
-        '重复：${e.segments.map((x) => '${x.label}（${x.rangeLabel}）').join('；')}'
+        coreT('ics.repeatSegments', [
+          e.segments.map((x) => '${x.label}（${x.rangeLabel}）').join('；'),
+        ])
       else if (e.isRepeating)
-        '重复：${e.repeatLabel}',
-      if (e.place.isNotEmpty) '地点：${e.place}',
-      if (e.seat.isNotEmpty) '座位：${e.seat}',
+        coreT('ics.repeat', [e.repeatLabel]),
+      if (e.place.isNotEmpty) coreT('ics.place', [e.place]),
+      if (e.seat.isNotEmpty) coreT('ics.seat', [e.seat]),
       if (e.note.isNotEmpty) e.note,
     ];
     return TtOccurrence(
@@ -251,9 +259,9 @@ class TimetableIcs {
   }
 
   static String _weekTypeText(String t) => switch (t) {
-    'odd' => '单周',
-    'even' => '双周',
-    _ => '每周',
+    'odd' => coreT('parity.odd'),
+    'even' => coreT('parity.even'),
+    _ => coreT('parity.all'),
   };
 
   // ── 导入 ──
@@ -584,13 +592,18 @@ class TtOccurrence {
 
 /// 导出范围。
 enum IcsScope {
-  day('今天'),
-  week('本周'),
-  month('本月'),
-  semester('全学期');
+  day,
+  week,
+  month,
+  semester;
 
-  const IcsScope(this.label);
-  final String label;
+  /// 范围短名（今天 / 本周 / 本月 / 全学期）：走文案表，界面上给用户看。
+  String get label => switch (this) {
+    IcsScope.day => coreT('ics.scope.day'),
+    IcsScope.week => coreT('ics.scope.week'),
+    IcsScope.month => coreT('ics.scope.month'),
+    IcsScope.semester => coreT('ics.scope.semester'),
+  };
 
   /// 起止日期（含两端）。「本周」按自然周（周一起）；学期外没有课就是空的。
   (DateTime, DateTime) range(DateTime today, SemesterTt tt) {

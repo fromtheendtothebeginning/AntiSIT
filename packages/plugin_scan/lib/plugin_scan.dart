@@ -6,3 +6,4 @@ export 'scan_codes.dart';
 export 'scan_page.dart';
 export 'scan_plugin.dart';
 export 'scan_sheets.dart';
+export 'scan_text.dart';

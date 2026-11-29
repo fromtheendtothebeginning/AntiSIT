@@ -1,5 +1,7 @@
 import 'package:campus_core/campus_core.dart';
 
+import 'qwen_text.dart';
+
 /// AI 提供商插件：Qwen（通义千问 / 阿里云百炼，走兼容模式端点）。
 class QwenProvider extends AiProviderPlugin {
   const QwenProvider();
@@ -9,9 +11,9 @@ class QwenProvider extends AiProviderPlugin {
   @override
   String get id => pluginId;
   @override
-  String get label => 'Qwen（通义千问）';
+  String get label => qw('plugin.label');
   @override
-  String get description => '阿里云百炼（DashScope 兼容模式）';
+  String get description => qw('plugin.description');
   @override
   String get baseUrl => 'https://dashscope.aliyuncs.com/compatible-mode/v1';
   @override
@@ -24,7 +26,7 @@ class QwenProvider extends AiProviderPlugin {
   @override
   String get docs => 'https://bailian.console.aliyun.com/?apiKey=1';
   @override
-  String get applyLabel => '申请 API Key';
+  String get applyLabel => qw('plugin.apply');
   @override
   String get logo => 'packages/plugin_ai_qwen/assets/qwen.svg';
 

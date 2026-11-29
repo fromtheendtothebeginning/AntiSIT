@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:campus_core/campus_core.dart';
+import 'ext_text.dart';
 
 /// AI 对话通道：`ai.*` 的参数解析与调用。
 ///
@@ -13,18 +14,20 @@ class ExtAiChannel {
   /// 内核 → 网页的下行通道（流式增量用）；页面关掉后返回 null。
   final WebBridgeEventSink? Function() events;
 
-  static const int _maxAiTextChars = 32768;
+  /// 单条 prompt / system 的字符上限（可调参数见 `assets/config.json` 的 `limits.aiMaxTextChars`）。
+  static int get _maxAiTextChars =>
+      PluginConfig.intOf('plugin_ext', 'limits.aiMaxTextChars', 32768);
 
   Future<Object?> chat(Object? args) async {
-    if (args is! Map) throw ArgumentError('ai.chat 要带 {prompt}');
+    if (args is! Map) throw ArgumentError(etx('ext.ai.chatArgs'));
     final prompt = '${args['prompt'] ?? ''}'.trim();
-    if (prompt.isEmpty) throw ArgumentError('prompt 不能为空');
+    if (prompt.isEmpty) throw ArgumentError(etx('ext.ai.promptEmpty'));
     if (prompt.length > _maxAiTextChars) {
-      throw ArgumentError('prompt 太长（最多 $_maxAiTextChars 字）');
+      throw ArgumentError(etx('ext.ai.promptTooLong', [_maxAiTextChars]));
     }
     final system = args['system']?.toString();
     if (system != null && system.length > _maxAiTextChars) {
-      throw ArgumentError('system 太长（最多 $_maxAiTextChars 字）');
+      throw ArgumentError(etx('ext.ai.systemTooLong', [_maxAiTextChars]));
     }
     final maxRaw = args['maxTokens'];
     final int maxTokens;
@@ -33,7 +36,7 @@ class ExtAiChannel {
     } else if (maxRaw is num && maxRaw > 0) {
       maxTokens = maxRaw.toInt().clamp(16, 4096).toInt();
     } else {
-      throw ArgumentError('maxTokens 要是正数（缺省 1024，收在 16–4096）');
+      throw ArgumentError(etx('ext.ai.maxTokensInvalid'));
     }
     final ai = _requireAi();
     return ai.chat(prompt, system: system, maxTokens: maxTokens);
@@ -56,7 +59,7 @@ class ExtAiChannel {
     final a = args is Map ? args : const {};
     final streamId = '${a['streamId'] ?? ''}'.trim();
     if (streamId.isEmpty) {
-      throw ArgumentError('ai.chatToolsStream 要带 {streamId}');
+      throw ArgumentError(etx('ext.ai.streamArgs'));
     }
     final parsed = _parseAiRequest(args, methodName: 'ai.chatToolsStream');
     final ai = _requireAi();
@@ -126,10 +129,12 @@ class ExtAiChannel {
     String reasoningEffort,
   })
   _parseAiRequest(Object? args, {required String methodName}) {
-    if (args is! Map) throw ArgumentError('$methodName 要带 {messages}');
+    if (args is! Map) {
+      throw ArgumentError(etx('ext.ai.messagesArgs', [methodName]));
+    }
     final rawMessages = args['messages'];
     if (rawMessages is! List || rawMessages.isEmpty) {
-      throw ArgumentError('messages 不能为空');
+      throw ArgumentError(etx('ext.ai.messagesEmpty'));
     }
     final messages = <AiChatMessage>[];
     for (final raw in rawMessages) {
@@ -169,7 +174,7 @@ class ExtAiChannel {
         ),
       );
     }
-    if (messages.isEmpty) throw ArgumentError('messages 里没有有效消息');
+    if (messages.isEmpty) throw ArgumentError(etx('ext.ai.messagesInvalid'));
     final tools = <AiToolSpec>[];
     final rawTools = args['tools'];
     if (rawTools is List) {
@@ -207,14 +212,10 @@ class ExtAiChannel {
     );
   }
 
-
   /// 当前可选的模型：内置清单 ∪ 上次从 `GET /models` 拉到的那份（去重排序）。
   Future<Object?> models(Object? args) async {
     final ai = _requireAi();
-    return {
-      'current': ai.currentModel,
-      'models': ai.selectableModels,
-    };
+    return {'current': ai.currentModel, 'models': ai.selectableModels};
   }
 
   /// 当前提供商与模型（工坊顶栏显示「哪家 · 哪个」）。
@@ -229,9 +230,9 @@ class ExtAiChannel {
 
   /// 切模型：只改 App 侧 AI 配置里的 model，下一次请求就生效。
   Future<Object?> setModel(Object? args) async {
-    if (args is! Map) throw ArgumentError('ai.setModel 要带 {model}');
+    if (args is! Map) throw ArgumentError(etx('ext.ai.setModelArgs'));
     final model = '${args['model'] ?? ''}'.trim();
-    if (model.isEmpty) throw ArgumentError('model 不能为空');
+    if (model.isEmpty) throw ArgumentError(etx('ext.ai.modelEmpty'));
     final ai = _requireAi();
     await ai.setModel(model);
     return {'model': ai.currentModel};
@@ -240,7 +241,7 @@ class ExtAiChannel {
   static AiCapability _requireAi() {
     final ai = PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
     if (ai == null || !ai.available) {
-      throw ArgumentError('AI 还没配好：到「我的 → AI 设置」选择提供商并填写 Key 与模型');
+      throw ArgumentError(etx('ext.ai.notReady'));
     }
     return ai;
   }

@@ -1,0 +1,93 @@
+{
+  "plugin": {
+    "description": "配置 AI 提供商与模型：自动识别验证码、从校历截图识别调休",
+    "summaryOn": "已启用 · {0}",
+    "summaryOff": "未配置",
+    "summaryLine": "{0} · {1}",
+    "summaryNoModel": "未选模型"
+  },
+  "page": {
+    "title": "AI 设置"
+  },
+  "provider": {
+    "label": "提供商",
+    "pick": "选择提供商",
+    "disabled": "{0}（已停用）",
+    "copyFallback": "打不开浏览器，申请链接已复制",
+    "customLabel": "自定义",
+    "customDescription": "任意 OpenAI 兼容接口（自行填写地址与模型）",
+    "applyKey": "申请 API Key"
+  },
+  "form": {
+    "enabled": "启用 AI 识别",
+    "apiKey": "API Key（按提供商分别保存）",
+    "apiKeyHint": "粘贴 {0} 的 API Key",
+    "baseUrl": "Base URL（OpenAI 兼容地址，必填）",
+    "model": "模型",
+    "modelEmpty": "未选择",
+    "test": "测试连接",
+    "save": "保存",
+    "cancel": "取消"
+  },
+  "model": {
+    "pick": "选择模型",
+    "searchHint": "筛选或直接输入模型 ID…",
+    "fetching": "正在拉取 {0} 的官方模型列表…",
+    "hint": "点开用当前 Key 调 {0} 的 /models 拉取后选择；列表里没有的模型可直接输入",
+    "fetchFailed": "拉取官方列表失败，下面是缓存 + 内置兜底列表：{0}",
+    "currentMissing": "当前模型 {0} 不在官方列表里（可能已下架或无权限），建议重新选择",
+    "noModels": "该提供商没有返回可用模型，请检查 Key / Base URL"
+  },
+  "picker": {
+    "count": "共 {0} 项",
+    "matched": "匹配 {0} / {1}",
+    "noMatch": "没有匹配的项",
+    "useInput": "使用「{0}」"
+  },
+  "notice": {
+    "allDisabled": "所有 AI 提供商都被停用了，AI 识别暂时不可用：去「插件管理 → AI 提供商」打开至少一家。",
+    "currentDisabled": "当前选的「{0}」已被停用或没装进来，AI 识别暂时不可用：在下面换一家，或去「插件管理 → AI 提供商」把它打开。"
+  },
+  "debug": {
+    "title": "调试 Key（仅 debug 构建）",
+    "desc": "临时 Key 只存本机、不会被提交到仓库；release 构建完全不读它。清空即可移除。",
+    "unset": "调试 Key：未设置（仅 debug 构建生效）",
+    "set": "调试 Key：已设置 {0}",
+    "edit": "设置",
+    "saved": "调试 Key 已保存（仅本机）",
+    "cleared": "已清除调试 Key"
+  },
+  "msg": {
+    "saved": "已保存",
+    "testOk": "连接成功，模型回复：{0}"
+  },
+  "help": {
+    "title": "能做些什么",
+    "captcha": "自动识别验证码：直连登录教务/学工需要验证码时，AI 读图与手输框同时开始（已关闭思考，只取几个字符）——你先输完就用你输的，AI 先认出来就自动提交；识别失败或没配 AI 就纯手输。",
+    "holiday": "识别校历调休：在课表「调休设置」里选一张校历截图，AI 提取放假 / 调休上课日并写入规则。",
+    "vision": "必须选支持读图的模型；换提供商后 Key 各自独立保存，不用重填。",
+    "localKey": "Key 只保存在本机，直连模式下由 App 直接调用你填的 AI 服务（不经任何中转）。"
+  },
+  "error": {
+    "noKey": "请先填写 API Key",
+    "noBaseUrl": "请先填写 Base URL",
+    "listModels": "拉取模型列表失败：{0}",
+    "listModelsHttp": "拉取模型列表失败（HTTP {0}）：{1}",
+    "noModels": "该提供商未返回可用模型（或返回格式不识别）",
+    "notConfiguredVision": "尚未配置识图模型：请在「我的 → AI 设置」填写 API Key 与模型",
+    "notConfigured": "尚未配置 AI：请在「我的 → AI 设置」填写 API Key 与模型",
+    "truncated": "AI 输出被截断（撞上 token 上限），没有给出结果：请重试或换一个模型",
+    "emptyVision": "AI 未返回内容（模型可能不支持识图）",
+    "empty": "AI 未返回内容",
+    "request": "调用 AI 失败（{0}）：{1}",
+    "http": "AI 返回 {0}：{1}",
+    "stream": "读取 AI 流式输出失败（{0}）：{1}",
+    "weekStart": "请先在「学期设置」填写第一周周一的日期"
+  },
+  "prompt": {
+    "testConnection": "请只回复两个字：成功",
+    "captcha": "请只输出图片中的验证码字符本身（区分大小写；不要空格、标点、引号，也不要任何解释或说明）。",
+    "holidaySystem": "你是校历解析助手。只输出 JSON，不要任何解释、前后缀或代码块标记。",
+    "holidayUser": "学校校历图片如下。学期第一周周一为 {0}，共 {1} 周，学期日期范围 {0} 至 {2}。请提取所有影响正常上课的日期安排，输出 JSON 数组，每个元素为以下两种之一：\n- 放假日（该日放假、不上课）：{\"date\": \"YYYY-MM-DD\", \"type\": \"off\"}\n- 调休上课日（因放假，该日按星期 N 的课表上课）：{\"date\": \"YYYY-MM-DD\", \"type\": \"follow\", \"day\": N}\n其中 day 取值 0-6（0=周一，1=周二，……，6=周日）。日期按图片中的月份结合学期范围推算年份，必须落在学期日期范围内；连续多天的放假（如国庆假期）逐日展开；原本就休息的正常周末不要输出。"
+  }
+}

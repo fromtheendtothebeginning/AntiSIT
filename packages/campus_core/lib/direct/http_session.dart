@@ -8,6 +8,7 @@ import 'package:http/io_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api_error.dart';
+import '../core_text.dart';
 import '../secure_store.dart';
 
 /// 单次请求结果。[redirect]=false 时不跟随跳转，便于识别 302（登录失效 / SSO 握手）。
@@ -21,11 +22,13 @@ class HttpResult {
 
   String get text => utf8.decode(body, allowMalformed: true);
 
-  String get contentType =>
-      (headers['content-type']?.isNotEmpty ?? false) ? headers['content-type']!.first : '';
+  String get contentType => (headers['content-type']?.isNotEmpty ?? false)
+      ? headers['content-type']!.first
+      : '';
 
-  String get location =>
-      (headers['location']?.isNotEmpty ?? false) ? headers['location']!.first : '';
+  String get location => (headers['location']?.isNotEmpty ?? false)
+      ? headers['location']!.first
+      : '';
 
   dynamic get json {
     try {
@@ -61,12 +64,14 @@ class HttpSession {
 
   http.Client _buildClient() {
     final io = HttpClient()..connectionTimeout = const Duration(seconds: 20);
-    io.badCertificateCallback = (_, host, __) => allowSelfSigned && _trusted(host);
+    io.badCertificateCallback = (_, host, __) =>
+        allowSelfSigned && _trusted(host);
     return IOClient(io);
   }
 
-  bool _trusted(String host) =>
-      trustHosts.any((t) => t.isNotEmpty && (host == t || host.endsWith('.$t')));
+  bool _trusted(String host) => trustHosts.any(
+    (t) => t.isNotEmpty && (host == t || host.endsWith('.$t')),
+  );
 
   void dispose() => _client.close();
 
@@ -148,7 +153,9 @@ class HttpSession {
       if (obj is Map) {
         obj.forEach((host, cookies) {
           if (cookies is Map) {
-            _jar[host.toString()] = cookies.map((k, v) => MapEntry(k.toString(), v.toString()));
+            _jar[host.toString()] = cookies.map(
+              (k, v) => MapEntry(k.toString(), v.toString()),
+            );
           }
         });
       }
@@ -179,13 +186,15 @@ class HttpSession {
     Map<String, String>? headers,
     bool redirect = true,
     Duration timeout = const Duration(seconds: 30),
-  }) =>
-      _send('POST', url,
-          body: Uri(queryParameters: data).query,
-          contentType: 'application/x-www-form-urlencoded;charset=UTF-8',
-          headers: headers,
-          redirect: redirect,
-          timeout: timeout);
+  }) => _send(
+    'POST',
+    url,
+    body: Uri(queryParameters: data).query,
+    contentType: 'application/x-www-form-urlencoded;charset=UTF-8',
+    headers: headers,
+    redirect: redirect,
+    timeout: timeout,
+  );
 
   Future<HttpResult> postJson(
     String url,
@@ -193,13 +202,15 @@ class HttpSession {
     Map<String, String>? headers,
     bool redirect = true,
     Duration timeout = const Duration(seconds: 30),
-  }) =>
-      _send('POST', url,
-          body: jsonEncode(data ?? {}),
-          contentType: 'application/json',
-          headers: headers,
-          redirect: redirect,
-          timeout: timeout);
+  }) => _send(
+    'POST',
+    url,
+    body: jsonEncode(data ?? {}),
+    contentType: 'application/json',
+    headers: headers,
+    redirect: redirect,
+    timeout: timeout,
+  );
 
   Future<HttpResult> _send(
     String method,
@@ -240,38 +251,55 @@ class HttpSession {
       } on TimeoutException {
         // 网络层失败标成「写操作结果未确认」：请求可能已经到达学校系统
         // （扣款 / 报名这类写操作必须让用户先核实，不能被提示成「失败请重试」）。
-        throw ApiError(_netHint(host, '连接超时'), null, true);
+        throw ApiError(_netHint(host, coreT('campus.net.timeout')), null, true);
       } on SocketException {
-        throw ApiError(_netHint(host, '无法连接'), null, true);
+        throw ApiError(
+          _netHint(host, coreT('campus.net.unreachable')),
+          null,
+          true,
+        );
       } on HttpException {
-        throw ApiError(_netHint(host, '无法连接'), null, true);
+        throw ApiError(
+          _netHint(host, coreT('campus.net.unreachable')),
+          null,
+          true,
+        );
       } catch (e) {
-        throw ApiError('访问学校系统失败（$host）：$e', null, true);
+        throw ApiError(coreT('campus.net.accessFailed', [host, e]), null, true);
       }
       _storeCookies(host, resp.headersSplitValues);
       final location = resp.headersSplitValues['location']?.first ?? '';
       if (!redirect || location.isEmpty || !_isRedirect(resp.statusCode)) {
         return HttpResult(
-            resp.statusCode, uri.toString(), resp.bodyBytes, resp.headersSplitValues);
+          resp.statusCode,
+          uri.toString(),
+          resp.bodyBytes,
+          resp.headersSplitValues,
+        );
       }
       // 302/303 跟随时改 GET 并丢掉请求体（浏览器与 requests 的默认行为）
       if (resp.statusCode == 303 ||
-          ((resp.statusCode == 301 || resp.statusCode == 302) && currentMethod != 'GET')) {
+          ((resp.statusCode == 301 || resp.statusCode == 302) &&
+              currentMethod != 'GET')) {
         currentMethod = 'GET';
         currentBody = null;
         currentType = null;
       }
       currentUrl = uri.resolve(location).toString();
     }
-    throw ApiError('学校系统（$url）重定向次数过多，请核对该校系统地址是否配置正确');
+    throw ApiError(coreT('campus.net.tooManyRedirects', [url]));
   }
 
   static const int _maxRedirects = 10;
 
   static bool _isRedirect(int status) =>
-      status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+      status == 301 ||
+      status == 302 ||
+      status == 303 ||
+      status == 307 ||
+      status == 308;
 
   /// 直连模式的网络失败提示：把「内网要求」讲清楚（服务器模式才有 VPN 代连）。
   static String _netHint(String host, String what) =>
-      '$what学校系统（$host）：直连模式不走服务器，请确认设备已连接校园网 / 校内 VPN 后重试';
+      coreT('campus.net.hint', [what, host]);
 }

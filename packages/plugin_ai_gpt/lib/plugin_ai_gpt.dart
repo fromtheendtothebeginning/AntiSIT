@@ -1,5 +1,7 @@
 import 'package:campus_core/campus_core.dart';
 
+import 'gpt_text.dart';
+
 /// AI 提供商插件：GPT（OpenAI 官方）。
 class GptProvider extends AiProviderPlugin {
   const GptProvider();
@@ -9,9 +11,9 @@ class GptProvider extends AiProviderPlugin {
   @override
   String get id => pluginId;
   @override
-  String get label => 'GPT';
+  String get label => gp('plugin.label');
   @override
-  String get description => 'OpenAI 官方';
+  String get description => gp('plugin.description');
   @override
   String get baseUrl => 'https://api.openai.com/v1';
   @override
@@ -22,7 +24,7 @@ class GptProvider extends AiProviderPlugin {
   @override
   String get docs => 'https://platform.openai.com/api-keys';
   @override
-  String get applyLabel => '申请 API Key';
+  String get applyLabel => gp('plugin.apply');
   @override
   String get logo => 'packages/plugin_ai_gpt/assets/gpt.svg';
 

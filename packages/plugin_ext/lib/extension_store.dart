@@ -11,6 +11,7 @@ import 'builtin_extensions.dart';
 import 'ext_consent.dart';
 import 'ext_notification.dart';
 import 'extension_item.dart';
+import 'ext_text.dart';
 
 /// 拓展清单 + 每个拓展自己的键值存储。
 ///
@@ -23,7 +24,11 @@ class ExtensionStore extends ChangeNotifier {
   static ExtensionStore I = ExtensionStore();
 
   /// 编译前固定的内置拓展（单测里可换成临时清单来验「内置不可删改」）。
-  static List<ExtensionItem> builtins = kBuiltinExtensions;
+  /// 测试可覆盖的内置清单；不覆盖时每次按当前文案表生成（文案在 init() 里才加载）。
+  static List<ExtensionItem>? _builtinsOverride;
+  static List<ExtensionItem> get builtins =>
+      _builtinsOverride ?? kBuiltinExtensions;
+  static set builtins(List<ExtensionItem> value) => _builtinsOverride = value;
 
   static const String _kItems = 'plugin.ext.items';
   static const String _kOrder = 'plugin.ext.order';
@@ -32,30 +37,36 @@ class ExtensionStore extends ChangeNotifier {
   static const String _kBuiltinCard = 'plugin.ext.builtin_card';
   static const String _kDataPrefix = 'plugin.ext.data.';
 
-  List<ExtensionItem> _items = const [];
+  List<ExtensionItem> _items = [];
 
   /// 接口给**内置拓展**改的卡片显示值（extId → {name / desc / icon}）。
   /// 内置项本身不落盘，改动只能另存这一层（用户自己加的走清单条目，见 [setCard]）。
   Map<String, Map<String, String>> _builtinCard = {};
 
   /// 卡片的自定义排序（按拓展 id 记）：空 = 默认顺序（内置在前，其后按添加先后）。
-  List<String> _order = const [];
+  List<String> _order = [];
 
   /// 卡片的自定义尺寸（按拓展 id 记）：空 = 全部默认 2x3。
   Map<String, GridCardSize> _sizes = <String, GridCardSize>{};
 
   /// 当前的拓展清单（副本，外部改不动）：内置在前，按 [_order] 排，内置项已套上覆盖值。
-  List<ExtensionItem> get items => List.unmodifiable(_applyOrder([
-        for (final e in _items) e.builtin ? _withBuiltinCard(e) : e,
-      ]));
+  List<ExtensionItem> get items => List.unmodifiable(
+    _applyOrder([for (final e in _items) e.builtin ? _withBuiltinCard(e) : e]),
+  );
 
   /// 按 [_order] 重排：排过的在前（按存的先后），没排过的保持原顺序接在后面。
   List<ExtensionItem> _applyOrder(List<ExtensionItem> all) {
     if (_order.isEmpty) return all;
     final pos = {for (var i = 0; i < _order.length; i++) _order[i]: i};
-    final ordered = [for (final e in all) if (pos.containsKey(e.id)) e]
-      ..sort((a, b) => pos[a.id]!.compareTo(pos[b.id]!));
-    return [...ordered, for (final e in all) if (!pos.containsKey(e.id)) e];
+    final ordered = [
+      for (final e in all)
+        if (pos.containsKey(e.id)) e,
+    ]..sort((a, b) => pos[a.id]!.compareTo(pos[b.id]!));
+    return [
+      ...ordered,
+      for (final e in all)
+        if (!pos.containsKey(e.id)) e,
+    ];
   }
 
   /// 保存自定义排序（按显示顺序传 id）；传空 = 恢复默认顺序。
@@ -85,7 +96,8 @@ class ExtensionStore extends ChangeNotifier {
     } else {
       next[id] = size;
     }
-    final same = next.length == _sizes.length &&
+    final same =
+        next.length == _sizes.length &&
         next.entries.every((e) => _sizes[e.key] == e.value);
     if (same) return;
     _sizes = next;
@@ -107,9 +119,12 @@ class ExtensionStore extends ChangeNotifier {
       await sp.remove(_kSizes);
       return;
     }
-    await sp.setString(_kSizes, jsonEncode({
-      for (final entry in _sizes.entries) entry.key: entry.value.key,
-    }));
+    await sp.setString(
+      _kSizes,
+      jsonEncode({
+        for (final entry in _sizes.entries) entry.key: entry.value.key,
+      }),
+    );
   }
 
   /// 读尺寸表：坏数据 / 认不出的尺寸都按默认处理，不把整页带崩。
@@ -148,17 +163,18 @@ class ExtensionStore extends ChangeNotifier {
     final sp = await SharedPreferences.getInstance();
     _items = [
       ...builtins,
-      for (final raw in sp.getStringList(_kItems) ?? const <String>[])
+      for (final raw in sp.getStringList(_kItems) ?? <String>[])
         ..._tryParseOne(raw),
     ];
-    _order = sp.getStringList(_kOrder) ?? const [];
+    _order = sp.getStringList(_kOrder) ?? [];
     hideUrls = sp.getBool(_kHideUrls) ?? false;
     _builtinCard = _parseBuiltinCard(sp.getString(_kBuiltinCard));
     // 尺寸只留清单里还存在的拓展；默认尺寸没有存的必要
     final alive = {for (final e in _items) e.id};
     _sizes = _parseSizes(sp.getString(_kSizes))
-      ..removeWhere((id, size) =>
-          !alive.contains(id) || size == GridCardSize.standard);
+      ..removeWhere(
+        (id, size) => !alive.contains(id) || size == GridCardSize.standard,
+      );
     // 演示模式：种一条「市场装的旧版」假拓展，配合演示目录走「可更新 → 跳市场 → 更新」；
     // 退出演示时清掉 demo-* 条目（已更新到 v2.0.0 后不自动降回，靠 demoResetNote 手动重置）。
     if (AppState.I.demo) {
@@ -167,7 +183,10 @@ class ExtensionStore extends ChangeNotifier {
         await _persist();
       }
     } else if (_items.any((e) => e.id.startsWith('demo-'))) {
-      _items = [for (final e in _items) if (!e.id.startsWith('demo-')) e];
+      _items = [
+        for (final e in _items)
+          if (!e.id.startsWith('demo-')) e,
+      ];
       await _persist();
     }
     loaded = true;
@@ -179,25 +198,27 @@ class ExtensionStore extends ChangeNotifier {
     if (!AppState.I.demo) return;
     final have = _items.where((e) => e.id == 'demo-note').toList();
     if (have.isEmpty) return;
-    _items = [for (final e in _items) e.id == 'demo-note' ? _demoInstalledNote() : e];
+    _items = [
+      for (final e in _items) e.id == 'demo-note' ? _demoInstalledNote() : e,
+    ];
     await _persist();
     notifyListeners();
   }
 
   /// 演示用的「已装 v1.0.0」记事本（市场目录里是 v2.0.0，所以显示可更新）。
-  static ExtensionItem _demoInstalledNote() => const ExtensionItem(
-        id: 'demo-note',
-        name: '演示记事本',
-        url: 'demo://demo-note/main.js',
-        desc: '演示模式专用的假拓展（市场里有 v2.0.0 更新）',
-        icon: '📒',
-        bundled: true,
-        runtime: ExtensionItem.runtimeCordis,
-        version: '1.0.0',
-        sha256: 'demo-note-1',
-        permissions: ['storage'],
-        fromMarket: true,
-      );
+  static ExtensionItem _demoInstalledNote() => ExtensionItem(
+    id: 'demo-note',
+    name: etx('ext.store.demoName'),
+    url: 'demo://demo-note/main.js',
+    desc: etx('ext.store.demoDesc'),
+    icon: '📒',
+    bundled: true,
+    runtime: ExtensionItem.runtimeCordis,
+    version: '1.0.0',
+    sha256: 'demo-note-1',
+    permissions: ['storage'],
+    fromMarket: true,
+  );
 
   Future<void> setHideUrls(bool v) async {
     if (hideUrls == v) return;
@@ -223,8 +244,14 @@ class ExtensionStore extends ChangeNotifier {
   /// 它的键值数据（`plugin.ext.data.<id>.*`）也一起清——删除弹窗就是这么跟用户说的。
   Future<void> remove(String id) async {
     if (isBuiltin(id)) return;
-    final gone = [for (final e in _items) if (e.id == id) e];
-    _items = [for (final e in _items) if (e.id != id) e];
+    final gone = [
+      for (final e in _items)
+        if (e.id == id) e,
+    ];
+    _items = [
+      for (final e in _items)
+        if (e.id != id) e,
+    ];
     await _persist();
     for (final e in gone) {
       if (e.bundled) await _deleteBundle(e.id);
@@ -240,7 +267,12 @@ class ExtensionStore extends ChangeNotifier {
 
   /// 换掉某条拓展卡片上的显示值（网页用 `card.setName` / `setDesc` / `setIcon` 改自己的
   /// 卡片）；找不到这条拓展返回 false。用户加的改清单条目，内置的落在 [_builtinCard] 覆盖层。
-  Future<bool> setCard(String id, {String? name, String? desc, String? icon}) async {
+  Future<bool> setCard(
+    String id, {
+    String? name,
+    String? desc,
+    String? icon,
+  }) async {
     final i = _items.indexWhere((e) => e.id == id);
     if (i < 0) return false;
     if (!_items[i].builtin) {
@@ -265,8 +297,10 @@ class ExtensionStore extends ChangeNotifier {
   }
 
   Future<void> _persistBuiltinCard() async {
-    await (await SharedPreferences.getInstance())
-        .setString(_kBuiltinCard, jsonEncode(_builtinCard));
+    await (await SharedPreferences.getInstance()).setString(
+      _kBuiltinCard,
+      jsonEncode(_builtinCard),
+    );
   }
 
   /// 读覆盖层：坏数据整份忽略（不让它把拓展列表带崩）。
@@ -291,8 +325,8 @@ class ExtensionStore extends ChangeNotifier {
 
   /// 拓展解压目录的根目录来源（`<文档目录>/ext/<id>`）；单测里 path_provider 没实现，
   /// 所以留一个可替换的取目录函数。
-  static Future<String> Function() documentsDirectory =
-      () async => (await getApplicationDocumentsDirectory()).path;
+  static Future<String> Function() documentsDirectory = () async =>
+      (await getApplicationDocumentsDirectory()).path;
 
   /// 某个拓展的解压根目录：`<文档目录>/ext/<id>`。
   ///
@@ -302,13 +336,14 @@ class ExtensionStore extends ChangeNotifier {
   Future<String> bundleDir(String id) async {
     final root = p.normalize('${await documentsDirectory()}/ext');
     final dir = p.normalize(p.join(root, id));
-    final singleSegment = id.isNotEmpty &&
+    final singleSegment =
+        id.isNotEmpty &&
         !id.contains('/') &&
         !id.contains('\\') &&
         id != '.' &&
         id != '..';
     if (!singleSegment || !p.isWithin(root, dir)) {
-      throw StateError('拓展 id 不合法（$id）');
+      throw StateError(etx('ext.store.badId', [id]));
     }
     return dir;
   }
@@ -350,7 +385,10 @@ class ExtensionStore extends ChangeNotifier {
   Future<int> clearData(String extId) async {
     final sp = await SharedPreferences.getInstance();
     final prefix = '$_kDataPrefix$extId.';
-    final keys = [for (final k in sp.getKeys()) if (k.startsWith(prefix)) k];
+    final keys = [
+      for (final k in sp.getKeys())
+        if (k.startsWith(prefix)) k,
+    ];
     for (final k in keys) {
       await sp.remove(k);
     }

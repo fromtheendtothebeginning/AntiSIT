@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core_text.dart';
 import 'flexible_grid_size.dart';
 import 'theme_palette.dart';
 
@@ -34,7 +35,9 @@ class CardSizeBar extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                enabled ? '卡片大小 · ${size!.label}' : '点选一张卡片调整大小',
+                enabled
+                    ? coreT('grid.sizeCurrent', [size!.label])
+                    : coreT('grid.sizePrompt'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -100,7 +103,7 @@ class _SizeOption extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '卡片大小 $label',
+      label: coreT('grid.sizeSemantic', [label]),
       child: Tooltip(
         message: label,
         child: GestureDetector(

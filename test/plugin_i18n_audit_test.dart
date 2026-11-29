@@ -9,10 +9,10 @@ import 'package:flutter_test/flutter_test.dart';
 /// [PluginI18n.t] 缺 key 时返回 key 本身，界面上就显示成 `form.save` 这种字样。
 /// 这种错只有真机划到那一页才看得见，CI 全绿。这里把它变成一条必挂的测试。
 ///
-/// **只认 helper 调用，不认所有 `a.b` 字面量**：仓库里有大量形如 `storage.get`、
-/// `edu.cn`、`market.json.sig` 的字符串，那是扩展运行时 API 名 / 域名 / 文件名，
-/// 不是文案 key。所以这里先从每个包的文案 helper 里读出函数名，再只统计
-/// `helper('...')` 这一种写法。
+/// **只认文案 helper 的调用，不认所有 `a.b` 字面量**：仓库里有大量 `storage.get`、
+/// `edu.cn`、`market.json.sig`、`theme.ink` 这类扩展运行时 API 名 / 域名 / id，
+/// 它们不是文案 key。所以这里先找出各包真正的 helper（函数体里调 [PluginI18n.t]），
+/// 再只统计 `helper('...')`。
 void main() {
   final packages = Directory('packages');
 
@@ -39,36 +39,51 @@ void main() {
     for (final f in dir.listSync(recursive: true)) {
       if (f is File && f.path.endsWith('.dart')) {
         buf.writeAll(f.readAsLinesSync(), '\n');
-        buf.write('\n');
       }
     }
     return buf.toString();
   }
 
-  /// 某包文案 helper 的函数名，形如：
-  /// `String tts(String key, [List<Object?> args = const []]) =>`
-  /// 找不到就返回 null（说明这个包的 json 还没接进代码）。
-  String? helperOf(String src) {
-    final m = RegExp(r'String (\w+)\(String key').firstMatch(src);
-    return m?.group(1);
+  /// 真正的文案 helper：函数体里出现 `PluginI18n.t(` 的 `String x(String key…)`。
+  ///
+  /// 不能只看形状：plugin_ext 里还有 `String s(String key) => json[key]` 这种
+  /// JSON 取值器，名字与签名都像 helper，认错了就会把运行时数据键当成文案键。
+  List<String> helpersOf(String src) {
+    final out = <String>[];
+    for (final m in RegExp(r'String (\w+)\(String key').allMatches(src)) {
+      final end = m.end + 400;
+      final tail = src.substring(m.end, end < src.length ? end : src.length);
+      if (tail.contains('PluginI18n.t(')) out.add(m.group(1)!);
+    }
+    return out;
   }
 
   test('每个包里 helper 用到的 key，文案表里都有', () {
     final tables = loadTables();
-    expect(tables, isNotEmpty, reason: '一个文案表都没找到，检查 packages/*/assets/i18n/zh.json');
+    expect(
+      tables,
+      isNotEmpty,
+      reason: '一个文案表都没找到，检查 packages/*/assets/i18n/zh.json',
+    );
     final missing = <String>[];
     final noHelper = <String>[];
     for (final entry in tables.entries) {
       final src = sourceOf(entry.key);
-      final helper = helperOf(src);
-      if (helper == null) {
+      final helpers = helpersOf(src);
+      if (helpers.isEmpty) {
         noHelper.add(entry.key);
         continue;
       }
-      for (final key in _helperCalls(helper, src)) {
-        if (!key.contains('.')) continue; // 只认分层 key，避开单段字面量
-        if (key.contains(r'$') || key.contains('+')) continue; // 拼接的动态 key
-        if (!entry.value.contains(key)) missing.add('${entry.key}: $key');
+      for (final helper in helpers) {
+        for (final key in _helperCalls(helper, src)) {
+          // 只认分层 key；单段字面量多半不是文案键。
+          if (!key.contains('.')) continue;
+          // 拼接出来的动态 key（terms.c$i / weekTypeLabel.$t）没法逐条对上，跳过。
+          if (key.contains('\u0024') || key.contains('+')) continue;
+          if (!entry.value.contains(key)) {
+            missing.add('${entry.key}: $key');
+          }
+        }
       }
     }
     expect(
@@ -90,7 +105,8 @@ void main() {
       final pkg = e.path.split(Platform.pathSeparator).last;
       if (!File('${e.path}/assets/i18n/zh.json').existsSync()) continue;
       final pub = File('${e.path}/pubspec.yaml');
-      if (!pub.existsSync() || !pub.readAsStringSync().contains('assets/i18n/')) {
+      if (!pub.existsSync() ||
+          !pub.readAsStringSync().contains('assets/i18n/')) {
         bad.add(pkg);
       }
     }
@@ -108,8 +124,9 @@ void main() {
 /// `rt`，不排除就会被当成一次调用，把文件名误判成缺 key。
 Iterable<String> _helperCalls(String helper, String src) sync* {
   final escaped = RegExp.escape(helper);
+  final prefix = r'(?:^|[^A-Za-z0-9_.$])';
   for (final quoted in [r"'([^']+)'", r'"([^"]+)"']) {
-    final re = RegExp(r'(?:^|[^A-Za-z0-9_.$])' + escaped + r'\s*\(\s*' + quoted);
+    final re = RegExp(prefix + escaped + r'\s*\(\s*' + quoted);
     for (final m in re.allMatches(src)) {
       yield m.group(1)!;
     }

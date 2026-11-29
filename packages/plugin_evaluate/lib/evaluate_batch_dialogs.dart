@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'evaluate_batch.dart';
+import 'evaluate_text.dart';
 
 /// 「全部打分」确认弹窗：返回选中的统一分数，取消返回 null。
 Future<double?> showFillAllDialog(
@@ -15,13 +16,13 @@ Future<double?> showFillAllDialog(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
-        title: const Text('全部打分'),
+        title: Text(eva('batch.fillAll')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '把分数写进 $count 位老师的每一道题，并保存（不提交）。',
+              eva('fillAll.body', [count]),
               style: const TextStyle(fontSize: 13, height: 1.7),
             ),
             const SizedBox(height: 12),
@@ -52,7 +53,7 @@ Future<double?> showFillAllDialog(
               ],
             ),
             Text(
-              '保存好之后，「全部提交」交的就是这套分——不会另设分数。',
+              eva('fillAll.note'),
               style: TextStyle(
                 fontSize: 11.5,
                 height: 1.6,
@@ -64,11 +65,11 @@ Future<double?> showFillAllDialog(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(eva('common.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('开始'),
+            child: Text(eva('common.start')),
           ),
         ],
       ),
@@ -85,30 +86,30 @@ Future<bool> showSubmitAllConfirm(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('提交全部评教？'),
+      title: Text(eva('submitAll.title')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '把已保存的 $count 条评教原样提交（分数是你保存时打的那套）。',
+            eva('submitAll.body', [count]),
             style: const TextStyle(fontSize: 13, height: 1.7),
           ),
           const SizedBox(height: 8),
-          const Text(
-            '提交之后不能修改，也不能撤销。评教是匿名的：教师看不到你的具体打分。',
-            style: TextStyle(fontSize: 11.5, height: 1.6),
+          Text(
+            eva('submitAll.warning'),
+            style: const TextStyle(fontSize: 11.5, height: 1.6),
           ),
         ],
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('再想想'),
+          child: Text(eva('common.rethink')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('确认提交'),
+          child: Text(eva('common.confirmSubmit')),
         ),
       ],
     ),
@@ -124,25 +125,28 @@ Future<void> showBatchResultDialog(
 }) async {
   final problems = [
     ...result.failures,
-    for (final u in result.unconfirmed) '$u（教务回了成功，但复查没看到变化）',
+    for (final u in result.unconfirmed) eva('result.unconfirmedOne', [u]),
   ];
   final String headline;
   if (!result.checked) {
-    headline = '已发出 ${result.done} 条，但复查时没连上教务：'
-        '请下拉刷新列表确认状态，别当成没提交又点一次。';
+    headline = eva('result.unchecked', [result.done]);
   } else if (submitted) {
     headline = problems.isEmpty
-        ? '全部提交完成，列表里可以看到状态变成「已提交」。'
-        : '已提交 ${result.done} 条，还有 ${problems.length} 条没成功。';
+        ? eva('result.allSubmitted')
+        : eva('result.someSubmitted', [result.done, problems.length]);
   } else {
     headline = problems.isEmpty
-        ? '全部保存成功，现在可以点「全部提交」了。'
-        : '已保存 ${result.done} 条，还有 ${problems.length} 条没成功。';
+        ? eva('result.allSavedNote')
+        : eva('result.someSaved', [result.done, problems.length]);
   }
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('${submitted ? '已提交 ' : '已保存 '}${result.done} 条'),
+      title: Text(
+        submitted
+            ? eva('result.titleSubmitted', [result.done])
+            : eva('result.titleSaved', [result.done]),
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,15 +155,12 @@ Future<void> showBatchResultDialog(
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                '已提交的 ${result.skipped} 条已跳过。',
+                eva('result.skipped', [result.skipped]),
                 style: const TextStyle(fontSize: 12.5, height: 1.6),
               ),
             ),
           if (problems.isEmpty)
-            Text(
-              headline,
-              style: const TextStyle(fontSize: 12.5, height: 1.6),
-            )
+            Text(headline, style: const TextStyle(fontSize: 12.5, height: 1.6))
           else
             Flexible(
               child: SingleChildScrollView(
@@ -184,7 +185,7 @@ Future<void> showBatchResultDialog(
       actions: [
         FilledButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('知道了'),
+          child: Text(eva('common.ok')),
         ),
       ],
     ),

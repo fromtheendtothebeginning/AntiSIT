@@ -23,5 +23,10 @@ dependencies:
   # 读取 / 恢复本机偏好
   shared_preferences: ^2.5.5
 
+# 文案与参数随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）、
+# assets/config.json（导入大小上限，PluginConfig 读）。
 flutter:
   uses-material-design: true
+  assets:
+    - assets/i18n/
+    - assets/config.json

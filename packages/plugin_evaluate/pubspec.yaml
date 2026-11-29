@@ -17,3 +17,10 @@ dependencies:
   # 解析评教表单 HTML（指标 / 权重 / 隐藏字段都在 DOM 上）
   html: ^0.15.6
   shared_preferences: ^2.5.5
+
+# 文案与参数随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）、
+# assets/config.json（默认分数 / 隧道等待 / 响应超时，PluginConfig 读）。
+flutter:
+  assets:
+    - assets/i18n/
+    - assets/config.json

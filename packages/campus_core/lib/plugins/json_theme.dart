@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart' show Brightness, Color;
 
+import '../core_text.dart';
 import '../widgets/common.dart';
 import 'plugin.dart';
 
@@ -24,14 +25,14 @@ class JsonThemePlugin extends ThemePlugin {
     try {
       decoded = jsonDecode(raw);
     } on FormatException catch (e) {
-      throw FormatException('不是合法的 JSON：${e.message}');
+      throw FormatException(coreT('theme.json.badJson', [e.message]));
     }
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('根节点应当是一个 JSON 对象');
+      throw FormatException(coreT('theme.json.rootNotObject'));
     }
     final m = decoded;
     final name = '${m['name'] ?? ''}'.trim();
-    if (name.isEmpty) throw const FormatException('缺少 name（主题名）');
+    if (name.isEmpty) throw FormatException(coreT('theme.json.noName'));
     final light = _paletteOf(m['light'], 'light');
     final dark = _paletteOf(m['dark'], 'dark');
     final id = '${m['id'] ?? ''}'.trim().isNotEmpty
@@ -52,20 +53,22 @@ class JsonThemePlugin extends ThemePlugin {
 
   /// 备份用：把主题还原成可再导入的 JSON（id 一并带上，重复导入按 id 覆盖）。
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'light': {for (final e in light.entries) e.key: _hex(e.value)},
-        'dark': {for (final e in dark.entries) e.key: _hex(e.value)},
-      };
+    'id': id,
+    'name': name,
+    'light': {for (final e in light.entries) e.key: _hex(e.value)},
+    'dark': {for (final e in dark.entries) e.key: _hex(e.value)},
+  };
 
   static Map<String, Color> _paletteOf(Object? node, String which) {
     if (node is! Map<String, dynamic>) {
-      throw FormatException('缺少 $which（该档色板，含 bg / surface / accent / gold / text）');
+      throw FormatException(coreT('theme.json.noPalette', [which]));
     }
     Color require(String key) {
       final raw = '${node[key] ?? ''}'.trim();
       final c = _colorOf(raw);
-      if (c == null) throw FormatException('$which.$key 不是合法的颜色值："$raw"');
+      if (c == null) {
+        throw FormatException(coreT('theme.json.badColor', [which, key, raw]));
+      }
       return c;
     }
 
@@ -75,14 +78,17 @@ class JsonThemePlugin extends ThemePlugin {
       'accent': require('accent'),
       'gold': require('gold'),
       'text': require('text'),
-      'success': node['success'] == null ? _defaultSuccess(which) : require('success'),
-      'danger': node['danger'] == null ? _defaultDanger(which) : require('danger'),
+      'success': node['success'] == null
+          ? _defaultSuccess(which)
+          : require('success'),
+      'danger': node['danger'] == null
+          ? _defaultDanger(which)
+          : require('danger'),
     };
   }
 
-  static Color _defaultSuccess(String which) => which == 'dark'
-      ? const Color(0xFF3DDC97)
-      : const Color(0xFF1E7F46);
+  static Color _defaultSuccess(String which) =>
+      which == 'dark' ? const Color(0xFF3DDC97) : const Color(0xFF1E7F46);
   static Color _defaultDanger(String which) =>
       which == 'dark' ? const Color(0xFFFF6B5E) : const Color(0xFFC3372B);
 
@@ -96,12 +102,13 @@ class JsonThemePlugin extends ThemePlugin {
     return Color(v);
   }
 
-  static String _hex(Color c) => '#${c.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
+  static String _hex(Color c) =>
+      '#${c.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
 
   Map<String, Color> _of(Brightness b) => b == Brightness.dark ? dark : light;
 
   @override
-  String get description => '导入的自定义主题';
+  String get description => coreT('theme.json.description');
 
   @override
   GlassPalette palette(Brightness brightness) {

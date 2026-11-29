@@ -4,10 +4,16 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 
 import 'cordis_bundle.dart';
+import 'ext_text.dart';
+import 'package:campus_core/campus_core.dart';
 
 /// 导入的 Cordis 拓展压缩包解出来之后的样子。
 class ExtBundle {
-  const ExtBundle({required this.dir, required this.entry, required this.manifest});
+  const ExtBundle({
+    required this.dir,
+    required this.entry,
+    required this.manifest,
+  });
 
   /// 解压目录（绝对路径）。
   final String dir;
@@ -29,16 +35,18 @@ CordisManifest readBundleManifest(List<int> bytes) {
   final rel = _stripSingleTopDir(entries);
   final manifestFile = rel['ext.json'];
   if (manifestFile == null) {
-    throw const FormatException('压缩包里没找到 ext.json（Cordis 拓展的清单）');
+    throw FormatException(etx('ext.bundle.noManifest'));
   }
   try {
     return CordisManifest.parse(
-      jsonDecode(utf8.decode(manifestFile.content as List<int>, allowMalformed: true)),
+      jsonDecode(
+        utf8.decode(manifestFile.content as List<int>, allowMalformed: true),
+      ),
     );
   } on FormatException {
     rethrow;
   } catch (e) {
-    throw FormatException('ext.json 解析失败：$e');
+    throw FormatException(etx('ext.bundle.jsonParse', [e]));
   }
 }
 
@@ -55,8 +63,15 @@ ExtBundle extractBundle({required List<int> bytes, required String dir}) {
     final name = normalizeEntryPath(f.name);
     if (name == null) continue;
     total += f.size;
-    if (entries.length >= 200 || total > 8 * 1024 * 1024) {
-      throw const FormatException('压缩包太大（最多 200 个文件 / 解压后 8 MB）');
+    if (entries.length >=
+            PluginConfig.intOf('plugin_ext', 'limits.bundleMaxFiles', 200) ||
+        total >
+            PluginConfig.intOf(
+              'plugin_ext',
+              'limits.bundleMaxBytes',
+              8 * 1024 * 1024,
+            )) {
+      throw FormatException(etx('ext.bundle.tooBig'));
     }
     entries[name] = f;
   }
@@ -66,23 +81,25 @@ ExtBundle extractBundle({required List<int> bytes, required String dir}) {
   });
   final manifestFile = rel['ext.json'];
   if (manifestFile == null) {
-    throw const FormatException('压缩包里没找到 ext.json（Cordis 拓展的清单）');
+    throw FormatException(etx('ext.bundle.noManifest'));
   }
   final CordisManifest manifest;
   try {
     manifest = CordisManifest.parse(
-      jsonDecode(utf8.decode(manifestFile.content as List<int>, allowMalformed: true)),
+      jsonDecode(
+        utf8.decode(manifestFile.content as List<int>, allowMalformed: true),
+      ),
     );
   } on FormatException {
     rethrow;
   } catch (e) {
-    throw FormatException('ext.json 解析失败：$e');
+    throw FormatException(etx('ext.bundle.jsonParse', [e]));
   }
   if (!rel.containsKey(manifest.main)) {
-    throw FormatException('ext.json 的 main「${manifest.main}」在压缩包里不存在');
+    throw FormatException(etx('ext.bundle.mainMissing', [manifest.main]));
   }
   if (manifest.style.isNotEmpty && !rel.containsKey(manifest.style)) {
-    throw FormatException('ext.json 的 style「${manifest.style}」在压缩包里不存在');
+    throw FormatException(etx('ext.bundle.styleMissing', [manifest.style]));
   }
 
   final out = Directory(dir);
@@ -120,7 +137,9 @@ String? normalizeEntryPath(String raw) {
   while (s.startsWith('./')) {
     s = s.substring(2);
   }
-  if (s.isEmpty || s.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(s)) return null;
+  if (s.isEmpty || s.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(s)) {
+    return null;
+  }
   final parts = <String>[];
   for (final seg in s.split('/')) {
     if (seg.isEmpty || seg == '.') continue;

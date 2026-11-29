@@ -2,6 +2,8 @@ import 'package:campus_core/campus_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'fluid_cloud_text.dart';
+
 /// 流体云能力实现：走原生通道 `antisit/fluid_cloud`（见 `android/.../FluidCloud.kt`）。
 /// 原生侧识别品牌、发常驻进度通知（Android 16+ 声明 promoted ongoing）、用 AlarmManager 排期，App 被杀也按时生效。
 class FluidCloudCapabilityImpl implements FluidCloudCapability {
@@ -25,9 +27,10 @@ class FluidCloudCapabilityImpl implements FluidCloudCapability {
 
   static bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
 
-  static const _fallback = FluidCloudInfo(
+  /// 非 Android / 通道不可用时的兜底：文案按 key 取，所以不能是 const。
+  static FluidCloudInfo get _fallback => FluidCloudInfo(
     vendor: 'other',
-    label: '本机系统',
+    label: fc('system.label'),
     apiLevel: 0,
     notificationsEnabled: false,
     exactAlarm: false,
@@ -50,7 +53,11 @@ class FluidCloudCapabilityImpl implements FluidCloudCapability {
   Future<bool> show(FluidCloudWindow window) async {
     if (!_isAndroid) return false;
     try {
-      return await _channel.invokeMethod<bool>('show', {...window.toJson(), 'theme': _theme()}) ?? false;
+      return await _channel.invokeMethod<bool>('show', {
+            ...window.toJson(),
+            'theme': _theme(),
+          }) ??
+          false;
     } on PlatformException catch (e) {
       debugPrint('[流体云] 展示失败：$e');
       return false;

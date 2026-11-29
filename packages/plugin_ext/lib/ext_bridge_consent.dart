@@ -7,6 +7,7 @@ import 'ext_consent.dart';
 import 'ext_cookie_bridge.dart';
 import 'ext_login_page.dart';
 import 'extension_item.dart';
+import 'ext_text.dart';
 
 /// 运行时授权：静态权限之外，剪贴板 / 特定域名这类动作再让用户确认一次。
 Future<bool> askExtConsent({
@@ -14,13 +15,12 @@ Future<bool> askExtConsent({
   required String extId,
   required ExtensionItem? item,
   required String capability,
-}) =>
-    ExtConsentService.I.ensure(
-      context,
-      extId: extId,
-      extName: item?.name ?? extId,
-      capability: capability,
-    );
+}) => ExtConsentService.I.ensure(
+  context,
+  extId: extId,
+  extName: item?.name ?? extId,
+  capability: capability,
+);
 
 /// 同 [askExtConsent]，用户拒绝时抛错回网页（调用方不应继续）。
 Future<void> ensureExtConsent({
@@ -36,7 +36,7 @@ Future<void> ensureExtConsent({
     capability: capability,
   );
   if (!allowed) {
-    throw ArgumentError('用户没有允许这项操作（$capability）');
+    throw ArgumentError(etx('ext.consent.api.notAllowed', [capability]));
   }
 }
 
@@ -61,12 +61,14 @@ class ExtPermissionChannel {
   /// 把 `{name, host?}` 解析成内部能力键；只认白名单，避免拓展写任意键。
   static String _capabilityFromArgs(Object? args) {
     if (args is String) return _validateCapability(args.trim());
-    if (args is! Map) throw ArgumentError('permissions 要带 {name}');
+    if (args is! Map) {
+      throw ArgumentError(etx('ext.consent.api.permissionsArgs'));
+    }
     final name = '${args['name'] ?? ''}'.trim();
     if (name == 'net.host' || name == 'login.open') {
       final host = '${args['host'] ?? ''}'.trim().toLowerCase();
       if (host.isEmpty || !RegExp(r'^[a-z0-9.-]+$').hasMatch(host)) {
-        throw ArgumentError('$name 要带合法 host');
+        throw ArgumentError(etx('ext.consent.api.badHost', [name]));
       }
       return '$name:$host';
     }
@@ -75,7 +77,7 @@ class ExtPermissionChannel {
 
   static String _validateCapability(String name) {
     if (_simpleCapabilities.contains(name)) return name;
-    throw ArgumentError('不认识的能力：$name');
+    throw ArgumentError(etx('ext.consent.api.unknownCapability', [name]));
   }
 
   Future<Object?> request(Object? args) async {
@@ -114,9 +116,9 @@ Future<Object?> loginOpen({
   required ExtensionItem? item,
   required Object? args,
 }) async {
-  if (args is! Map) throw ArgumentError('login.open 要带 {url}');
+  if (args is! Map) throw ArgumentError(etx('ext.consent.api.loginOpenArgs'));
   if (!ExtCookieBridge.supported) {
-    throw ArgumentError('登录页目前只支持 Android');
+    throw ArgumentError(etx('ext.consent.api.androidOnly'));
   }
   final start = ExtLoginPage.parseHttpsUrl('${args['url'] ?? ''}');
   final cookieUrls = <String>[];
@@ -125,7 +127,7 @@ Future<Object?> loginOpen({
     for (final entry in raw) {
       final uri = ExtLoginPage.parseHttpsUrl('$entry');
       if (!ExtLoginPage.sameSite(start.host, uri.host)) {
-        throw ArgumentError('cookieUrls 必须与登录地址同站：${uri.host}');
+        throw ArgumentError(etx('ext.consent.api.cookieSameSite', [uri.host]));
       }
       cookieUrls.add(uri.toString());
     }
@@ -138,11 +140,11 @@ Future<Object?> loginOpen({
     item: item,
     capability: 'login.open:${start.host}',
   );
-  if (!context.mounted) throw StateError('页面已关闭');
+  if (!context.mounted) throw StateError(etx('ext.consent.api.pageClosed'));
   final result = await Navigator.of(context).push<Map<String, Object?>>(
     MaterialPageRoute(
       builder: (_) => ExtLoginPage(
-        title: '${args['title'] ?? '登录'}',
+        title: '${args['title'] ?? etx('ext.consent.api.loginTitleDefault')}',
         startUrl: start.toString(),
         cookieUrls: cookieUrls,
         successUrlPrefix: args['successUrlPrefix']?.toString(),
@@ -151,7 +153,7 @@ Future<Object?> loginOpen({
       ),
     ),
   );
-  if (result == null) throw ArgumentError('没有完成登录');
+  if (result == null) throw ArgumentError(etx('ext.consent.api.loginNotDone'));
   return result;
 }
 
@@ -165,9 +167,9 @@ Future<Object?> loginClear({
   required ExtensionItem? item,
   required Object? args,
 }) async {
-  if (args is! Map) throw ArgumentError('login.clear 要带 {cookieUrls}');
+  if (args is! Map) throw ArgumentError(etx('ext.consent.api.loginClearArgs'));
   if (!ExtCookieBridge.supported) {
-    throw ArgumentError('登录页目前只支持 Android');
+    throw ArgumentError(etx('ext.consent.api.androidOnly'));
   }
   final urls = <String>[];
   final raw = args['cookieUrls'];
@@ -177,7 +179,7 @@ Future<Object?> loginClear({
       urls.add(uri.toString());
     }
   }
-  if (urls.isEmpty) throw ArgumentError('login.clear 要带至少一个 cookieUrls');
+  if (urls.isEmpty) throw ArgumentError(etx('ext.consent.api.loginClearEmpty'));
   await ensureExtConsent(
     context: context,
     extId: extId,
@@ -208,8 +210,9 @@ Future<Object?> backgroundKeepAlive({
     capability: 'background.keepalive',
   );
   final ok = await ExtBackgroundKeepAlive.start(
-    title: '${map['title'] ?? item?.name ?? '拓展'}',
-    text: '${map['text'] ?? '正在后台刷新'}',
+    title:
+        '${map['title'] ?? item?.name ?? etx('ext.consent.api.keepAliveTitleDefault')}',
+    text: '${map['text'] ?? etx('ext.consent.api.keepAliveTextDefault')}',
   );
   return ok;
 }

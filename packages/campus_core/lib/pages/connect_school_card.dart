@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core_text.dart';
 import '../direct/school.dart';
 import '../widgets/common.dart';
 import 'connect_common.dart';
@@ -53,20 +54,26 @@ class _ConnectSchoolCardState extends State<ConnectSchoolCard> {
   Widget build(BuildContext context) {
     return ConnectCollapsibleCard(
       icon: Icons.dns_outlined,
-      title: '学校信息',
+      title: coreT('connect.school.title'),
       open: _open,
       onToggle: () => setState(() => _open = !_open),
       actions: [
         TextButton.icon(
           onPressed: widget.onAdd,
           icon: const Icon(Icons.add, size: 18),
-          label: const Text('添加', style: TextStyle(fontSize: 13)),
+          label: Text(
+            coreT('connect.school.add'),
+            style: const TextStyle(fontSize: 13),
+          ),
         ),
         if (widget.schools.length > 1)
           TextButton.icon(
             onPressed: widget.onRemove,
             icon: const Icon(Icons.delete_outline, size: 18),
-            label: const Text('删除', style: TextStyle(fontSize: 13)),
+            label: Text(
+              coreT('connect.school.remove'),
+              style: const TextStyle(fontSize: 13),
+            ),
           ),
       ],
       content: Column(
@@ -74,7 +81,7 @@ class _ConnectSchoolCardState extends State<ConnectSchoolCard> {
         children: [
           const SizedBox(height: 6),
           GlassDropdown<String>(
-            label: '当前学校',
+            label: coreT('connect.school.current'),
             value: widget.school.name,
             items: [
               for (final s in widget.schools)
@@ -87,36 +94,44 @@ class _ConnectSchoolCardState extends State<ConnectSchoolCard> {
             },
           ),
           const SizedBox(height: 12),
-          GlassField(label: '学校名称', controller: widget.name),
+          GlassField(
+            label: coreT('connect.school.name'),
+            controller: widget.name,
+          ),
           const SizedBox(height: 10),
-          _addrField(widget.jwxtBase, '教务系统'),
+          _addrField(widget.jwxtBase, coreT('connect.school.jwxt')),
           const SizedBox(height: 10),
-          _addrField(widget.xgBase, '学工系统'),
+          _addrField(widget.xgBase, coreT('connect.school.xg')),
           const SizedBox(height: 10),
-          _addrField(widget.authBase, '统一身份认证'),
+          _addrField(widget.authBase, coreT('connect.school.auth')),
           const SizedBox(height: 10),
-          _addrField(widget.ecardBase, '校园卡'),
+          _addrField(widget.ecardBase, coreT('connect.school.ecard')),
           const SizedBox(height: 10),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.only(bottom: 8),
-            title: const Text('高级', style: TextStyle(fontSize: 13.5)),
+            title: Text(
+              coreT('connect.school.advanced'),
+              style: const TextStyle(fontSize: 13.5),
+            ),
             children: [
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  '允许学校系统使用自签证书',
-                  style: TextStyle(fontSize: 13.5),
+                title: Text(
+                  coreT('connect.school.selfSigned'),
+                  style: const TextStyle(fontSize: 13.5),
                 ),
-                subtitle: const Text(
-                  '默认关闭：证书校验失败会直接断开，避免校园网里用假证书替换登录页。'
-                  '仅当学校系统确实使用自签证书时开启；开启会降低登录密码的抗中间人能力。',
-                  style: TextStyle(fontSize: 11.5, height: 1.5),
+                subtitle: Text(
+                  coreT('connect.school.selfSignedHint'),
+                  style: const TextStyle(fontSize: 11.5, height: 1.5),
                 ),
                 value: widget.allowSelfSigned,
                 onChanged: (v) => widget.onSelfSignedChanged(v),
               ),
-              GlassField(label: '响应解密密钥', controller: widget.aesKey),
+              GlassField(
+                label: coreT('connect.school.aesKey'),
+                controller: widget.aesKey,
+              ),
             ],
           ),
         ],

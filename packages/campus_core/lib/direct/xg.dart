@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../api_error.dart';
+import '../core_text.dart';
 import 'activities_util.dart';
 import 'crypto.dart';
 import 'xg_parser.dart';
@@ -48,7 +49,7 @@ class XgClient {
   Never _sessionLost() {
     loggedIn = false;
     _http.clearCookies();
-    throw ApiError('学工登录已失效，请重新查询', null, null, true);
+    throw ApiError(coreT('campus.xg.sessionLost'), null, null, true);
   }
 
   /// 可达性探测（连接设置页「测试连接」）。
@@ -57,8 +58,10 @@ class XgClient {
       '$_api/teacher/xtgl/index/check.zf',
       redirect: false,
     );
-    if (r.status >= 500) throw ApiError('学工系统返回 HTTP ${r.status}');
-    return '可达（HTTP ${r.status}）';
+    if (r.status >= 500) {
+      throw ApiError(coreT('campus.xg.badStatus', [r.status]));
+    }
+    return coreT('campus.xg.reachable', [r.status]);
   }
 
   dynamic _parse(HttpResult r) {
@@ -143,7 +146,9 @@ class XgClient {
   Future<void> completeLogin(String captcha) async {
     final fields = _fields;
     final loginUrl = _loginUrl;
-    if (fields == null || loginUrl == null) throw ApiError('登录会话已过期，请重新登录');
+    if (fields == null || loginUrl == null) {
+      throw ApiError(coreT('campus.xg.loginExpired'));
+    }
     final pwd = wiseduEncryptPassword(_password, _salt ?? '');
     final resp = await _http.postForm(
       loginUrl.split('?').first,
@@ -165,8 +170,8 @@ class XgClient {
       final accepted = resp.status >= 300 && resp.status < 400;
       throw ApiError(
         accepted
-            ? '统一身份认证已通过，但学工系统会话没建起来（可能是系统繁忙或网络抖动），请稍后重试'
-            : '统一认证登录未通过（HTTP ${resp.status}，学校页面没有错误文案），请稍后重试',
+            ? coreT('campus.xg.sessionNotBuilt')
+            : coreT('campus.xg.loginFailedNoTip', [resp.status]),
       );
     }
     loggedIn = true;
@@ -174,7 +179,7 @@ class XgClient {
 
   /// 查询第二课堂得分（德智体美劳细分）。
   Future<Map<String, dynamic>> score(String studentId) async {
-    if (!loggedIn) throw ApiError('未登录学工系统');
+    if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final resp = await _http.postForm(
       '$_api/xsrdtjcx/getAllXslbTjcx.zf',
       {
@@ -189,7 +194,9 @@ class XgClient {
     if (resp.status >= 300 && resp.status < 400) _sessionLost();
     final j = _parse(resp);
     if (j is! Map) _sessionLost();
-    if (j['code'] != 0) throw ApiError((j['msg'] ?? '查询失败').toString());
+    if (j['code'] != 0) {
+      throw ApiError((j['msg'] ?? coreT('campus.xg.queryFailed')).toString());
+    }
     return xgScoreView(j);
   }
 
@@ -202,7 +209,7 @@ class XgClient {
 
   /// 活动引导页全部活动，按 大类/类别 展开为扁平列表（补充 _dlmc/_lbmc）。
   Future<List<Map<String, dynamic>>> fetchActivities() async {
-    if (!loggedIn) throw ApiError('未登录学工系统');
+    if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final resp = await _http.postJson(
       '$_api/hdgl/getHdgcHdList.zf',
       {},
@@ -212,7 +219,9 @@ class XgClient {
     // 只有「根本不是 JSON」（被打回登录页 / 门户页）才算会话失效；
     // code != 0 是学校的业务结果（系统繁忙、无权限…），按原文抛给用户。
     if (j is! Map) _sessionLost();
-    if (j['code'] != 0) throw ApiError('${j['msg'] ?? '查询活动失败'}');
+    if (j['code'] != 0) {
+      throw ApiError('${j['msg'] ?? coreT('campus.xg.activityQueryFailed')}');
+    }
     final out = <Map<String, dynamic>>[];
     for (final gRaw
         in ((j['data'] as Map?)?['resultList'] as List?) ?? const []) {
@@ -236,14 +245,16 @@ class XgClient {
 
   /// 单个活动详情（hdms 活动说明全文），说明写入缓存供列表复用。
   Future<Map<String, dynamic>> fetchActivityDetail(Object id) async {
-    if (!loggedIn) throw ApiError('未登录学工系统');
+    if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final resp = await _http.get(
       '$_api/hdgl/details.zf?id=${Uri.encodeComponent('$id')}',
       headers: _xgHeaders,
     );
     final j = _parse(resp);
     if (j is! Map) _sessionLost();
-    if (j['code'] != 0) throw ApiError('${j['msg'] ?? '查询活动详情失败'}');
+    if (j['code'] != 0) {
+      throw ApiError('${j['msg'] ?? coreT('campus.xg.detailQueryFailed')}');
+    }
     final data = Map<String, dynamic>.from((j['data'] as Map?) ?? const {});
     final hdms = (data['hdms'] ?? '').toString();
     if (hdms.isNotEmpty) _hdmsCache['$id'] = hdms;
@@ -258,12 +269,12 @@ class XgClient {
 
   /// 报名状态码（学校 `hdbmzt`）→ 中文；未知返回空串。
   static String hdStatusText(Object? code) => switch ('$code') {
-    '1' => '流程设置中',
-    '2' => '报名已截止',
-    '3' => '报名未开始',
-    '4' => '报名已满',
-    '5' => '已报名',
-    '6' => '无需报名',
+    '1' => coreT('campus.xg.statusSettingUp'),
+    '2' => coreT('campus.xg.statusClosed'),
+    '3' => coreT('campus.xg.statusNotStarted'),
+    '4' => coreT('campus.xg.statusFull'),
+    '5' => coreT('campus.xg.statusSigned'),
+    '6' => coreT('campus.xg.statusNoSignup'),
     _ => '',
   };
 
@@ -273,7 +284,7 @@ class XgClient {
   Future<List<Map<String, dynamic>>> signedActivities({
     int maxPages = 10,
   }) async {
-    if (!loggedIn) throw ApiError('未登录学工系统');
+    if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final out = <Map<String, dynamic>>[];
     final seen = <String>{};
     var total = 0;
@@ -290,7 +301,7 @@ class XgClient {
       final rows = data is Map ? data['rows'] as List? : null;
       if (rows == null) {
         if (j == null) _sessionLost();
-        throw ApiError('我的报名查询失败（${resp.status}）');
+        throw ApiError(coreT('campus.xg.signedQueryFailed', [resp.status]));
       }
       final reportedTotal = int.tryParse(
         '${data is Map ? data['totalCount'] ?? '' : ''}',
@@ -308,7 +319,10 @@ class XgClient {
         final flow = (it['flowstatusmc'] ?? it['FLOWSTATUS'] ?? '')
             .toString()
             .trim();
-        final statusText = flow == '通过' ? '已报名' : flow;
+        // 「通过」是学校审批流原文、「已报名」是状态胶囊文案：只比对前者，后者走文案表。
+        final statusText = flow == '通过'
+            ? coreT('campus.xg.statusSigned')
+            : flow;
         out.add({
           'id': activityId,
           'name': name,
@@ -334,7 +348,7 @@ class XgClient {
 
   /// 第二课堂加分明细（groupCode=xsrd 的学分认定结果，学分在 rdxs 字段）。
   Future<List<Map<String, dynamic>>> creditRecords({int maxPages = 10}) async {
-    if (!loggedIn) throw ApiError('未登录学工系统');
+    if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final out = <Map<String, dynamic>>[];
     final seen = <String>{};
     var total = 0;
@@ -351,7 +365,7 @@ class XgClient {
       final rows = data is Map ? data['rows'] as List? : null;
       if (rows == null) {
         if (j == null) _sessionLost();
-        throw ApiError('加分明细查询失败（${resp.status}）');
+        throw ApiError(coreT('campus.xg.creditsQueryFailed', [resp.status]));
       }
       final reportedTotal = int.tryParse(
         '${data is Map ? data['totalCount'] ?? '' : ''}',
@@ -397,7 +411,7 @@ class XgClient {
     Object hdId,
     Object hdActId,
   ) async {
-    if (!loggedIn) throw ApiError('未登录学工系统');
+    if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final resp = await _http.postForm(
       '$_api/hdgl/flow/signInOrSignOut.zf',
       {'hdId': '$hdId', 'hdActId': '$hdActId'},
@@ -409,7 +423,9 @@ class XgClient {
     if (r is! Map) _sessionLost();
     final msg = (r['msg'] ?? '').toString();
     if (r['code'] != 0) {
-      throw ApiError(msg.isNotEmpty ? msg : '签到未成功（HTTP ${resp.status}）');
+      throw ApiError(
+        msg.isNotEmpty ? msg : coreT('campus.xg.signInFailed', [resp.status]),
+      );
     }
     return {'msg': msg};
   }
@@ -418,7 +434,7 @@ class XgClient {
   ///
   /// 写操作：只提交一次、绝不重试；code != 0 抛 ApiError(学校原文)。
   Future<Map<String, dynamic>> trainingSignIn(Object hdId, Object pxId) async {
-    if (!loggedIn) throw ApiError('未登录学工系统');
+    if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final now = DateTime.now();
     String two(int n) => n.toString().padLeft(2, '0');
     final qdsj =
@@ -435,7 +451,9 @@ class XgClient {
     if (r is! Map) _sessionLost();
     final msg = (r['msg'] ?? '').toString();
     if (r['code'] != 0) {
-      throw ApiError(msg.isNotEmpty ? msg : '签到未成功（HTTP ${resp.status}）');
+      throw ApiError(
+        msg.isNotEmpty ? msg : coreT('campus.xg.signInFailed', [resp.status]),
+      );
     }
     return {'msg': msg};
   }
@@ -463,23 +481,23 @@ class XgClient {
         }
       }
     }
-    throw ApiError(
-      '$lastError\n\n'
-      '多半是学校学工系统这边临时断开了连接（与 App 无关）：'
-      '过一会儿再点报名，或先用浏览器登录学工系统完成报名',
-    );
+    throw ApiError(coreT('campus.xg.signupNetworkHint', [lastError]));
   }
 
   /// 活动报名：先 GET 学校动态表单定义（预填值全部来自 defaultValue），原样 urlencoded 提交。
   ///
   /// 写操作：只提交一次、绝不重试（重复提交会生成多条申请记录）。
   Future<Map<String, dynamic>> signupActivity(Object id) async {
-    if (!loggedIn) throw ApiError('未登录学工系统');
+    if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final formResp = await _signupFormWithRetry(id);
     if (formResp.status >= 300 && formResp.status < 400) _sessionLost();
     final j = _parse(formResp);
     if (j is! Map) _sessionLost();
-    if (j['code'] != 0) throw ApiError((j['msg'] ?? '报名表单获取失败').toString());
+    if (j['code'] != 0) {
+      throw ApiError(
+        (j['msg'] ?? coreT('campus.xg.formQueryFailed')).toString(),
+      );
+    }
     final d = (j['data'] as Map?) ?? const {};
     final form = <String, String>{};
     // 字段声明也留一份（按 fieldCode 索引），用来判断哪些是必填却没值。
@@ -516,12 +534,15 @@ class XgClient {
     if (missing.isNotEmpty) {
       final names = missing.take(3).join('、');
       throw ApiError(
-        '报名表还有 ${missing.length} 项没填：$names'
-        '${missing.length > 3 ? '…' : ''}。请先到学工系统补齐个人资料后再报名',
+        coreT('campus.xg.formMissing', [
+          missing.length,
+          names,
+          missing.length > 3 ? '…' : '',
+        ]),
       );
     }
     if (form.length < 10 || !form.containsKey('hdid')) {
-      throw ApiError('报名表单解析失败（活动可能不存在、不在报名期或已报名）(${formResp.status})');
+      throw ApiError(coreT('campus.xg.formParseFailed', [formResp.status]));
     }
     form['hdid'] = '$id';
     form.putIfAbsent('decisionSignature', () => '');
@@ -534,7 +555,9 @@ class XgClient {
     final r = _parse(resp);
     if (r is! Map || r['code'] != 0) {
       final msg = r is Map ? (r['msg'] ?? '').toString() : '';
-      throw ApiError(msg.isNotEmpty ? msg : '报名提交失败(${resp.status})');
+      throw ApiError(
+        msg.isNotEmpty ? msg : coreT('campus.xg.signupFailed', [resp.status]),
+      );
     }
     return {
       'instance_id': ((r['data'] as Map?)?['instanceId'] ?? '').toString(),

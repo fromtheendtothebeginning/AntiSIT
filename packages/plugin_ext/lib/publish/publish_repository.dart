@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'publish_models.dart';
+import '../ext_text.dart';
 
 /// 远端仓库信息（只需要默认分支与是否公开）。
 class RemoteRepo {
@@ -46,21 +47,20 @@ PublishRepository defaultPublishRepository(
   PublishConfig config,
   String token, {
   http.Client? client,
-}) =>
-    switch (config.provider) {
-      PublishProvider.github => GitHubPublishRepository(
-          owner: config.owner,
-          repo: config.repo,
-          token: token,
-          client: client,
-        ),
-      PublishProvider.gitee => GiteePublishRepository(
-          owner: config.owner,
-          repo: config.repo,
-          token: token,
-          client: client,
-        ),
-    };
+}) => switch (config.provider) {
+  PublishProvider.github => GitHubPublishRepository(
+    owner: config.owner,
+    repo: config.repo,
+    token: token,
+    client: client,
+  ),
+  PublishProvider.gitee => GiteePublishRepository(
+    owner: config.owner,
+    repo: config.repo,
+    token: token,
+    client: client,
+  ),
+};
 
 String _encodePath(String path) =>
     path.split('/').map(Uri.encodeComponent).join('/');
@@ -80,8 +80,8 @@ class GitHubPublishRepository implements PublishRepository {
     required String repo,
     required this.token,
     http.Client? client,
-  })  : repoName = repo,
-        _client = client ?? http.Client();
+  }) : repoName = repo,
+       _client = client ?? http.Client();
 
   final String owner;
   final String repoName;
@@ -95,7 +95,10 @@ class GitHubPublishRepository implements PublishRepository {
     'User-Agent': 'AntiSIT',
   };
 
-  Map<String, String> get _headers => {..._accept, 'Authorization': 'Bearer $token'};
+  Map<String, String> get _headers => {
+    ..._accept,
+    'Authorization': 'Bearer $token',
+  };
 
   Uri _uri(String path, [Map<String, String>? query]) =>
       Uri.https('api.github.com', path, query);
@@ -104,15 +107,19 @@ class GitHubPublishRepository implements PublishRepository {
       _client.get(uri, headers: _headers).timeout(_timeout);
 
   Future<http.Response> _put(Uri uri, Object body) => _client
-      .put(uri,
-          headers: {..._headers, 'Content-Type': 'application/json'},
-          body: jsonEncode(body))
+      .put(
+        uri,
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode(body),
+      )
       .timeout(_timeout);
 
   Future<http.Response> _post(Uri uri, Object body) => _client
-      .post(uri,
-          headers: {..._headers, 'Content-Type': 'application/json'},
-          body: jsonEncode(body))
+      .post(
+        uri,
+        headers: {..._headers, 'Content-Type': 'application/json'},
+        body: jsonEncode(body),
+      )
       .timeout(_timeout);
 
   @override
@@ -121,7 +128,9 @@ class GitHubPublishRepository implements PublishRepository {
     _ok(res);
     final raw = jsonDecode(res.body);
     final login = raw is Map ? '${raw['login'] ?? ''}' : '';
-    if (login.isEmpty) throw StateError('GitHub Token 校验失败（读不到账号）');
+    if (login.isEmpty) {
+      throw StateError(etx('ext.publish.repo.githubTokenInvalid'));
+    }
     return login;
   }
 
@@ -143,7 +152,7 @@ class GitHubPublishRepository implements PublishRepository {
       'name': repo,
       'private': false,
       'auto_init': true,
-      'description': 'AntiSIT 拓展源',
+      'description': etx('ext.publish.repo.repoDescription'),
     });
     _ok(res);
     return _parseRepo(res);
@@ -152,7 +161,10 @@ class GitHubPublishRepository implements PublishRepository {
   @override
   Future<RemoteFile?> file(String path, {required String branch}) async {
     final res = await _get(
-        _uri('/repos/$owner/$repoName/contents/${_encodePath(path)}', {'ref': branch}));
+      _uri('/repos/$owner/$repoName/contents/${_encodePath(path)}', {
+        'ref': branch,
+      }),
+    );
     if (res.statusCode == 404) return null;
     _ok(res);
     final raw = jsonDecode(res.body);
@@ -170,8 +182,12 @@ class GitHubPublishRepository implements PublishRepository {
   }
 
   @override
-  Future<void> putFile(String path, List<int> bytes,
-      {required String branch, required String message}) async {
+  Future<void> putFile(
+    String path,
+    List<int> bytes, {
+    required String branch,
+    required String message,
+  }) async {
     final existing = await file(path, branch: branch);
     if (existing?.bytes != null && _sameBytes(existing!.bytes!, bytes)) return;
     final body = <String, Object?>{
@@ -181,13 +197,15 @@ class GitHubPublishRepository implements PublishRepository {
       if (existing != null && existing.sha.isNotEmpty) 'sha': existing.sha,
     };
     final res = await _put(
-        _uri('/repos/$owner/$repoName/contents/${_encodePath(path)}'), body);
+      _uri('/repos/$owner/$repoName/contents/${_encodePath(path)}'),
+      body,
+    );
     _ok(res);
   }
 
   RemoteRepo _parseRepo(http.Response res) {
     final raw = jsonDecode(res.body);
-    if (raw is! Map) throw StateError('GitHub 返回的仓库信息看不懂');
+    if (raw is! Map) throw StateError(etx('ext.publish.repo.githubBadRepo'));
     final branch = '${raw['default_branch'] ?? ''}'.trim();
     return RemoteRepo(
       defaultBranch: branch.isEmpty ? 'main' : branch,
@@ -197,14 +215,17 @@ class GitHubPublishRepository implements PublishRepository {
 
   void _ok(http.Response res) {
     if (res.statusCode >= 200 && res.statusCode < 300) return;
-    var msg = 'GitHub 请求失败（HTTP ${res.statusCode}）';
+    var msg = etx('ext.publish.repo.githubFailed', [res.statusCode]);
     try {
       final raw = jsonDecode(res.body);
       if (raw is Map && '${raw['message'] ?? ''}'.isNotEmpty) {
         msg = 'GitHub：${raw['message']}';
       }
     } catch (_) {
-      msg = 'GitHub 请求失败（HTTP ${res.statusCode}）：${_shortBody(res)}';
+      msg = etx('ext.publish.repo.githubFailedDetail', [
+        res.statusCode,
+        _shortBody(res),
+      ]);
     }
     throw StateError(msg);
   }
@@ -218,8 +239,8 @@ class GiteePublishRepository implements PublishRepository {
     required String repo,
     required this.token,
     http.Client? client,
-  })  : repoName = repo,
-        _client = client ?? http.Client();
+  }) : repoName = repo,
+       _client = client ?? http.Client();
 
   final String owner;
   final String repoName;
@@ -229,21 +250,24 @@ class GiteePublishRepository implements PublishRepository {
   static const Duration _timeout = Duration(seconds: 30);
 
   Uri _uri(String path, [Map<String, String>? query]) => Uri.https(
-        'gitee.com',
-        '/api/v5$path',
-        {...?query, 'access_token': token},
-      );
+    'gitee.com',
+    '/api/v5$path',
+    {...?query, 'access_token': token},
+  );
 
-  Future<http.Response> _get(Uri uri) =>
-      _client.get(uri, headers: const {'Accept': 'application/json'}).timeout(_timeout);
+  Future<http.Response> _get(Uri uri) => _client
+      .get(uri, headers: const {'Accept': 'application/json'})
+      .timeout(_timeout);
 
   Future<http.Response> _send(String method, Uri uri, Object body) => _client
-      .send(http.Request(method, uri)
-        ..headers.addAll(const {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-        })
-        ..body = jsonEncode(body))
+      .send(
+        http.Request(method, uri)
+          ..headers.addAll(const {
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+          })
+          ..body = jsonEncode(body),
+      )
       .then(http.Response.fromStream)
       .timeout(_timeout);
 
@@ -253,7 +277,9 @@ class GiteePublishRepository implements PublishRepository {
     _ok(res);
     final raw = jsonDecode(res.body);
     final login = raw is Map ? '${raw['login'] ?? ''}' : '';
-    if (login.isEmpty) throw StateError('Gitee Token 校验失败（读不到账号）');
+    if (login.isEmpty) {
+      throw StateError(etx('ext.publish.repo.giteeTokenInvalid'));
+    }
     return login;
   }
 
@@ -269,15 +295,14 @@ class GiteePublishRepository implements PublishRepository {
   Future<RemoteRepo> create() async {
     final me = await login();
     if (owner.toLowerCase() != me.toLowerCase()) {
-      throw StateError('Gitee 只能在当前 Token 的账号下新建仓库（$me），'
-          '要发到组织请先在 Gitee 建好仓库再填这里');
+      throw StateError(etx('ext.publish.repo.giteeOrgUnsupported', [me]));
     }
     final res = await _send('POST', _uri('/user/repos'), {
       'access_token': token,
       'name': repo,
       'private': false,
       'auto_init': true,
-      'description': 'AntiSIT 拓展源',
+      'description': etx('ext.publish.repo.repoDescription'),
     });
     _ok(res);
     return _parseRepo(res);
@@ -285,10 +310,11 @@ class GiteePublishRepository implements PublishRepository {
 
   @override
   Future<RemoteFile?> file(String path, {required String branch}) async {
-    final res = await _get(_uri(
-      '/repos/$owner/$repoName/contents/${_encodePath(path)}',
-      {'ref': branch},
-    ));
+    final res = await _get(
+      _uri('/repos/$owner/$repoName/contents/${_encodePath(path)}', {
+        'ref': branch,
+      }),
+    );
     if (res.statusCode == 404) return null;
     _ok(res);
     final raw = jsonDecode(res.body);
@@ -309,8 +335,12 @@ class GiteePublishRepository implements PublishRepository {
   }
 
   @override
-  Future<void> putFile(String path, List<int> bytes,
-      {required String branch, required String message}) async {
+  Future<void> putFile(
+    String path,
+    List<int> bytes, {
+    required String branch,
+    required String message,
+  }) async {
     final existing = await file(path, branch: branch);
     if (existing?.bytes != null && _sameBytes(existing!.bytes!, bytes)) return;
     final body = <String, Object?>{
@@ -332,7 +362,7 @@ class GiteePublishRepository implements PublishRepository {
 
   RemoteRepo _parseRepo(http.Response res) {
     final raw = jsonDecode(res.body);
-    if (raw is! Map) throw StateError('Gitee 返回的仓库信息看不懂');
+    if (raw is! Map) throw StateError(etx('ext.publish.repo.giteeBadRepo'));
     final branch = '${raw['default_branch'] ?? ''}'.trim();
     return RemoteRepo(
       defaultBranch: branch.isEmpty ? 'master' : branch,
@@ -342,7 +372,7 @@ class GiteePublishRepository implements PublishRepository {
 
   void _ok(http.Response res) {
     if (res.statusCode >= 200 && res.statusCode < 300) return;
-    var msg = 'Gitee 请求失败（HTTP ${res.statusCode}）';
+    var msg = etx('ext.publish.repo.giteeFailed', [res.statusCode]);
     try {
       final raw = jsonDecode(res.body);
       if (raw is Map) {
@@ -354,7 +384,10 @@ class GiteePublishRepository implements PublishRepository {
         }
       }
     } catch (_) {
-      msg = 'Gitee 请求失败（HTTP ${res.statusCode}）：${_shortBody(res)}';
+      msg = etx('ext.publish.repo.giteeFailedDetail', [
+        res.statusCode,
+        _shortBody(res),
+      ]);
     }
     throw StateError(msg);
   }

@@ -5,6 +5,7 @@ import 'package:campus_core/campus_core.dart';
 import 'market_entry.dart';
 import 'market_source.dart';
 import 'market_sources.dart';
+import '../ext_text.dart';
 
 /// 第三方源的界面零件：「源」面板、添加源、添加前确认指纹。
 ///
@@ -24,45 +25,67 @@ Future<void> showSourceSheet(
     builder: (sheetCtx) => StatefulBuilder(
       builder: (sheetCtx, setSheet) => SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('插件源',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(
+                etx('ext.market.sourcesView.header'),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
               const SizedBox(height: 6),
               Text(
-                '官方目录由 AntiSIT 维护、发布时签名，公钥内置在 App 里。第三方源是别人在自己'
-                '仓库里发的，内容没经过审核——收录 ≠ 背书，装之前自己掂量。',
-                style: TextStyle(fontSize: 11.5, color: SemColors.textMuted, height: 1.6),
+                etx('ext.market.sourcesView.intro'),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: SemColors.textMuted,
+                  height: 1.6,
+                ),
               ),
-              const SizedBox(height: 14),
+              SizedBox(height: 14),
               _tile(
-                title: '官方目录',
-                fingerprint: '公钥内置在 App 里',
+                title: etx('ext.market.sourcesView.officialTitle'),
+                fingerprint: etx('ext.market.sourcesView.builtinKey'),
                 subtitle: official.ready
-                    ? '${official.entries.length} 条 · '
-                        '${official.fromCache ? '用的缓存' : (official.activeBase.isEmpty ? '已加载' : official.activeBase)}'
-                    : (official.error.isEmpty ? '还没拉到' : official.error),
+                    ? etx('ext.market.sourcesView.officialMeta', [
+                        official.entries.length,
+                        official.fromCache
+                            ? etx('ext.market.sourcesView.cached')
+                            : (official.activeBase.isEmpty
+                                  ? etx('ext.market.sourcesView.loaded')
+                                  : official.activeBase),
+                      ])
+                    : (official.error.isEmpty
+                          ? etx('ext.market.sourcesView.notFetched')
+                          : official.error),
               ),
               for (final src in sources.sources)
                 _tile(
                   title: src.label,
-                  fingerprint: '公钥指纹 ${src.fingerprint}',
+                  fingerprint: etx('ext.market.sourcesView.fingerprintMeta', [
+                    src.fingerprint,
+                  ]),
                   subtitle: sources.errorsBySource.containsKey(src.id)
                       ? sources.errorsBySource[src.id]!
-                      : '${(sources.entriesBySource[src.id] ?? const []).length} 条 · ${src.base}',
+                      : etx('ext.market.sourcesView.sourceMeta', [
+                          (sources.entriesBySource[src.id] ?? []).length,
+                          src.base,
+                        ]),
                   onRemove: () async {
                     Navigator.pop(sheetCtx);
                     final ok = await confirmRemoveSource(context, src);
                     if (ok == true) {
                       await sources.remove(src.id);
-                      onMessage?.call('已移除源「${src.label}」');
+                      onMessage?.call(
+                        etx('ext.market.sourcesView.sourceRemoved', [
+                          src.label,
+                        ]),
+                      );
                     }
                   },
                 ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
@@ -71,39 +94,46 @@ Future<void> showSourceSheet(
                         Navigator.pop(sheetCtx);
                         addSourceFlow(context, onMessage: onMessage);
                       },
-                      child: const Text('添加第三方源'),
+                      child: Text(etx('ext.market.sourcesView.addThirdParty')),
                     ),
                   ),
                   if (sources.sources.isNotEmpty) ...[
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     OutlinedButton(
-                      onPressed: () => sources.refresh().then((_) => setSheet(() {})),
-                      child: const Text('刷新'),
+                      onPressed: () =>
+                          sources.refresh().then((_) => setSheet(() {})),
+                      child: Text(etx('ext.market.sourcesView.refresh')),
                     ),
                   ],
                 ],
               ),
               if (scan != null) ...[
-                const SizedBox(height: 8),
+                SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     onPressed: () async {
                       Navigator.pop(sheetCtx);
                       if (!context.mounted) return;
-                      final outcome =
-                          await scan.open(context, mode: ScanMode.addExtension);
+                      final outcome = await scan.open(
+                        context,
+                        mode: ScanMode.addExtension,
+                      );
                       if (!context.mounted) return;
                       if (outcome is ScanSourceOutcome) {
-                        await addScannedSource(context, outcome,
-                            onMessage: onMessage);
+                        await addScannedSource(
+                          context,
+                          outcome,
+                          onMessage: onMessage,
+                        );
                       } else if (outcome != null) {
                         onMessage?.call(
-                            '这是拓展安装码或网址，请到「拓展」页扫码处理');
+                          etx('ext.market.sourcesView.scannedWrong'),
+                        );
                       }
                     },
-                    icon: const Icon(Icons.qr_code_scanner_outlined, size: 18),
-                    label: const Text('扫一扫添加源'),
+                    icon: Icon(Icons.qr_code_scanner_outlined, size: 18),
+                    label: Text(etx('ext.market.sourcesView.scanToAdd')),
                   ),
                 ),
               ],
@@ -128,10 +158,16 @@ Future<void> addSourceFlow(
   try {
     final preview = await sources.preview(input);
     if (!context.mounted) return;
-    final ok = await confirmSourceDialog(context, preview.draft, preview.entries);
+    final ok = await confirmSourceDialog(
+      context,
+      preview.draft,
+      preview.entries,
+    );
     if (ok == true) {
       await sources.add(preview.draft, preview.entries);
-      onMessage?.call('已添加源「${preview.draft.label}」');
+      onMessage?.call(
+        etx('ext.market.sourcesView.sourceAdded', [preview.draft.label]),
+      );
     }
   } catch (err) {
     onMessage?.call('$err'.replaceFirst('Bad state: ', ''));
@@ -150,7 +186,8 @@ Future<bool> addScannedSource(
     // 自定义分支：二维码里给了 branch 且 repo 是 owner/repo 时，直接拼成
     // jsDelivr 的完整地址，避免只认 main/master 的默认规则。
     final branch = source.branch ?? '';
-    final customBranch = branch.isNotEmpty &&
+    final customBranch =
+        branch.isNotEmpty &&
         branch != 'main' &&
         branch != 'master' &&
         !source.repo.contains('://');
@@ -161,15 +198,25 @@ Future<bool> addScannedSource(
     final expected = (source.fingerprint ?? '').toUpperCase();
     if (expected.isNotEmpty &&
         preview.draft.fingerprint.toUpperCase() != expected) {
-      onMessage?.call('指纹不一致：二维码是 $expected，仓库现在是 '
-          '${preview.draft.fingerprint}；已拒绝');
+      onMessage?.call(
+        etx('ext.market.sourcesView.fingerprintMismatch', [
+          expected,
+          preview.draft.fingerprint,
+        ]),
+      );
       return false;
     }
     if (!context.mounted) return false;
-    final ok = await confirmSourceDialog(context, preview.draft, preview.entries);
+    final ok = await confirmSourceDialog(
+      context,
+      preview.draft,
+      preview.entries,
+    );
     if (ok == true) {
       await sources.add(preview.draft, preview.entries);
-      onMessage?.call('已添加源「${preview.draft.label}」');
+      onMessage?.call(
+        etx('ext.market.sourcesView.sourceAdded', [preview.draft.label]),
+      );
       return true;
     }
   } catch (err) {
@@ -183,43 +230,58 @@ Widget _tile({
   required String subtitle,
   required String fingerprint,
   Future<void> Function()? onRemove,
-}) =>
-    Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(fingerprint,
-                    style: TextStyle(fontSize: 11.5, color: SemColors.accent, height: 1.4)),
-                const SizedBox(height: 2),
-                Text(subtitle,
-                    style: TextStyle(fontSize: 11, color: SemColors.textMuted, height: 1.5)),
-              ],
+}) => Padding(
+  padding: EdgeInsets.only(bottom: 10),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
             ),
-          ),
-          if (onRemove != null)
-            IconButton(
-              tooltip: '移除这个源',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => onRemove(),
-              icon: Icon(Icons.delete_outline, size: 18, color: SemColors.textMuted),
+            SizedBox(height: 2),
+            Text(
+              fingerprint,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: SemColors.accent,
+                height: 1.4,
+              ),
             ),
-        ],
+            SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 11,
+                color: SemColors.textMuted,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ),
       ),
-    );
+      if (onRemove != null)
+        IconButton(
+          tooltip: etx('ext.market.sourcesView.removeTooltip'),
+          visualDensity: VisualDensity.compact,
+          onPressed: () => onRemove(),
+          icon: Icon(
+            Icons.delete_outline,
+            size: 18,
+            color: SemColors.textMuted,
+          ),
+        ),
+    ],
+  ),
+);
 
 /// 输入源地址（`所有者/仓库` 或一个 https 地址）。
-Future<String?> showAddSourceDialog(BuildContext context) => showDialog<String>(
-      context: context,
-      builder: (_) => const _AddSourceDialog(),
-    );
+Future<String?> showAddSourceDialog(BuildContext context) =>
+    showDialog<String>(context: context, builder: (_) => _AddSourceDialog());
 
 class _AddSourceDialog extends StatefulWidget {
   const _AddSourceDialog();
@@ -241,7 +303,7 @@ class _AddSourceDialogState extends State<_AddSourceDialog> {
   void _submit() {
     final v = _input.text.trim();
     if (v.isEmpty) {
-      setState(() => _error = '填一个源地址');
+      setState(() => _error = etx('ext.market.sourcesView.needSource'));
       return;
     }
     Navigator.pop(context, v);
@@ -249,53 +311,81 @@ class _AddSourceDialogState extends State<_AddSourceDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('添加第三方源'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('填作者的仓库（`所有者/仓库`），或作者给的 https 地址：',
-                  style: TextStyle(fontSize: 12.5)),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _input,
-                autofocus: true,
-                onSubmitted: (_) => _submit(),
-                decoration: const InputDecoration(
-                  labelText: '源地址',
-                  hintText: '例如 someone/antisit-plugins',
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text('作者会在他的 README 或分享里给出这个地址和**公钥指纹**，'
-                  '下一步会让您核对指纹。',
-                  style: TextStyle(fontSize: 11.5, color: SemColors.textMuted, height: 1.6)),
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(_error!,
-                    style: TextStyle(fontSize: 12, color: SemColors.danger, height: 1.5)),
-              ],
-            ],
+    title: Text(etx('ext.market.sourcesView.addThirdParty')),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            etx('ext.market.sourcesView.formHint'),
+            style: TextStyle(fontSize: 12.5),
           ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          FilledButton(onPressed: _submit, child: const Text('下一步')),
+          SizedBox(height: 10),
+          TextField(
+            controller: _input,
+            autofocus: true,
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: etx('ext.market.sourcesView.sourceLabel'),
+              hintText: etx('ext.market.sourcesView.sourceHint'),
+            ),
+          ),
+          SizedBox(height: 8),
+          Text(
+            etx('ext.market.sourcesView.fingerprintNote'),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: SemColors.textMuted,
+              height: 1.6,
+            ),
+          ),
+          if (_error != null) ...[
+            SizedBox(height: 8),
+            Text(
+              _error!,
+              style: TextStyle(
+                fontSize: 12,
+                color: SemColors.danger,
+                height: 1.5,
+              ),
+            ),
+          ],
         ],
-      );
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(etx('common.cancel')),
+      ),
+      FilledButton(
+        onPressed: _submit,
+        child: Text(etx('ext.market.sourcesView.next')),
+      ),
+    ],
+  );
 }
 
 /// 移除源之前的确认。
-Future<bool?> confirmRemoveSource(BuildContext context, ExtSource src) => showDialog<bool>(
+Future<bool?> confirmRemoveSource(BuildContext context, ExtSource src) =>
+    showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('移除源「${src.label}」？'),
-        content: const Text('只是不再从它这儿列插件；已经装好的拓展不受影响，要删去「我的」里删。',
-            style: TextStyle(fontSize: 13, height: 1.6)),
+        title: Text(etx('ext.market.sourcesView.removeTitle', [src.label])),
+        content: Text(
+          etx('ext.market.sourcesView.removeDetail'),
+          style: TextStyle(fontSize: 13, height: 1.6),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('移除')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(etx('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(etx('ext.market.sourcesView.remove')),
+          ),
         ],
       ),
     );
@@ -305,59 +395,88 @@ Future<bool?> confirmSourceDialog(
   BuildContext context,
   ExtSource src,
   List<MarketEntry> entries,
-) =>
-    showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('添加源「${src.label}」？'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('公钥指纹', style: TextStyle(fontSize: 11.5, color: SemColors.textMuted)),
-              const SizedBox(height: 2),
-              Text(src.fingerprint,
-                  style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.6,
-                      color: SemColors.accent)),
-              const SizedBox(height: 8),
-              Text(
-                '和作者公布的那串对照一致再添加。加进来之后，这个源换钥匙（或有人在中间替换）'
-                '会被自动停用；但「第一次」只能靠你自己核对。',
-                style: TextStyle(fontSize: 11.5, color: SemColors.textMuted, height: 1.6),
-              ),
-              const SizedBox(height: 12),
-              _kv('地址', src.base),
-              _kv(
-                  '条目',
-                  '${entries.length} 条：'
-                      '${entries.take(4).map((e) => e.name).join('、')}${entries.length > 4 ? '…' : ''}'),
-              const SizedBox(height: 10),
-              Text('第三方源的内容没有经过官方审核。',
-                  style: TextStyle(fontSize: 11.5, color: SemColors.danger, height: 1.6)),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(
-              onPressed: () => Navigator.pop(ctx, true), child: const Text('指纹一致，添加')),
-        ],
-      ),
-    );
-
-Widget _kv(String k, String v) => Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
+) => showDialog<bool>(
+  context: context,
+  builder: (ctx) => AlertDialog(
+    title: Text(etx('ext.market.sourcesView.addTitle', [src.label])),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-              width: 40,
-              child: Text(k, style: TextStyle(fontSize: 12, color: SemColors.textMuted))),
-          Expanded(child: Text(v, style: const TextStyle(fontSize: 12.5, height: 1.5))),
+          Text(
+            etx('ext.market.sourcesView.fingerprintLabel'),
+            style: TextStyle(fontSize: 11.5, color: SemColors.textMuted),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            src.fingerprint,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.6,
+              color: SemColors.accent,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            etx('ext.market.sourcesView.addNote'),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: SemColors.textMuted,
+              height: 1.6,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _kv(etx('ext.market.sourcesView.addressLabel'), src.base),
+          _kv(
+            etx('ext.market.sourcesView.entriesLabel'),
+            etx('ext.market.sourcesView.entriesList', [
+              entries.length,
+              entries.take(4).map((e) => e.name).join('、'),
+              entries.length > 4 ? '…' : '',
+            ]),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            etx('ext.market.sourcesView.thirdPartyNote'),
+            style: TextStyle(
+              fontSize: 11.5,
+              color: SemColors.danger,
+              height: 1.6,
+            ),
+          ),
         ],
       ),
-    );
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(ctx, false),
+        child: Text(etx('common.cancel')),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(ctx, true),
+        child: Text(etx('ext.market.sourcesView.confirmAdd')),
+      ),
+    ],
+  ),
+);
+
+Widget _kv(String k, String v) => Padding(
+  padding: const EdgeInsets.only(bottom: 4),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SizedBox(
+        width: 40,
+        child: Text(
+          k,
+          style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+        ),
+      ),
+      Expanded(
+        child: Text(v, style: const TextStyle(fontSize: 12.5, height: 1.5)),
+      ),
+    ],
+  ),
+);

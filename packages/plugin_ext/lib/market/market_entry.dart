@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../cordis_bundle.dart' show CordisManifest;
 import '../extension_item.dart' show compareVersions;
+import '../ext_text.dart';
 
 /// 市场目录（`market.json`）里的一条：只带「装得下来」需要的东西。
 ///
@@ -121,7 +122,9 @@ class MarketEntry {
       name: str('name').isEmpty ? id : str('name'),
       desc: str('desc'),
       author: str('author'),
-      category: str('category').isEmpty ? '其他' : str('category'),
+      category: str('category').isEmpty
+          ? etx('ext.market.entry.otherCategory')
+          : str('category'),
       icon: str('icon'),
       type: type,
       version: str('version'),
@@ -139,9 +142,13 @@ class MarketEntry {
       requires: [
         if (raw['requires'] is List)
           for (final r in raw['requires'] as List)
-            if (r is String) r.trim()
+            if (r is String)
+              r.trim()
             else if (r is Map && '${r['id'] ?? ''}'.trim().isNotEmpty)
-              {'id': '${r['id']}'.trim(), 'version': '${r['version'] ?? ''}'.trim()},
+              {
+                'id': '${r['id']}'.trim(),
+                'version': '${r['version'] ?? ''}'.trim(),
+              },
       ],
       api: [
         if (raw['api'] is List)
@@ -179,10 +186,18 @@ List<MarketEntry> parseCatalog(
   String sourceId = '',
 }) {
   final raw = jsonDecode(utf8.decode(bytes));
-  if (raw is! Map) throw const FormatException('市场目录不是一个 JSON 对象');
-  if (raw['schema'] != 1) throw FormatException('市场目录的版本不认识：${raw['schema']}');
+  if (raw is! Map) {
+    throw FormatException(etx('ext.market.entry.notObject'));
+  }
+  if (raw['schema'] != 1) {
+    throw FormatException(
+      etx('ext.market.entry.schemaUnknown', [raw['schema']]),
+    );
+  }
   final list = raw['extensions'];
-  if (list is! List) throw const FormatException('市场目录里没有 extensions');
+  if (list is! List) {
+    throw FormatException(etx('ext.market.entry.noExtensions'));
+  }
   final out = <MarketEntry>[];
   for (final item in list) {
     final e = MarketEntry.tryParse(item, base: base, sourceId: sourceId);
@@ -194,7 +209,9 @@ List<MarketEntry> parseCatalog(
 /// 目录里自报的公钥（第三方源自带；官方目录没有，用 App 内置的那把）。
 String catalogPublicKeyOf(List<int> bytes) {
   final raw = jsonDecode(utf8.decode(bytes));
-  if (raw is! Map) throw const FormatException('市场目录不是一个 JSON 对象');
+  if (raw is! Map) {
+    throw FormatException(etx('ext.market.entry.notObject'));
+  }
   return '${raw['publicKey'] ?? ''}'.trim();
 }
 
@@ -206,16 +223,18 @@ String keyFingerprintOf(String publicKeyBase64) {
         .convert(base64Decode(publicKeyBase64))
         .toString()
         .toUpperCase();
-    if (hex.length < 12) return '(公钥无效)';
+    if (hex.length < 12) return etx('ext.market.entry.invalidKey');
     return '${hex.substring(0, 4)}-${hex.substring(4, 8)}-${hex.substring(8, 12)}';
   } catch (_) {
-    return '(公钥无效)';
+    return etx('ext.market.entry.invalidKey');
   }
 }
 
 /// 目录声明的密钥 id（验签时用来挑公钥）。
 String catalogKeyId(List<int> bytes) {
   final raw = jsonDecode(utf8.decode(bytes));
-  if (raw is! Map) throw const FormatException('市场目录不是一个 JSON 对象');
+  if (raw is! Map) {
+    throw FormatException(etx('ext.market.entry.notObject'));
+  }
   return '${raw['keyId'] ?? ''}';
 }

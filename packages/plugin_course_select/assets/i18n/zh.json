@@ -1,0 +1,71 @@
+{
+  "plugin": {
+    "description": "选课轮次、余量与自动抢课（直连）"
+  },
+  "tool": {
+    "title": "抢课",
+    "subtitle": "选课轮次 / 余量 / 自动抢课"
+  },
+  "page": {
+    "title": "抢课",
+    "selectedTooltip": "已选课程",
+    "refreshTooltip": "刷新",
+    "emptyScopes": "当前没有开放的选课轮次",
+    "emptyOffers": "这个轮次暂时没有课程",
+    "noMatch": "没有匹配的课程",
+    "loadMore": "加载更多",
+    "stop": "停止"
+  },
+  "selected": {
+    "title": "已选课程 · {0}",
+    "empty": "暂无已选课程",
+    "loadFailed": "已选课程加载失败"
+  },
+  "gate": {
+    "lead": "抢课需要在直连模式下使用：\n请到「我的 → 连接设置」切换到直连模式，并确认设备已连接校园网 / 校内 VPN。",
+    "goConnect": "去连接设置"
+  },
+  "search": {
+    "hint": "搜索课程名 / 教师…",
+    "button": "搜索"
+  },
+  "grab": {
+    "banner": "正在抢：{0}{1}",
+    "sectionSuffix": " · {0}",
+    "stopped": "已停止抢课",
+    "confirmTitle": "确认抢课",
+    "confirmBody": "课程：{0}\n教学班：{1}\n\n将每 {2} 秒向教务提交一次选课请求，名额满时会继续等待，直到成功或你手动停止。\n\n选课是写操作：若出现网络超时等结果不确定的情况，会立即停止并提示你到「已选课程」确认，不会盲目重试。",
+    "defaultSection": "默认教学班",
+    "start": "开始抢课",
+    "preparing": "准备抢课…",
+    "attempting": "第 {0} 次提交中…",
+    "maxAttempts": "已尝试 {0} 次，先停下来；稍后可以重新开始",
+    "success": "选课成功",
+    "full": "第 {0} 次 · 名额已满，继续等待…{1}",
+    "closed": "当前不属于选课阶段",
+    "captcha": "教务要求验证码，请重新登录后再试",
+    "expired": "教务登录已失效，请返回重新进入后重试",
+    "rejected": "选课被学校拒绝",
+    "uncertain": "提交结果不确定，已停止自动重试。请到「已选课程」确认是否已选上{0}",
+    "uncertainShort": "请求结果不确定，已停止自动重试。请到「已选课程」确认是否已选上\n{0}",
+    "uncertainPattern": "超时|网络|连接|Socket|timed out"
+  },
+  "offer": {
+    "teacher": "教师：{0}",
+    "time": "时间：{0}",
+    "location": "地点：{0}",
+    "credit": "学分：{0}",
+    "noSections": "暂无教学班数据",
+    "sectionFallback": "教学班",
+    "grabButton": "抢课"
+  },
+  "capacity": {
+    "full": "已满",
+    "remaining": "余 {0}",
+    "total": "名额 {0}",
+    "selected": "已选 {0}"
+  },
+  "common": {
+    "cancel": "取消"
+  }
+}

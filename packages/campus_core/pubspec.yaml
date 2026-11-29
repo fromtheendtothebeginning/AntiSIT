@@ -28,3 +28,9 @@ dependencies:
   timezone: ^0.10.0
   lpinyin: ^2.0.3
 
+# 文案与参数随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）、
+# assets/config.json（可调参数，PluginConfig 读）。
+flutter:
+  assets:
+    - assets/i18n/
+    - assets/config.json

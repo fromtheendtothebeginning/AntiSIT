@@ -1,0 +1,22 @@
+{
+  "//": "拓展插件的可调参数（上限 / 截断长度）。改这里不用动源码；缺项或读取失败时退回代码里的默认值。纯排版用的 font / padding 不放进这里。",
+  "limits": {
+    "aiMaxTextChars": 32768,
+    "confirmPreviewChars": 1200,
+    "bundleMaxFiles": 200,
+    "bundleMaxBytes": 8388608,
+    "filesMaxCount": 10,
+    "filesMaxBytes": 8388608,
+    "filesMaxTotalBytes": 16777216,
+    "scannedMaxBytes": 12582912,
+    "publishMaxBytes": 2097152,
+    "cordisMainMaxBytes": 524288,
+    "cordisStyleMaxBytes": 131072,
+    "workshopMaxTextBytes": 262144,
+    "workshopMaxSessionBytes": 2097152,
+    "workshopMaxSkillBytes": 65536,
+    "workshopMaxSkills": 100,
+    "marketMaxCatalogBytes": 8388608,
+    "downloadMaxBytes": 8388608
+  }
+}

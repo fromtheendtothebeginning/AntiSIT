@@ -8,6 +8,7 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'ext_foreground_notice.dart';
+import 'ext_text.dart';
 
 /// 拓展通知的宿主实现：市场拓展声明 `notification` 权限后，可以用
 /// `ctx.notify.show / schedule / cancel / cancelAll` 发本地通知。
@@ -78,19 +79,20 @@ class PlatformExtNotificationService
     with WidgetsBindingObserver
     implements ExtNotificationService {
   static const String _channelId = 'ext_notify';
-  static const String _channelName = '拓展通知';
-  static const String _channelDesc = '拓展发来的提醒与消息';
+  static String get _channelName => etx('ext.notify.channelName');
+  static String get _channelDesc => etx('ext.notify.channelDesc');
 
   /// 弹窗通知单独一个渠道：高重要级才会在屏幕上弹横幅；渠道建好后重要级不能再升，
   /// 所以不能和普通的 `ext_notify` 共用。
   static const String _popupChannelId = 'ext_popup';
-  static const String _popupChannelName = '拓展弹窗';
-  static const String _popupChannelDesc = '拓展发来的弹窗提醒（屏幕横幅）';
+  static String get _popupChannelName => etx('ext.notify.popupChannelName');
+  static String get _popupChannelDesc => etx('ext.notify.popupChannelDesc');
 
   /// notification id 高位：避开上课提醒的哈希区间（< 2^30）。
   static const int _idBase = 0x40000000;
 
-  final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
   Future<void>? _initFuture;
 
   /// 前台巡检：定时通知由系统闹钟在**进程外**拉起，发出来的那一刻我们并不知道。
@@ -123,7 +125,7 @@ class PlatformExtNotificationService
   /// [_owners] 的短时缓存（巡检每几秒一次，别反复读偏好）。
   ({DateTime at, Map<int, String> byId})? _ownersCache;
 
-  static const NotificationDetails _details = NotificationDetails(
+  static NotificationDetails get _details => NotificationDetails(
     android: AndroidNotificationDetails(
       _channelId,
       _channelName,
@@ -135,7 +137,7 @@ class PlatformExtNotificationService
     iOS: DarwinNotificationDetails(),
   );
 
-  static const NotificationDetails _popupDetails = NotificationDetails(
+  static NotificationDetails get _popupDetails => NotificationDetails(
     android: AndroidNotificationDetails(
       _popupChannelId,
       _popupChannelName,
@@ -153,7 +155,8 @@ class PlatformExtNotificationService
   ///
   /// 用哪个渠道跟 popup 走：弹窗提醒本来就该落在「拓展弹窗」这条高优先级渠道里，
   /// 用户去通知栏翻的时候也在同一组。
-  static NotificationDetails _silentDetails({required bool popup}) => NotificationDetails(
+  static NotificationDetails _silentDetails({required bool popup}) =>
+      NotificationDetails(
         android: AndroidNotificationDetails(
           popup ? _popupChannelId : _channelId,
           popup ? _popupChannelName : _channelName,
@@ -164,7 +167,10 @@ class PlatformExtNotificationService
           silent: true,
           onlyAlertOnce: true,
         ),
-        iOS: const DarwinNotificationDetails(presentAlert: false, presentSound: false),
+        iOS: DarwinNotificationDetails(
+          presentAlert: false,
+          presentSound: false,
+        ),
       );
 
   @override
@@ -176,7 +182,10 @@ class PlatformExtNotificationService
     String? body,
     bool popup = false,
   }) async {
-    final id = _idFor(extId, key ?? 'show:${DateTime.now().microsecondsSinceEpoch}');
+    final id = _idFor(
+      extId,
+      key ?? 'show:${DateTime.now().microsecondsSinceEpoch}',
+    );
     // 前台先把页内横幅弹出来：Android 会压掉前台应用自己发的横幅通知，
     // 只发系统通知就等于「用户正看着 App 的时候什么都收不到」。
     final inApp = ExtForegroundNotice.I.show(
@@ -201,9 +210,7 @@ class PlatformExtNotificationService
       id,
       title,
       body,
-      inApp
-          ? _silentDetails(popup: popup)
-          : (popup ? _popupDetails : _details),
+      inApp ? _silentDetails(popup: popup) : (popup ? _popupDetails : _details),
     );
     // 巡检那边马上会看到这条通知：记一笔，别在前台又补弹一条横幅
     if (inApp) _selfShown[id] = DateTime.now();
@@ -274,57 +281,73 @@ class PlatformExtNotificationService
   Future<void> _init() async {
     if (defaultTargetPlatform != TargetPlatform.android &&
         defaultTargetPlatform != TargetPlatform.iOS) {
-      throw ArgumentError('当前平台不支持通知');
+      throw ArgumentError(etx('ext.notify.unsupported'));
     }
     tzdata.initializeTimeZones();
     tz.setLocalLocation(_localLocation());
-    await _plugin.initialize(const InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      // 权限在第一次真正发通知时再要，不给拓展「一打开就弹系统框」
-      iOS: DarwinInitializationSettings(
-        requestAlertPermission: false,
-        requestBadgePermission: false,
-        requestSoundPermission: false,
+    await _plugin.initialize(
+      InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        // 权限在第一次真正发通知时再要，不给拓展「一打开就弹系统框」
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
       ),
-    ));
+    );
     final android = _plugin
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    await android?.createNotificationChannel(const AndroidNotificationChannel(
-      _channelId,
-      _channelName,
-      description: _channelDesc,
-      importance: Importance.defaultImportance,
-    ));
-    await android?.createNotificationChannel(const AndroidNotificationChannel(
-      _popupChannelId,
-      _popupChannelName,
-      description: _popupChannelDesc,
-      importance: Importance.high,
-    ));
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    await android?.createNotificationChannel(
+      AndroidNotificationChannel(
+        _channelId,
+        _channelName,
+        description: _channelDesc,
+        importance: Importance.defaultImportance,
+      ),
+    );
+    await android?.createNotificationChannel(
+      AndroidNotificationChannel(
+        _popupChannelId,
+        _popupChannelName,
+        description: _popupChannelDesc,
+        importance: Importance.high,
+      ),
+    );
   }
 
   /// 第一次调用时申请系统通知权限（Android 13+ / iOS 都需要）。
   Future<void> _ensurePermission() async {
     if (defaultTargetPlatform == TargetPlatform.android) {
       final android = _plugin
-          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       var enabled = await android?.areNotificationsEnabled() ?? false;
       if (!enabled) {
         enabled = await android?.requestNotificationsPermission() ?? false;
       }
       if (!enabled) {
-        throw ArgumentError('通知权限未允许：请在系统设置里允许 AntiSIT 发送通知');
+        throw ArgumentError(etx('ext.notify.noPermission'));
       }
       return;
     }
     if (defaultTargetPlatform == TargetPlatform.iOS) {
       final ios = _plugin
-          .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
       final current = await ios?.checkPermissions();
       if (current?.isEnabled == true) return;
-      final granted = await ios?.requestPermissions(alert: true, badge: true, sound: true);
+      final granted = await ios?.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
       if (granted != true) {
-        throw ArgumentError('通知权限未允许：请在系统设置里允许 AntiSIT 发送通知');
+        throw ArgumentError(etx('ext.notify.noPermission'));
       }
     }
   }
@@ -336,7 +359,9 @@ class PlatformExtNotificationService
   /// 幂等：已经挂过但表停着（没有排期时自己停的）就只把表续上，不重复取基线。
   Future<void> _startWatch() async {
     if (_watching) {
-      if (_watchTimer == null && ExtForegroundNotice.I.inForeground) _restartTimer();
+      if (_watchTimer == null && ExtForegroundNotice.I.inForeground) {
+        _restartTimer();
+      }
       return;
     }
     _watching = true;
@@ -351,7 +376,10 @@ class PlatformExtNotificationService
     // 拿一次基线：只对「之后新出现」的通知补横幅，不然一开 App 就把通知栏刷一遍
     try {
       final active = await _activeExt();
-      _seen = {for (final n in active) if (n.id != null) n.id!};
+      _seen = {
+        for (final n in active)
+          if (n.id != null) n.id!,
+      };
     } catch (_) {
       _seen = <int>{};
     }
@@ -360,7 +388,10 @@ class PlatformExtNotificationService
 
   void _restartTimer() {
     _watchTimer?.cancel();
-    _watchTimer = Timer.periodic(_watchInterval, (_) => unawaited(_checkActive()));
+    _watchTimer = Timer.periodic(
+      _watchInterval,
+      (_) => unawaited(_checkActive()),
+    );
   }
 
   /// 回前台续上巡检、退后台停表（后台有系统通知，巡检只会白耗电）。
@@ -387,7 +418,9 @@ class PlatformExtNotificationService
   /// 通知栏里现在有哪些「拓展通知」（只看 id 落在我们高位区间里的）。
   Future<List<ActiveNotification>> _activeExt() async {
     final android = _plugin
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     if (android == null) return const <ActiveNotification>[];
     final active = await android.getActiveNotifications();
     return [
@@ -422,7 +455,9 @@ class PlatformExtNotificationService
       if (_seen.contains(id)) continue;
       // 刚由 show() 在前台发的：横幅已经弹过，别重复
       final at = _selfShown[id];
-      if (at != null && now.difference(at) < const Duration(seconds: 20)) continue;
+      if (at != null && now.difference(at) < const Duration(seconds: 20)) {
+        continue;
+      }
       final title = (n.title ?? '').trim();
       if (title.isEmpty) continue;
       final extId = owners[id] ?? _owner[id] ?? '';
@@ -436,7 +471,9 @@ class PlatformExtNotificationService
       );
     }
     _seen = {for (final n in active) n.id!};
-    _selfShown.removeWhere((_, at) => now.difference(at) > const Duration(minutes: 2));
+    _selfShown.removeWhere(
+      (_, at) => now.difference(at) > const Duration(minutes: 2),
+    );
   }
 
   /// 通知 id → 拓展 id：从各拓展的已排记录（`plugin.ext.notify.ids.<extId>`）反查。
@@ -482,7 +519,9 @@ class PlatformExtNotificationService
   Future<AndroidScheduleMode> _scheduleMode() async {
     try {
       final android = _plugin
-          .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       if (await android?.canScheduleExactNotifications() == true) {
         return AndroidScheduleMode.exactAllowWhileIdle;
       }
@@ -500,7 +539,9 @@ class PlatformExtNotificationService
     }
     final offset = DateTime.now().timeZoneOffset;
     for (final location in tz.timeZoneDatabase.locations.values) {
-      if (location.currentTimeZone.offset == offset.inMilliseconds) return location;
+      if (location.currentTimeZone.offset == offset.inMilliseconds) {
+        return location;
+      }
     }
     return tz.getLocation('UTC');
   }
@@ -520,7 +561,10 @@ class PlatformExtNotificationService
   static Future<Set<int>> _remembered(String extId) async {
     final sp = await SharedPreferences.getInstance();
     final raw = sp.getStringList(_idsKey(extId)) ?? const <String>[];
-    return {for (final s in raw) if (int.tryParse(s) != null) int.parse(s)};
+    return {
+      for (final s in raw)
+        if (int.tryParse(s) != null) int.parse(s),
+    };
   }
 
   static Future<void> _remember(String extId, int id) async {

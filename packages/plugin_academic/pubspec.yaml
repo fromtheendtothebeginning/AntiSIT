@@ -1,4 +1,4 @@
-﻿name: plugin_academic
+name: plugin_academic
 description: "AntiSIT 插件包：学业情况（学生学业情况查询）功能插件"
 publish_to: 'none'
 version: 0.1.0
@@ -13,3 +13,10 @@ dependencies:
     sdk: flutter
   campus_core:
     path: ../campus_core
+
+# 文案与参数随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）、
+# assets/config.json（可调参数，PluginConfig 读）。
+flutter:
+  assets:
+    - assets/i18n/
+    - assets/config.json

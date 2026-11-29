@@ -9,22 +9,30 @@ import '../workshop/workshop_store.dart';
 import 'publish_models.dart';
 import 'publish_repository.dart';
 import 'publish_settings.dart';
+import '../ext_text.dart';
+import 'package:campus_core/campus_core.dart';
 
-typedef PublishRepositoryFactory = PublishRepository Function(
-    PublishConfig config, String token);
+typedef PublishRepositoryFactory =
+    PublishRepository Function(PublishConfig config, String token);
 
 /// 把工坊草稿发布成一份「第三方市场源」：仓库里维护 `ext/<id>/`、
 /// `dist/<id>/<版本>.zip`、`market.json` 与签名；私钥只在本机加密存储，绝不上传。
 class PublishService {
-  PublishService({WorkshopStore? workshop, PublishRepositoryFactory? repositoryFactory})
-      : workshop = workshop ?? WorkshopStore(),
-        _repositoryFactory = repositoryFactory ?? defaultPublishRepository;
+  PublishService({
+    WorkshopStore? workshop,
+    PublishRepositoryFactory? repositoryFactory,
+  }) : workshop = workshop ?? WorkshopStore(),
+       _repositoryFactory = repositoryFactory ?? defaultPublishRepository;
 
   final WorkshopStore workshop;
   final PublishRepositoryFactory _repositoryFactory;
 
   /// 与市场工具 `kMaxZipBytes` 一致。
-  static const int maxBundleBytes = 2 * 1024 * 1024;
+  static int get maxBundleBytes => PluginConfig.intOf(
+    'plugin_ext',
+    'limits.publishMaxBytes',
+    2 * 1024 * 1024,
+  );
 
   Future<PublishResult> publish({
     required WorkshopDraft draft,
@@ -33,43 +41,57 @@ class PublishService {
     required Future<bool> Function() confirmCreateRepo,
     void Function(String step)? onStep,
   }) async {
-    onStep?.call('检查拓展…');
+    onStep?.call(etx('ext.publish.service.stepCheck'));
     final problems = await workshop.validate(draft.id);
     if (problems.isNotEmpty) {
-      throw FormatException('拓展还没通过自检：\n${problems.join('\n')}');
+      throw FormatException(
+        etx('ext.publish.service.validateFailed', [problems.join('\n')]),
+      );
     }
 
-    onStep?.call('打包拓展…');
+    onStep?.call(etx('ext.publish.service.stepPack'));
     final sources = <String, List<int>>{};
     for (final f in await workshop.listFiles(draft.id)) {
       sources[f.path] = utf8.encode(await workshop.readFile(draft.id, f.path));
     }
     final zip = _zip(sources);
     if (zip.length > maxBundleBytes) {
-      throw StateError('拓展包 ${(zip.length / 1024).toStringAsFixed(0)} KB，'
-          '超过 ${maxBundleBytes ~/ 1024} KB 上限');
+      throw StateError(
+        etx('ext.publish.service.bundleTooBig', [
+          (zip.length / 1024).toStringAsFixed(0),
+          maxBundleBytes ~/ 1024,
+        ]),
+      );
     }
     final sha = sha256.convert(zip).toString();
 
-    onStep?.call('连接 ${config.provider.label}…');
+    onStep?.call(
+      etx('ext.publish.service.stepConnect', [config.provider.label]),
+    );
     final repo = _repositoryFactory(config, token);
     var info = await repo.repo();
     if (info == null) {
       final ok = await confirmCreateRepo();
-      if (!ok) throw StateError('仓库不存在，已取消发布');
-      onStep?.call('新建仓库…');
+      if (!ok) throw StateError(etx('ext.publish.service.repoMissing'));
+      onStep?.call(etx('ext.publish.service.stepCreateRepo'));
       info = await repo.create();
     }
     if (info.private) {
-      throw StateError('仓库是私有的：别人拿不到目录和拓展包，请改成公开仓库');
+      throw StateError(etx('ext.publish.service.repoPrivate'));
     }
-    final branch = config.branch.trim().isEmpty ? info.defaultBranch : config.branch.trim();
-    if (branch.isEmpty) throw StateError('这个仓库没有默认分支，请在高级设置里填一个');
+    final branch = config.branch.trim().isEmpty
+        ? info.defaultBranch
+        : config.branch.trim();
+    if (branch.isEmpty) {
+      throw StateError(etx('ext.publish.service.noDefaultBranch'));
+    }
 
-    onStep?.call('生成目录与签名…');
+    onStep?.call(etx('ext.publish.service.stepCatalog'));
     final key = await PublishSettings.ensureKey();
     final manifest = draft.manifest;
-    final version = manifest.version.trim().isEmpty ? '0.1.0' : manifest.version.trim();
+    final version = manifest.version.trim().isEmpty
+        ? '0.1.0'
+        : manifest.version.trim();
     final zipRel = 'dist/${manifest.id}/$version.zip';
     final entry = await _catalogEntry(
       draft: draft,
@@ -88,21 +110,36 @@ class PublishService {
     final catalog = _catalogJson(key: key, entries: entries);
     final signature = await _sign(catalog, key);
 
-    onStep?.call('上传文件…');
-    final message = '发布 ${manifest.id} v$version';
+    onStep?.call(etx('ext.publish.service.stepUpload'));
+    final message = etx('ext.publish.service.commitMessage', [
+      manifest.id,
+      version,
+    ]);
     for (final file in sources.entries) {
-      await repo.putFile('ext/${manifest.id}/${file.key}', file.value,
-          branch: branch, message: message);
+      await repo.putFile(
+        'ext/${manifest.id}/${file.key}',
+        file.value,
+        branch: branch,
+        message: message,
+      );
     }
     await repo.putFile(zipRel, zip, branch: branch, message: message);
     // 先传包、再传目录、最后传签名：别人任何时刻拉到的都是「验签通过且产物齐全」的版本
-    await repo.putFile('market.json', utf8.encode(catalog),
-        branch: branch, message: message);
-    await repo.putFile('market.json.sig', utf8.encode('$signature\n'),
-        branch: branch, message: message);
+    await repo.putFile(
+      'market.json',
+      utf8.encode(catalog),
+      branch: branch,
+      message: message,
+    );
+    await repo.putFile(
+      'market.json.sig',
+      utf8.encode('$signature\n'),
+      branch: branch,
+      message: message,
+    );
 
     final zipUrl = '${config.zipBase(branch)}$zipRel';
-    onStep?.call('完成');
+    onStep?.call(etx('common.done'));
     return PublishResult(
       provider: config.provider,
       owner: config.owner,
@@ -143,7 +180,9 @@ class PublishService {
     final m = draft.manifest;
     String s(String key) => '${ext[key] ?? ''}'.trim();
     final author = s('author').isEmpty ? owner : s('author');
-    final category = s('category').isEmpty ? '其他' : s('category');
+    final category = s('category').isEmpty
+        ? etx('ext.market.entry.otherCategory')
+        : s('category');
     final icon = s('icon');
     return {
       'id': m.id,
@@ -173,29 +212,33 @@ class PublishService {
     final file = await repo.file('market.json', branch: branch);
     if (file == null) return const [];
     if (file.bytes == null) {
-      throw StateError('仓库里的 market.json 读取失败（文件太大？），为免覆盖已停止');
+      throw StateError(etx('ext.publish.service.catalogReadFailed'));
     }
     final catalogText = utf8.decode(file.bytes!);
     final Object? raw;
     try {
       raw = jsonDecode(catalogText);
     } catch (e) {
-      throw StateError('仓库里的 market.json 解析失败，为免覆盖已停止：$e');
+      throw StateError(etx('ext.publish.service.catalogParseFailed', [e]));
     }
-    if (raw is! Map) throw StateError('仓库里的 market.json 不是对象，为免覆盖已停止');
+    if (raw is! Map) {
+      throw StateError(etx('ext.publish.service.catalogNotObject'));
+    }
     if (raw['schema'] != 1) {
-      throw StateError('仓库里的目录 schema 不认识（${raw['schema']}），为免覆盖已停止');
+      throw StateError(
+        etx('ext.publish.service.schemaUnknown', [raw['schema']]),
+      );
     }
     final declared = '${raw['publicKey'] ?? ''}'.trim();
     if (declared.isEmpty) {
-      throw StateError('仓库里已有一份不带公钥的目录（可能是官方目录），换一个仓库发布');
+      throw StateError(etx('ext.publish.service.catalogNoPublicKey'));
     }
     if (declared != key.publicKey) {
-      throw StateError('仓库里的目录是另一把发布密钥签的；换一个仓库，或先清空市场文件');
+      throw StateError(etx('ext.publish.service.catalogOtherKey'));
     }
     final sigFile = await repo.file('market.json.sig', branch: branch);
     if (sigFile?.bytes == null) {
-      throw StateError('仓库里的目录缺签名（market.json.sig），为免覆盖已停止');
+      throw StateError(etx('ext.publish.service.catalogNoSignature'));
     }
     final valid = await _verify(
       catalogText,
@@ -203,10 +246,12 @@ class PublishService {
       publicKey: key.publicKey,
     );
     if (!valid) {
-      throw StateError('仓库里的目录签名校验不过（内容被改过？），为免覆盖已停止');
+      throw StateError(etx('ext.publish.service.catalogSignatureFailed'));
     }
     final list = raw['extensions'];
-    if (list is! List) throw StateError('仓库里的目录没有 extensions 数组');
+    if (list is! List) {
+      throw StateError(etx('ext.publish.service.catalogNoExtensions'));
+    }
     return [
       for (final e in list)
         if (e is Map) Map<String, Object?>.from(e),
@@ -256,7 +301,10 @@ class PublishService {
   static Future<String> _sign(String catalog, PublishKey key) async {
     final pair = SimpleKeyPairData(
       base64Decode(key.privateKey),
-      publicKey: SimplePublicKey(base64Decode(key.publicKey), type: KeyPairType.ed25519),
+      publicKey: SimplePublicKey(
+        base64Decode(key.publicKey),
+        type: KeyPairType.ed25519,
+      ),
       type: KeyPairType.ed25519,
     );
     final sig = await Ed25519().sign(utf8.encode(catalog), keyPair: pair);
@@ -274,8 +322,10 @@ class PublishService {
       if (sig.length != 64 || pub.length != 32) return false;
       return await Ed25519().verify(
         utf8.encode(catalog),
-        signature: Signature(sig,
-            publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519)),
+        signature: Signature(
+          sig,
+          publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519),
+        ),
       );
     } catch (_) {
       return false;

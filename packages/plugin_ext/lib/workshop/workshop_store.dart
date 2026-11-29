@@ -11,20 +11,35 @@ import '../extension_store.dart';
 import '../ext_permissions.dart';
 import 'workshop_models.dart';
 import 'workshop_templates.dart';
+import '../ext_text.dart';
+import 'package:campus_core/campus_core.dart';
 
 /// 「拓展工坊」的草稿工作区：`<文档目录>/ext-workshop/<id>/`，由内置工坊经
 /// `ExtBridge` 的 `workshop.*` 读写；覆盖已有文件必须带上读到的 sha256 版本。
 class WorkshopStore {
   WorkshopStore({Future<String> Function()? documentsDirectory})
-      : _documentsDirectory =
-            documentsDirectory ?? ExtensionStore.documentsDirectory;
+    : _documentsDirectory =
+          documentsDirectory ?? ExtensionStore.documentsDirectory;
 
   final Future<String> Function() _documentsDirectory;
 
-  static const int maxTextBytes = 256 * 1024;
-  static const int maxSessionBytes = 2 * 1024 * 1024;
-  static const int maxSkills = 100;
-  static const int maxSkillBytes = 64 * 1024;
+  static int get maxTextBytes => PluginConfig.intOf(
+    'plugin_ext',
+    'limits.workshopMaxTextBytes',
+    256 * 1024,
+  );
+  static int get maxSessionBytes => PluginConfig.intOf(
+    'plugin_ext',
+    'limits.workshopMaxSessionBytes',
+    2 * 1024 * 1024,
+  );
+  static int get maxSkills =>
+      PluginConfig.intOf('plugin_ext', 'limits.workshopMaxSkills', 100);
+  static int get maxSkillBytes => PluginConfig.intOf(
+    'plugin_ext',
+    'limits.workshopMaxSkillBytes',
+    64 * 1024,
+  );
   static const Set<String> allowedExtensions = {
     '.js',
     '.json',
@@ -35,20 +50,23 @@ class WorkshopStore {
   };
 
   static const String defaultConversationId = 'default';
-  static final RegExp conversationIdPattern = RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$');
+  static final RegExp conversationIdPattern = RegExp(
+    r'^[a-z0-9][a-z0-9._-]{0,63}$',
+  );
 
-  Future<String> rootDir() async => '${await _documentsDirectory()}/ext-workshop';
+  Future<String> rootDir() async =>
+      '${await _documentsDirectory()}/ext-workshop';
 
   Future<String> draftDir(String id) async {
     if (!CordisManifest.idPattern.hasMatch(id)) {
-      throw const FormatException('拓展 id 不合法');
+      throw FormatException(etx('ext.workshop.draft.badId'));
     }
     return '${await rootDir()}/$id';
   }
 
   Future<List<WorkshopDraft>> listDrafts() async {
     final root = Directory(await rootDir());
-    if (!root.existsSync()) return const [];
+    if (!root.existsSync()) return [];
     final out = <WorkshopDraft>[];
     for (final entity in root.listSync()) {
       if (entity is! Directory) continue;
@@ -68,8 +86,9 @@ class WorkshopStore {
     final manifestFile = File(p.join(dir, 'ext.json'));
     if (!manifestFile.existsSync()) return null;
     try {
-      final manifest =
-          CordisManifest.parse(jsonDecode(manifestFile.readAsStringSync()));
+      final manifest = CordisManifest.parse(
+        jsonDecode(manifestFile.readAsStringSync()),
+      );
       if (p.basename(dir) != manifest.id) {
         debugPrint('[ext-workshop] 草稿目录 $dir 与 ext.json 的 id 不一致，已跳过');
         return null;
@@ -81,25 +100,34 @@ class WorkshopStore {
     }
   }
 
-  Future<WorkshopDraft> create({String? id, String name = '未命名拓展'}) async {
+  Future<WorkshopDraft> create({String? id, String? name}) async {
     final draftId =
-        id ?? 'sit.agent-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+        id ??
+        'sit.agent-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
     if (!CordisManifest.idPattern.hasMatch(draftId)) {
-      throw const FormatException('拓展 id 只能用小写字母 / 数字 / . _ -，3–64 位');
+      throw FormatException(etx('ext.workshop.draft.badIdFormat'));
     }
     final dir = Directory(await draftDir(draftId));
-    if (dir.existsSync()) throw const FormatException('同 id 的拓展已经存在');
+    if (dir.existsSync()) {
+      throw FormatException(etx('ext.workshop.draft.idExists'));
+    }
     dir.createSync(recursive: true);
+    final safeName = (name ?? '').trim().isEmpty
+        ? etx('ext.workshop.unnamed')
+        : name!.trim();
     final manifest = CordisManifest(
       id: draftId,
-      name: name,
+      name: safeName,
       version: '0.1.0',
       main: 'main.js',
       style: 'style.css',
     );
     File(p.join(dir.path, 'ext.json')).writeAsStringSync(
-        '${const JsonEncoder.withIndent('  ').convert(manifest.toJson())}\n');
-    File(p.join(dir.path, 'main.js')).writeAsStringSync(workshopMainTemplate(name));
+      '${const JsonEncoder.withIndent('  ').convert(manifest.toJson())}\n',
+    );
+    File(
+      p.join(dir.path, 'main.js'),
+    ).writeAsStringSync(workshopMainTemplate(safeName));
     File(p.join(dir.path, 'style.css')).writeAsStringSync(workshopCssTemplate);
     return WorkshopDraft(id: draftId, dir: dir.path, manifest: manifest);
   }
@@ -107,13 +135,19 @@ class WorkshopStore {
   /// 重命名拓展：只改 ext.json 的 name（id / 目录 / 代码都不动）。
   Future<WorkshopDraft> renameDraft(String draftId, String name) async {
     final clean = name.trim();
-    if (clean.isEmpty) throw const FormatException('拓展名不能为空');
+    if (clean.isEmpty) {
+      throw FormatException(etx('ext.workshop.draft.emptyName'));
+    }
     if (clean.length > CordisManifest.nameMaxLength) {
-      throw FormatException('拓展名最多 ${CordisManifest.nameMaxLength} 个字');
+      throw FormatException(
+        etx('ext.workshop.draft.nameMax', [CordisManifest.nameMaxLength]),
+      );
     }
     final dir = await draftDir(draftId);
     final draft = await _load(dir);
-    if (draft == null) throw const FormatException('拓展不存在或 ext.json 已损坏');
+    if (draft == null) {
+      throw FormatException(etx('ext.workshop.missingManifest'));
+    }
     final m = draft.manifest;
     final next = CordisManifest(
       id: m.id,
@@ -126,7 +160,8 @@ class WorkshopStore {
       minAppVersion: m.minAppVersion,
     );
     File(p.join(dir, 'ext.json')).writeAsStringSync(
-        '${const JsonEncoder.withIndent('  ').convert(next.toJson())}\n');
+      '${const JsonEncoder.withIndent('  ').convert(next.toJson())}\n',
+    );
     return WorkshopDraft(id: draft.id, dir: draft.dir, manifest: next);
   }
 
@@ -163,12 +198,22 @@ class WorkshopStore {
   Future<String> readFile(String draftId, String path) async =>
       (await readFileVersioned(draftId, path)).content;
 
-  Future<WorkshopFileContent> readFileVersioned(String draftId, String path) async {
+  Future<WorkshopFileContent> readFileVersioned(
+    String draftId,
+    String path,
+  ) async {
     final file = _file(await draftDir(draftId), path);
-    if (!file.existsSync()) throw const FormatException('文件不存在');
+    if (!file.existsSync()) {
+      throw FormatException(etx('ext.workshop.draft.fileMissing'));
+    }
     final length = file.lengthSync();
     if (length > maxTextBytes) {
-      throw FormatException('文件太大（${(length / 1024).round()} KB，上限 ${maxTextBytes ~/ 1024} KB）');
+      throw FormatException(
+        etx('ext.workshop.draft.fileTooBig', [
+          (length / 1024).round(),
+          maxTextBytes ~/ 1024,
+        ]),
+      );
     }
     final bytes = file.readAsBytesSync();
     return WorkshopFileContent(
@@ -178,52 +223,76 @@ class WorkshopStore {
   }
 
   /// 写入前的版本门：已有文件必须带 [expectedVersion] 且内容没变。
-  Future<void> ensureWritable(String draftId, String path, String? expectedVersion) async {
+  Future<void> ensureWritable(
+    String draftId,
+    String path,
+    String? expectedVersion,
+  ) async {
     final file = _file(await draftDir(draftId), path);
     if (file.existsSync()) {
       if (expectedVersion == null || expectedVersion.isEmpty) {
-        throw FormatException('覆盖已有文件前先读取：$path');
+        throw FormatException(
+          etx('ext.workshop.draft.readBeforeOverwrite', [path]),
+        );
       }
       final current = sha256.convert(file.readAsBytesSync()).toString();
       if (current != expectedVersion) {
-        throw FormatException('文件在上次读取后已变化，请重新读取：$path');
+        throw FormatException(
+          etx('ext.workshop.draft.changedSinceRead', [path]),
+        );
       }
     } else if (expectedVersion != null && expectedVersion.isNotEmpty) {
-      throw FormatException('文件已不存在，请重新读取：$path');
+      throw FormatException(etx('ext.workshop.draft.goneReadAgain', [path]));
     }
   }
 
   /// 写入完整文件，返回新内容的哈希。
-  Future<String> writeFile(String draftId, String path, String content,
-      {String? expectedVersion}) async {
+  Future<String> writeFile(
+    String draftId,
+    String path,
+    String content, {
+    String? expectedVersion,
+  }) async {
     await ensureWritable(draftId, path, expectedVersion);
     final file = _file(await draftDir(draftId), path);
     final bytes = utf8.encode(content);
     if (bytes.length > maxTextBytes) {
-      throw FormatException('内容太大（${(bytes.length / 1024).round()} KB，上限 ${maxTextBytes ~/ 1024} KB）');
+      throw FormatException(
+        etx('ext.workshop.draft.contentTooBig', [
+          (bytes.length / 1024).round(),
+          maxTextBytes ~/ 1024,
+        ]),
+      );
     }
     file.parent.createSync(recursive: true);
     file.writeAsBytesSync(bytes);
     return sha256.convert(bytes).toString();
   }
 
-  Future<void> ensureDeletable(String draftId, String path, String? expectedVersion) async {
+  Future<void> ensureDeletable(
+    String draftId,
+    String path,
+    String? expectedVersion,
+  ) async {
     if (path == 'ext.json' || path == 'main.js') {
-      throw const FormatException('ext.json 与 main.js 是拓展入口，不能删除');
+      throw FormatException(etx('ext.workshop.draft.entryNoDelete'));
     }
     final file = _file(await draftDir(draftId), path);
     if (!file.existsSync()) return;
     if (expectedVersion == null || expectedVersion.isEmpty) {
-      throw FormatException('删除前先读取文件：$path');
+      throw FormatException(etx('ext.workshop.draft.readBeforeDelete', [path]));
     }
     final current = sha256.convert(file.readAsBytesSync()).toString();
     if (current != expectedVersion) {
-      throw FormatException('文件在上次读取后已变化，请重新读取：$path');
+      throw FormatException(etx('ext.workshop.draft.changedSinceRead', [path]));
     }
   }
 
-  Future<void> deleteFile(String draftId, String path,
-      {String? expectedVersion}) async {
+  Future<void> deleteFile(
+    String draftId,
+    String path, {
+    String? expectedVersion,
+  }) async {
     await ensureDeletable(draftId, path, expectedVersion);
     final file = _file(await draftDir(draftId), path);
     if (file.existsSync()) file.deleteSync();
@@ -231,106 +300,125 @@ class WorkshopStore {
 
   File _file(String dir, String rawPath) {
     final rel = _safeRelative(rawPath);
-    if (rel == null) throw const FormatException('路径必须是拓展目录内的相对路径');
+    if (rel == null) {
+      throw FormatException(etx('ext.workshop.draft.relativePath'));
+    }
     if (rel.split('/').any((part) => part.startsWith('.'))) {
-      throw const FormatException('不能访问拓展里的隐藏文件');
+      throw FormatException(etx('ext.workshop.draft.hiddenFile'));
     }
     final ext = p.extension(rel).toLowerCase();
     if (!allowedExtensions.contains(ext)) {
-      throw FormatException('只能编辑文本文件（${allowedExtensions.join(' / ')}）');
+      throw FormatException(
+        etx('ext.workshop.draft.textOnly', [allowedExtensions.join(' / ')]),
+      );
     }
     final file = File(p.normalize(p.join(dir, rel)));
     if (!p.isWithin(dir, file.path)) {
-      throw const FormatException('路径越界');
+      throw FormatException(etx('ext.workshop.pathOutside'));
     }
     return file;
   }
 
   static String? _safeRelative(String raw) {
     final s = raw.trim().replaceAll('\\', '/');
-    if (s.isEmpty || s.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(s)) return null;
+    if (s.isEmpty || s.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(s)) {
+      return null;
+    }
     final norm = p.posix.normalize(s);
-    if (norm == '..' || norm.startsWith('../') || norm.startsWith('/')) return null;
+    if (norm == '..' || norm.startsWith('../') || norm.startsWith('/')) {
+      return null;
+    }
     return norm;
   }
 
   /// 校验草稿：清单、入口、以及会在内置页里踩坑的写法。
   Future<List<String>> validate(String draftId) async {
     final draft = await load(draftId);
-    if (draft == null) return const ['ext.json 不存在或解析失败'];
+    if (draft == null) return [etx('ext.workshop.draft.manifestMissing')];
     final out = <String>[];
     final hasNetwork = draft.manifest.permissions.contains('network');
     final hasFiles = draft.manifest.permissions.contains('files');
     void checkJs(String code, {required bool isMain}) {
       if (isMain && !RegExp(r'export\s+default').hasMatch(code)) {
-        out.add('main.js 需要 `export default` 一个 Cordis 插件');
+        out.add(etx('ext.workshop.draft.needExportDefault'));
       }
-      if (RegExp(r'\blocalStorage\b|\bsessionStorage\b|document\.cookie')
-          .hasMatch(code)) {
-        out.add('不要用 localStorage / sessionStorage / document.cookie：内联页是 opaque origin，读它会抛错；请用 ctx.storage');
+      if (RegExp(
+        r'\blocalStorage\b|\bsessionStorage\b|document\.cookie',
+      ).hasMatch(code)) {
+        out.add(etx('ext.workshop.draft.noLocalStorage'));
       }
-      if (!hasNetwork && RegExp(r'\bfetch\s*\(|XMLHttpRequest').hasMatch(code)) {
-        out.add('代码里用了网络请求，但 ext.json 没声明 network 权限（市场包会被 CSP 拦掉）');
+      if (!hasNetwork &&
+          RegExp(r'\bfetch\s*\(|XMLHttpRequest').hasMatch(code)) {
+        out.add(etx('ext.workshop.draft.needNetworkPermission'));
       }
       if (!hasFiles &&
-          RegExp(r'\bctx\.files\b|\bantiSIT\.call\(\s*[\x27"]files\.')
-              .hasMatch(code)) {
-        out.add('代码里用了 ctx.files，但 ext.json 没声明 files 权限（市场包会被拒）');
+          RegExp(
+            r'\bctx\.files\b|\bantiSIT\.call\(\s*[\x27"]files\.',
+          ).hasMatch(code)) {
+        out.add(etx('ext.workshop.draft.needFilesPermission'));
       }
       // 权限门只在市场来源的拓展上生效：没声明就 reject 回网页，插件表现成「点了没反应」。
       for (final entry in kServicePermissions.entries) {
         if (draft.manifest.permissions.contains(entry.value)) continue;
         if (!RegExp('\\bctx\\.${entry.key}\\b').hasMatch(code)) continue;
-        out.add('代码里用了 ctx.${entry.key}，但 ext.json 没声明 ${entry.value} 权限'
-            '（市场装的拓展调用它会被 App 拒绝）');
+        out.add(
+          etx('ext.workshop.draft.needPermission', [entry.key, entry.value]),
+        );
       }
-      if (RegExp(r"""<script[^>]+src\s*=\s*["']https?://""", caseSensitive: false)
-          .hasMatch(code)) {
-        out.add('不要引外部脚本：审核过的代码必须就是手机上跑的那份');
+      if (RegExp(
+        r"""<script[^>]+src\s*=\s*["']https?://""",
+        caseSensitive: false,
+      ).hasMatch(code)) {
+        out.add(etx('ext.workshop.draft.noExternalScript'));
       }
     }
 
     final mainFile = File(p.normalize(p.join(draft.dir, draft.manifest.main)));
     if (!mainFile.existsSync()) {
-      out.add('main.js 不存在：${draft.manifest.main}');
+      out.add(etx('ext.workshop.draft.mainMissing', [draft.manifest.main]));
     } else {
       checkJs(mainFile.readAsStringSync(), isMain: true);
     }
     for (final f in await listFiles(draftId)) {
-      if (!f.path.toLowerCase().endsWith('.js') || f.path == draft.manifest.main) {
+      if (!f.path.toLowerCase().endsWith('.js') ||
+          f.path == draft.manifest.main) {
         continue;
       }
       checkJs(await readFile(draftId, f.path), isMain: false);
     }
     if (draft.manifest.style.isNotEmpty) {
       final style = File(p.normalize(p.join(draft.dir, draft.manifest.style)));
-      if (!style.existsSync()) out.add('style 文件不存在：${draft.manifest.style}');
+      if (!style.existsSync()) {
+        out.add(etx('ext.workshop.draft.styleMissing', [draft.manifest.style]));
+      }
     }
     return out;
   }
 
   /// 草稿对应的临时 ExtensionItem（预览用）。
   ExtensionItem itemOf(WorkshopDraft draft) => ExtensionItem(
-        id: draft.id,
-        name: draft.manifest.name,
-        url: p.normalize(p.join(draft.dir, draft.manifest.main)),
-        desc: draft.manifest.desc,
-        bundled: true,
-        runtime: ExtensionItem.runtimeCordis,
-        version: draft.manifest.version,
-        permissions: draft.manifest.permissions,
-        minAppVersion: draft.manifest.minAppVersion,
-      );
+    id: draft.id,
+    name: draft.manifest.name,
+    url: p.normalize(p.join(draft.dir, draft.manifest.main)),
+    desc: draft.manifest.desc,
+    bundled: true,
+    runtime: ExtensionItem.runtimeCordis,
+    version: draft.manifest.version,
+    permissions: draft.manifest.permissions,
+    minAppVersion: draft.manifest.minAppVersion,
+  );
 
   /// 把草稿装进正式拓展清单。
   Future<ExtensionItem> install(String draftId) async {
     final draft = await load(draftId);
-    if (draft == null) throw const FormatException('拓展不存在或 ext.json 已损坏');
+    if (draft == null) {
+      throw FormatException(etx('ext.workshop.missingManifest'));
+    }
     final problems = await validate(draftId);
     if (problems.isNotEmpty) throw FormatException(problems.join('\n'));
     final store = ExtensionStore.I;
     if (store.isBuiltin(draft.id)) {
-      throw const FormatException('这是内置拓展的 id，换一个 id 再安装');
+      throw FormatException(etx('ext.workshop.builtinIdTaken'));
     }
     final target = await store.bundleDir(draft.id);
     final targetDir = Directory(target);

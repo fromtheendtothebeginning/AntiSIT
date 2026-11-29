@@ -3,3 +3,4 @@ library;
 
 export 'ecard_page.dart';
 export 'ecard_plugin.dart';
+export 'ecard_text.dart';

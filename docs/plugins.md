@@ -138,26 +138,26 @@ packages/plugin_timetable/
 |---|---|---|---|---|---|---|
 | （宿主） | `network` | — | — | — | ✗ 核心 | 无界面 + 启动初始化 |
 | （宿主） | `profile` | `network` | — | — | ✗ 核心 | 底栏页 |
-| `plugin_feedback` | `feedback` | — | — | — | ✓ | 设置条目 |
-| `plugin_electricity` | `electricity` | `network`、`tools` | `risk` | `risk` | ✓ | 工具卡片 + 卡面预取 |
+| `plugin_feedback` | `feedback` | — | — | — | ✓ | 设置条目 + 启动初始化 |
+| `plugin_electricity` | `electricity` | `network`、`tools` | `risk` | `risk` | ✓ | 工具卡片 + 卡面预取 + 启动初始化 |
 | `plugin_activities` | `activities` | `network`、`tools` | `scan` | `scan` | ✓ | 工具卡片 |
-| `plugin_score` | `score` | `network`、`tools` | — | — | ✓ | 工具卡片 + 卡面预取 |
-| `plugin_exams` | `exams` | `network`、`tools` | — | — | ✓ | 工具卡片 |
-| `plugin_grades` | `grades` | `network`、`tools` | — | — | ✓ | 工具卡片 |
-| `plugin_academic` | `academic` | `network`、`tools` | — | — | ✓ | 工具卡片 |
-| `plugin_course_select` | `course_select` | `network`、`tools` | — | — | ✓ | 工具卡片 |
-| `plugin_timetable` | `timetable` | `network` | `ai`、`reminder` | `ai`、`reminder` | ✓ | 底栏页 + 设置条目 |
-| `plugin_webview` | `webview` | — | — | — | ✓ | 无界面 |
+| `plugin_score` | `score` | `network`、`tools` | — | — | ✓ | 工具卡片 + 卡面预取 + 启动初始化 |
+| `plugin_exams` | `exams` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
+| `plugin_grades` | `grades` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
+| `plugin_academic` | `academic` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
+| `plugin_course_select` | `course_select` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
+| `plugin_timetable` | `timetable` | `network` | `ai`、`reminder` | `ai`、`reminder` | ✓ | 底栏页 + 设置条目 + 启动初始化 |
+| `plugin_webview` | `webview` | — | — | — | ✓ | 无界面 + 启动初始化 |
 | `plugin_ext` | `ext` | `webview` | `ai`、`scan` | `ai`、`scan`、`webview` | ✓ | 底栏页 + 启动初始化 |
 | `plugin_camera` | `camera` | — | — | — | ✓ | 无界面 |
-| `plugin_scan` | `scan` | `camera` | `webview`、`activities` | `activities`、`camera`、`webview` | ✓ | 无界面 |
-| `plugin_evaluate` | `evaluate` | — | — | — | ✓ | 工具卡片 |
-| `plugin_ecard` | `ecard` | `network` | `risk`、`home_widget` | `home_widget`、`risk` | ✓ | 底栏页 |
+| `plugin_scan` | `scan` | `camera` | `webview`、`activities` | `activities`、`camera`、`webview` | ✓ | 无界面 + 启动初始化 |
+| `plugin_evaluate` | `evaluate` | — | — | — | ✓ | 工具卡片 + 启动初始化 |
+| `plugin_ecard` | `ecard` | `network` | `risk`、`home_widget` | `home_widget`、`risk` | ✓ | 底栏页 + 启动初始化 |
 | `plugin_tools` | `tools` | — | `scan` | `scan` | ✓ | 底栏页 |
-| `plugin_backup` | `backup` | — | — | — | ✓ | 设置条目 |
+| `plugin_backup` | `backup` | — | — | — | ✓ | 设置条目 + 启动初始化 |
 | `plugin_ai` | `ai` | `network` | — | — | ✓ | 设置条目 + 启动初始化 |
 | `plugin_ai` | `custom` | — | — | — | ✓ | AI 提供商（一家一个包） |
-| `plugin_appearance` | `appearance` | — | — | — | ✓ | 设置条目 |
+| `plugin_appearance` | `appearance` | — | — | — | ✓ | 设置条目 + 启动初始化 |
 | `plugin_risk` | `risk` | — | — | — | ✓ | 设置条目 |
 | `plugin_ai_deepseek` | `deepseek` | — | — | — | ✓ | AI 提供商（一家一个包） |
 | `plugin_ai_opencode_go` | `opencode-go` | — | — | — | ✓ | AI 提供商（一家一个包） |

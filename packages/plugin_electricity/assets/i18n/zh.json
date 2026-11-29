@@ -1,0 +1,46 @@
+{
+  "plugin": {
+    "name": "宿舍电费",
+    "description": "查余额、充值、看历史余额曲线",
+    "balance": "余额查询与充值",
+    "balanceValue": "余额 ¥{0}"
+  },
+  "page": {
+    "title": "宿舍电费",
+    "loadFailed": "电费加载失败",
+    "balanceLabel": "宿舍电费余额",
+    "cardBalanceLabel": "校园卡余额",
+    "recharge": "充值",
+    "querying": "查询中…",
+    "refresh": "刷新",
+    "dorm": "寝室 {0}",
+    "remain": "剩余电量 {0} 度",
+    "dailyAvg": "日均 {0} 度",
+    "daysLeft": "预计可用 {0} 天",
+    "lessThanOneDay": "不足 1",
+    "warn": "余额低于 {0} 元、预计可用不足 {1} 天会标红；充值走校园卡公网直连",
+    "historyTitle": "历史余额",
+    "historyHint": "每天最低余额（元）",
+    "days7": "7天",
+    "days30": "30天",
+    "days90": "90天",
+    "historyFooter": "每晚 22:00 自动查询并记录 · 绿点为当天有充值"
+  },
+  "rechargeDialog": {
+    "title": "电费充值",
+    "balance": "宿舍电费余额：¥{0}",
+    "amountLabel": "充值金额（元）",
+    "amountHint": "输入充值金额",
+    "note": "扣款仅提交一次、绝不自动重试；超时请先查余额确认",
+    "cancel": "取消",
+    "confirm": "确认充值",
+    "invalidAmount": "金额须在 {0} - {1} 元之间",
+    "success": "✓ 充值成功",
+    "uncertainTitle": "充值结果未确认",
+    "failedTitle": "充值失败",
+    "uncertainBody": "网络异常：{0}\n\n为防重复扣款，本次充值不会自动重试。请稍后在电费查询中确认是否到账。",
+    "failedBody": "充值失败：{0}",
+    "ok": "知道了",
+    "riskFeature": "宿舍电费充值"
+  }
+}

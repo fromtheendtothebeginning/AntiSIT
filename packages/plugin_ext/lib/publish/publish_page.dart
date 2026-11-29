@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +11,7 @@ import 'publish_models.dart';
 import 'publish_service.dart';
 import 'publish_settings.dart';
 import 'publish_view.dart';
+import '../ext_text.dart';
 
 /// 「发布拓展」页：把工坊草稿推到 GitHub / Gitee，生成市场源与直装二维码。
 ///
@@ -78,7 +79,7 @@ class _PublishPageState extends State<PublishPage> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '读取发布设置失败：$e';
+        _error = etx('ext.publish.page.settingsFailed', [e]);
       });
     }
   }
@@ -108,14 +109,16 @@ class _PublishPageState extends State<PublishPage> {
       return null;
     }
     if (_token.text.trim().isEmpty) {
-      setState(() => _error = '先填 ${_provider.label} 的 Personal Access Token');
+      setState(
+        () => _error = etx('ext.publish.page.tokenMissing', [_provider.label]),
+      );
       return null;
     }
     await PublishSettings.saveConfig(config);
     await PublishSettings.writeToken(_provider, _token.text);
     if (!mounted) return config;
     setState(() => _error = null);
-    if (toast) _snack('设置已保存');
+    if (toast) _snack(etx('ext.publish.page.settingsSaved'));
     return config;
   }
 
@@ -129,7 +132,7 @@ class _PublishPageState extends State<PublishPage> {
     if (config == null || !mounted) return;
     setState(() {
       _busy = true;
-      _step = '准备…';
+      _step = etx('ext.publish.page.preparing');
     });
     try {
       final service =
@@ -164,20 +167,21 @@ class _PublishPageState extends State<PublishPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('新建仓库 ${config.owner}/${config.repo}？'),
+        title: Text(
+          etx('ext.publish.page.newRepoTitle', [config.owner, config.repo]),
+        ),
         content: Text(
-          '这个仓库还不存在。发布需要一个**公开**仓库，别人才能拉目录和拓展包。\n\n'
-          '现在用你的 Token 新建它吗？会先初始化一个空 README。',
+          etx('ext.publish.page.newRepoDetail'),
           style: const TextStyle(fontSize: 13, height: 1.6),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(etx('common.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('新建并发布'),
+            child: Text(etx('ext.publish.page.createAndPublish')),
           ),
         ],
       ),
@@ -188,7 +192,7 @@ class _PublishPageState extends State<PublishPage> {
   static String _friendly(Object e) {
     if (e is FormatException) return e.message;
     if (e is StateError) return e.message;
-    if (e is TimeoutException) return '请求超时，检查网络后重试';
+    if (e is TimeoutException) return etx('ext.publish.page.timeout');
     return '$e';
   }
 
@@ -197,7 +201,7 @@ class _PublishPageState extends State<PublishPage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(text, style: const TextStyle(fontSize: 13)),
+          content: Text(text, style: TextStyle(fontSize: 13)),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -205,7 +209,7 @@ class _PublishPageState extends State<PublishPage> {
 
   Future<void> _copy(String text, String label) async {
     await Clipboard.setData(ClipboardData(text: text));
-    if (mounted) _snack('已复制$label');
+    if (mounted) _snack(etx('ext.publish.page.copied', [label]));
   }
 
   @override
@@ -221,130 +225,143 @@ class _PublishPageState extends State<PublishPage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('发布拓展'),
+            title: Text(etx('ext.publish.page.title')),
             actions: [
               IconButton(
-                tooltip: '保存设置',
+                tooltip: etx('ext.publish.page.saveSettings'),
                 onPressed: _busy ? null : () => _saveConfig(),
-                icon: const Icon(Icons.save_outlined),
+                icon: Icon(Icons.save_outlined),
               ),
             ],
           ),
           body: GlassFadedBody(
             barHeight: topInset,
             child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  padding: EdgeInsets.fromLTRB(16, 12 + topInset, 16, 32),
-                  children: [
-                    PublishHeaderCard(manifest: m),
-                    const SizedBox(height: 14),
-                    SegmentedButton<PublishProvider>(
-                      segments: [
-                        for (final p in PublishProvider.values)
-                          ButtonSegment(value: p, label: Text(p.label)),
-                      ],
-                      selected: {_provider},
-                      onSelectionChanged:
-                          _busy ? null : (s) => _switchProvider(s.first),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: _token,
-                      enabled: !_busy,
-                      obscureText: _obscure,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      decoration: InputDecoration(
-                        labelText: '${_provider.label} Personal Access Token',
-                        hintText: _provider == PublishProvider.github
-                            ? 'ghp_… / github_pat_…'
-                            : '在 Gitee 设置里生成',
-                        helperText: '只存系统加密存储；'
-                            '${_provider == PublishProvider.github ? '需要 public_repo 或 repo 权限' : '需要 projects 权限'}',
-                        helperMaxLines: 2,
-                        suffixIcon: IconButton(
-                          tooltip: _obscure ? '显示' : '隐藏',
-                          onPressed: () => setState(() => _obscure = !_obscure),
-                          icon: Icon(
-                            _obscure
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+                ? Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: EdgeInsets.fromLTRB(16, 12 + topInset, 16, 32),
+                    children: [
+                      PublishHeaderCard(manifest: m),
+                      SizedBox(height: 14),
+                      SegmentedButton<PublishProvider>(
+                        segments: [
+                          for (final p in PublishProvider.values)
+                            ButtonSegment(value: p, label: Text(p.label)),
+                        ],
+                        selected: {_provider},
+                        onSelectionChanged: _busy
+                            ? null
+                            : (s) => _switchProvider(s.first),
+                      ),
+                      SizedBox(height: 14),
+                      TextField(
+                        controller: _token,
+                        enabled: !_busy,
+                        obscureText: _obscure,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: InputDecoration(
+                          labelText: '${_provider.label} Personal Access Token',
+                          hintText: _provider == PublishProvider.github
+                              ? 'ghp_… / github_pat_…'
+                              : etx('ext.publish.page.giteeTokenUrl'),
+                          helperText: etx('ext.publish.page.tokenNote', [
+                            _provider == PublishProvider.github
+                                ? etx('ext.publish.page.githubPermission')
+                                : etx('ext.publish.page.giteePermission'),
+                          ]),
+                          helperMaxLines: 2,
+                          suffixIcon: IconButton(
+                            tooltip: _obscure
+                                ? etx('ext.publish.page.show')
+                                : etx('ext.publish.page.hide'),
+                            onPressed: () =>
+                                setState(() => _obscure = !_obscure),
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () =>
-                            _copy(_provider.tokenUrl, 'Token 申请地址'),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                        label: Text(
-                          '复制 ${_provider.label} Token 申请地址',
-                          style: const TextStyle(fontSize: 12),
+                      SizedBox(height: 4),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => _copy(
+                            _provider.tokenUrl,
+                            etx('ext.publish.page.tokenUrl'),
+                          ),
+                          icon: Icon(Icons.open_in_new_rounded, size: 16),
+                          label: Text(
+                            etx('ext.publish.page.copyTokenUrl', [
+                              _provider.label,
+                            ]),
+                            style: TextStyle(fontSize: 12),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _repo,
-                      enabled: !_busy,
-                      autocorrect: false,
-                      decoration: const InputDecoration(
-                        labelText: '仓库',
-                        hintText: 'yourname/antisit-plugins',
-                        helperText: '仓库必须公开；会维护 ext/、dist/、market.json 与签名',
-                        helperMaxLines: 2,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _branch,
-                      enabled: !_busy,
-                      autocorrect: false,
-                      decoration: const InputDecoration(
-                        labelText: '分支（可空）',
-                        hintText: '留空 = 仓库默认分支',
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    PublishFingerprintCard(
-                      fingerprint: _fingerprint,
-                      onCopy: _copy,
-                    ),
-                    const SizedBox(height: 16),
-                    if (_busy) ...[
-                      const LinearProgressIndicator(minHeight: 3),
-                      const SizedBox(height: 8),
-                      Text(
-                        _step ?? '发布中…',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: SemColors.textMuted,
+                      SizedBox(height: 6),
+                      TextField(
+                        controller: _repo,
+                        enabled: !_busy,
+                        autocorrect: false,
+                        decoration: InputDecoration(
+                          labelText: etx('ext.publish.page.repoLabel'),
+                          hintText: 'yourname/antisit-plugins',
+                          helperText: etx('ext.publish.page.repoHelper'),
+                          helperMaxLines: 2,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                    ],
-                    FilledButton.icon(
-                      onPressed: _busy ? null : _publish,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
+                      SizedBox(height: 12),
+                      TextField(
+                        controller: _branch,
+                        enabled: !_busy,
+                        autocorrect: false,
+                        decoration: InputDecoration(
+                          labelText: etx('ext.publish.page.branchLabel'),
+                          hintText: etx('ext.publish.page.branchHint'),
+                        ),
                       ),
-                      icon: const Icon(Icons.cloud_upload_outlined),
-                      label: Text('发布到 ${_provider.label}'),
-                    ),
-                    if (_error != null) ...[
                       const SizedBox(height: 14),
-                      PublishErrorCard(text: _error!),
+                      PublishFingerprintCard(
+                        fingerprint: _fingerprint,
+                        onCopy: _copy,
+                      ),
+                      const SizedBox(height: 16),
+                      if (_busy) ...[
+                        const LinearProgressIndicator(minHeight: 3),
+                        const SizedBox(height: 8),
+                        Text(
+                          _step ?? etx('ext.publish.page.publishing'),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: SemColors.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _publish,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
+                        icon: const Icon(Icons.cloud_upload_outlined),
+                        label: Text(
+                          etx('ext.publish.page.publishTo', [_provider.label]),
+                        ),
+                      ),
+                      if (_error != null) ...[
+                        const SizedBox(height: 14),
+                        PublishErrorCard(text: _error!),
+                      ],
+                      if (_result != null) ...[
+                        const SizedBox(height: 18),
+                        PublishResultCard(result: _result!, onCopy: _copy),
+                      ],
                     ],
-                    if (_result != null) ...[
-                      const SizedBox(height: 18),
-                      PublishResultCard(result: _result!, onCopy: _copy),
-                    ],
-                  ],
-                ),
+                  ),
           ),
         );
       },

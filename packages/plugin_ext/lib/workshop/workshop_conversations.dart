@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,24 +6,36 @@ import 'package:path/path.dart' as p;
 
 import 'workshop_models.dart';
 import 'workshop_store.dart';
+import '../ext_text.dart';
 
 Future<File> _legacySessionFile(WorkshopStore store, String draftId) async =>
     File(p.join(await store.draftDir(draftId), '.workshop', 'session.json'));
 
 Future<File> _conversationFile(
-    WorkshopStore store, String draftId, String conversationId) async {
+  WorkshopStore store,
+  String draftId,
+  String conversationId,
+) async {
   if (!WorkshopStore.conversationIdPattern.hasMatch(conversationId)) {
-    throw const FormatException('对话 id 不合法');
+    throw FormatException(etx('ext.workshop.conversation.badId'));
   }
-  return File(p.join(await store.draftDir(draftId), '.workshop', 'sessions',
-      '$conversationId.json'));
+  return File(
+    p.join(
+      await store.draftDir(draftId),
+      '.workshop',
+      'sessions',
+      '$conversationId.json',
+    ),
+  );
 }
 
 Future<File> _conversationFileFor(
-        WorkshopStore store, String draftId, String conversationId) async =>
-    conversationId == WorkshopStore.defaultConversationId
-        ? _legacySessionFile(store, draftId)
-        : _conversationFile(store, draftId, conversationId);
+  WorkshopStore store,
+  String draftId,
+  String conversationId,
+) async => conversationId == WorkshopStore.defaultConversationId
+    ? _legacySessionFile(store, draftId)
+    : _conversationFile(store, draftId, conversationId);
 
 WorkshopConversation? _conversationMeta(File file, String id) {
   try {
@@ -38,9 +50,10 @@ WorkshopConversation? _conversationMeta(File file, String id) {
         ? rawUpdated.toInt()
         : file.lastModifiedSync().millisecondsSinceEpoch;
     return WorkshopConversation(
-        id: id,
-        title: title.isEmpty ? '未命名对话' : title,
-        updatedAt: updated);
+      id: id,
+      title: title.isEmpty ? etx('ext.workshop.conversation.untitled') : title,
+      updatedAt: updated,
+    );
   } catch (e) {
     debugPrint('[ext-workshop] 对话 $id 读不了，已跳过：$e');
     return null;
@@ -56,10 +69,15 @@ extension WorkshopConversations on WorkshopStore {
     final out = <WorkshopConversation>[];
     final legacy = await _legacySessionFile(this, draftId);
     if (legacy.existsSync()) {
-      final meta = _conversationMeta(legacy, WorkshopStore.defaultConversationId);
+      final meta = _conversationMeta(
+        legacy,
+        WorkshopStore.defaultConversationId,
+      );
       if (meta != null) out.add(meta);
     }
-    final dir = Directory(p.join(await draftDir(draftId), '.workshop', 'sessions'));
+    final dir = Directory(
+      p.join(await draftDir(draftId), '.workshop', 'sessions'),
+    );
     if (dir.existsSync()) {
       for (final entity in dir.listSync()) {
         if (entity is! File || !entity.path.endsWith('.json')) continue;
@@ -73,26 +91,42 @@ extension WorkshopConversations on WorkshopStore {
     return out;
   }
 
-  Future<String?> loadConversation(String draftId, String conversationId) async {
-    final id =
-        conversationId.trim().isEmpty ? WorkshopStore.defaultConversationId : conversationId.trim();
+  Future<String?> loadConversation(
+    String draftId,
+    String conversationId,
+  ) async {
+    final id = conversationId.trim().isEmpty
+        ? WorkshopStore.defaultConversationId
+        : conversationId.trim();
     final file = await _conversationFileFor(this, draftId, id);
     if (!file.existsSync()) return null;
     if (file.lengthSync() > WorkshopStore.maxSessionBytes) {
       throw FormatException(
-          '会话日志太大（${(file.lengthSync() / 1024).round()} KB，上限 ${WorkshopStore.maxSessionBytes ~/ 1024} KB）');
+        etx('ext.workshop.conversation.logTooBig', [
+          (file.lengthSync() / 1024).round(),
+          WorkshopStore.maxSessionBytes ~/ 1024,
+        ]),
+      );
     }
     return file.readAsStringSync();
   }
 
   Future<void> saveConversation(
-      String draftId, String conversationId, String data) async {
-    final id =
-        conversationId.trim().isEmpty ? WorkshopStore.defaultConversationId : conversationId.trim();
+    String draftId,
+    String conversationId,
+    String data,
+  ) async {
+    final id = conversationId.trim().isEmpty
+        ? WorkshopStore.defaultConversationId
+        : conversationId.trim();
     final bytes = utf8.encode(data);
     if (bytes.length > WorkshopStore.maxSessionBytes) {
       throw FormatException(
-          '会话日志太大（${(bytes.length / 1024).round()} KB，上限 ${WorkshopStore.maxSessionBytes ~/ 1024} KB）');
+        etx('ext.workshop.conversation.logTooBig', [
+          (bytes.length / 1024).round(),
+          WorkshopStore.maxSessionBytes ~/ 1024,
+        ]),
+      );
     }
     final file = await _conversationFileFor(this, draftId, id);
     file.parent.createSync(recursive: true);
@@ -108,10 +142,13 @@ extension WorkshopConversations on WorkshopStore {
   }
 
   /// 新建一段空对话；标题由前端在第一条用户消息后更新。
-  Future<WorkshopConversation> createConversation(String draftId,
-      {String title = '新对话'}) async {
-    final dir =
-        Directory(p.join(await draftDir(draftId), '.workshop', 'sessions'));
+  Future<WorkshopConversation> createConversation(
+    String draftId, {
+    String? title,
+  }) async {
+    final dir = Directory(
+      p.join(await draftDir(draftId), '.workshop', 'sessions'),
+    );
     dir.createSync(recursive: true);
     final base = 'c${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
     var id = base;
@@ -121,27 +158,32 @@ extension WorkshopConversations on WorkshopStore {
       id = '${base}_$n';
     }
     final now = DateTime.now().millisecondsSinceEpoch;
-    final safeTitle = title.trim().isEmpty ? '新对话' : title.trim();
+    final rawTitle = (title ?? '').trim();
+    final safeTitle = rawTitle.isEmpty
+        ? etx('ext.workshop.conversation.newTitle')
+        : rawTitle;
     await saveConversation(
-        draftId,
-        id,
-        jsonEncode({
-          'version': 1,
-          'draftId': draftId,
-          'conversationId': id,
-          'title': safeTitle,
-          'createdAt': now,
-          'updatedAt': now,
-          'seq': 0,
-          'turnSeq': 0,
-          'events': <Object?>[],
-        }));
+      draftId,
+      id,
+      jsonEncode({
+        'version': 1,
+        'draftId': draftId,
+        'conversationId': id,
+        'title': safeTitle,
+        'createdAt': now,
+        'updatedAt': now,
+        'seq': 0,
+        'turnSeq': 0,
+        'events': <Object?>[],
+      }),
+    );
     return WorkshopConversation(id: id, title: safeTitle, updatedAt: now);
   }
 
   Future<void> deleteConversation(String draftId, String conversationId) async {
-    final id =
-        conversationId.trim().isEmpty ? WorkshopStore.defaultConversationId : conversationId.trim();
+    final id = conversationId.trim().isEmpty
+        ? WorkshopStore.defaultConversationId
+        : conversationId.trim();
     final file = await _conversationFileFor(this, draftId, id);
     if (file.existsSync()) file.deleteSync();
   }
@@ -149,11 +191,17 @@ extension WorkshopConversations on WorkshopStore {
   /// 重命名对话：只改会话文件的 title；文件还不存在时也建一份最小的，
   /// 保证列表里立刻能看到新名字。
   Future<WorkshopConversation> renameConversation(
-      String draftId, String conversationId, String title) async {
-    final id =
-        conversationId.trim().isEmpty ? WorkshopStore.defaultConversationId : conversationId.trim();
+    String draftId,
+    String conversationId,
+    String title,
+  ) async {
+    final id = conversationId.trim().isEmpty
+        ? WorkshopStore.defaultConversationId
+        : conversationId.trim();
     final clean = title.trim();
-    if (clean.isEmpty) throw const FormatException('对话名不能为空');
+    if (clean.isEmpty) {
+      throw FormatException(etx('ext.workshop.conversation.emptyTitle'));
+    }
     final safe = clean.length > 48 ? clean.substring(0, 48) : clean;
     final raw = await loadConversation(draftId, id);
     var data = <String, dynamic>{};

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../api_error.dart';
+import '../core_text.dart';
+import '../plugin_config.dart';
 import 'academic.dart';
 import 'cas.dart';
 import 'course_select.dart';
@@ -17,10 +19,13 @@ part 'jwxt_courses.dart';
 ///
 /// 账号密码被拒时由 [enableCasLogin] 切到统一身份认证（CAS），密码仍是同一个。
 class JwxtClient {
-  JwxtClient(String base,
-      {this.aesKey = '', String authBase = '', bool allowSelfSigned = false})
-      : base = base.replaceAll(RegExp(r'/+$'), ''),
-        authBase = authBase.replaceAll(RegExp(r'/+$'), '') {
+  JwxtClient(
+    String base, {
+    this.aesKey = '',
+    String authBase = '',
+    bool allowSelfSigned = false,
+  }) : base = base.replaceAll(RegExp(r'/+$'), ''),
+       authBase = authBase.replaceAll(RegExp(r'/+$'), '') {
     _http = HttpSession(
       trustHosts: [
         Uri.parse(this.base).host,
@@ -54,7 +59,8 @@ class JwxtClient {
   void dispose() => _http.dispose();
 
   /// 当前教务会话的 Cookie（name → value），供评教助手把登录态带进 WebView。
-  Future<Map<String, String>> cookies() => _http.cookiesFor(Uri.parse(base).host);
+  Future<Map<String, String>> cookies() =>
+      _http.cookiesFor(Uri.parse(base).host);
 
   /// 丢弃会话：登录态与 Cookie（含持久化的）一起清，下次调用重新走登录流程。
   void clearSession() {
@@ -65,10 +71,15 @@ class JwxtClient {
   /// 探测持久化 Cookie 是否仍有效，避免每次启动都要输验证码。
   Future<bool> checkSession() async {
     try {
-      final r = await _http.get('$_jwglxt/xtgl/index_initMenu.html', redirect: false);
+      final r = await _http.get(
+        '$_jwglxt/xtgl/index_initMenu.html',
+        redirect: false,
+      );
       if (r.status >= 300) return false;
       final t = r.text;
-      if (t.contains('login_slogin') || t.contains('login_getPublicKey')) return false;
+      if (t.contains('login_slogin') || t.contains('login_getPublicKey')) {
+        return false;
+      }
       loggedIn = true;
       return true;
     } catch (_) {
@@ -80,7 +91,7 @@ class JwxtClient {
   Never _sessionLost() {
     loggedIn = false;
     _http.clearCookies();
-    throw ApiError('教务登录已失效，请重新导入/查询', null, null, true);
+    throw ApiError(coreT('campus.jwxt.sessionLost'), null, null, true);
   }
 
   /// 会话是否已失效：过期会话可能回 302，也可能回 200 + 登录页 HTML 或不含预期字段的 JSON。
@@ -93,9 +104,11 @@ class JwxtClient {
   /// 可达性探测（连接设置页「测试连接」）：能取到教务登录页即视为可达。
   Future<String?> probe() async {
     final html = (await _http.get('$_jwglxt/xtgl/login_slogin.html')).text;
-    if (html.contains('login_slogin') || html.contains('csrftoken')) return '可达（教务登录页正常）';
-    if (html.contains('jwglxt')) return '可达';
-    throw ApiError('返回内容不是教务登录页，请核对该校教务域名');
+    if (html.contains('login_slogin') || html.contains('csrftoken')) {
+      return coreT('campus.jwxt.reachableLogin');
+    }
+    if (html.contains('jwglxt')) return coreT('campus.jwxt.reachable');
+    throw ApiError(coreT('campus.jwxt.notLoginPage'));
   }
 
   dynamic _parse(HttpResult r) {
@@ -122,7 +135,8 @@ class JwxtClient {
     final candidates = <String>[
       // 学校官方的门户→教务单点入口：带统一认证会话访问，有 CASTGC 时直接放行建会话。
       '$base/sso/jziotlogin',
-      for (final u in ssoEntries(html)) Uri.parse(pageUrl).resolve(u).toString(),
+      for (final u in ssoEntries(html))
+        Uri.parse(pageUrl).resolve(u).toString(),
       // 正方新版的统一认证入口路径：登录页按钮是 JS 跳转、解析不到时兜底。
       '$_jwglxt/xtgl/login_ssologin.html',
       '$_jwglxt/xtgl/login_sloginCAS.html',
@@ -159,27 +173,30 @@ class JwxtClient {
       if (v.isEmpty || v.startsWith('#') || v.startsWith('javascript:')) return;
       if (v.contains('login_getPublicKey') || v.contains('/kaptcha')) return;
       final casLike = RegExp(
-              r'(login_ssologin|login_sloginCAS|casLogin|ssoLogin|authserver|/cas/|authType=cas|loginType=cas)',
-              caseSensitive: false)
-          .hasMatch(v);
+        r'(login_ssologin|login_sloginCAS|casLogin|ssoLogin|authserver|/cas/|authType=cas|loginType=cas)',
+        caseSensitive: false,
+      ).hasMatch(v);
       if (casLike) out.add(v);
     }
 
-    for (final m in RegExp(r'''(?:href|action|src|url)\s*[=:]\s*["']([^"']+)["']''',
-            caseSensitive: false)
-        .allMatches(html)) {
+    for (final m in RegExp(
+      r'''(?:href|action|src|url)\s*[=:]\s*["']([^"']+)["']''',
+      caseSensitive: false,
+    ).allMatches(html)) {
       add(m.group(1)!);
     }
     // 入口写在脚本里（location.href = '...' / window.open(...)）时没有 href 属性
-    for (final m in RegExp(r'''["']((?:https?:)?//[^"']+|/[^"']+)["']''').allMatches(html)) {
+    for (final m in RegExp(
+      r'''["']((?:https?:)?//[^"']+|/[^"']+)["']''',
+    ).allMatches(html)) {
       add(m.group(1)!);
     }
     // 按钮文字是「统一身份认证」但 href 本身不含关键词的情况
     for (final m in RegExp(
-            r'''<a\b[^>]*href=["']([^"']+)["'][^>]*>[^<]*(?:统一身份认证|统一认证|CAS|SSO)[^<]*</a>''',
-            caseSensitive: false,
-            dotAll: true)
-        .allMatches(html)) {
+      r'''<a\b[^>]*href=["']([^"']+)["'][^>]*>[^<]*(?:统一身份认证|统一认证|CAS|SSO)[^<]*</a>''',
+      caseSensitive: false,
+      dotAll: true,
+    ).allMatches(html)) {
       add(m.group(1)!);
     }
     return out;
@@ -197,17 +214,27 @@ class JwxtClient {
           loggedIn = true;
           return Uint8List(0);
         }
-        throw ApiError('统一身份认证入口已失效，请稍后重试');
+        throw ApiError(coreT('campus.jwxt.ssoEntryLost'));
       }
       return cas.captcha();
     }
     final html = (await _http.get('$_jwglxt/xtgl/login_slogin.html')).text;
-    _csrftoken = RegExp(r'name="csrftoken"[^>]*value="([^"]*)"').firstMatch(html)?.group(1) ?? '';
-    final kd = (await _http.get('$_jwglxt/xtgl/login_getPublicKey.html?time=${_ms()}')).json;
+    _csrftoken =
+        RegExp(
+          r'name="csrftoken"[^>]*value="([^"]*)"',
+        ).firstMatch(html)?.group(1) ??
+        '';
+    final kd = (await _http.get(
+      '$_jwglxt/xtgl/login_getPublicKey.html?time=${_ms()}',
+    )).json;
     if (kd is! Map || kd['modulus'] == null || kd['exponent'] == null) {
-      throw ApiError('教务系统公钥获取失败：请确认已连接校园网/校内 VPN 后重试');
+      throw ApiError(coreT('campus.jwxt.publicKeyFailed'));
     }
-    _encPassword = rsaEncryptPkcs1(password, kd['modulus'].toString(), kd['exponent'].toString());
+    _encPassword = rsaEncryptPkcs1(
+      password,
+      kd['modulus'].toString(),
+      kd['exponent'].toString(),
+    );
     final cap = await _http.get('$_jwglxt/kaptcha?time=${_ms()}');
     return cap.body;
   }
@@ -217,7 +244,7 @@ class JwxtClient {
     final cas = _cas;
     if (cas != null) {
       final pwd = _plainPassword;
-      if (pwd == null) throw ApiError('教务登录会话已过期，请重新登录');
+      if (pwd == null) throw ApiError(coreT('campus.jwxt.loginExpired'));
       final resp = await cas.submit(_studentId ?? '', pwd, captcha);
       _plainPassword = null;
       if (await checkSession()) {
@@ -225,23 +252,22 @@ class JwxtClient {
         return;
       }
       final tip = CasLogin.errorTip(resp.text);
-      throw ApiError(tip.isNotEmpty
-          ? tip
-          : '统一身份认证登录未通过（HTTP ${resp.status}），请稍后重试');
+      throw ApiError(
+        tip.isNotEmpty
+            ? tip
+            : coreT('campus.jwxt.ssoLoginFailed', [resp.status]),
+      );
     }
     final enc = _encPassword;
-    if (enc == null) throw ApiError('教务登录会话已过期，请重新登录');
-    final resp = await _http.postForm(
-      '$_jwglxt/xtgl/login_slogin.html?time=${_ms()}',
-      {
-        'yhm': _studentId ?? '',
-        'mm': enc,
-        'yzm': captcha,
-        'csrftoken': _csrftoken ?? '',
-        'language': 'zh_CN',
-      },
-      redirect: false,
-    );
+    if (enc == null) throw ApiError(coreT('campus.jwxt.loginExpired'));
+    final resp = await _http
+        .postForm('$_jwglxt/xtgl/login_slogin.html?time=${_ms()}', {
+          'yhm': _studentId ?? '',
+          'mm': enc,
+          'yzm': captcha,
+          'csrftoken': _csrftoken ?? '',
+          'language': 'zh_CN',
+        }, redirect: false);
     _encPassword = null;
     if (resp.status != 302) {
       // 少数版本登录成功也不回 302（直接 200 渲染首页 / 返回跳转脚本），拿会话探活兜一次。
@@ -252,34 +278,38 @@ class JwxtClient {
   }
 
   Map<String, String> get _jwxtHeaders => {
-        'Referer':
-            '$base/jwglxt/kbcx/xskbcxMobile_cxXsKb.html?gnmkdm=N2154&layout=default',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Origin': base,
-      };
+    'Referer':
+        '$base/jwglxt/kbcx/xskbcxMobile_cxXsKb.html?gnmkdm=N2154&layout=default',
+    'X-Requested-With': 'XMLHttpRequest',
+    'Origin': base,
+  };
 
   Map<String, String> _gradesBody(String xnm, String xqm, {int page = 1}) => {
-        'xnm': xnm,
-        'xqm': xqm,
-        'sfzgcj': '',
-        'kcbj': '',
-        'pkey': '',
-        '_search': 'false',
-        'nd': '${_ms()}',
-        'queryModel.showCount': '$_gradesPageSize',
-        'queryModel.currentPage': '$page',
-        'queryModel.sortName': ' ',
-        'queryModel.sortOrder': 'asc',
-        'time': '0',
-      };
+    'xnm': xnm,
+    'xqm': xqm,
+    'sfzgcj': '',
+    'kcbj': '',
+    'pkey': '',
+    '_search': 'false',
+    'nd': '${_ms()}',
+    'queryModel.showCount': '$_gradesPageSize',
+    'queryModel.currentPage': '$page',
+    'queryModel.sortName': ' ',
+    'queryModel.sortOrder': 'asc',
+    'time': '0',
+  };
 
   /// 正方分页每页条数；按页取全，避免只拿第 1 页漏掉后面的学期。
-  static const int _gradesPageSize = 100;
+  static int get _gradesPageSize =>
+      PluginConfig.intOf(kCoreTextId, 'jwxt.gradesPageSize', 100);
 
   /// 成绩单 + 绩点；xnm/xqm 都为空时查全部学期并返回 terms。
-  Future<Map<String, dynamic>> grades(String studentId,
-      {String xnm = '', String xqm = ''}) async {
-    if (!loggedIn) throw ApiError('未登录教务系统');
+  Future<Map<String, dynamic>> grades(
+    String studentId, {
+    String xnm = '',
+    String xqm = '',
+  }) async {
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
     final raw = <Object?>[]; // 保留原始 item：学期列表也要从全量里取
     for (var page = 1; page <= _gradesMaxPages; page++) {
       final resp = await _http.postForm(
@@ -299,7 +329,12 @@ class JwxtClient {
       if (items is! List) {
         if (j == null) _sessionLost(); // 不是 JSON：被学校打回登录页/门户页了
         final t = resp.text;
-        throw ApiError('教务系统查询失败（${resp.status}）：${t.length > 200 ? t.substring(0, 200) : t}');
+        throw ApiError(
+          coreT('campus.jwxt.queryFailed', [
+            resp.status,
+            t.length > 200 ? t.substring(0, 200) : t,
+          ]),
+        );
       }
       raw.addAll(items);
       final total = j is Map
@@ -324,8 +359,13 @@ class JwxtClient {
   static const int _gradesMaxPages = 30;
 
   /// 查询某周课表：courses + 该周日期安排 + 学期名/年级（nj 用于「大一上~大四下」锚定）。
-  Future<Map<String, dynamic>> kbcx(String studentId, String xnm, String xqm, int zs) async {
-    if (!loggedIn) throw ApiError('未登录教务系统');
+  Future<Map<String, dynamic>> kbcx(
+    String studentId,
+    String xnm,
+    String xqm,
+    int zs,
+  ) async {
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
     final resp = await _http.postForm(
       '$base/jwglxt/kbcx/xskbcxMobile_cxXsKb.html?gnmkdm=N2154',
       {
@@ -345,10 +385,11 @@ class JwxtClient {
     final rqazc = j is Map ? j['rqazcList'] : null;
     if (rqazc is! List || rqazc.isEmpty) {
       if (j == null) _sessionLost(); // 不是 JSON：多半是登录页，别误报成「这周没课」
-      throw ApiError('该周没有课表数据（可能已超出学期范围）');
+      throw ApiError(coreT('campus.jwxt.noWeekData'));
     }
     final courses = parseJwxtWeekCourses(
-        j is Map ? (j['kbList'] as List?) ?? const [] : const []);
+      j is Map ? (j['kbList'] as List?) ?? const [] : const [],
+    );
     final xsxx = (j is Map ? (j['xsxx'] as Map?) : null) ?? const {};
     return {
       'courses': courses,
@@ -360,7 +401,7 @@ class JwxtClient {
 
   /// 考试查询（正方桌面接口）：xnm=学年（如 2025），xqm=学期码（第一学期 3 / 第二学期 12）。
   Future<List<Map<String, dynamic>>> exams(String xnm, String xqm) async {
-    if (!loggedIn) throw ApiError('未登录教务系统');
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
     final resp = await _http.postForm(
       '$base/jwglxt/kwgl/kscx_cxXsksxxIndex.html?doType=query&gnmkdm=N358105',
       {
@@ -393,14 +434,19 @@ class JwxtClient {
     if (items is! List) {
       if (j == null) _sessionLost(); // 不是 JSON：被学校打回登录页/门户页了
       final t = resp.text;
-      throw ApiError('教务系统查询失败（${resp.status}）：${t.length > 200 ? t.substring(0, 200) : t}');
+      throw ApiError(
+        coreT('campus.jwxt.queryFailed', [
+          resp.status,
+          t.length > 200 ? t.substring(0, 200) : t,
+        ]),
+      );
     }
     return parseJwxtExams(items);
   }
 
   /// 学业情况：整体统计（GPA / 计划内外课程通过数）+ 各课程类别学分要求 + 类别课程明细。
   Future<Map<String, dynamic>> academicStatus() async {
-    if (!loggedIn) throw ApiError('未登录教务系统');
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
     final page = await _http.get(
       '$_jwglxt$academicIndexPath',
       headers: {'Referer': '$base/jwglxt/xtgl/index_initMenu.html'},
@@ -410,18 +456,23 @@ class JwxtClient {
     final parsed = parseAcademicIndex(page.text);
     if (parsed['login'] == true) _sessionLost(); // 200 + 登录页 HTML
     final err = '${parsed['error'] ?? ''}'.trim();
-    if (err.isNotEmpty) throw ApiError('学业情况查询失败：$err');
+    if (err.isNotEmpty) {
+      throw ApiError(coreT('campus.jwxt.academicFailed', [err]));
+    }
 
     // 页面结构完全对不上（既没学号/统计，也没有任何类别）时不要返回空数据：
     // 用户会以为「真的没有学业数据」，而实际是教务改版或回了别的页面。
     final stats = (parsed['statistics'] as Map?) ?? const {};
-    final hasAny = '${parsed['sid'] ?? ''}'.trim().isNotEmpty ||
+    final hasAny =
+        '${parsed['sid'] ?? ''}'.trim().isNotEmpty ||
         stats['gpa'] != null ||
         stats['planed'] != null ||
         stats['unplaned'] != null ||
         ((parsed['categories'] as List?) ?? const []).isNotEmpty;
     if (!hasAny) {
-      throw ApiError('学业情况页面解析失败（页面结构可能已改版）：${loginPageSnippet(page.text)}');
+      throw ApiError(
+        coreT('campus.jwxt.academicParseFailed', [loginPageSnippet(page.text)]),
+      );
     }
 
     final sid = '${parsed['sid'] ?? ''}';
@@ -435,41 +486,46 @@ class JwxtClient {
       for (final c in cats)
         if ('${c['parent'] ?? ''}'.trim().isNotEmpty) '${c['parent']}'.trim(),
     };
-    final params = ((parsed['params'] as Map?) ?? const {}).cast<String, String>();
+    final params = ((parsed['params'] as Map?) ?? const {})
+        .cast<String, String>();
     final leaves = cats.where((c) {
       final id = '${c['id'] ?? ''}'.trim();
       return id.isNotEmpty && !parentIds.contains(id);
     }).toList();
 
     // 并行拉（都是只读请求，会话共享没问题）：单个节点失败不拖垮整页，标 coursesError 交给 UI。
-    await Future.wait(leaves.map((cat) async {
-      final id = '${cat['id']}'.trim();
-      try {
-        // 真实页面按节点属性 jdkcsx 选接口：'1' 走教学计划课程，其它走「非课程信息」；
-        // 属性缺失时先走教学计划接口，空了再兜底一次。
-        final isPlanCourse = '${cat['jdkcsx'] ?? ''}'.trim() == '1';
-        final firstPath = isPlanCourse ? academicCoursesPath : academicNonCoursePath;
-        final ok = await _fetchCourses(cat, {
-          ...params,
-          'fromXh_id': '',
-          'xfyqjd_id': id,
-        }, sid: sid, path: firstPath);
-        final empty = ((cat['courses'] as List?) ?? const []).isEmpty;
-        if (ok && empty) {
-          await _fetchCourses(cat, {
-            ...params,
-            'fromXh_id': '',
-            'xfyqjd_id': id,
-          },
+    await Future.wait(
+      leaves.map((cat) async {
+        final id = '${cat['id']}'.trim();
+        try {
+          // 真实页面按节点属性 jdkcsx 选接口：'1' 走教学计划课程，其它走「非课程信息」；
+          // 属性缺失时先走教学计划接口，空了再兜底一次。
+          final isPlanCourse = '${cat['jdkcsx'] ?? ''}'.trim() == '1';
+          final firstPath = isPlanCourse
+              ? academicCoursesPath
+              : academicNonCoursePath;
+          final ok = await _fetchCourses(
+            cat,
+            {...params, 'fromXh_id': '', 'xfyqjd_id': id},
+            sid: sid,
+            path: firstPath,
+          );
+          final empty = ((cat['courses'] as List?) ?? const []).isEmpty;
+          if (ok && empty) {
+            await _fetchCourses(
+              cat,
+              {...params, 'fromXh_id': '', 'xfyqjd_id': id},
               sid: sid,
-              path: isPlanCourse ? academicNonCoursePath : academicCoursesPath);
+              path: isPlanCourse ? academicNonCoursePath : academicCoursesPath,
+            );
+          }
+        } on ApiError catch (e) {
+          if (e.sessionLost) rethrow; // 会话失效要走自动重登
+          cat['courses'] = const [];
+          cat['coursesError'] = e.message;
         }
-      } on ApiError catch (e) {
-        if (e.sessionLost) rethrow; // 会话失效要走自动重登
-        cat['courses'] = const [];
-        cat['coursesError'] = e.message;
-      }
-    }));
+      }),
+    );
     for (final c in cats) {
       c.putIfAbsent('courses', () => const []);
     }

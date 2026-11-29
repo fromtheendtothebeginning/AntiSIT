@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../core_text.dart';
 import '../widgets/common.dart';
 import 'plugin.dart';
 
@@ -10,9 +11,9 @@ class FallbackTheme extends ThemePlugin {
   @override
   String get id => 'theme.fallback';
   @override
-  String get name => '默认';
+  String get name => coreT('plugin.fallback.themeName');
   @override
-  String get description => '兜底主题：没有安装任何主题插件时使用';
+  String get description => coreT('plugin.fallback.themeDesc');
   @override
   GlassPalette palette(Brightness brightness) =>
       brightness == Brightness.dark ? GlassPalette.dark : GlassPalette.light;
@@ -29,9 +30,9 @@ class FallbackAiProvider extends AiProviderPlugin {
   @override
   String get id => 'none';
   @override
-  String get label => '未选择提供商';
+  String get label => coreT('plugin.fallback.aiLabel');
   @override
-  String get description => '没有装入任何 AI 提供商插件';
+  String get description => coreT('plugin.fallback.aiDesc');
   @override
   String get baseUrl => '';
   @override
@@ -41,7 +42,7 @@ class FallbackAiProvider extends AiProviderPlugin {
   @override
   String get docs => '';
   @override
-  String get applyLabel => '申请 API Key';
+  String get applyLabel => coreT('plugin.fallback.aiApply');
   @override
   String get logo => '';
 }

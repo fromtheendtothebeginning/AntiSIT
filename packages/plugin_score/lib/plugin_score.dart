@@ -5,3 +5,4 @@ export 'credit_math.dart';
 export 'score_page.dart';
 export 'score_plugin.dart';
 export 'score_target_settings_page.dart';
+export 'score_text.dart';

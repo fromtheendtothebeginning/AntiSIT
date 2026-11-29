@@ -19,7 +19,11 @@ dependencies:
   http: ^1.5.0
   shared_preferences: ^2.5.5
 
-# 本插件自己带的品牌图标（内置「自定义」提供商用）；其余提供商的 logo 各在自己的包里
+# 本插件自己带的品牌图标（内置「自定义」提供商用）；其余提供商的 logo 各在自己的包里。
+# 文案与参数随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）、
+# assets/config.json（超时 / 输出上限，PluginConfig 读）。
 flutter:
   assets:
     - assets/
+    - assets/i18n/
+    - assets/config.json

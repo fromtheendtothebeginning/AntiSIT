@@ -12,6 +12,7 @@ import 'extension_store.dart';
 import 'extensions_page_dialogs.dart';
 import 'ext_permissions.dart';
 import 'scanned_install.dart';
+import 'ext_text.dart';
 
 /// 导入压缩包：选 zip → 解压到本地 → 让用户确认名称/简介/图标 → 入列。
 Future<void> importExtensionBundle({
@@ -23,11 +24,11 @@ Future<void> importExtensionBundle({
   try {
     picked = await openFile(
       acceptedTypeGroups: [
-        const XTypeGroup(label: '拓展压缩包', extensions: ['zip']),
+        XTypeGroup(label: etx('ext.actions.zipType'), extensions: ['zip']),
       ],
     );
   } catch (e) {
-    toast('打开文件选择器失败：$e');
+    toast(etx('ext.actions.pickerFailed', [e]));
     return;
   }
   if (picked == null) return;
@@ -40,11 +41,11 @@ Future<void> importExtensionBundle({
     toast(e.message);
     return;
   } catch (e) {
-    toast('读取压缩包失败：$e');
+    toast(etx('ext.actions.readFailed', [e]));
     return;
   }
   if (store.items.any((e) => e.id == manifest.id)) {
-    toast('已存在 id 为「${manifest.id}」的拓展，请先删除或让作者换一个 id');
+    toast(etx('ext.actions.idExists', [manifest.id]));
     return;
   }
 
@@ -58,7 +59,7 @@ Future<void> importExtensionBundle({
     toast(e.message);
     return;
   } catch (e) {
-    toast('解压失败：$e');
+    toast(etx('ext.actions.unzipFailed', [e]));
     return;
   }
   if (!context.mounted) return;
@@ -86,7 +87,7 @@ Future<void> importExtensionBundle({
     return;
   }
   await store.add(item);
-  toast('已导入「${item.name}」');
+  toast(etx('ext.actions.imported', [item.name]));
 }
 
 /// 导入 JSON：粘贴一份拓展 JSON（单条或数组），全部校验通过才入列。
@@ -100,7 +101,7 @@ Future<void> importExtensionJson({
   for (final item in list) {
     await store.add(item);
   }
-  toast('已导入 ${list.length} 个拓展');
+  toast(etx('ext.actions.importedMany', [list.length]));
 }
 
 /// 下载 + 校验扫码得到的拓展包：下载过程弹不可取消的进度框，
@@ -116,7 +117,7 @@ Future<void> installScannedExtension({
     context: context,
     barrierDismissible: false,
     builder: (_) => ExtensionDownloadDialog(
-      label: '正在下载拓展…',
+      label: etx('ext.actions.downloading'),
       task: () => installer.download(code),
     ),
   );
@@ -132,7 +133,7 @@ Future<void> installScannedExtension({
   if (!context.mounted || !ok) return;
   try {
     final item = await installer.install(bundle);
-    toast('已安装「${item.name}」');
+    toast(etx('ext.actions.installed', [item.name]));
   } catch (e) {
     toast(describeScanError(e));
   }
@@ -146,22 +147,19 @@ Future<bool> confirmScannedInstall(
 ) async {
   final m = bundle.manifest;
   final perms = m.permissions.isEmpty
-      ? '无'
+      ? etx('ext.actions.none')
       : describeSensitivePermissions(m.permissions).join('\n');
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('安装「${m.name}」？'),
+      title: Text(etx('ext.actions.installTitle', [m.name])),
       content: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(ctx).size.height * 0.5,
         ),
         child: SingleChildScrollView(
           child: Text(
-            'id：${m.id}\n'
-            '版本：${m.version}\n'
-            '来源：$url\n\n'
-            '敏感权限：\n$perms',
+            etx('ext.actions.installDetail', [m.id, m.version, url, perms]),
             style: const TextStyle(fontSize: 12.5, height: 1.6),
           ),
         ),
@@ -169,11 +167,11 @@ Future<bool> confirmScannedInstall(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('取消'),
+          child: Text(etx('common.cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('安装'),
+          child: Text(etx('common.install')),
         ),
       ],
     ),
@@ -185,6 +183,6 @@ Future<bool> confirmScannedInstall(
 String describeScanError(Object e) {
   if (e is FormatException) return e.message;
   if (e is StateError) return e.message;
-  if (e is TimeoutException) return '下载超时，请检查网络后重试';
+  if (e is TimeoutException) return etx('ext.actions.timeout');
   return '$e';
 }

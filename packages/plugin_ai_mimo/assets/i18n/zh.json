@@ -1,0 +1,12 @@
+{
+  "plugin": {
+    "label": "MiMo",
+    "description": "小米 MiMo 开放平台（按量付费）",
+    "apply": "申请 API Key"
+  },
+  "plan": {
+    "label": "MiMo Token Plan",
+    "description": "小米 MiMo 订阅套餐（独立域名与 Key）",
+    "apply": "订阅 Token Plan"
+  }
+}

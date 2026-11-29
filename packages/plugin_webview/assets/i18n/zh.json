@@ -1,0 +1,17 @@
+{
+  "plugin": {
+    "description": "网页插件（热插拔）的运行内核：为「拓展」提供可嵌入的网页视图与整页打开能力"
+  },
+  "page": {
+    "untitled": "网页",
+    "back": "后退",
+    "forward": "前进",
+    "badUrl": "网址格式不对：{0}",
+    "openFailed": "打不开这个链接：{0}",
+    "fileType": "文件"
+  },
+  "bridge": {
+    "badCall": "调用格式不对",
+    "foreignPage": "当前页面不在拓展的源内，接口不可用"
+  }
+}

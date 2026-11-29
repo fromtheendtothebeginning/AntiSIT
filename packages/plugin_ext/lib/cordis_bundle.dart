@@ -6,6 +6,8 @@ import 'package:path/path.dart' as p;
 
 import 'cordis_runtime.dart';
 import 'extension_item.dart';
+import 'ext_text.dart';
+import 'package:campus_core/campus_core.dart';
 
 /// Cordis 拓展的清单（`ext.json`）。
 class CordisManifest {
@@ -51,46 +53,52 @@ class CordisManifest {
   static String _safePath(String raw, String field) {
     final s = raw.replaceAll('\\', '/');
     if (s.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(s)) {
-      throw FormatException('ext.json 的 $field 必须是相对路径');
+      throw FormatException(etx('ext.manifest.fieldRelative', [field]));
     }
     final norm = p.posix.normalize(s);
     if (norm == '..' || norm.startsWith('../') || norm.startsWith('/')) {
-      throw FormatException('ext.json 的 $field 不能指向目录外');
+      throw FormatException(etx('ext.manifest.fieldOutside', [field]));
     }
     return norm;
   }
 
   static CordisManifest parse(Object? json) {
-    if (json is! Map) throw const FormatException('ext.json 必须是一个 JSON 对象');
+    if (json is! Map) {
+      throw FormatException(etx('ext.manifest.notObject'));
+    }
     String s(String key) => '${json[key] ?? ''}'.trim();
     final id = s('id');
     if (!idPattern.hasMatch(id)) {
-      throw const FormatException('ext.json 的 id 只能用小写字母 / 数字 / . _ -，3–64 位');
+      throw FormatException(etx('ext.manifest.badId'));
     }
     final name = s('name');
-    if (name.isEmpty) throw const FormatException('ext.json 缺少 name');
+    if (name.isEmpty) {
+      throw FormatException(etx('ext.manifest.missingName'));
+    }
     if (name.length > nameMaxLength) {
-      throw FormatException('ext.json 的 name 最多 $nameMaxLength 个字');
+      throw FormatException(etx('ext.manifest.nameMax', [nameMaxLength]));
     }
     final desc = s('desc');
     if (desc.length > descMaxLength) {
-      throw FormatException('ext.json 的 desc 最多 $descMaxLength 个字');
+      throw FormatException(etx('ext.manifest.descMax', [descMaxLength]));
     }
     final mainRaw = s('main');
     final main = mainRaw.isEmpty ? '' : _safePath(mainRaw, 'main');
-    if (main.isEmpty) throw const FormatException('ext.json 缺少 main（入口 js）');
+    if (main.isEmpty) {
+      throw FormatException(etx('ext.manifest.missingMain'));
+    }
     if (!main.endsWith('.js')) {
-      throw const FormatException('ext.json 的 main 必须是 .js 文件');
+      throw FormatException(etx('ext.manifest.mainNotJs'));
     }
     final style = s('style').isEmpty ? '' : _safePath(s('style'), 'style');
     if (style.isNotEmpty && !style.endsWith('.css')) {
-      throw const FormatException('ext.json 的 style 必须是 .css 文件');
+      throw FormatException(etx('ext.manifest.styleNotCss'));
     }
     final permissions = <String>[];
     final rawPermissions = json['permissions'];
     if (rawPermissions != null) {
       if (rawPermissions is! List) {
-        throw const FormatException('ext.json 的 permissions 必须是数组');
+        throw FormatException(etx('ext.manifest.permissionsNotArray'));
       }
       for (final raw in rawPermissions) {
         final value = '$raw'.trim();
@@ -124,26 +132,31 @@ class CordisManifest {
   }
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'name': name,
-        if (desc.isNotEmpty) 'desc': desc,
-        'version': version,
-        'main': main,
-        if (style.isNotEmpty) 'style': style,
-        if (permissions.isNotEmpty) 'permissions': permissions,
-        if (minAppVersion.isNotEmpty) 'minAppVersion': minAppVersion,
-        if (role != 'application') 'role': role,
-        if (requires.isNotEmpty) 'requires': requires,
-        if (api.isNotEmpty) 'api': api,
-      };
+    'id': id,
+    'name': name,
+    if (desc.isNotEmpty) 'desc': desc,
+    'version': version,
+    'main': main,
+    if (style.isNotEmpty) 'style': style,
+    if (permissions.isNotEmpty) 'permissions': permissions,
+    if (minAppVersion.isNotEmpty) 'minAppVersion': minAppVersion,
+    if (role != 'application') 'role': role,
+    if (requires.isNotEmpty) 'requires': requires,
+    if (api.isNotEmpty) 'api': api,
+  };
 }
 
 /// 读一个已解压的 Cordis 拓展目录，生成 WebView 页面。
 class CordisBundleLoader {
   CordisBundleLoader._();
 
-  static const int maxMainBytes = 512 * 1024;
-  static const int maxStyleBytes = 128 * 1024;
+  static int get maxMainBytes =>
+      PluginConfig.intOf('plugin_ext', 'limits.cordisMainMaxBytes', 512 * 1024);
+  static int get maxStyleBytes => PluginConfig.intOf(
+    'plugin_ext',
+    'limits.cordisStyleMaxBytes',
+    128 * 1024,
+  );
 
   /// 入口必须与 `ext.json` 的 main 同源，防止清单把入口指到别处。
   static Future<CordisPage> load(
@@ -157,19 +170,21 @@ class CordisBundleLoader {
     final dir = mainFile.parent;
     final manifestFile = File(p.join(dir.path, 'ext.json'));
     if (!manifestFile.existsSync()) {
-      throw const FormatException('缺少 ext.json');
+      throw FormatException(etx('ext.manifest.noManifest'));
     }
-    final manifest = CordisManifest.parse(jsonDecode(manifestFile.readAsStringSync()));
+    final manifest = CordisManifest.parse(
+      jsonDecode(manifestFile.readAsStringSync()),
+    );
     final expectedMain = p.normalize(p.join(dir.path, manifest.main));
     if (p.normalize(mainFile.path) != expectedMain) {
-      throw const FormatException('拓展入口与 ext.json 的 main 不一致，请重新导入');
+      throw FormatException(etx('ext.manifest.entryMismatch'));
     }
     final mainJs = _readBounded(mainFile, maxMainBytes, 'main.js');
     var css = '';
     if (manifest.style.isNotEmpty) {
       final styleFile = File(p.normalize(p.join(dir.path, manifest.style)));
       if (!p.isWithin(dir.path, styleFile.path)) {
-        throw const FormatException('ext.json 的 style 不能指向目录外');
+        throw FormatException(etx('ext.manifest.styleOutside'));
       }
       if (styleFile.existsSync()) {
         css = _readBounded(styleFile, maxStyleBytes, 'style.css');
@@ -196,17 +211,17 @@ class CordisBundleLoader {
     final manifest = CordisManifest.parse(jsonDecode(manifestRaw));
     final expected = p.url.normalize(p.url.join(dirKey, manifest.main));
     if (p.url.normalize(mainKey) != expected) {
-      throw const FormatException('内置拓展入口与 ext.json 的 main 不一致');
+      throw FormatException(etx('ext.manifest.builtinEntryMismatch'));
     }
     final mainJs = await rootBundle.loadString(mainKey);
     if (mainJs.length > maxMainBytes) {
-      throw const FormatException('内置拓展 main.js 超过大小上限');
+      throw FormatException(etx('ext.manifest.builtinMainTooBig'));
     }
     var css = '';
     if (manifest.style.isNotEmpty) {
       css = await rootBundle.loadString(p.url.join(dirKey, manifest.style));
       if (css.length > maxStyleBytes) {
-        throw const FormatException('内置拓展 style.css 超过大小上限');
+        throw FormatException(etx('ext.manifest.builtinStyleTooBig'));
       }
     }
     return CordisRuntime.buildPage(
@@ -222,7 +237,13 @@ class CordisBundleLoader {
   static String _readBounded(File file, int maxBytes, String label) {
     final length = file.lengthSync();
     if (length > maxBytes) {
-      throw FormatException('$label 太大（${(length / 1024).round()} KB，上限 ${maxBytes ~/ 1024} KB）');
+      throw FormatException(
+        etx('ext.manifest.fileTooBig', [
+          label,
+          (length / 1024).round(),
+          maxBytes ~/ 1024,
+        ]),
+      );
     }
     return file.readAsStringSync();
   }

@@ -1,3 +1,4 @@
+import 'core_text.dart';
 import 'timetable_models.dart';
 
 // 学期换算 / 周次判定 / 课程推导的纯函数：不碰持久化，也不依赖 store 的单例状态。
@@ -302,7 +303,7 @@ int ttAddExamEvents(SemesterTt tt, List<Map<String, dynamic>> exams) {
       seat: seat,
       note: [
         '${ex['ksmc'] ?? ''}',
-        if (seat.isNotEmpty) '座位 $seat',
+        if (seat.isNotEmpty) coreT('timetable.seat', [seat]),
       ].where((s) => s.isNotEmpty).join(' · '),
       repeat: TtEvent.repeatNone,
     );

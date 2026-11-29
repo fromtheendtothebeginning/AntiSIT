@@ -12,6 +12,7 @@ import 'mcp/mcp_store.dart';
 import 'workshop/workshop_conversations.dart';
 import 'workshop/workshop_skills.dart';
 import 'workshop/workshop_store.dart';
+import 'ext_text.dart';
 
 /// 「拓展工坊」通道：把 `workshop.*` 方法分派到 [WorkshopStore]。
 ///
@@ -77,7 +78,7 @@ class WorkshopChannel {
       case 'mcp.add':
         final url = extArgString(a, 'url');
         if (!url.startsWith('http://') && !url.startsWith('https://')) {
-          throw ArgumentError('MCP 地址要以 http:// 或 https:// 开头（手机版不支持 stdio）');
+          throw ArgumentError(etx('ext.workshop.mcpUrl'));
         }
         final name = extArgString(a, 'name', allowEmpty: true);
         final rawHeaders = a['headers'];
@@ -141,19 +142,25 @@ class WorkshopChannel {
         final tool = extArgString(a, 'tool');
         final servers = await _mcp.load();
         final server = servers.where((s) => s.id == serverId).firstOrNull;
-        if (server == null) throw ArgumentError('没有这台 MCP 服务器：$serverId');
+        if (server == null) {
+          throw ArgumentError(etx('ext.workshop.mcpMissing', [serverId]));
+        }
         final rawArgs = a['arguments'];
         final arguments = rawArgs is Map
             ? rawArgs.map((k, v) => MapEntry('$k', v))
             : <String, dynamic>{};
         // 调外部工具是真副作用（可能改远端数据）：默认逐次确认
         final granted = await approve(
-          title: '调用 MCP 工具',
-          detail:
-              '服务器：${server.name}\n工具：$tool\n参数：\n'
-              '${const JsonEncoder.withIndent('  ').convert(arguments)}',
+          title: etx('ext.workshop.mcpCallTitle'),
+          detail: etx('ext.workshop.mcpCallDetail', [
+            server.name,
+            tool,
+            const JsonEncoder.withIndent('  ').convert(arguments),
+          ]),
         );
-        if (!granted) return {'denied': true, 'reason': '用户拒绝调用 MCP 工具'};
+        if (!granted) {
+          return {'denied': true, 'reason': etx('ext.workshop.mcpDenied')};
+        }
         final client = await _clientFor(server);
         return {'content': await client.callTool(tool, arguments)};
       case 'workshop.list':
@@ -167,9 +174,9 @@ class WorkshopChannel {
         };
 
       case 'workshop.create':
-        final name = '${a['name'] ?? '未命名拓展'}'.trim();
+        final name = '${a['name'] ?? etx('ext.workshop.unnamed')}'.trim();
         final draft = await workshop.create(
-          name: name.isEmpty ? '未命名拓展' : name,
+          name: name.isEmpty ? etx('ext.workshop.unnamed') : name,
         );
         return {...draft.toJson(), 'installed': false};
 
@@ -188,20 +195,28 @@ class WorkshopChannel {
       case 'workshop.deleteDraft':
         final id = extArgString(a, 'draftId');
         if (ExtensionStore.I.isBuiltin(id)) {
-          throw ArgumentError('内置拓展不能删除');
+          throw ArgumentError(etx('ext.workshop.builtinNoDelete'));
         }
         if (ExtensionStore.I.items.any((e) => e.id == id)) {
-          throw ArgumentError('「$id」已安装：先到「拓展」页卸载，再删除拓展');
+          throw ArgumentError(etx('ext.workshop.installedNoDelete', [id]));
         }
         final draft = await workshop.load(id);
-        if (draft == null) throw ArgumentError('拓展不存在或 ext.json 已损坏');
+        if (draft == null) {
+          throw ArgumentError(etx('ext.workshop.missingManifest'));
+        }
         // 删草稿只可能来自用户点按钮，不属于 Agent 的「完全访问」范围，始终确认
         final ok = await confirm(
-          title: '删除拓展「${draft.manifest.name}」',
-          detail: '整个拓展目录（含文件与全部对话记录）会被删除，不可恢复。',
+          title: etx('ext.workshop.deleteTitle', [draft.manifest.name]),
+          detail: etx('ext.workshop.deleteDetail'),
           danger: true,
         );
-        if (!ok) return {'ok': false, 'denied': true, 'reason': '用户拒绝删除拓展'};
+        if (!ok) {
+          return {
+            'ok': false,
+            'denied': true,
+            'reason': etx('ext.workshop.deleteDenied'),
+          };
+        }
         await workshop.deleteDraft(id);
         return {'ok': true};
 
@@ -228,10 +243,19 @@ class WorkshopChannel {
         final expectedVersion = a['expectedVersion'] as String?;
         await workshop.ensureWritable(id, path, expectedVersion);
         final ok = await approve(
-          title: '写入 $path',
-          detail: '${content.length} 字符\n\n${extPreviewText(content)}',
+          title: etx('ext.workshop.writeTitle', [path]),
+          detail: etx('ext.workshop.contentDetail', [
+            content.length,
+            extPreviewText(content),
+          ]),
         );
-        if (!ok) return {'ok': false, 'denied': true, 'reason': '用户拒绝写入'};
+        if (!ok) {
+          return {
+            'ok': false,
+            'denied': true,
+            'reason': etx('ext.workshop.writeDenied'),
+          };
+        }
         final version = await workshop.writeFile(
           id,
           path,
@@ -246,11 +270,17 @@ class WorkshopChannel {
         final expectedVersion = a['expectedVersion'] as String?;
         await workshop.ensureDeletable(id, path, expectedVersion);
         final ok = await approve(
-          title: '删除 $path',
-          detail: '这个文件会从拓展里删掉。',
+          title: etx('ext.workshop.removeTitle', [path]),
+          detail: etx('ext.workshop.removeDetail'),
           danger: true,
         );
-        if (!ok) return {'ok': false, 'denied': true, 'reason': '用户拒绝删除'};
+        if (!ok) {
+          return {
+            'ok': false,
+            'denied': true,
+            'reason': etx('ext.workshop.removeDenied'),
+          };
+        }
         await workshop.deleteFile(id, path, expectedVersion: expectedVersion);
         return {'ok': true};
 
@@ -265,7 +295,7 @@ class WorkshopChannel {
       case 'workshop.session.create':
         final created = await workshop.createConversation(
           extArgString(a, 'draftId'),
-          title: '${a['title'] ?? '新对话'}',
+          title: '${a['title'] ?? etx('ext.workshop.conversation.newTitle')}',
         );
         return created.toJson();
 
@@ -284,11 +314,17 @@ class WorkshopChannel {
         final conversationId = extArgString(a, 'conversationId');
         // 删对话同样只从界面触发，始终确认
         final ok = await confirm(
-          title: '删除这段对话',
-          detail: '只会删掉这段对话的记录，拓展文件和其它对话不受影响。',
+          title: etx('ext.workshop.conversationDeleteTitle'),
+          detail: etx('ext.workshop.conversationDeleteDetail'),
           danger: true,
         );
-        if (!ok) return {'ok': false, 'denied': true, 'reason': '用户拒绝删除对话'};
+        if (!ok) {
+          return {
+            'ok': false,
+            'denied': true,
+            'reason': etx('ext.workshop.conversationDeleteDenied'),
+          };
+        }
         await workshop.deleteConversation(draftId, conversationId);
         return {'ok': true};
 
@@ -333,10 +369,19 @@ class WorkshopChannel {
             ? a['content'] as String
             : '${a['content'] ?? ''}';
         final ok = await approve(
-          title: '安装技能「$name」',
-          detail: '${content.length} 字符\n\n${extPreviewText(content)}',
+          title: etx('ext.workshop.skillInstallTitle', [name]),
+          detail: etx('ext.workshop.contentDetail', [
+            content.length,
+            extPreviewText(content),
+          ]),
         );
-        if (!ok) return {'ok': false, 'denied': true, 'reason': '用户拒绝安装技能'};
+        if (!ok) {
+          return {
+            'ok': false,
+            'denied': true,
+            'reason': etx('ext.workshop.skillInstallDenied'),
+          };
+        }
         final skill = await workshop.installSkill(
           name: name,
           description: '${a['description'] ?? ''}',
@@ -348,11 +393,17 @@ class WorkshopChannel {
         final id = extArgString(a, 'id');
         final confirmFn = a['userInitiated'] == true ? confirm : approve;
         final ok = await confirmFn(
-          title: '删除技能',
-          detail: '删除后 Agent 不再能读取这条技能，拓展不受影响。',
+          title: etx('ext.workshop.skillDeleteTitle'),
+          detail: etx('ext.workshop.skillDeleteDetail'),
           danger: true,
         );
-        if (!ok) return {'ok': false, 'denied': true, 'reason': '用户拒绝删除技能'};
+        if (!ok) {
+          return {
+            'ok': false,
+            'denied': true,
+            'reason': etx('ext.workshop.skillDeleteDenied'),
+          };
+        }
         await workshop.deleteSkill(id);
         return {'ok': true};
 
@@ -361,10 +412,8 @@ class WorkshopChannel {
         if (enabled && !fullAccess) {
           // 这是个危险开关：即使已经开了完全访问，也要走原始确认框，不能被自己跳过
           final ok = await confirm(
-            title: '开启完全访问模式',
-            detail:
-                '开启后，Agent 写入 / 删除文件、安装拓展和技能将不再逐次弹确认。\n'
-                '只在你完全信任当前任务时使用；随时可以在工坊顶部关掉。',
+            title: etx('ext.workshop.fullAccessTitle'),
+            detail: etx('ext.workshop.fullAccessDetail'),
             danger: true,
           );
           if (!ok) return {'ok': false, 'denied': true};
@@ -378,27 +427,40 @@ class WorkshopChannel {
 
       case 'workshop.install':
         final draft = await workshop.load(extArgString(a, 'draftId'));
-        if (draft == null) throw ArgumentError('拓展不存在或 ext.json 已损坏');
+        if (draft == null) {
+          throw ArgumentError(etx('ext.workshop.missingManifest'));
+        }
         if (ExtensionStore.I.isBuiltin(draft.id)) {
-          throw ArgumentError('这是内置拓展的 id，换一个 id 再安装');
+          throw ArgumentError(etx('ext.workshop.builtinIdTaken'));
         }
         final problems = await workshop.validate(draft.id);
         if (problems.isNotEmpty) throw FormatException(problems.join('\n'));
         final ok = await approve(
-          title: '安装「${draft.manifest.name}」',
-          detail:
-              '会把当前拓展复制并加入「拓展」列表。\n'
-              'id：${draft.id}\nversion：${draft.manifest.version}\n'
-              'permissions：${draft.manifest.permissions.isEmpty ? '无' : draft.manifest.permissions.join(', ')}',
+          title: etx('ext.workshop.installTitle', [draft.manifest.name]),
+          detail: etx('ext.workshop.installDetail', [
+            draft.id,
+            draft.manifest.version,
+            draft.manifest.permissions.isEmpty
+                ? etx('common.none')
+                : draft.manifest.permissions.join(', '),
+          ]),
           danger: true,
         );
-        if (!ok) return {'ok': false, 'denied': true, 'reason': '用户拒绝安装'};
+        if (!ok) {
+          return {
+            'ok': false,
+            'denied': true,
+            'reason': etx('ext.workshop.installDenied'),
+          };
+        }
         final item = await workshop.install(draft.id);
         return {'ok': true, 'id': item.id, 'name': item.name};
 
       case 'workshop.publish':
         final draft = await workshop.load(extArgString(a, 'draftId'));
-        if (draft == null) throw ArgumentError('拓展不存在或 ext.json 已损坏');
+        if (draft == null) {
+          throw ArgumentError(etx('ext.workshop.missingManifest'));
+        }
         final problems = await workshop.validate(draft.id);
         if (problems.isNotEmpty) throw FormatException(problems.join('\n'));
         if (context.mounted) {
@@ -411,7 +473,7 @@ class WorkshopChannel {
         return {'ok': true};
 
       default:
-        throw ArgumentError('未知工坊接口：$method');
+        throw ArgumentError(etx('ext.workshop.unknownMethod', [method]));
     }
   }
 
@@ -454,14 +516,18 @@ class WorkshopChannel {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(etx('common.cancel')),
           ),
           FilledButton(
             style: danger
                 ? FilledButton.styleFrom(backgroundColor: SemColors.danger)
                 : null,
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(danger ? '确认执行' : '写入'),
+            child: Text(
+              danger
+                  ? etx('ext.workshop.confirmRun')
+                  : etx('ext.workshop.writeAction'),
+            ),
           ),
         ],
       ),

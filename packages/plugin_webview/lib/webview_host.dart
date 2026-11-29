@@ -7,6 +7,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'webview_text.dart';
+
 /// 内核实现的可编程网页视图（[WebViewHost]）：把控制器交给调用方。
 /// 与整页浏览器 [WebViewPage] 分工：那个是「看网页」，这个供注入脚本、改写页面、收网页消息的场景，
 /// 界面与交互不掺和（页面自己排 AppBar / 面板）。
@@ -18,37 +20,42 @@ class KernelWebViewHost implements WebViewHost {
     String proxy = '',
     required void Function(WebViewHost host, String message) onMessage,
     required void Function(WebViewHost host) onPageReady,
-  })  : _url = url,
-        _cookies = cookies,
-        _proxy = proxy {
+  }) : _url = url,
+       _cookies = cookies,
+       _proxy = proxy {
     _ctrl = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..addJavaScriptChannel(channel, onMessageReceived: (m) => onMessage(this, m.message))
-      ..setNavigationDelegate(NavigationDelegate(
-        onProgress: (p) {
-          if (_disposed) return;
-          _progress.value = p / 100;
-        },
-        onUrlChange: (change) {
-          final u = change.url;
-          if (u == null || u.isEmpty || u == 'about:blank') return;
-          _url = u;
-          _error.value = null;
-        },
-        // 每次主文档加载完成都回调：换页后调用方要重新注入脚本。
-        onPageFinished: (_) {
-          if (_disposed) return;
-          _progress.value = 0;
-          _error.value = null;
-          onPageReady(this);
-        },
-        onWebResourceError: (e) {
-          // 子资源（图片 / 字体）失败不打扰，只有主文档失败才算这页挂了。
-          if (_disposed || !(e.isForMainFrame ?? false)) return;
-          _progress.value = 0;
-          _error.value = e.description;
-        },
-      ));
+      ..addJavaScriptChannel(
+        channel,
+        onMessageReceived: (m) => onMessage(this, m.message),
+      )
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (p) {
+            if (_disposed) return;
+            _progress.value = p / 100;
+          },
+          onUrlChange: (change) {
+            final u = change.url;
+            if (u == null || u.isEmpty || u == 'about:blank') return;
+            _url = u;
+            _error.value = null;
+          },
+          // 每次主文档加载完成都回调：换页后调用方要重新注入脚本。
+          onPageFinished: (_) {
+            if (_disposed) return;
+            _progress.value = 0;
+            _error.value = null;
+            onPageReady(this);
+          },
+          onWebResourceError: (e) {
+            // 子资源（图片 / 字体）失败不打扰，只有主文档失败才算这页挂了。
+            if (_disposed || !(e.isForMainFrame ?? false)) return;
+            _progress.value = 0;
+            _error.value = e.description;
+          },
+        ),
+      );
     if (url.trim().isNotEmpty) unawaited(_boot(url));
   }
 
@@ -94,7 +101,7 @@ class KernelWebViewHost implements WebViewHost {
     if (_disposed) return;
     final uri = Uri.tryParse(url.trim());
     if (uri == null || !uri.hasScheme) {
-      _error.value = '网址格式不对：$url';
+      _error.value = wv('page.badUrl', [url]);
       return;
     }
     _url = url;
@@ -112,7 +119,9 @@ class KernelWebViewHost implements WebViewHost {
   Future<void> _applyProxy() async {
     if (_proxy.isEmpty) return;
     try {
-      final ok = await _proxyChannel.invokeMethod<bool>('setProxy', {'url': _proxy});
+      final ok = await _proxyChannel.invokeMethod<bool>('setProxy', {
+        'url': _proxy,
+      });
       if (ok != true) debugPrint('[WebViewHost] 当前内核不支持网页代理，按直连处理');
     } catch (e) {
       // iOS / 桌面端没有这条通道：保持直连，页面自己会给出加载失败。
@@ -128,12 +137,14 @@ class KernelWebViewHost implements WebViewHost {
     final manager = WebViewCookieManager();
     for (final entry in _cookies.entries) {
       try {
-        await manager.setCookie(WebViewCookie(
-          name: entry.key,
-          value: entry.value,
-          domain: uri.host,
-          path: '/',
-        ));
+        await manager.setCookie(
+          WebViewCookie(
+            name: entry.key,
+            value: entry.value,
+            domain: uri.host,
+            path: '/',
+          ),
+        );
       } catch (e) {
         debugPrint('[WebViewHost] 写 Cookie 失败 ${entry.key}：$e');
       }

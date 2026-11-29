@@ -3,6 +3,7 @@
 /// 协议移植自 zfn_api（openschoolcn/zfn_api），并放宽了属性顺序 / HTML 实体 / 字段缺失的假设。
 library;
 
+import '../core_text.dart';
 import '../json_num.dart';
 
 /// 学业情况首页（相对 `jwxtBase`）。
@@ -10,10 +11,12 @@ const String academicIndexPath =
     '/xsxy/xsxyqk_cxXsxyqkIndex.html?gnmkdm=N105515&layout=default';
 
 /// 学业情况节点课程明细（相对 `jwxtBase`）：POST 表单 `xfyqjd_id`，返回 JSON 数组。
-const String academicCoursesPath = '/xsxy/xsxyqk_cxJxzxjhxfyqKcxx.html?gnmkdm=N105515';
+const String academicCoursesPath =
+    '/xsxy/xsxyqk_cxJxzxjhxfyqKcxx.html?gnmkdm=N105515';
 
 /// 「非课程信息」节点的明细接口（页面 JS 里 `jdkcsx != '1'` 的节点，如通识类 / 实践环节）。
-const String academicNonCoursePath = '/xsxy/xsxyqk_cxJxzxjhxfyqFKcxx.html?gnmkdm=N105515';
+const String academicNonCoursePath =
+    '/xsxy/xsxyqk_cxJxzxjhxfyqFKcxx.html?gnmkdm=N105515';
 
 /// 解析学业情况首页 HTML，返回 login / error / sid / params / statistics / categories；
 /// 解析不出来时返回空字段而不抛异常，调用方据此给「页面可能改版」的诊断。
@@ -45,7 +48,10 @@ Map<String, dynamic> parseAcademicIndex(String html) {
 /// 解析某个培养方案节点的课程明细 JSON，把大写字段归一成短字段。
 ///
 /// [sid] 用来把「建议修读学年」换算成「大二上」这类标签（取学号前 2 位作入学年，留级/入伍会不准）。
-List<Map<String, dynamic>> parseAcademicCourses(dynamic json, {String sid = ''}) {
+List<Map<String, dynamic>> parseAcademicCourses(
+  dynamic json, {
+  String sid = '',
+}) {
   final items = _itemsOf(json);
   if (items.isEmpty) return const [];
   return [
@@ -83,7 +89,11 @@ Map<String, dynamic> _courseOf(Map raw, String sid) {
 }
 
 /// 修读状态码 → 人话（正方 N105515 页面 `getXdzt()` 的 i18n 映射）。
-String _statusText(String code) => const {
+///
+/// ⚠️ 这些字面值是**协议值**：plugin_academic 按「未修 / 在修 / 已修」给标签配色，
+/// 所以这里保持正方原文（不搬文案表），否则配色匹配会全部落到中性灰。
+String _statusText(String code) =>
+    const {
       '1': '在修',
       '2': '未过',
       '3': '未修',
@@ -99,7 +109,11 @@ String _statusText(String code) => const {
     '';
 
 /// 建议修读学期 → 「大二上」这类标签；算不出来返回空串（宁缺毋滥）。
-String prescribeTerm({required String sid, required String year, required String termCode}) {
+String prescribeTerm({
+  required String sid,
+  required String year,
+  required String termCode,
+}) {
   if (sid.length < 2 || year.length < 4) return '';
   final enterYear = int.tryParse(sid.substring(0, 2));
   final planYear = int.tryParse(year.substring(year.length - 2));
@@ -107,17 +121,12 @@ String prescribeTerm({required String sid, required String year, required String
   final diff = planYear - enterYear;
   if (diff < 0 || diff > 3) return '';
   final t = termCode.trim();
-  final half = t.contains('一')
-      ? '上'
-      : t.contains('二')
-          ? '下'
-          : t == '1'
-              ? '上'
-              : t == '2'
-                  ? '下'
-                  : '';
-  if (half.isEmpty) return '';
-  return const ['大一', '大二', '大三', '大四'][diff] + half;
+  // 学期码的写法：'一' / '二' 是学校原文，'1' / '2' 是编码值——都是协议值，保持字面量。
+  final first = t.contains('一') || t == '1';
+  final second = t.contains('二') || t == '2';
+  if (!first && !second) return '';
+  // 「大二上」这类标签给用户看：按学年序号 + 上/下半学期查文案表。
+  return coreT('timetable.semester.s${diff * 2 + (first ? 1 : 2)}');
 }
 
 /// `div#alertBox` 里的整体统计：先压成「无空白无标点」文本再匹配，缺字段留 null 不编造 0。
@@ -173,12 +182,15 @@ Map<String, dynamic> _parseStatistics(String html) {
   }
 
   // 计划外：计划外（课程）通过 N 门 [未通过 N 门]
-  final unplaned = RegExp(r'计划外[^计]{0,8}?通过(\d+)门未通过(\d+)门').firstMatch(flat) ??
+  final unplaned =
+      RegExp(r'计划外[^计]{0,8}?通过(\d+)门未通过(\d+)门').firstMatch(flat) ??
       RegExp(r'计划外[^计]{0,8}?通过(\d+)门').firstMatch(flat);
   if (unplaned != null) {
     out['unplaned'] = {
       'passed': int.tryParse(unplaned.group(1) ?? ''),
-      'failed': unplaned.groupCount >= 2 ? int.tryParse(unplaned.group(2) ?? '') : null,
+      'failed': unplaned.groupCount >= 2
+          ? int.tryParse(unplaned.group(2) ?? '')
+          : null,
     };
   }
   return out;
@@ -195,12 +207,14 @@ String _alertBox(String html) {
 
 /// 学号：`<input id="xh_id" value="..."/>`（属性顺序不固定）。
 String _parseStudentId(String html) {
-  final tag = RegExp(r'<input\b[^>]*\bid\s*=\s*["\x27]xh_id["\x27][^>]*>',
-          caseSensitive: false)
-      .firstMatch(html)
-      ?.group(0);
+  final tag = RegExp(
+    r'<input\b[^>]*\bid\s*=\s*["\x27]xh_id["\x27][^>]*>',
+    caseSensitive: false,
+  ).firstMatch(html)?.group(0);
   if (tag != null) {
-    final v = RegExp(r'''\bvalue\s*=\s*["']([^"']*)["']''').firstMatch(tag)?.group(1);
+    final v = RegExp(
+      r'''\bvalue\s*=\s*["']([^"']*)["']''',
+    ).firstMatch(tag)?.group(1);
     if (v != null && v.trim().isNotEmpty) return v.trim();
   }
   final rev = RegExp(
@@ -251,7 +265,9 @@ String? _hiddenInputValue(String html, String id) {
     caseSensitive: false,
   ).firstMatch(html)?.group(0);
   if (tag != null) {
-    final v = RegExp(r'''\bvalue\s*=\s*["']([^"']*)["']''').firstMatch(tag)?.group(1);
+    final v = RegExp(
+      r'''\bvalue\s*=\s*["']([^"']*)["']''',
+    ).firstMatch(tag)?.group(1);
     if (v != null) return v;
   }
   final rev = RegExp(
@@ -378,7 +394,10 @@ List<Map<String, dynamic>> _parseStaticCategories(String html) {
 Map<String, dynamic>? _categoryOf(String ctx, String id) {
   final required = _lastNum(ctx, RegExp(r'要求学分\s*[:：]?\s*(\d+(?:\.\d+)?)'));
   if (required == null) return null;
-  final earned = _lastNum(ctx, RegExp(r'(?:^|[^未])获得学分\s*[:：]?\s*(\d+(?:\.\d+)?)'));
+  final earned = _lastNum(
+    ctx,
+    RegExp(r'(?:^|[^未])获得学分\s*[:：]?\s*(\d+(?:\.\d+)?)'),
+  );
   final missed = _lastNum(ctx, RegExp(r'未获得学分\s*[:：]?\s*(\d+(?:\.\d+)?)'));
   final name = _categoryName(ctx);
   if (name.isEmpty || name.length > 24) return null;
@@ -409,10 +428,9 @@ String _categoryName(String ctx) {
   if (name.isNotEmpty && name.length <= 24) return _cleanName(name);
 
   // 兜底：去标签后从尾部回溯，跳过数字/学分标签，最多拼 4 个词。
-  final tokens = _htmlToText(prefix)
-      .split(RegExp(r'\s+'))
-      .where((t) => t.isNotEmpty)
-      .toList();
+  final tokens = _htmlToText(
+    prefix,
+  ).split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
   final kept = <String>[];
   for (final t in tokens.reversed) {
     if (RegExp(r'^[\d.：:％%]+$').hasMatch(t)) break;
@@ -437,7 +455,9 @@ num? _lastNum(String text, RegExp re) {
 }
 
 bool _looksLikeLoginPage(String html) {
-  if (html.contains('login_slogin') || html.contains('login_getPublicKey')) return true;
+  if (html.contains('login_slogin') || html.contains('login_getPublicKey')) {
+    return true;
+  }
   // 正方登录页骨架：<h5>用户登录</h5>
   return RegExp(r'<h5[^>]*>\s*用户登录\s*</h5>').hasMatch(html);
 }

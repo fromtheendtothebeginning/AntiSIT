@@ -2,6 +2,7 @@ import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 
 import 'market_view.dart';
+import '../ext_text.dart';
 
 /// 插件市场独立页：从「添加拓展」里的「插件市场」进来。
 class MarketPage extends StatelessWidget {
@@ -22,15 +23,18 @@ class MarketPage extends StatelessWidget {
         final topInset = glassTopInset(context);
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
-          appBar: glassAppBar(context, title: const Text('插件市场')),
+          appBar: glassAppBar(
+            context,
+            title: Text(etx('ext.market.page.title')),
+          ),
           // 列表顶部留白放进滚动内容里：内容从顶栏下方开始，滚动时穿过顶栏
           body: GlassFadedBody(
             barHeight: topInset,
             child: MarketView(
-            onInstalled: onInstalled,
-            focusId: focusId,
-            topPadding: topInset,
-          ),
+              onInstalled: onInstalled,
+              focusId: focusId,
+              topPadding: topInset,
+            ),
           ),
         );
       },

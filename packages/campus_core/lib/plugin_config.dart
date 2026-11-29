@@ -25,13 +25,16 @@ class PluginConfig {
   static final Map<String, Future<void>> _loading = {};
 
   /// 读一个插件的配置（重复调用不重复读盘）。
-  static Future<void> load(String package) {
+  ///
+  /// [quiet] = true 时读失败不打印（启动期批量预加载用：没带配置表的包本来就会
+  /// 落到这条分支，逐个 print 只是噪声）。
+  static Future<void> load(String package, {bool quiet = false}) {
     final running = _loading[package];
     if (running != null) return running;
-    return _loading[package] = _loadOnce(package);
+    return _loading[package] = _loadOnce(package, quiet);
   }
 
-  static Future<void> _loadOnce(String package) async {
+  static Future<void> _loadOnce(String package, bool quiet) async {
     try {
       final text = await rootBundle.loadString(
         'packages/$package/assets/config.json',
@@ -39,7 +42,7 @@ class PluginConfig {
       final raw = jsonDecode(text);
       _tables[package] = _flatten(raw, '');
     } catch (e) {
-      debugPrint('[config] $package/config.json 读取失败：$e');
+      if (!quiet) debugPrint('[config] $package/config.json 读取失败：$e');
       _tables.putIfAbsent(package, () => {});
     }
   }

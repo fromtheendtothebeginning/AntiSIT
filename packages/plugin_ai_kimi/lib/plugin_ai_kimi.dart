@@ -1,5 +1,7 @@
 import 'package:campus_core/campus_core.dart';
 
+import 'kimi_text.dart';
+
 /// AI 提供商插件：Kimi（月之暗面）。
 class KimiProvider extends AiProviderPlugin {
   const KimiProvider();
@@ -9,9 +11,9 @@ class KimiProvider extends AiProviderPlugin {
   @override
   String get id => pluginId;
   @override
-  String get label => 'Kimi（月之暗面）';
+  String get label => km('plugin.label');
   @override
-  String get description => '月之暗面官方';
+  String get description => km('plugin.description');
   @override
   String get baseUrl => 'https://api.moonshot.cn/v1';
   @override
@@ -22,7 +24,7 @@ class KimiProvider extends AiProviderPlugin {
   @override
   String get docs => 'https://platform.moonshot.cn/console/api-keys';
   @override
-  String get applyLabel => '申请 API Key';
+  String get applyLabel => km('plugin.apply');
   @override
   String get logo => 'packages/plugin_ai_kimi/assets/kimi.svg';
 

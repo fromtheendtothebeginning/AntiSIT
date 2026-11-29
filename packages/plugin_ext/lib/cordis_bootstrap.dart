@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:campus_core/campus_core.dart';
+
 import 'extension_item.dart';
+import 'ext_text.dart';
 
 /// 生成页面引导脚本：注册宿主服务、接管下载与页面栈、加载拓展的 main.js。
 String buildCordisBootstrap({
@@ -9,21 +12,38 @@ String buildCordisBootstrap({
   required String css,
   required String appVersion,
 }) {
-    // 代码走 base64：不跟 <script> / JSON 转义打架，也不把源码直接摊在 HTML 里。
-    final code = base64Encode(utf8.encode(mainJs));
-    final style = base64Encode(utf8.encode(css));
-    final meta = jsonEncode({
-      'id': item.id,
-      'name': item.name,
-      'permissions': item.permissions,
-      'appVersion': appVersion,
-      'fromMarket': item.fromMarket,
-      // 网络 / 下载钩子按「权限门是否生效」判断：扫码与压缩包导入的包同样受限
-      'gated': item.gated,
-    });
-    return '''
+  // 代码走 base64：不跟 <script> / JSON 转义打架，也不把源码直接摊在 HTML 里。
+  final code = base64Encode(utf8.encode(mainJs));
+  final style = base64Encode(utf8.encode(css));
+  // 页面里的提示语也随包走：注入成一份 JSON，脚本按 key 取，不在 JS 里硬写中文。
+  final ui = jsonEncode({
+    'startFailed': etx('ext.open.startFailed'),
+    'download': etx('ext.open.download'),
+    'downloadUnreadable': etx('ext.open.downloadUnreadable'),
+    'downloadTooBig': etx('ext.open.downloadTooBig'),
+    'downloadMaxBytes': PluginConfig.intOf(
+      'plugin_ext',
+      'limits.downloadMaxBytes',
+      8 * 1024 * 1024,
+    ),
+    'saved': etx('ext.open.saved'),
+    'saveFailed': etx('ext.open.saveFailed'),
+    'runtimeMissing': etx('ext.open.runtimeMissing'),
+    'pluginShape': etx('ext.open.pluginShape'),
+  });
+  final meta = jsonEncode({
+    'id': item.id,
+    'name': item.name,
+    'permissions': item.permissions,
+    'appVersion': appVersion,
+    'fromMarket': item.fromMarket,
+    // 网络 / 下载钩子按「权限门是否生效」判断：扫码与压缩包导入的包同样受限
+    'gated': item.gated,
+  });
+  return '''
 (function () {
   var META = $meta;
+  var UI = $ui;
   var MAIN_B64 = "$code";
   var CSS_B64 = "$style";
   var root = document.getElementById('root');
@@ -39,9 +59,12 @@ String buildCordisBootstrap({
     if (boot) boot.remove();
     var box = document.createElement('pre');
     box.className = 'antisit-error';
-    box.textContent = '拓展启动失败\\n\\n' + text;
+    box.textContent = UI.startFailed + '\\n\\n' + text;
     (root || document.body).appendChild(box);
     console.error('[Cordis]', e);
+  }
+  function fmt(s, a) {
+    return String(s).replace('{0}', a == null ? '' : a);
   }
   function call(method, args) { return window.antiSIT.call(method, args); }
 
@@ -106,14 +129,14 @@ String buildCordisBootstrap({
       var isBlob = href.indexOf('blob:') === 0;
       if (!isBlob && href.indexOf('data:') !== 0) return;
       e.preventDefault();
-      var name = link.getAttribute('download') || '下载';
+      var name = link.getAttribute('download') || UI.download;
       var blob = isBlob ? BLOBS[href] : dataUrlBlob(href);
       if (!blob) {
-        window.AntiUI.toast('无法读取下载内容');
+        window.AntiUI.toast(UI.downloadUnreadable);
         return;
       }
-      if (blob.size > 8 * 1024 * 1024) {
-        window.AntiUI.toast('文件太大（最多 8 MB），请改用其他方式导出');
+      if (blob.size > UI.downloadMaxBytes) {
+        window.AntiUI.toast(fmt(UI.downloadTooBig, Math.round(UI.downloadMaxBytes / 1048576)));
         return;
       }
       new Promise(function (ok, fail) {
@@ -129,11 +152,11 @@ String buildCordisBootstrap({
         if (fileName.indexOf('.') < 0 && EXT[data.mime]) fileName += EXT[data.mime];
         return call('files.save', { name: fileName, base64: data.b64, mime: data.mime })
           .then(function (saved) {
-            if (saved) window.AntiUI.toast('已保存 ' + fileName);
+            if (saved) window.AntiUI.toast(fmt(UI.saved, fileName));
           });
       }).catch(function (err) {
         console.warn('[Cordis] 下载失败', err);
-        window.AntiUI.toast('保存失败：' + (err && (err.message || err)));
+        window.AntiUI.toast(fmt(UI.saveFailed, err && (err.message || err)));
       });
     }, true);
   }
@@ -157,7 +180,7 @@ String buildCordisBootstrap({
 
   (async function () {
     try {
-      if (!window.Cordis) throw new Error('Cordis 运行时没有加载');
+      if (!window.Cordis) throw new Error(UI.runtimeMissing);
       var Context = window.Cordis.Context;
       var Service = window.Cordis.Service;
       var ctx = new Context();
@@ -536,7 +559,7 @@ String buildCordisBootstrap({
         var mod = await import(url);
         var plugin = mod.default || mod.plugin || mod;
         if (typeof plugin !== 'function' && !(plugin && typeof plugin.apply === 'function')) {
-          throw new Error('main.js 需要 export default 一个 Cordis 插件（函数或带 apply 的对象）');
+          throw new Error(UI.pluginShape);
         }
         await ctx.plugin(plugin);
       } finally {

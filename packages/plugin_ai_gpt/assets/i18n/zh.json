@@ -1,0 +1,7 @@
+{
+  "plugin": {
+    "label": "GPT",
+    "description": "OpenAI 官方",
+    "apply": "申请 API Key"
+  }
+}

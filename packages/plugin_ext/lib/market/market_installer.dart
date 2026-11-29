@@ -11,6 +11,7 @@ import 'ext_dependency_plan.dart';
 import 'market_entry.dart';
 import 'market_source.dart';
 import 'market_sources.dart';
+import '../ext_text.dart';
 
 /// 把市场里的条目装进本地清单：下载 → **校验 sha256** → 解压 → 入列。
 ///
@@ -94,20 +95,28 @@ class MarketInstaller {
     final app = await ExtensionItem.appVersionLoader();
     if (entry.needsNewerApp(app)) {
       throw StateError(
-        '「${entry.name}」需要 App ≥${entry.minAppVersion}，请先升级 App',
+        etx('ext.market.installer.needNewerApp', [
+          entry.name,
+          entry.minAppVersion,
+        ]),
       );
     }
     if (store.isBuiltin(entry.id)) {
-      throw StateError('「${entry.name}」的 id 与内置拓展冲突（${entry.id}），装不了');
+      throw StateError(
+        etx('ext.market.installer.builtinConflict', [entry.name, entry.id]),
+      );
     }
     final have = installed(entry.id);
     // 同一个 id 只能由一个源管：否则第三方源可以拿官方拓展的 id 把已装的内容顶掉
     if (have != null && have.sourceId != entry.sourceId) {
-      final from = have.sourceId.isEmpty ? '官方目录' : have.sourceId;
-      final to = entry.sourceId.isEmpty ? '官方目录' : entry.sourceId;
+      final from = have.sourceId.isEmpty
+          ? etx('ext.market.installer.officialSource')
+          : have.sourceId;
+      final to = entry.sourceId.isEmpty
+          ? etx('ext.market.installer.officialSource')
+          : entry.sourceId;
       throw StateError(
-        '这条拓展（${entry.id}）已经由「$from」装着了，'
-        '不能换到「$to」上装——要先卸载它',
+        etx('ext.market.installer.alreadyInstalled', [entry.id, from, to]),
       );
     }
 
@@ -129,12 +138,12 @@ class MarketInstaller {
     }
 
     if (entry.isLegacyBundle) {
-      throw StateError('这个拓展还是旧版网页格式（目录里没有 runtime: cordis），请等作者升级后再装');
+      throw StateError(etx('ext.market.installer.legacyRuntime'));
     }
     final bytes = await download(entry);
     final actual = sha256.convert(bytes).toString();
     if (actual != entry.sha256) {
-      throw StateError('下载到的内容和市场记录的不一致（可能被改过 / 没下完），已放弃安装');
+      throw StateError(etx('ext.market.installer.hashMismatch'));
     }
 
     final dir = await store.bundleDir(entry.id);
@@ -142,13 +151,13 @@ class MarketInstaller {
     try {
       bundle = extractBundle(bytes: bytes, dir: dir);
     } on FormatException catch (e) {
-      throw StateError('这个拓展包有问题：${e.message}');
+      throw StateError(etx('ext.market.install.packageBroken', [e.message]));
     } on FileSystemException catch (e) {
-      throw StateError('解压失败（${e.message}）');
+      throw StateError(etx('ext.market.install.unzipFailed', [e.message]));
     }
     if (bundle.manifest.id != entry.id) {
       throw StateError(
-        '拓展包里的 id（${bundle.manifest.id}）与市场记录（${entry.id}）不一致，已放弃安装',
+        etx('ext.market.installer.idMismatch', [bundle.manifest.id, entry.id]),
       );
     }
 

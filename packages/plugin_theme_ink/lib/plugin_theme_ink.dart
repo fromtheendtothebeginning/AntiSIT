@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'theme_ink_text.dart';
+
 /// 墨白极简：不透明卡面 + 细描边 + 墨色强调，去掉玻璃与光斑，字色对比最高。
 class InkTheme extends ThemePlugin {
   const InkTheme();
@@ -11,9 +13,9 @@ class InkTheme extends ThemePlugin {
   @override
   String get id => themeId;
   @override
-  String get name => '墨白极简';
+  String get name => '墨白极简'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description => '不透明卡面 + 细灰描边，去掉玻璃与光斑，字色对比最高';
+  String get description => ti('plugin.description');
 
   @override
   GlassPalette palette(Brightness brightness) =>

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'evaluate_model.dart';
+import 'evaluate_text.dart';
 
 /// 评教列表里的纯渲染部件：不碰网络、不碰设置，只吃数据。
 class EvaluateSummaryCard extends StatelessWidget {
@@ -26,11 +27,14 @@ class EvaluateSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text('本轮评教',
-                  style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: SemColors.textPrimary)),
+              Text(
+                eva('summary.title'),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: SemColors.textPrimary,
+                ),
+              ),
               const Spacer(),
               if (connectionLabel.isNotEmpty)
                 Capsule(connectionLabel, color: SemColors.accent),
@@ -40,27 +44,38 @@ class EvaluateSummaryCard extends StatelessWidget {
           Row(
             children: [
               BigStat(
-                  label: '未评',
-                  value: s.pending.toString(),
-                  color: s.pending > 0 ? SemColors.danger : SemColors.textPrimary),
-              const SizedBox(width: 20),
-              BigStat(label: '已保存', value: s.saved.toString(), color: SemColors.accent),
+                label: eva('status.pending'),
+                value: s.pending.toString(),
+                color: s.pending > 0 ? SemColors.danger : SemColors.textPrimary,
+              ),
               const SizedBox(width: 20),
               BigStat(
-                  label: '已提交',
-                  value: s.submitted.toString(),
-                  color: s.submitted > 0 ? SemColors.success : SemColors.textPrimary),
+                label: eva('status.saved'),
+                value: s.saved.toString(),
+                color: SemColors.accent,
+              ),
+              const SizedBox(width: 20),
+              BigStat(
+                label: eva('status.submitted'),
+                value: s.submitted.toString(),
+                color: s.submitted > 0
+                    ? SemColors.success
+                    : SemColors.textPrimary,
+              ),
             ],
           ),
           const SizedBox(height: 10),
           Text(
             s.allDone
-                ? '本轮已全部提交，感谢参与评教。'
+                ? eva('summary.allDone')
                 : (s.pending == 0
-                    ? '共 ${s.total} 门次；都已保存，点「全部提交」把保存的内容交上去。'
-                    : '共 ${s.total} 门次；点「全部打分」可以一次给所有老师同分并保存，'
-                        '点开每一条还能单独调。全部保存后才能「全部提交」。'),
-            style: TextStyle(fontSize: 11.5, height: 1.6, color: SemColors.textMuted),
+                      ? eva('summary.allSaved', [s.total])
+                      : eva('summary.normal', [s.total])),
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.6,
+              color: SemColors.textMuted,
+            ),
           ),
         ],
       ),
@@ -102,35 +117,53 @@ class EvaluateTargetCard extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: Text(t.course,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: SemColors.textPrimary)),
+                          child: Text(
+                            t.course,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: SemColors.textPrimary,
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 8),
                         Capsule(t.statusLabel, color: color),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text(t.teacher,
-                        style: TextStyle(fontSize: 13, color: SemColors.textSecondary)),
+                    Text(
+                      t.teacher,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: SemColors.textSecondary,
+                      ),
+                    ),
                     if (t.subtitle.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Text(t.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11, color: SemColors.textMuted)),
+                        child: Text(
+                          t.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: SemColors.textMuted,
+                          ),
+                        ),
                       ),
                     if (t.time.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Text(t.time,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11, color: SemColors.textMuted)),
+                        child: Text(
+                          t.time,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: SemColors.textMuted,
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -201,7 +234,7 @@ class EvaluateListView extends StatelessWidget {
                       child: FilledButton.tonalIcon(
                         onPressed: targets.isEmpty ? null : onFillAll,
                         icon: const Icon(Icons.bolt_outlined, size: 18),
-                        label: const Text('全部打分'),
+                        label: Text(eva('batch.fillAll')),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -210,11 +243,13 @@ class EvaluateListView extends StatelessWidget {
                         // 「全部提交」只管提交**已保存**的内容，没有另设分数的余地：
                         // 所以只有每一条都保存过（或已提交）时才亮起来
                         onPressed: canSubmitAll(targets) ? onSubmitAll : null,
-                        icon: Icon(canSubmitAll(targets)
-                            ? Icons.done_all_rounded
-                            : Icons.lock_outline_rounded,
-                            size: 18),
-                        label: const Text('全部提交'),
+                        icon: Icon(
+                          canSubmitAll(targets)
+                              ? Icons.done_all_rounded
+                              : Icons.lock_outline_rounded,
+                          size: 18,
+                        ),
+                        label: Text(eva('batch.submitAll')),
                       ),
                     ),
                   ],
@@ -223,9 +258,12 @@ class EvaluateListView extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                      '还有 ${notSavedCount(targets)} 条没保存：'
-                      '「全部提交」交的是已保存的内容，都保存好（可以点「全部打分」）之后按钮才会亮。',
-                      style: TextStyle(fontSize: 11.5, height: 1.6, color: SemColors.textMuted),
+                      eva('batch.hintNotSaved', [notSavedCount(targets)]),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.6,
+                        color: SemColors.textMuted,
+                      ),
                     ),
                   ),
               ],
@@ -234,14 +272,18 @@ class EvaluateListView extends StatelessWidget {
         for (var i = 0; i < targets.length; i++)
           EvaluateTargetCard(
             target: targets[i],
-            onTap: onTapTarget == null ? null : () => onTapTarget!(targets[i], i),
+            onTap: onTapTarget == null
+                ? null
+                : () => onTapTarget!(targets[i], i),
           ),
         if (targets.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 48),
-            child: Text('没有待评的教学班（本轮评教可能还没开始，或已全部完成）',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: SemColors.textMuted)),
+            child: Text(
+              eva('summary.empty'),
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: SemColors.textMuted),
+            ),
           ),
       ],
     );

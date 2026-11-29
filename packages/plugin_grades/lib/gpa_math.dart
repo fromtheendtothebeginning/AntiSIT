@@ -5,6 +5,8 @@ library;
 
 import 'package:campus_core/campus_core.dart';
 
+import 'grades_text.dart';
+
 /// 一门课在计算器里的唯一键：同名课可能跨学期重修，光用课程名会串。
 String courseKeyOf(Map<String, dynamic> g) => [
   '${g['kcmc'] ?? ''}'.trim(),
@@ -27,7 +29,7 @@ String termLabelOf(Map<String, dynamic> g) {
   final xn = '${g['xnmmc'] ?? ''}'.trim();
   final xq = '${g['xqmmc'] ?? ''}'.trim();
   final parts = [xn, xq].where((s) => s.isNotEmpty && s != 'null').toList();
-  return parts.isEmpty ? '未知学期' : parts.join(' · ');
+  return parts.isEmpty ? gr('gpa.unknownTerm') : parts.join(' · ');
 }
 
 /// 可选类别（去重、按出现顺序；空类别不参与筛选）。

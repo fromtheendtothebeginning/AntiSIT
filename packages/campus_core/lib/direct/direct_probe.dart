@@ -3,6 +3,7 @@ library;
 
 import '../api_error.dart';
 import '../app_state.dart';
+import '../core_text.dart';
 import 'epay.dart';
 import 'jwxt.dart';
 import 'xg.dart';
@@ -14,44 +15,57 @@ typedef ProbeResult = ({String name, bool ok, String detail});
 Future<List<ProbeResult>> testDirectConnection() async {
   final s = AppState.I.school;
   final out = <ProbeResult>[];
-  out.add(await _probe('教务系统', () async {
-    final c = JwxtClient(s.jwxtBase,
-        aesKey: s.dektAesKey, allowSelfSigned: s.allowSelfSigned);
-    try {
-      final r = await c.probe();
-      return r;
-    } finally {
-      c.dispose();
-    }
-  }));
-  out.add(await _probe('学工系统', () async {
-    final c = XgClient(
-      authBase: s.authBase,
-      xgBase: s.xgBase,
-      allowSelfSigned: s.allowSelfSigned,
-    );
-    try {
-      final r = await c.probe();
-      return r;
-    } finally {
-      c.dispose();
-    }
-  }));
-  out.add(await _probe('校园卡', () async {
-    final c = EpayClient(s.ecardBase, allowSelfSigned: s.allowSelfSigned);
-    try {
-      return await c.probe();
-    } finally {
-      c.dispose();
-    }
-  }));
+  out.add(
+    await _probe(coreT('connect.school.jwxt'), () async {
+      final c = JwxtClient(
+        s.jwxtBase,
+        aesKey: s.dektAesKey,
+        allowSelfSigned: s.allowSelfSigned,
+      );
+      try {
+        final r = await c.probe();
+        return r;
+      } finally {
+        c.dispose();
+      }
+    }),
+  );
+  out.add(
+    await _probe(coreT('connect.school.xg'), () async {
+      final c = XgClient(
+        authBase: s.authBase,
+        xgBase: s.xgBase,
+        allowSelfSigned: s.allowSelfSigned,
+      );
+      try {
+        final r = await c.probe();
+        return r;
+      } finally {
+        c.dispose();
+      }
+    }),
+  );
+  out.add(
+    await _probe(coreT('connect.school.ecard'), () async {
+      final c = EpayClient(s.ecardBase, allowSelfSigned: s.allowSelfSigned);
+      try {
+        return await c.probe();
+      } finally {
+        c.dispose();
+      }
+    }),
+  );
   return out;
 }
 
 Future<ProbeResult> _probe(String name, Future<String?> Function() run) async {
   try {
     final detail = await run();
-    return (name: name, ok: true, detail: detail ?? '可达');
+    return (
+      name: name,
+      ok: true,
+      detail: detail ?? coreT('campus.probe.reachable'),
+    );
   } on ApiError catch (e) {
     return (name: name, ok: false, detail: e.message);
   } catch (e) {

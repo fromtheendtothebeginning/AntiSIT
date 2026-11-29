@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 import 'electricity_page.dart';
+import 'electricity_text.dart';
 
 /// 宿舍电费：查余额、充值、历史余额曲线。
 class ElectricityPlugin extends FeaturePlugin {
@@ -12,9 +13,9 @@ class ElectricityPlugin extends FeaturePlugin {
   @override
   String get id => pluginId;
   @override
-  String get name => '宿舍电费';
+  String get name => '宿舍电费'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description => '查余额、充值、看历史余额曲线';
+  String get description => el('plugin.description');
   @override
   List<String> get dependencies => const [PluginIds.network, PluginIds.tools];
 
@@ -23,21 +24,29 @@ class ElectricityPlugin extends FeaturePlugin {
   List<String> get optionalDependencies => const [PluginIds.risk];
 
   @override
+  Future<void> init() async {
+    await Future.wait([
+      PluginI18n.load(kElectricityTextId),
+      PluginConfig.load('plugin_electricity'),
+    ]);
+  }
+
+  @override
   List<PluginTool> tools(PluginRegistry registry) => [
-        PluginTool(
-          icon: Icons.bolt_outlined,
-          color: Colors.amber.shade700,
-          title: '宿舍电费',
-          subtitle: _subtitle,
-          open: () => const ElectricityPage(),
-        ),
-      ];
+    PluginTool(
+      icon: Icons.bolt_outlined,
+      color: Colors.amber.shade700,
+      title: el('plugin.name'),
+      subtitle: _subtitle,
+      open: () => const ElectricityPage(),
+    ),
+  ];
 
   /// 卡面副标题：有上次查询结果就显示余额。
   static String _subtitle() {
     final e = ToolCache.electricity;
-    if (e == null) return '余额查询与充值';
-    return '余额 ¥${e.balance}';
+    if (e == null) return el('plugin.balance');
+    return el('plugin.balanceValue', [e.balance]);
   }
 
   /// 卡面速览与二级页共用同一份数据：落盘后进页面先显示上次余额。

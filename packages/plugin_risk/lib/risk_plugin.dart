@@ -30,6 +30,12 @@ class RiskPlugin extends FeaturePlugin {
   @override
   int get settingsOrder => 90;
 
+  /// 启动时读随包走的文案表（含条款正文）。
+  @override
+  Future<void> init() async {
+    await PluginI18n.load(kRiskTextId);
+  }
+
   @override
   List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) => [
         ListTile(

@@ -4,6 +4,8 @@ import 'package:campus_core/campus_core.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'backup_text.dart';
+
 /// 本机数据备份 / 恢复：只备份可重建不了的用户数据（课表、学期与作息、设置、学校档案、插件偏好）。
 /// 不含账号密码、登录 token、直连 Cookie、AI Key（在 SecureStore，不该随明文 JSON 泄露）。
 /// 拓展及其数据也不备份：它们含下载的文件，只恢复偏好会留下指向不存在文件的坏条目。
@@ -14,7 +16,11 @@ class BackupService {
   static const version = 1;
 
   /// 导入文件大小上限：正常备份只有几百 KB，超过这个量级基本是选错文件。
-  static const maxBytes = 20 * 1024 * 1024;
+  /// 数值在 `assets/config.json` 的 `maxImportMb` 里（PluginConfig 读）。
+  static int get maxImportMb =>
+      PluginConfig.intOf('plugin_backup', 'maxImportMb', 20);
+
+  static int get maxBytes => maxImportMb * 1024 * 1024;
 
   static const _excludedExact = <String>{
     // 敏感：理论上已迁到 SecureStore，旧版本可能还在 prefs 里。
@@ -66,12 +72,12 @@ class BackupService {
       'version': version,
       'exportedAt': DateTime.now().toIso8601String(),
       'appVersion': appVersion,
-      'excluded': const [
-        '账号密码 / 登录 token / 直连 Cookie / AI Key',
-        '工具页缓存（成绩、活动、电费等，可重新拉取）',
-        '拓展（插件市场安装的网页拓展）及其数据',
-        '课表自定义背景图路径（图片文件本身不备份）',
-        '更新检查已忽略版本等临时状态',
+      'excluded': [
+        bk('export.excluded.credentials'),
+        bk('export.excluded.cache'),
+        bk('export.excluded.extensions'),
+        bk('export.excluded.background'),
+        bk('export.excluded.temp'),
       ],
       'prefs': prefs,
     };
@@ -89,27 +95,27 @@ class BackupService {
   static BackupPreview parse(String raw) {
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('备份文件不是 JSON 对象');
+      throw FormatException(bk('error.notJson'));
     }
     if (decoded['format'] != format) {
-      throw const FormatException('这不是 AntiSIT 的备份文件');
+      throw FormatException(bk('error.notBackup'));
     }
     final v = decoded['version'];
     if (v is! int || v < 1 || v > version) {
-      throw FormatException('备份版本不支持：$v');
+      throw FormatException(bk('error.versionUnsupported', [v]));
     }
     final prefsRaw = decoded['prefs'];
-    if (prefsRaw is! Map) throw const FormatException('备份缺少 prefs 数据');
+    if (prefsRaw is! Map) throw FormatException(bk('error.missingPrefs'));
 
     final values = <String, Object>{};
     prefsRaw.forEach((key, entry) {
       final k = '$key';
       // 敏感键 / 缓存键即使出现在文件里也不恢复。
       if (!isEligibleKey(k)) return;
-      if (entry is! Map) throw FormatException('备份里的「$k」格式不对');
+      if (entry is! Map) throw FormatException(bk('error.badEntry', [k]));
       values[k] = _decode(k, entry);
     });
-    if (values.isEmpty) throw const FormatException('备份里没有可恢复的数据');
+    if (values.isEmpty) throw FormatException(bk('error.empty'));
 
     return BackupPreview(
       exportedAt: '${decoded['exportedAt'] ?? ''}',
@@ -163,7 +169,12 @@ class BackupService {
     if (value is int) return {'t': 'i', 'v': value};
     if (value is double) return {'t': 'd', 'v': value};
     if (value is String) return {'t': 's', 'v': value};
-    if (value is List) return {'t': 'l', 'v': [for (final e in value) '$e']};
+    if (value is List) {
+      return {
+        't': 'l',
+        'v': [for (final e in value) '$e'],
+      };
+    }
     return {'t': 's', 'v': '$value'};
   }
 
@@ -175,7 +186,7 @@ class BackupService {
     if (t == 'd' && v is num) return v.toDouble();
     if (t == 's' && v is String) return v;
     if (t == 'l' && v is List) return [for (final e in v) '$e'];
-    throw FormatException('备份里的「$key」类型不对');
+    throw FormatException(bk('error.badType', [key]));
   }
 }
 
@@ -193,7 +204,9 @@ class BackupPreview {
 
   String get displayTime {
     final t = DateTime.tryParse(exportedAt)?.toLocal();
-    if (t == null) return exportedAt.isEmpty ? '未知' : exportedAt;
+    if (t == null) {
+      return exportedAt.isEmpty ? bk('preview.unknown') : exportedAt;
+    }
     String two(int v) => v.toString().padLeft(2, '0');
     return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
   }
@@ -214,7 +227,13 @@ class BackupPreview {
   /// 一行摘要：导出时间、App 版本、数据项数。
   String get summary {
     final sem = semesterCount;
-    return '导出时间：$displayTime · App ${appVersion.isEmpty ? '未知' : appVersion}\n'
-        '共 ${values.length} 项数据${sem > 0 ? '，含 $sem 个学期课表' : ''}';
+    final version = appVersion.isEmpty ? bk('preview.unknown') : appVersion;
+    final semesters = sem > 0 ? bk('preview.semesters', [sem]) : '';
+    return bk('preview.summary', [
+      displayTime,
+      version,
+      values.length,
+      semesters,
+    ]);
   }
 }

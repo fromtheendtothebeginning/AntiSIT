@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'scan_codes.dart';
 import 'scan_sheets.dart';
+import 'scan_text.dart';
 
 /// 「扫一扫」页：相机取景来自摄像头插件（按 [CameraCapability] 取用），本页只做二维码分流。
 /// 二课签到码走签到面板；[ScanMode.addExtension] 下的安装码交回拓展页处理。
@@ -26,12 +27,14 @@ class ScanPage extends StatefulWidget {
 
   /// 二课活动签到二维码：`https://xg.sit.edu.cn/hdgl/hdxq/(qd|qt)/:hdId/:hdActId/:时间戳`。
   /// 签到与签退同一路由，方向由学校接口按状态判定。
-  static final RegExp dektSignRe =
-      RegExp(r'^https://xg\.sit\.edu\.cn/hdgl/hdxq/(?:qd|qt)/([\w-]+)/([\w-]+)/(?:\d{13})$');
+  static final RegExp dektSignRe = RegExp(
+    r'^https://xg\.sit\.edu\.cn/hdgl/hdxq/(?:qd|qt)/([\w-]+)/([\w-]+)/(?:\d{13})$',
+  );
 
   /// 二课报名（培训）二维码：`…/hdgl/pxqd/:hdId/:pxId`，另一个接口、单向签到。
-  static final RegExp dektTrainSignRe =
-      RegExp(r'^https://xg\.sit\.edu\.cn/hdgl/pxqd/([\w-]+)/([\w-]+)$');
+  static final RegExp dektTrainSignRe = RegExp(
+    r'^https://xg\.sit\.edu\.cn/hdgl/pxqd/([\w-]+)/([\w-]+)$',
+  );
 
   /// 二课活动详情码 → hdId（门户 `/login?redirect=…` 包装也认）。
   static String? dektDetailId(String code) => dektDetailIdOf(code);
@@ -52,7 +55,8 @@ class ScanPage extends StatefulWidget {
   /// 测试注入点：替身「签到提交」（不跑直连登录）。
   /// 正式实现走 `CampusDirect.I.activitySignInOrSignOut`（直连学工系统）。
   @visibleForTesting
-  static Future<Map<String, dynamic>> Function(String hdId, String hdActId)? debugSign;
+  static Future<Map<String, dynamic>> Function(String hdId, String hdActId)?
+  debugSign;
 
   @override
   State<ScanPage> createState() => _ScanPageState();
@@ -75,7 +79,9 @@ class _ScanPageState extends State<ScanPage> {
   void initState() {
     super.initState();
     if (ScanPage.debugCamera != null) return; // 测试替身：不碰平台通道
-    final camera = PluginRegistry.I.capability<CameraCapability>(PluginIds.camera);
+    final camera = PluginRegistry.I.capability<CameraCapability>(
+      PluginIds.camera,
+    );
     if (camera != null && camera.available) {
       _session = camera.openSession(
         onDetected: _onCode,
@@ -108,9 +114,12 @@ class _ScanPageState extends State<ScanPage> {
       if (ScanPage.looksLikeExtensionCode(code)) {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
-          ..showSnackBar(const SnackBar(
-              content: Text('拓展安装码格式不对：需要 https 下载地址和 64 位 sha256'),
-              behavior: SnackBarBehavior.floating));
+          ..showSnackBar(
+            SnackBar(
+              content: Text(scn('snack.invalidExtensionCode')),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
         return;
       }
     }
@@ -123,14 +132,19 @@ class _ScanPageState extends State<ScanPage> {
     }
     final train = ScanPage.dektTrainSignRe.firstMatch(effective);
     if (train != null) {
-      await _signFlow(hdId: train.group(1)!, hdActId: train.group(2)!,
-          raw: code, train: true);
+      await _signFlow(
+        hdId: train.group(1)!,
+        hdActId: train.group(2)!,
+        raw: code,
+        train: true,
+      );
       return;
     }
     // 活动插件没装 / 被停用时退化成普通网址，别让面板打不开
     final detailId = ScanPage.dektDetailId(effective);
-    final activities =
-        PluginRegistry.I.capability<ActivitiesCapability>(PluginIds.activities);
+    final activities = PluginRegistry.I.capability<ActivitiesCapability>(
+      PluginIds.activities,
+    );
     if (detailId != null && activities != null) {
       await _detailFlow(hdId: detailId, raw: code, activities: activities);
       return;
@@ -152,9 +166,15 @@ class _ScanPageState extends State<ScanPage> {
 
   /// 扫出的网址在应用内浏览器打开；WebView 内核不可用时退回系统浏览器。
   Future<void> _openScannedLink(BuildContext context, String url) async {
-    final webview = PluginRegistry.I.capability<WebViewCapability>(PluginIds.webview);
+    final webview = PluginRegistry.I.capability<WebViewCapability>(
+      PluginIds.webview,
+    );
     if (webview != null && webview.available) {
-      await webview.openPage(context, url: url, title: Uri.tryParse(url)?.host ?? '');
+      await webview.openPage(
+        context,
+        url: url,
+        title: Uri.tryParse(url)?.host ?? '',
+      );
       return;
     }
     await _openExternalUrl(context, url);
@@ -177,9 +197,12 @@ class _ScanPageState extends State<ScanPage> {
 
   /// 二课签到流程：提交经学工系统（学校返回判定原文）。
   /// [train] = 报名（培训）码：另一个接口、单向签到。
-  Future<void> _signFlow(
-      {required String hdId, required String hdActId, required String raw,
-      bool train = false}) async {
+  Future<void> _signFlow({
+    required String hdId,
+    required String hdActId,
+    required String raw,
+    bool train = false,
+  }) async {
     setState(() => _pausedValue = raw);
     await showModalBottomSheet<void>(
       context: context,
@@ -193,8 +216,8 @@ class _ScanPageState extends State<ScanPage> {
           final r = fake != null
               ? await fake(hdId, hdActId)
               : train
-                  ? await ApiClient.I.activityTrainingSignIn(hdId, hdActId)
-                  : await ApiClient.I.activitySignInOrSignOut(hdId, hdActId);
+              ? await ApiClient.I.activityTrainingSignIn(hdId, hdActId)
+              : await ApiClient.I.activitySignInOrSignOut(hdId, hdActId);
           return ((r['data'] as Map?)?['msg'] ?? '').toString();
         },
       ),
@@ -235,7 +258,8 @@ class _ScanPageState extends State<ScanPage> {
   Future<Map<String, dynamic>?> _fetchActivityMeta(String hdId) async {
     try {
       final r = await ApiClient.I.activities();
-      final items = ((r['data']?['activities'] ?? r['activities']) as List?)
+      final items =
+          ((r['data']?['activities'] ?? r['activities']) as List?)
               ?.cast<Map<String, dynamic>>() ??
           const [];
       for (final a in items) {
@@ -261,9 +285,12 @@ class _ScanPageState extends State<ScanPage> {
           : (await _session?.scanImage(path)) ?? const <String>[];
       if (!mounted) return;
       if (codes.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('这张图片里没识别出二维码'),
-            behavior: SnackBarBehavior.floating));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(scn('snack.noQrInImage')),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
         return;
       }
       // 一张图里可能有好几个码：去重后多于一个就弹选择面板，挑完走同一条识别链
@@ -283,9 +310,12 @@ class _ScanPageState extends State<ScanPage> {
       unawaited(_onCode(unique.single));
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('图片识别失败，换一张试试'),
-            behavior: SnackBarBehavior.floating));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(scn('snack.imageAnalyzeFailed')),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _picking = false);
@@ -303,7 +333,8 @@ class _ScanPageState extends State<ScanPage> {
         children: [
           // 相机取景来自摄像头插件（测试环境用替身）
           Positioned.fill(
-            child: ScanPage.debugCamera?.call(context) ??
+            child:
+                ScanPage.debugCamera?.call(context) ??
                 _session?.build(context) ??
                 _cameraUnavailable(context),
           ),
@@ -314,8 +345,10 @@ class _ScanPageState extends State<ScanPage> {
               children: [
                 const ScanWindow(),
                 const SizedBox(height: 16),
-                const Text('对准二维码，自动识别',
-                    style: TextStyle(color: Colors.white70, fontSize: 13)),
+                Text(
+                  scn('page.hint'),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                ),
               ],
             ),
           ),
@@ -326,7 +359,7 @@ class _ScanPageState extends State<ScanPage> {
             child: IconButton(
               onPressed: () => Navigator.of(context).pop(),
               icon: const Icon(Icons.close, color: Colors.white, size: 28),
-              tooltip: '收起扫一扫',
+              tooltip: scn('page.close'),
             ),
           ),
           // 底部操作条：手电筒 + 相册识别
@@ -344,7 +377,9 @@ class _ScanPageState extends State<ScanPage> {
                       icon: _torchOn
                           ? Icons.flashlight_on_rounded
                           : Icons.flashlight_off_rounded,
-                      label: _torchOn ? '关灯' : '手电筒',
+                      label: _torchOn
+                          ? scn('page.torchOff')
+                          : scn('page.torchOn'),
                       onPressed: _toggleTorch,
                     ),
                     const SizedBox(width: 28),
@@ -352,7 +387,9 @@ class _ScanPageState extends State<ScanPage> {
                   ScanBigActionButton(
                     icon: _picking ? null : Icons.photo_library_rounded,
                     busy: _picking,
-                    label: _picking ? '识别中…' : '相册识别',
+                    label: _picking
+                        ? scn('page.picking')
+                        : scn('page.pickImage'),
                     filled: true,
                     onPressed: _picking ? null : _pickAndAnalyze,
                   ),
@@ -383,17 +420,25 @@ class _ScanPageState extends State<ScanPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.no_photography_outlined, color: Colors.white54, size: 40),
+            const Icon(
+              Icons.no_photography_outlined,
+              color: Colors.white54,
+              size: 40,
+            ),
             const SizedBox(height: 12),
             Text(
-              denied ? '需要相机权限：请在系统设置里允许 AntiSIT 使用相机' : '相机启动失败，请重试',
+              denied ? scn('camera.permission') : scn('camera.failed'),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.6),
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 13,
+                height: 1.6,
+              ),
             ),
             const SizedBox(height: 8),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('返回'),
+              child: Text(scn('common.back')),
             ),
           ],
         ),
@@ -403,27 +448,35 @@ class _ScanPageState extends State<ScanPage> {
 
   /// 摄像头插件不可用（没装 / 被停用 / 平台不支持）：别让相机区域开天窗。
   Widget _cameraUnavailable(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.no_photography_outlined, color: Colors.white54, size: 40),
-              const SizedBox(height: 12),
-              const Text(
-                '摄像头不可用：请在「我的 → 插件管理」里启用「摄像头」插件',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.6),
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('返回'),
-              ),
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.no_photography_outlined,
+            color: Colors.white54,
+            size: 40,
           ),
-        ),
-      );
+          const SizedBox(height: 12),
+          Text(
+            scn('camera.unavailable'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 13,
+              height: 1.6,
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(scn('common.back')),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// 打开外部链接；失败（没有浏览器 / 平台不支持）则复制链接并提示。
@@ -433,8 +486,11 @@ Future<void> _openExternalUrl(BuildContext context, String url) async {
   } catch (_) {
     await Clipboard.setData(ClipboardData(text: url));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('已复制链接，可粘贴到浏览器打开'),
-        behavior: SnackBarBehavior.floating));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(scn('snack.linkCopied')),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 }

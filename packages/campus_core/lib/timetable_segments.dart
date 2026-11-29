@@ -1,3 +1,4 @@
+import 'core_text.dart';
 import 'json_num.dart';
 
 /// 一段重复安排：从 [from] 到 [to]（含两端，YYYY-MM-DD）这段日子里，
@@ -39,10 +40,11 @@ class TtEventSegment {
   static const String parityOdd = 'odd';
   static const String parityEven = 'even';
 
-  static const List<(String, String)> parityOptions = [
-    (parityAll, '每周'),
-    (parityOdd, '单周'),
-    (parityEven, '双周'),
+  /// 单双周选项（值, 中文名）：中文名走文案表，所以是 getter 而不是 const。
+  static List<(String, String)> get parityOptions => [
+    (parityAll, coreT('parity.all')),
+    (parityOdd, coreT('parity.odd')),
+    (parityEven, coreT('parity.even')),
   ];
 
   /// 星期归一：越界丢掉、去重、升序；一个都不剩时退回周一。
@@ -57,19 +59,21 @@ class TtEventSegment {
 
   /// 单双周的中文名（每周 / 单周 / 双周）。
   String get parityLabel => switch (parity) {
-    parityOdd => '单周',
-    parityEven => '双周',
-    _ => '每周',
+    parityOdd => coreT('parity.odd'),
+    parityEven => coreT('parity.even'),
+    _ => coreT('parity.all'),
   };
 
   /// 星期们的短名：周一 / 周一·周二 / 周一·二·三。
   String get weekdaysLabel {
-    const names = '一二三四五六日';
-    if (weekdays.length == 1) return '周${names[weekdays.first]}';
-    if (weekdays.length <= 3) {
-      return weekdays.map((w) => '周${names[w]}').join('·');
+    final names = coreT('picker.weekNames');
+    if (weekdays.length == 1) {
+      return coreT('parity.day', [names[weekdays.first]]);
     }
-    return '周${weekdays.map((w) => names[w]).join('/')}';
+    if (weekdays.length <= 3) {
+      return weekdays.map((w) => coreT('parity.day', [names[w]])).join('·');
+    }
+    return coreT('parity.daySlash', [weekdays.map((w) => names[w]).join('/')]);
   }
 
   /// 整段说明：「周一 14:00~15:30」「单周周二 09:00~10:00」。
@@ -83,8 +87,11 @@ class TtEventSegment {
 
   /// 日期范围说明（空 = 不限起止）。
   String get rangeLabel => from.isEmpty && to.isEmpty
-      ? '不限起止'
-      : '${from.isEmpty ? '不限' : from} ~ ${to.isEmpty ? '学期末' : to}';
+      ? coreT('parity.anyRange')
+      : coreT('parity.range', [
+          from.isEmpty ? coreT('parity.any') : from,
+          to.isEmpty ? coreT('parity.semesterEnd') : to,
+        ]);
 
   TtEventSegment copyWith({
     List<int>? weekdays,

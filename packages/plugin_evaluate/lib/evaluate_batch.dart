@@ -1,6 +1,7 @@
 import 'package:plugin_evaluate/evaluate_api.dart';
 import 'package:plugin_evaluate/evaluate_cache.dart';
 import 'package:plugin_evaluate/evaluate_model.dart';
+import 'package:plugin_evaluate/evaluate_text.dart';
 
 /// 批量操作的结果。
 class BatchResult {
@@ -49,7 +50,7 @@ Future<BatchResult> submitAllTargets({
       continue;
     }
     if (!t.saved) {
-      failures.add('${t.teacher}（${t.course}）：还没保存过，没有可提交的内容');
+      failures.add(eva('batchErr.notSavedItem', [t.teacher, t.course]));
       continue;
     }
     onProgress?.call('${t.teacher} · ${t.course}');
@@ -57,15 +58,14 @@ Future<BatchResult> submitAllTargets({
       final form = await api.fetchForm(t);
       final scores = await _savedScoresFor(form, t);
       if (scores.isEmpty) {
-        failures.add('${t.teacher}（${t.course}）：本机没有这套已保存的打分记录，'
-            '无法照原样提交——请点开这一条确认分数并保存一次再提交');
+        failures.add(eva('batchErr.noLocalScores', [t.teacher, t.course]));
         continue;
       }
       await api.submitForm(form, scores);
       done++;
       sent.add(t);
     } catch (e) {
-      failures.add('${t.teacher}（${t.course}）：$e');
+      failures.add(eva('batchErr.item', [t.teacher, t.course, e]));
     }
   }
 
@@ -85,7 +85,9 @@ Future<BatchResult> submitAllTargets({
     if (match.isNotEmpty && match.first.submitted) {
       confirmed++;
     } else {
-      final now = match.isEmpty ? '列表里已经没有这条' : '仍是「${match.first.statusLabel}」';
+      final now = match.isEmpty
+          ? eva('batchErr.nowGone')
+          : eva('batchErr.nowStill', [match.first.statusLabel]);
       unconfirmed.add('${t.teacher}（${t.course}）：$now');
     }
   }
@@ -127,7 +129,7 @@ Future<BatchResult> fillAllTargets({
       done++;
       sent.add(t);
     } catch (e) {
-      failures.add('${t.teacher}（${t.course}）：$e');
+      failures.add(eva('batchErr.item', [t.teacher, t.course, e]));
     }
   }
 
@@ -146,7 +148,9 @@ Future<BatchResult> fillAllTargets({
     if (match.isNotEmpty && (match.first.saved || match.first.submitted)) {
       confirmed++;
     } else {
-      final now = match.isEmpty ? '列表里已经没有这条' : '仍是「${match.first.statusLabel}」';
+      final now = match.isEmpty
+          ? eva('batchErr.nowGone')
+          : eva('batchErr.nowStill', [match.first.statusLabel]);
       unconfirmed.add('${t.teacher}（${t.course}）：$now');
     }
   }
@@ -161,7 +165,10 @@ Future<BatchResult> fillAllTargets({
 
 /// 这条评教「已保存的分」：本机记的那份优先，没有就用页面回填的那份。
 /// 两样都没有时返回空表，调用方必须挡下来（不能凭空给一套分）。
-Future<Map<String, double>> _savedScoresFor(EvalForm form, EvalTarget target) async {
+Future<Map<String, double>> _savedScoresFor(
+  EvalForm form,
+  EvalTarget target,
+) async {
   final local = await EvaluationLocalScores.read(target);
   final page = form.savedScores;
   final out = <String, double>{};

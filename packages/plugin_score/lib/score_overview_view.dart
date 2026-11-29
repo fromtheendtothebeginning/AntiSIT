@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'credit_math.dart';
+import 'score_text.dart';
 import 'score_widgets.dart';
 
 /// 「分数概览」页：学生信息行 + 总分 / 实践学分 + 分组手风琴（带达标胶囊）。
@@ -26,7 +27,7 @@ Widget buildScoreOverview({
     loading: loading && data == null,
     error: error,
     empty: !loading && error == null && empty,
-    emptyText: '暂无第二课堂数据，请稍后重试',
+    emptyText: sc('overview.empty'),
     onRetry: onRefresh,
     child: RefreshIndicator(
       // 刷新圈落在悬浮切换器下面，别贴着屏幕最上沿（issue #14）
@@ -36,12 +37,7 @@ Widget buildScoreOverview({
         // 记住本页滚动位置：切走再切回来仍停在原处
         key: const PageStorageKey<String>('score_overview'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          12,
-          8 + topInset + tabsRowHeight,
-          12,
-          20,
-        ),
+        padding: EdgeInsets.fromLTRB(12, 8 + topInset + tabsRowHeight, 12, 20),
         children: [
           ToolRefreshBar(
             refreshing: loading,
@@ -58,7 +54,7 @@ Widget buildScoreOverview({
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
                     child: Text(
-                      '本年级达标线尚未配置，仅显示实际分数',
+                      sc('overview.noTarget'),
                       style: TextStyle(
                         fontSize: 11.5,
                         color: SemColors.textMuted,
@@ -88,29 +84,24 @@ Widget buildScoreOverview({
 Widget _studentLine(Map<String, dynamic> data) {
   final s = data['student'] as Map<String, dynamic>? ?? {};
   final parts = <String>[
-    if ((s['xh'] ?? '').toString().isNotEmpty) '学号 ${s['xh']}',
-    if ((s['xm'] ?? '').toString().isNotEmpty) '姓名 ${s['xm']}',
-    if ((s['nj'] ?? '').toString().isNotEmpty) '年级 ${s['nj']}',
+    if ((s['xh'] ?? '').toString().isNotEmpty)
+      sc('overview.studentId', [s['xh']]),
+    if ((s['xm'] ?? '').toString().isNotEmpty)
+      sc('overview.studentName', [s['xm']]),
+    if ((s['nj'] ?? '').toString().isNotEmpty)
+      sc('overview.studentGrade', [s['nj']]),
     if ((s['bmmc'] ?? '').toString().isNotEmpty) '${s['bmmc']}',
     if ((s['zymc'] ?? '').toString().isNotEmpty) '${s['zymc']}',
     if ((s['bjmc'] ?? '').toString().isNotEmpty) '${s['bjmc']}',
   ];
   return Text(
     parts.join('  ·  '),
-    style: TextStyle(
-      fontSize: 12,
-      color: SemColors.textSecondary,
-      height: 1.6,
-    ),
+    style: TextStyle(fontSize: 12, color: SemColors.textSecondary, height: 1.6),
   );
 }
 
 /// 总得分 / 实践学分两个大数字；实践学分带 CountUp 与达标着色。
-Widget _stats(
-  Map<String, dynamic> data,
-  num total,
-  ScoreTargetPolicy policy,
-) {
+Widget _stats(Map<String, dynamic> data, num total, ScoreTargetPolicy policy) {
   final credit = asNum(data['credit']);
   final target = policy.total;
   final reached = target != null && credit != null && credit >= target;
@@ -121,7 +112,7 @@ Widget _stats(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '总得分',
+            sc('overview.totalLabel'),
             style: TextStyle(fontSize: 11, color: SemColors.textMuted),
           ),
           const SizedBox(height: 2),
@@ -141,7 +132,7 @@ Widget _stats(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '实践学分',
+            sc('overview.creditLabel'),
             style: TextStyle(fontSize: 11, color: SemColors.textMuted),
           ),
           const SizedBox(height: 2),
@@ -163,7 +154,7 @@ Widget _stats(
               if (target != null) ...[
                 const SizedBox(width: 4),
                 Text(
-                  '/ ${formatCredit(target)}',
+                  sc('overview.creditTarget', [formatCredit(target)]),
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -215,19 +206,19 @@ Widget _groupTile(
 }
 
 BoxDecoration _groupDecoration() => BoxDecoration(
-      color: SemColors.stripe,
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: SemColors.border),
-    );
+  color: SemColors.stripe,
+  borderRadius: BorderRadius.circular(10),
+  border: Border.all(color: SemColors.border),
+);
 
 Widget _groupName(String name) => Text(
-      name,
-      style: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: SemColors.textPrimary,
-      ),
-    );
+  name,
+  style: TextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w600,
+    color: SemColors.textPrimary,
+  ),
+);
 
 /// 组达标胶囊：默认蓝；有目标时达标绿 / 未达标红。
 Widget _groupCapsule(num actual, double? targetVal) {
@@ -315,8 +306,8 @@ class _ScoreGroupTileState extends State<ScoreGroupTile> {
                       soft: targetVal == null
                           ? SemColors.accentSoft
                           : (reached
-                              ? SemColors.successSoft
-                              : SemColors.dangerSoft),
+                                ? SemColors.successSoft
+                                : SemColors.dangerSoft),
                     ),
                     const SizedBox(width: 8),
                   ],
@@ -336,8 +327,9 @@ class _ScoreGroupTileState extends State<ScoreGroupTile> {
           AnimatedCrossFade(
             duration: const Duration(milliseconds: 200),
             sizeCurve: Curves.easeOut,
-            crossFadeState:
-                _open ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+            crossFadeState: _open
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
             firstChild: const SizedBox(width: double.infinity),
             secondChild: Container(
               width: double.infinity,
@@ -349,7 +341,7 @@ class _ScoreGroupTileState extends State<ScoreGroupTile> {
                   ? Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text(
-                        '暂无第二课堂数据，请稍后重试',
+                        sc('overview.empty'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13,

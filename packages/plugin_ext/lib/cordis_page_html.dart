@@ -1,6 +1,7 @@
-﻿import 'package:campus_core/campus_core.dart';
+import 'package:campus_core/campus_core.dart';
 
 import 'extension_item.dart';
+import 'ext_text.dart';
 
 /// 拼出拓展页 HTML：垫片 → AntiUI → Cordis 运行时 → 引导脚本，按此顺序注入。
 String cordisPageHtml({
@@ -11,16 +12,16 @@ String cordisPageHtml({
   required String bootstrap,
   required bool allowNetwork,
 }) {
-    final csp = allowNetwork
-        ? "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; "
+  final csp = allowNetwork
+      ? "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; "
             "img-src data: https:; font-src data: https:; media-src https:; "
             "connect-src https:; form-action 'none'; base-uri 'none'"
-        : "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; "
+      : "default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; "
             "img-src data:; font-src data:; connect-src 'none'; "
             "form-action 'none'; base-uri 'none'";
-    String safeScript(String s) => s.replaceAll('</script', r'<\/script');
-    String safeStyle(String s) => s.replaceAll('</style', r'<\/style');
-    return '''<!doctype html>
+  String safeScript(String s) => s.replaceAll('</script', r'<\/script');
+  String safeStyle(String s) => s.replaceAll('</style', r'<\/style');
+  return '''<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -38,7 +39,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
 </head>
 <body>
 <div id="root"></div>
-<div id="boot">正在启动「${_escapeHtml(item.name)}」…</div>
+<div id="boot">${_escapeHtml(etx('ext.open.booting', [item.name]))}</div>
 <script>${safeScript(kWebViewBridgeShim)}</script>
 <script>${safeScript(uiJs)}</script>
 <script>${safeScript(runtime)}</script>
@@ -49,7 +50,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
 
 /// 转义 HTML 文本节点。
 String _escapeHtml(String s) => s
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;');
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');

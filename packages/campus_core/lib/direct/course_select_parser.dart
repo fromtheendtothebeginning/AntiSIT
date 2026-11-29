@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 
+import '../core_text.dart';
 import '../json_num.dart';
 
 /// 一个选课轮次/类别（主修、通识、体育…）。
@@ -50,7 +51,10 @@ class CourseOffer {
 
   /// 是否已满（有容量与已选人数且已达上限）。
   bool get isFull =>
-      capacity != null && selected != null && capacity! > 0 && selected! >= capacity!;
+      capacity != null &&
+      selected != null &&
+      capacity! > 0 &&
+      selected! >= capacity!;
 
   /// 剩余名额；容量未知返回 null。
   int? get remaining {
@@ -92,7 +96,10 @@ class CourseSection {
 
   /// 是否已满（有容量与已选人数且已达上限）。
   bool get isFull =>
-      capacity != null && selected != null && capacity! > 0 && selected! >= capacity!;
+      capacity != null &&
+      selected != null &&
+      capacity! > 0 &&
+      selected! >= capacity!;
 
   /// 剩余名额；容量未知返回 null。
   int? get remaining {
@@ -142,7 +149,8 @@ class CourseSelectResult {
 
   /// 是否算成功（含「已选过」）。
   bool get ok =>
-      status == CourseSelectStatus.success || status == CourseSelectStatus.alreadySelected;
+      status == CourseSelectStatus.success ||
+      status == CourseSelectStatus.alreadySelected;
 }
 
 /// 正方选课控制参数：xkkz_id 与 xkkz_xh 是两个独立值，不能互相推导。
@@ -175,8 +183,14 @@ class ZfSelectionControl {
   /// 从隐藏域取值（兼容 firstXxx 兜底字段）。
   static ZfSelectionControl fromMap(Map<String, String>? values) {
     String value(String key) => (values?[key] ?? '').trim();
-    final current = ZfSelectionControl(id: value('xkkz_id'), xh: value('xkkz_xh'));
-    final first = ZfSelectionControl(id: value('firstXkkzId'), xh: value('firstXkkzXh'));
+    final current = ZfSelectionControl(
+      id: value('xkkz_id'),
+      xh: value('xkkz_xh'),
+    );
+    final first = ZfSelectionControl(
+      id: value('firstXkkzId'),
+      xh: value('firstXkkzXh'),
+    );
     return current.fillFrom(first);
   }
 }
@@ -198,14 +212,23 @@ class ZfCourseCategory {
   final String name; // kklxmc
 
   /// 合并首页隐藏域与类别展示页返回的隐藏域，得到该轮次的完整请求参数。
-  Map<String, String> merge(Map<String, String> index,
-      [Map<String, String> display = const {}]) {
+  Map<String, String> merge(
+    Map<String, String> index, [
+    Map<String, String> display = const {},
+  ]) {
     final out = Map<String, String>.from(index);
-    for (final key in const ['firstXkkzId', 'firstXkkzXh', 'xkkz_id', 'xkkz_xh']) {
+    for (final key in const [
+      'firstXkkzId',
+      'firstXkkzXh',
+      'xkkz_id',
+      'xkkz_xh',
+    ]) {
       out.remove(key);
     }
     out.addAll(display);
-    final control = this.control.withReturned(ZfSelectionControl.fromMap(display));
+    final control = this.control.withReturned(
+      ZfSelectionControl.fromMap(display),
+    );
     if (control.id.isNotEmpty) out['xkkz_id'] = control.id;
     if (control.xh.isNotEmpty) out['xkkz_xh'] = control.xh;
     out['kklxdm'] = category;
@@ -293,18 +316,20 @@ List<CourseOffer> parseZfCourseOffers(
     final id = _first(fields, const ['kch_id', 'kch', 'kcid', 'jx0404id']);
     final name = _first(fields, const ['kcmc', 'kc_mc', 'fzmc', 'ktmc']);
     if (id.isEmpty && name.isEmpty) continue;
-    out.add(CourseOffer(
-      id: id,
-      name: name,
-      teacher: _first(fields, const ['jsxm', 'skls', 'xm', 'jsxx']),
-      time: _first(fields, const ['sksj', 'sksjmc']),
-      location: _first(fields, const ['jxdd', 'skdd', 'skddyw']),
-      credit: _first(fields, const ['xf']),
-      capacity: asInt(_first(fields, const ['jxbrl', 'capacity', 'xkrs'])),
-      selected: asInt(_first(fields, const ['yxzrs', 'yxrs', 'selected'])),
-      scopeId: scopeId,
-      raw: {...scopeParams, ...fields},
-    ));
+    out.add(
+      CourseOffer(
+        id: id,
+        name: name,
+        teacher: _first(fields, const ['jsxm', 'skls', 'xm', 'jsxx']),
+        time: _first(fields, const ['sksj', 'sksjmc']),
+        location: _first(fields, const ['jxdd', 'skdd', 'skddyw']),
+        credit: _first(fields, const ['xf']),
+        capacity: asInt(_first(fields, const ['jxbrl', 'capacity', 'xkrs'])),
+        selected: asInt(_first(fields, const ['yxzrs', 'yxrs', 'selected'])),
+        scopeId: scopeId,
+        raw: {...scopeParams, ...fields},
+      ),
+    );
   }
   return out;
 }
@@ -312,22 +337,29 @@ List<CourseOffer> parseZfCourseOffers(
 /// 解析教学班列表 JSON。
 List<CourseSection> parseZfCourseSections(Object? json, CourseOffer course) {
   final out = <CourseSection>[];
-  for (final raw in _rowsOf(json, const ['tmpList', 'data', 'courses', 'jxbList'])) {
+  for (final raw in _rowsOf(json, const [
+    'tmpList',
+    'data',
+    'courses',
+    'jxbList',
+  ])) {
     if (raw is! Map) continue;
     final fields = _stringMapOf(raw);
     final id = _first(fields, const ['jxb_id', 'do_jxb_id']);
     if (id.isEmpty) continue;
-    out.add(CourseSection(
-      id: id,
-      courseId: course.id,
-      name: _first(fields, const ['jxbmc', 'ktmc', 'fzmc']),
-      teacher: _first(fields, const ['jsxm', 'skls', 'xm', 'jsxx']),
-      time: _first(fields, const ['sksj', 'sksjmc']),
-      location: _first(fields, const ['jxdd', 'skdd']),
-      capacity: asInt(_first(fields, const ['jxbrl', 'capacity'])),
-      selected: asInt(_first(fields, const ['yxzrs', 'yxrs', 'selected'])),
-      raw: fields,
-    ));
+    out.add(
+      CourseSection(
+        id: id,
+        courseId: course.id,
+        name: _first(fields, const ['jxbmc', 'ktmc', 'fzmc']),
+        teacher: _first(fields, const ['jsxm', 'skls', 'xm', 'jsxx']),
+        time: _first(fields, const ['sksj', 'sksjmc']),
+        location: _first(fields, const ['jxdd', 'skdd']),
+        capacity: asInt(_first(fields, const ['jxbrl', 'capacity'])),
+        selected: asInt(_first(fields, const ['yxzrs', 'yxrs', 'selected'])),
+        raw: fields,
+      ),
+    );
   }
   return out;
 }
@@ -335,19 +367,32 @@ List<CourseSection> parseZfCourseSections(Object? json, CourseOffer course) {
 /// 解析已选课程列表 JSON。
 List<SelectedCourse> parseZfSelectedCourses(Object? json) {
   final out = <SelectedCourse>[];
-  for (final raw in _rowsOf(json, const ['tmpList', 'courses', 'items', 'data'])) {
+  for (final raw in _rowsOf(json, const [
+    'tmpList',
+    'courses',
+    'items',
+    'data',
+  ])) {
     if (raw is! Map) continue;
     final fields = _stringMapOf(raw);
-    final id = _first(fields, const ['do_jxb_id', 'jxb_id', 'jx0404id', 'jx0501id', 'kch']);
+    final id = _first(fields, const [
+      'do_jxb_id',
+      'jxb_id',
+      'jx0404id',
+      'jx0501id',
+      'kch',
+    ]);
     final name = _first(fields, const ['kcmc', 'kc_mc']);
     if (id.isEmpty && name.isEmpty) continue;
-    out.add(SelectedCourse(
-      id: id,
-      name: name,
-      teacher: _first(fields, const ['jsxm', 'skls', 'xm']),
-      courseId: _first(fields, const ['kch_id', 'kcid', 'jx02id', 'kch']),
-      sectionId: _first(fields, const ['jxb_id', 'jx0404id', 'jx0501id']),
-    ));
+    out.add(
+      SelectedCourse(
+        id: id,
+        name: name,
+        teacher: _first(fields, const ['jsxm', 'skls', 'xm']),
+        courseId: _first(fields, const ['kch_id', 'kcid', 'jx02id', 'kch']),
+        sectionId: _first(fields, const ['jxb_id', 'jx0404id', 'jx0501id']),
+      ),
+    );
   }
   return out;
 }
@@ -369,20 +414,20 @@ String _messageOf(Object? json, String fallback) {
 }
 
 CourseSelectStatus _classify(String message) {
-  if (RegExp(r'请先登录|登录超时|会话失效|登录已失效|notLogin', caseSensitive: false)
-      .hasMatch(message)) {
+  if (RegExp(
+    r'请先登录|登录超时|会话失效|登录已失效|notLogin',
+    caseSensitive: false,
+  ).hasMatch(message)) {
     return CourseSelectStatus.sessionExpired;
   }
-  if (message.contains('验证码') ||
-      message.toLowerCase().contains('verifycode')) {
+  if (message.contains('验证码') || message.toLowerCase().contains('verifycode')) {
     return CourseSelectStatus.needCaptcha;
   }
   if (message.contains('冲突')) return CourseSelectStatus.conflict;
   if (RegExp(r'学分上限|超过学分|超出学分|学分限制').hasMatch(message)) {
     return CourseSelectStatus.creditLimit;
   }
-  if (RegExp(r'未开始|未开放|已结束|选课时间已过|不在选课时间|当前不属于选课阶段|只可退课')
-      .hasMatch(message)) {
+  if (RegExp(r'未开始|未开放|已结束|选课时间已过|不在选课时间|当前不属于选课阶段|只可退课').hasMatch(message)) {
     return CourseSelectStatus.roundClosed;
   }
   if (RegExp(r'已选该|已经选|重复选课|已选此').hasMatch(message)) {
@@ -411,10 +456,15 @@ CourseSelectResult parseZfSelectResponse(String body, int statusCode) {
   }
   if (statusCode >= 500) {
     return CourseSelectResult(
-        CourseSelectStatus.unknown, '教务系统返回 HTTP $statusCode，请到已选课程确认结果');
+      CourseSelectStatus.unknown,
+      coreT('campus.courseSelect.httpStatus', [statusCode]),
+    );
   }
   if (trimmed == '1' || trimmed == '"1"') {
-    return const CourseSelectResult(CourseSelectStatus.success, '选课成功');
+    return CourseSelectResult(
+      CourseSelectStatus.success,
+      coreT('campus.courseSelect.success'),
+    );
   }
 
   final json = _decodeJson(trimmed);
@@ -423,7 +473,10 @@ CourseSelectResult parseZfSelectResponse(String body, int statusCode) {
     final code = '${json['code'] ?? ''}'.trim();
     final success = json['success'];
     if (flag == '1' || success == true || code == '0' || code == '200') {
-      return const CourseSelectResult(CourseSelectStatus.success, '选课成功');
+      return CourseSelectResult(
+        CourseSelectStatus.success,
+        coreT('campus.courseSelect.success'),
+      );
     }
     final msg = _messageOf(json, body);
     if ((flag == '-1' || flag == '0') &&
@@ -439,8 +492,10 @@ CourseSelectResult parseZfSelectResponse(String body, int statusCode) {
 
   final msg = _messageOf(null, body);
   if (msg.isEmpty) {
-    return const CourseSelectResult(
-        CourseSelectStatus.unknown, '教务没有返回明确结果，请到已选课程确认');
+    return CourseSelectResult(
+      CourseSelectStatus.unknown,
+      coreT('campus.courseSelect.unknown'),
+    );
   }
   return CourseSelectResult(_classify(msg), msg);
 }

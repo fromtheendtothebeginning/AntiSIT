@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 
 import 'api_error.dart';
 import 'app_state.dart';
+import 'core_text.dart';
+import 'plugin_config.dart';
 import 'demo_data.dart';
 import 'direct/campus_direct.dart';
 import 'direct/course_select.dart';
@@ -37,13 +39,22 @@ class ApiClient {
   /// 服务器模式的手动验证码弹窗：开放接口无法自动识码时由 UI 层注入。
   CaptchaPrompt? captchaPrompt;
 
+  /// 单次请求超时（`assets/config.json` 的 `api.requestTimeoutSeconds`）。
+  static Duration get requestTimeout => Duration(
+    seconds: PluginConfig.intOf(kCoreTextId, 'api.requestTimeoutSeconds', 60),
+  );
+
+  /// 建隧道最多等多久（秒）：超过就当失败，别让请求在 202 里无限转圈。
+  static int get tunnelWaitMaxSeconds =>
+      PluginConfig.intOf(kCoreTextId, 'api.tunnelWaitMaxSeconds', 120);
+
   /// 直连模式生效条件：演示模式优先（demo 时一切走本地假数据）。
   bool get _useDirect => !AppState.I.demo && AppState.I.direct;
 
   /// 服务器模式必填服务器地址；未配置直接引导，不发起无意义请求。
   void _requireServer() {
     if (AppState.I.serverUrl.isEmpty) {
-      throw ApiError('尚未配置服务器地址：请在「我的 → 连接设置 → 服务器模式」填写');
+      throw ApiError(coreT('api.noServerUrl'));
     }
   }
 
@@ -87,30 +98,34 @@ class ApiClient {
             req.headers['Content-Type'] = 'application/json';
             req.body = jsonEncode(body);
           }
-          final streamed =
-              await _http.send(req).timeout(const Duration(seconds: 60));
-          resp = await http.Response.fromStream(streamed)
-              .timeout(const Duration(seconds: 60));
+          final streamed = await _http.send(req).timeout(requestTimeout);
+          resp = await http.Response.fromStream(
+            streamed,
+          ).timeout(requestTimeout);
         } on TimeoutException {
-          throw ApiError('请求超时，首次调用可能正在建立校园网隧道，请稍后重试', null, true);
+          throw ApiError(coreT('api.timeout'), null, true);
         } catch (e) {
-          throw ApiError('网络错误，请检查网络或服务器地址', null, true);
+          throw ApiError(coreT('api.network'), null, true);
         }
 
         if (resp.statusCode == 202 && once) {
           // once = 绝不重试的写操作（充值 / 断隧道）：202 只表示「服务器还在建隧道」，
           // 请求根本没被处理。不能落进下面的 2xx 成功分支，否则调用方会拿着
           // {"retry_after":5} 当充值成功提示用户。
-          throw ApiError('校园网隧道尚未建立，本次请求未执行，请稍后重试', 202, false);
+          throw ApiError(coreT('api.tunnelPending'), 202, false);
         }
 
         if (resp.statusCode == 202 && !once) {
-          if (waited > 120) throw ApiError('校园网隧道建立超时，请稍后重试');
+          if (waited > tunnelWaitMaxSeconds) {
+            throw ApiError(coreT('api.tunnelTimeout'));
+          }
           onWarm(); // 建隧道中：界面据此显示「正在建立校园网隧道…」
           var retryAfter = 5;
           try {
             final j = jsonDecode(utf8.decode(resp.bodyBytes));
-            if (j is Map && j['retry_after'] is num) retryAfter = (j['retry_after'] as num).toInt();
+            if (j is Map && j['retry_after'] is num) {
+              retryAfter = (j['retry_after'] as num).toInt();
+            }
           } catch (_) {}
           // 服务端回 0 / 负数（或巨值）时不能让循环空转：夹到 1-60 秒。
           retryAfter = retryAfter.clamp(1, 60);
@@ -139,17 +154,19 @@ class ApiClient {
           if (detail is String && detail.isNotEmpty) {
             msg = detail;
           } else if (detail != null) {
-            msg = '参数校验失败：${jsonEncode(detail)}';
+            msg = coreT('api.validation', [jsonEncode(detail)]);
           } else if (resp.statusCode == 401) {
-            msg = '登录已过期，请重新登录';
+            msg = coreT('api.loginExpired');
           } else {
-            msg = '请求失败（${resp.statusCode}）';
+            msg = coreT('api.requestFailed', [resp.statusCode]);
           }
           throw ApiError(msg, resp.statusCode);
         }
         if (j?['need_captcha'] == true) {
           // 服务器自动识码走不通：弹手动验证码，登录完成后重试原请求
-          if (++captchaRounds > 3) throw ApiError('验证码登录未完成，请稍后重试');
+          if (++captchaRounds > 3) {
+            throw ApiError(coreT('api.captchaIncomplete'));
+          }
           await _solveCaptcha(j!);
           continue;
         }
@@ -180,39 +197,57 @@ class ApiClient {
   /// 注意：提交/换一张绝不能 tunnel:true——原请求正占着隧道串行队列，排队会死等自己。
   Future<void> _solveCaptcha(Map<String, dynamic> j) async {
     final mode = (j['mode'] ?? 'xg').toString();
-    final hint = mode == 'jwxt' ? '教务系统验证码' : '统一身份认证验证码';
+    final hint = mode == 'jwxt'
+        ? coreT('api.captchaHintJwxt')
+        : coreT('api.captchaHintAuth');
     var image = base64Decode((j['captcha_base64'] ?? '').toString());
     String? lastError;
     for (var round = 0; round < 3; round++) {
       final prompt = captchaPrompt;
-      if (prompt == null) throw ApiError('$hint：需要输入验证码，但当前界面无法弹出输入框');
+      if (prompt == null) throw ApiError(coreT('api.captchaNoPrompt', [hint]));
       final text = await prompt(image, hint, () async {
-        final r = await _call('GET', '/api/campus-open/captcha',
-            query: {'mode': mode}, once: true);
+        final r = await _call(
+          'GET',
+          '/api/campus-open/captcha',
+          query: {'mode': mode},
+          once: true,
+        );
         final b64 = (r['captcha_base64'] ?? '').toString();
         return b64.isEmpty ? image : base64Decode(b64); // 期间已登录成功：原样返回，外层重试即可
       }, error: lastError);
-      if (text == null || text.trim().isEmpty) throw ApiError('已取消验证码输入');
+      if (text == null || text.trim().isEmpty) {
+        throw ApiError(coreT('api.captchaCanceled'));
+      }
       try {
-        await _call('POST', '/api/campus-open/captcha',
-            body: {'mode': mode, 'captcha': text.trim()}, once: true);
+        await _call(
+          'POST',
+          '/api/campus-open/captcha',
+          body: {'mode': mode, 'captcha': text.trim()},
+          once: true,
+        );
         return;
       } on ApiError catch (e) {
         lastError = e.message;
         if (!lastError.contains('验证码')) rethrow; // 密码/账号错直接失败，不反复弹窗
-        final r = await _call('GET', '/api/campus-open/captcha',
-            query: {'mode': mode}, once: true);
+        final r = await _call(
+          'GET',
+          '/api/campus-open/captcha',
+          query: {'mode': mode},
+          once: true,
+        );
         final b64 = (r['captcha_base64'] ?? '').toString();
         if (b64.isEmpty) rethrow;
         image = base64Decode(b64);
       }
     }
-    throw ApiError('$hint：连续 3 次验证码未通过，请稍后重试');
+    throw ApiError(coreT('api.captchaFailThrice', [hint]));
   }
 
   /// 单飞恢复登录态：refresh 成功或用记住的密码重登成功返回 true。
   Future<bool> _recoverAuth() {
-    return _recoverInFlight ??= _recoverAuthImpl().whenComplete(() => _recoverInFlight = null);
+    return _recoverInFlight ??= _recoverAuthImpl().whenComplete(
+      () => _recoverInFlight = null,
+    );
   }
 
   Future<bool> _recoverAuthImpl() async {
@@ -224,7 +259,11 @@ class ApiClient {
         final r = await login(st.username!, st.password!);
         final t = r['access_token'];
         if (t is String && t.isNotEmpty) {
-          await st.saveLogin(token: t, username: st.username!, password: st.password);
+          await st.saveLogin(
+            token: t,
+            username: st.username!,
+            password: st.password,
+          );
           return true;
         }
       } catch (_) {}
@@ -240,7 +279,7 @@ class ApiClient {
       return {'ok': true, 'access_token': 'demo-token'};
     }
     if (st.direct) {
-      throw ApiError('当前是直连模式：请在「连接设置」填写校园凭据，无需服务器账号');
+      throw ApiError(coreT('api.directModeNoLogin'));
     }
     _requireServer();
     http.Response resp;
@@ -253,9 +292,9 @@ class ApiClient {
           )
           .timeout(const Duration(seconds: 60));
     } on TimeoutException {
-      throw ApiError('登录超时，请检查网络');
+      throw ApiError(coreT('api.loginTimeout'));
     } catch (e) {
-      throw ApiError('网络错误，请检查网络或服务器地址');
+      throw ApiError(coreT('api.network'));
     }
     Map<String, dynamic>? j;
     try {
@@ -265,8 +304,11 @@ class ApiClient {
     if (resp.statusCode != 200 || j == null) {
       final detail = j?['detail'];
       throw ApiError(
-          detail is String && detail.isNotEmpty ? detail : '登录失败（${resp.statusCode}）',
-          resp.statusCode);
+        detail is String && detail.isNotEmpty
+            ? detail
+            : coreT('api.loginFailed', [resp.statusCode]),
+        resp.statusCode,
+      );
     }
     return j;
   }
@@ -279,15 +321,20 @@ class ApiClient {
     if (token == null) return null;
     try {
       final resp = await _http
-          .post(_uri('/api/refresh', null),
-              headers: {'Authorization': 'Bearer $token'})
+          .post(
+            _uri('/api/refresh', null),
+            headers: {'Authorization': 'Bearer $token'},
+          )
           .timeout(const Duration(seconds: 30));
       if (resp.statusCode != 200) return null;
       final j = jsonDecode(utf8.decode(resp.bodyBytes));
       final t = j is Map ? j['access_token'] : null;
       if (t is String && t.isNotEmpty) {
         await st.saveLogin(
-            token: t, username: st.username ?? '', password: st.password);
+          token: t,
+          username: st.username ?? '',
+          password: st.password,
+        );
         return t;
       }
     } catch (_) {}
@@ -367,33 +414,57 @@ class ApiClient {
   /// 202 / 401 / need_captcha 的重试安全（请求还没到达学校），走 [_call] 默认循环。
   Future<Map<String, dynamic>> activitySignup(String aid) => _useDirect
       ? CampusDirect.I.activitySignup(aid)
-      : _call('POST', '/api/campus-open/activities/$aid/signup',
-          body: const {}, tunnel: true);
+      : _call(
+          'POST',
+          '/api/campus-open/activities/$aid/signup',
+          body: const {},
+          tunnel: true,
+        );
 
   /// 扫码签到 / 签退（学校按场次判定方向，返回判定原文）。写操作：只提交一次、绝不重试。
-  Future<Map<String, dynamic>> activitySignInOrSignOut(String hdId, String hdActId) =>
-      _useDirect
-          ? CampusDirect.I.activitySignInOrSignOut(hdId, hdActId)
-          : _call('POST', '/api/campus-open/activities/sign',
-              body: {'hdId': hdId, 'hdActId': hdActId}, tunnel: true);
+  Future<Map<String, dynamic>> activitySignInOrSignOut(
+    String hdId,
+    String hdActId,
+  ) => _useDirect
+      ? CampusDirect.I.activitySignInOrSignOut(hdId, hdActId)
+      : _call(
+          'POST',
+          '/api/campus-open/activities/sign',
+          body: {'hdId': hdId, 'hdActId': hdActId},
+          tunnel: true,
+        );
 
   /// 报名（培训）二维码的扫码签到。写操作：只提交一次、绝不重试。
-  Future<Map<String, dynamic>> activityTrainingSignIn(String hdId, String pxId) =>
-      _useDirect
-          ? CampusDirect.I.activityTrainingSignIn(hdId, pxId)
-          : _call('POST', '/api/campus-open/activities/train-sign',
-              body: {'hdId': hdId, 'pxId': pxId}, tunnel: true);
+  Future<Map<String, dynamic>> activityTrainingSignIn(
+    String hdId,
+    String pxId,
+  ) => _useDirect
+      ? CampusDirect.I.activityTrainingSignIn(hdId, pxId)
+      : _call(
+          'POST',
+          '/api/campus-open/activities/train-sign',
+          body: {'hdId': hdId, 'pxId': pxId},
+          tunnel: true,
+        );
 
   Future<Map<String, dynamic>> timetableWeek(String xnm, String xqm, int zs) =>
       _useDirect
-          ? CampusDirect.I.timetableWeek(xnm, xqm, zs)
-          : _call('POST', '/api/campus-open/timetable/week',
-              body: {'xnm': xnm, 'xqm': xqm, 'zs': zs}, tunnel: true);
+      ? CampusDirect.I.timetableWeek(xnm, xqm, zs)
+      : _call(
+          'POST',
+          '/api/campus-open/timetable/week',
+          body: {'xnm': xnm, 'xqm': xqm, 'zs': zs},
+          tunnel: true,
+        );
 
   Future<Map<String, dynamic>> exams(String xnm, String xqm) => _useDirect
       ? CampusDirect.I.exams(xnm, xqm)
-      : _call('POST', '/api/campus-open/timetable/exams',
-          body: {'xnm': xnm, 'xqm': xqm}, tunnel: true);
+      : _call(
+          'POST',
+          '/api/campus-open/timetable/exams',
+          body: {'xnm': xnm, 'xqm': xqm},
+          tunnel: true,
+        );
 
   /// 学业情况（N105515）：整体统计 + 培养方案类别学分要求与类别课程明细。
   Future<Map<String, dynamic>> academicStatus() => _useDirect
@@ -406,8 +477,7 @@ class ApiClient {
     // 演示模式用本地假数据，不算「直连」，不拦
     if (AppState.I.demo) return;
     if (!_useDirect) {
-      throw ApiError('抢课目前只支持直连模式：请到「我的 → 连接设置」切换到直连模式，'
-          '并在校园网 / 校内 VPN 下使用');
+      throw ApiError(coreT('api.courseSelectDirectOnly'));
     }
   }
 
@@ -424,12 +494,22 @@ class ApiClient {
     int pageSize = 50,
   }) {
     if (AppState.I.demo) {
-      return Future.value(DemoData.courseOffers(scope,
-          keyword: keyword, start: start, pageSize: pageSize));
+      return Future.value(
+        DemoData.courseOffers(
+          scope,
+          keyword: keyword,
+          start: start,
+          pageSize: pageSize,
+        ),
+      );
     }
     _requireDirectSelection();
-    return CampusDirect.I.courseOffers(scope,
-        keyword: keyword, start: start, pageSize: pageSize);
+    return CampusDirect.I.courseOffers(
+      scope,
+      keyword: keyword,
+      start: start,
+      pageSize: pageSize,
+    );
   }
 
   Future<List<CourseSection>> courseSections(CourseOffer offer) {
@@ -439,7 +519,9 @@ class ApiClient {
   }
 
   Future<CourseSelectResult> selectCourse(
-      CourseOffer offer, CourseSection section) {
+    CourseOffer offer,
+    CourseSection section,
+  ) {
     if (AppState.I.demo) {
       return Future.value(DemoData.selectCourse(offer, section));
     }
@@ -455,8 +537,9 @@ class ApiClient {
     return CampusDirect.I.selectedCourses(scope);
   }
 
-  Future<Map<String, dynamic>> ecard() =>
-      _useDirect ? CampusDirect.I.ecard() : _call('GET', '/api/campus-open/ecard');
+  Future<Map<String, dynamic>> ecard() => _useDirect
+      ? CampusDirect.I.ecard()
+      : _call('GET', '/api/campus-open/ecard');
 
   Future<Map<String, dynamic>> electricityQuery() => _useDirect
       ? CampusDirect.I.electricityQuery()
@@ -465,13 +548,21 @@ class ApiClient {
   /// 电费历史：服务器模式取站内记录，直连模式取本机记录（均升序，recharge>0 = 当天有充值）。
   Future<Map<String, dynamic>> electricityHistory({int days = 90}) => _useDirect
       ? CampusDirect.I.electricityHistory(days: days)
-      : _call('GET', '/api/campus-open/electricity/history', query: {'days': '$days'});
+      : _call(
+          'GET',
+          '/api/campus-open/electricity/history',
+          query: {'days': '$days'},
+        );
 
   /// ⚠️ 扣款接口：单次调用绝不重试；超时后请先查余额确认。
   Future<Map<String, dynamic>> electricityRecharge(num amount) => _useDirect
       ? CampusDirect.I.electricityRecharge(amount)
-      : _call('POST', '/api/campus-open/electricity/recharge',
-          body: {'amount': amount}, once: true);
+      : _call(
+          'POST',
+          '/api/campus-open/electricity/recharge',
+          body: {'amount': amount},
+          once: true,
+        );
 
   /// 课程表云端存储（站内接口，与网站共用同一份数据）；直连模式静默降级为本地。
   Future<Map<String, dynamic>> timetableCloudGet() async {

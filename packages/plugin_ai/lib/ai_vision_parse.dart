@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 
 import 'package:campus_core/campus_core.dart';
 
+import 'ai_text.dart';
+
 /// 一条流式 tool call 的累积器（按 index 收 id / name / arguments 碎片）。
 class _StreamToolCall {
   String id = '';
@@ -86,11 +88,15 @@ AiChatReply parseChatReply(dynamic j, {required bool usedTools}) {
           final name = '${fn['name'] ?? ''}'.trim();
           if (name.isEmpty) continue;
           final args = fn['arguments'];
-          toolCalls.add(AiToolCall(
-            id: '${raw['id'] ?? ''}'.trim(),
-            name: name,
-            argumentsJson: args is String ? args : jsonEncode(args ?? const {}),
-          ));
+          toolCalls.add(
+            AiToolCall(
+              id: '${raw['id'] ?? ''}'.trim(),
+              name: name,
+              argumentsJson: args is String
+                  ? args
+                  : jsonEncode(args ?? const {}),
+            ),
+          );
         }
       }
     }
@@ -117,8 +123,9 @@ Future<AiChatReply> parseChatStream(
   final contentType = (res.headers['content-type'] ?? '').toLowerCase();
   if (!contentType.contains('event-stream')) {
     final reply = parseChatReply(
-        decodeJsonBody(await res.stream.toBytes().timeout(timeout)),
-        usedTools: usedTools);
+      decodeJsonBody(await res.stream.toBytes().timeout(timeout)),
+      usedTools: usedTools,
+    );
     if (reply.reasoning.isNotEmpty) onReasoning?.call(reply.reasoning);
     if (reply.text.isNotEmpty) onText?.call(reply.text);
     return reply;
@@ -155,8 +162,8 @@ Future<AiChatReply> parseChatStream(
       final delta = choice['delta'] is Map
           ? choice['delta'] as Map
           : choice['message'] is Map
-              ? choice['message'] as Map
-              : const {};
+          ? choice['message'] as Map
+          : const {};
       final piece = chatContentText(delta['content']);
       if (piece.isNotEmpty) {
         text.write(piece);
@@ -185,7 +192,9 @@ Future<AiChatReply> parseChatStream(
               builder.name = name;
             }
             final args = fn['arguments'];
-            if (args is String && args.isNotEmpty) builder.arguments.write(args);
+            if (args is String && args.isNotEmpty) {
+              builder.arguments.write(args);
+            }
           }
         }
       }
@@ -194,7 +203,7 @@ Future<AiChatReply> parseChatStream(
     }
   } catch (e) {
     if (e is ApiError) rethrow;
-    throw ApiError('读取 AI 流式输出失败（$providerLabel）：$e');
+    throw ApiError(ait('error.stream', [providerLabel, e]));
   }
 
   final toolCalls = <AiToolCall>[];
@@ -203,21 +212,24 @@ Future<AiChatReply> parseChatStream(
   for (final key in keys) {
     final builder = calls[key]!;
     if (builder.name.isEmpty) continue;
-    toolCalls.add(AiToolCall(
-      id: builder.id.isEmpty
-          ? 'call_${DateTime.now().microsecondsSinceEpoch}_${n++}'
-          : builder.id,
-      name: builder.name,
-      argumentsJson:
-          builder.arguments.isEmpty ? '{}' : builder.arguments.toString(),
-    ));
+    toolCalls.add(
+      AiToolCall(
+        id: builder.id.isEmpty
+            ? 'call_${DateTime.now().microsecondsSinceEpoch}_${n++}'
+            : builder.id,
+        name: builder.name,
+        argumentsJson: builder.arguments.isEmpty
+            ? '{}'
+            : builder.arguments.toString(),
+      ),
+    );
   }
   final finalText = text.toString().trim();
   final finalReasoning = reasoning.toString().trim();
   if (finalText.isEmpty && toolCalls.isEmpty) {
-    throw ApiError(finishReason == 'length'
-        ? 'AI 输出被截断（撞上 token 上限），没有给出结果：请重试或换一个模型'
-        : 'AI 未返回内容');
+    throw ApiError(
+      finishReason == 'length' ? ait('error.truncated') : ait('error.empty'),
+    );
   }
   return AiChatReply(
     text: finalText,

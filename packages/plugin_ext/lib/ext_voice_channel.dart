@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'ext_text.dart';
 
 /// 系统语音识别（`antisit/voice`）的 Dart 侧封装。
 ///
@@ -71,11 +72,11 @@ class ExtVoiceChannelImpl {
       return _listening;
     } on PlatformException catch (e) {
       _clear();
-      onError?.call(e.message ?? '语音识别启动失败');
+      onError?.call(e.message ?? etx('ext.voice.startFailed'));
       return false;
     } on MissingPluginException {
       _clear();
-      onError?.call('当前平台不支持语音输入');
+      onError?.call(etx('ext.voice.unsupported'));
       return false;
     }
   }
@@ -116,7 +117,7 @@ class ExtVoiceChannelImpl {
       case 'error':
         _listening = false;
         if (_owner == this) _owner = null;
-        _onError?.call('${call.arguments ?? '语音识别出错'}');
+        _onError?.call('${call.arguments ?? etx('ext.voice.error')}');
         return true;
       case 'end':
         _listening = false;

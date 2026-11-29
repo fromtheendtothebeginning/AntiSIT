@@ -1,0 +1,21 @@
+{
+  "plugin": {
+    "description": "校园卡动态付款码（默认 10 秒换一张，间隔可调）与余额，亮码时屏幕常亮",
+    "navLabel": "校园码"
+  },
+  "page": {
+    "title": "校园码",
+    "cardTitle": "校园卡动态码",
+    "blockedFeature": "校园码付款码",
+    "blockedHint": "本组件停用后，受拦截行为即行恢复；本组件启用期间，本应用不请求付款码。",
+    "qrFailed": "二维码获取失败",
+    "balanceLabel": "卡余额 ",
+    "secondsLeft": "{0} 秒后自动刷新",
+    "cardHint": "动态码仅供本人付款使用，请勿截图转发",
+    "retry": "重试"
+  },
+  "action": {
+    "refreshing": "刷新中…",
+    "refreshNow": "立即刷新"
+  }
+}

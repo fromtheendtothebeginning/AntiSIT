@@ -1,6 +1,8 @@
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 
+import 'tools_text.dart';
+
 /// 工具宫格：卡片全部由工具插件贡献，这里只负责排版、预取与整理。
 /// 整理后可直接拖卡片换位置，尺寸条在 1×1 / 1×3 / 2×3（默认）/ 2×2 间切换或拖右下角细调。
 class ToolsPage extends StatefulWidget {
@@ -68,12 +70,14 @@ class _ToolsPageState extends State<ToolsPage> {
         // 放进 body 再算会少一个状态栏的高度。
         final topInset = glassTopInset(context);
         // 扫一扫插件在就显示顶栏入口（按能力取用，不 import 它的包）
-        final scan = PluginRegistry.I.capability<ScanCapability>(PluginIds.scan);
+        final scan = PluginRegistry.I.capability<ScanCapability>(
+          PluginIds.scan,
+        );
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('工具'),
+            title: Text(tl('page.title')),
             actions: [
               if (_editing)
                 Padding(
@@ -87,7 +91,7 @@ class _ToolsPageState extends State<ToolsPage> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    child: const Text('完成'),
+                    child: Text(tl('page.done')),
                   ),
                 )
               else ...[
@@ -97,19 +101,19 @@ class _ToolsPageState extends State<ToolsPage> {
                   IconButton(
                     onPressed: () => scan.open(context),
                     icon: const Icon(Icons.qr_code_scanner_outlined),
-                    tooltip: '扫一扫',
+                    tooltip: tl('page.scan'),
                   ),
                 if (tools.length > 1 || PluginRegistry.I.hasCustomToolSizes)
                   IconButton(
                     onPressed: _openSorter,
                     icon: const Icon(Icons.swap_vert_rounded),
-                    tooltip: '排序',
+                    tooltip: tl('page.sort'),
                   ),
                 if (tools.isNotEmpty)
                   IconButton(
                     onPressed: () => _setEditing(true),
                     icon: const Icon(Icons.dashboard_customize_outlined),
-                    tooltip: '整理卡片',
+                    tooltip: tl('page.organize'),
                   ),
               ],
             ],
@@ -118,107 +122,110 @@ class _ToolsPageState extends State<ToolsPage> {
           body: GlassFadedBody(
             barHeight: topInset,
             child: ListenableBuilder(
-            listenable: Listenable.merge([PluginRegistry.I, AppState.I]),
-            builder: (context, _) {
-              final entries = PluginRegistry.I.toolEntries;
-              final selectedId = entries.any((e) => e.$1 == _selectedCardId)
-                  ? _selectedCardId
-                  : null;
-              final selectedSize = selectedId == null
-                  ? null
-                  : PluginRegistry.I.toolSize(selectedId);
-              return LoginGate(
-                child: entries.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Text(
-                            '没有启用任何工具。到「我的 → 插件管理」里打开需要的工具即可。',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: SemColors.textMuted,
-                              height: 1.7,
+              listenable: Listenable.merge([PluginRegistry.I, AppState.I]),
+              builder: (context, _) {
+                final entries = PluginRegistry.I.toolEntries;
+                final selectedId = entries.any((e) => e.$1 == _selectedCardId)
+                    ? _selectedCardId
+                    : null;
+                final selectedSize = selectedId == null
+                    ? null
+                    : PluginRegistry.I.toolSize(selectedId);
+                return LoginGate(
+                  child: entries.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Text(
+                              tl('page.empty'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: SemColors.textMuted,
+                                height: 1.7,
+                              ),
                             ),
                           ),
-                        ),
-                      )
-                    : GestureDetector(
-                        // 点空白 / 列表下方退出整理：卡片与宫格已各有一层，这里补整页范围。
-                        behavior: HitTestBehavior.translucent,
-                        onTap: _editing ? () => _setEditing(false) : null,
-                        child: Column(
-                          children: [
-                            Expanded(
-                              child: ListView(
-                                // 底部让出玻璃浮层底栏；整理态时这份留白交给尺寸条，不重复叠。
-                                padding: EdgeInsets.only(
-                                  bottom: _editing
-                                      ? 12
-                                      : 16 +
-                                            MediaQuery.paddingOf(
-                                              context,
-                                            ).bottom,
-                                ),
-                                children: [
-                                  FlexibleCardGrid(
-                                    padding: EdgeInsets.fromLTRB(
-                                      12,
-                                      4 + topInset,
-                                      12,
-                                      8,
-                                    ),
-                                    items: [
-                                      for (final (id, tool) in entries)
-                                        FlexibleGridItem(
-                                          id: id,
-                                          size: PluginRegistry.I.toolSize(id),
-                                          builder: (context, size, editing) =>
-                                              _toolCard(
+                        )
+                      : GestureDetector(
+                          // 点空白 / 列表下方退出整理：卡片与宫格已各有一层，这里补整页范围。
+                          behavior: HitTestBehavior.translucent,
+                          onTap: _editing ? () => _setEditing(false) : null,
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: ListView(
+                                  // 底部让出玻璃浮层底栏；整理态时这份留白交给尺寸条，不重复叠。
+                                  padding: EdgeInsets.only(
+                                    bottom: _editing
+                                        ? 12
+                                        : 16 +
+                                              MediaQuery.paddingOf(
                                                 context,
-                                                tool,
-                                                size,
-                                                editing,
-                                              ),
-                                        ),
-                                    ],
-                                    selectedId: selectedId,
-                                    onSelected: _selectCard,
-                                    editing: _editing,
-                                    onEditingChanged: _setEditing,
-                                    onOrderChanged: (ids) =>
-                                        PluginRegistry.I.setToolOrder(ids),
-                                    onSizeChanged: (id, size) =>
-                                        PluginRegistry.I.setToolSize(id, size),
+                                              ).bottom,
                                   ),
-                                ],
-                              ),
-                            ),
-                            // 尺寸条放页面下方、底栏上方：顶部留给标题，单手拇指够得着。
-                            if (_editing)
-                              Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  12,
-                                  4,
-                                  12,
-                                  8 + MediaQuery.paddingOf(context).bottom,
+                                  children: [
+                                    FlexibleCardGrid(
+                                      padding: EdgeInsets.fromLTRB(
+                                        12,
+                                        4 + topInset,
+                                        12,
+                                        8,
+                                      ),
+                                      items: [
+                                        for (final (id, tool) in entries)
+                                          FlexibleGridItem(
+                                            id: id,
+                                            size: PluginRegistry.I.toolSize(id),
+                                            builder: (context, size, editing) =>
+                                                _toolCard(
+                                                  context,
+                                                  tool,
+                                                  size,
+                                                  editing,
+                                                ),
+                                          ),
+                                      ],
+                                      selectedId: selectedId,
+                                      onSelected: _selectCard,
+                                      editing: _editing,
+                                      onEditingChanged: _setEditing,
+                                      onOrderChanged: (ids) =>
+                                          PluginRegistry.I.setToolOrder(ids),
+                                      onSizeChanged: (id, size) =>
+                                          PluginRegistry.I.setToolSize(
+                                            id,
+                                            size,
+                                          ),
+                                    ),
+                                  ],
                                 ),
-                                child: CardSizeBar(
-                                  size: selectedSize,
-                                  onChanged: (size) {
-                                    final id = selectedId;
-                                    if (id != null) {
-                                      PluginRegistry.I.setToolSize(id, size);
-                                    }
-                                  },
-                                ),
                               ),
-                          ],
+                              // 尺寸条放页面下方、底栏上方：顶部留给标题，单手拇指够得着。
+                              if (_editing)
+                                Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    12,
+                                    4,
+                                    12,
+                                    8 + MediaQuery.paddingOf(context).bottom,
+                                  ),
+                                  child: CardSizeBar(
+                                    size: selectedSize,
+                                    onChanged: (size) {
+                                      final id = selectedId;
+                                      if (id != null) {
+                                        PluginRegistry.I.setToolSize(id, size);
+                                      }
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-              );
-            },
-          ),
+                );
+              },
+            ),
           ),
         );
       },
@@ -436,83 +443,89 @@ class _ToolOrderPageState extends State<ToolOrderPage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('工具排序'),
+            title: Text(tl('order.title')),
             actions: [
               if (PluginRegistry.I.hasCustomToolSizes)
                 TextButton(
                   onPressed: _resetSizes,
-                  child: const Text('重置大小', style: TextStyle(fontSize: 13)),
+                  child: Text(
+                    tl('order.resetSizes'),
+                    style: const TextStyle(fontSize: 13),
+                  ),
                 ),
               TextButton(
                 onPressed: _reset,
-                child: const Text('恢复默认', style: TextStyle(fontSize: 13)),
+                child: Text(
+                  tl('order.reset'),
+                  style: const TextStyle(fontSize: 13),
+                ),
               ),
             ],
           ),
           body: GlassFadedBody(
             barHeight: topInset,
             child: ListView(
-            padding: EdgeInsets.fromLTRB(12, 4 + topInset, 12, 24),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
-                child: Text(
-                  '按住右侧手柄上下拖动，松手即生效；工具页里长按卡片进入整理后，顶部尺寸条可在 1×1 / 1×3 / 2×3 / 2×2 间切换，也能拖右下角弧线细调',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: SemColors.textMuted,
-                    height: 1.5,
+              padding: EdgeInsets.fromLTRB(12, 4 + topInset, 12, 24),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
+                  child: Text(
+                    tl('order.hint'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: SemColors.textMuted,
+                      height: 1.5,
+                    ),
                   ),
                 ),
-              ),
-              AppCard(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: ReorderableListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  buildDefaultDragHandles: false,
-                  padding: EdgeInsets.zero,
-                  itemCount: _items.length,
-                  onReorder: _onReorder,
-                  itemBuilder: (context, i) {
-                    final (pluginId, tool) = _items[i];
-                    return ListTile(
-                      key: ValueKey(pluginId),
-                      leading: Container(
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                          color: tool.color.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(9),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: ReorderableListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    buildDefaultDragHandles: false,
+                    padding: EdgeInsets.zero,
+                    itemCount: _items.length,
+                    onReorder: _onReorder,
+                    itemBuilder: (context, i) {
+                      final (pluginId, tool) = _items[i];
+                      return ListTile(
+                        key: ValueKey(pluginId),
+                        leading: Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: tool.color.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Icon(tool.icon, color: tool.color, size: 20),
                         ),
-                        child: Icon(tool.icon, color: tool.color, size: 20),
-                      ),
-                      title: Text(
-                        tool.title,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        tool.subtitle(),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: ReorderableDragStartListener(
-                        index: i,
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: Icon(
-                            Icons.drag_handle_rounded,
-                            color: SemColors.textMuted,
+                        title: Text(
+                          tool.title,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                    );
-                  },
+                        subtitle: Text(
+                          tool.subtitle(),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        trailing: ReorderableDragStartListener(
+                          index: i,
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: Icon(
+                              Icons.drag_handle_rounded,
+                              color: SemColors.textMuted,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
           ),
         );
       },

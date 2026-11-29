@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core_text.dart';
 import 'theme_palette.dart';
 
 /// anticlass 风格输入框：标签在玻璃面外（上方小字），输入面为独立玻璃块。
@@ -52,9 +53,13 @@ class GlassField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label,
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)
-                .copyWith(color: SemColors.textSecondary)),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+          ).copyWith(color: SemColors.textSecondary),
+        ),
         const SizedBox(height: 5),
         TextFormField(
           controller: controller,
@@ -105,9 +110,13 @@ class GlassDropdown<T> extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label,
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)
-                .copyWith(color: SemColors.textSecondary)),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+          ).copyWith(color: SemColors.textSecondary),
+        ),
         const SizedBox(height: 5),
         DropdownButtonFormField<T>(
           initialValue: value,
@@ -152,9 +161,13 @@ class GlassPicker extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(label,
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500)
-                .copyWith(color: SemColors.textSecondary)),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+          ).copyWith(color: SemColors.textSecondary),
+        ),
         const SizedBox(height: 5),
         Opacity(
           opacity: enabled ? 1 : 0.55,
@@ -164,7 +177,10 @@ class GlassPicker extends StatelessWidget {
               onTap: enabled ? onTap : null,
               borderRadius: BorderRadius.circular(12),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 13,
+                ),
                 decoration: BoxDecoration(
                   color: SemColors.inputFill,
                   borderRadius: BorderRadius.circular(12),
@@ -174,23 +190,31 @@ class GlassPicker extends StatelessWidget {
                   children: [
                     if (prefixIcon != null) ...[
                       IconTheme.merge(
-                        data: IconThemeData(color: SemColors.textSecondary, size: 20),
+                        data: IconThemeData(
+                          color: SemColors.textSecondary,
+                          size: 20,
+                        ),
                         child: prefixIcon!,
                       ),
                       const SizedBox(width: 10),
                     ],
                     Expanded(
                       child: Text(
-                        empty ? (hint ?? '未选择') : value,
+                        empty ? (hint ?? coreT('picker.unselected')) : value,
                         style: TextStyle(
                           fontSize: 14,
-                          color: empty ? SemColors.textMuted : SemColors.textPrimary,
+                          color: empty
+                              ? SemColors.textMuted
+                              : SemColors.textPrimary,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    Icon(Icons.expand_more_rounded,
-                        size: 20, color: SemColors.textSecondary),
+                    Icon(
+                      Icons.expand_more_rounded,
+                      size: 20,
+                      color: SemColors.textSecondary,
+                    ),
                   ],
                 ),
               ),
@@ -199,8 +223,14 @@ class GlassPicker extends StatelessWidget {
         ),
         if (helperText != null) ...[
           const SizedBox(height: 4),
-          Text(helperText!,
-              style: TextStyle(fontSize: 11, color: SemColors.textMuted, height: 1.4)),
+          Text(
+            helperText!,
+            style: TextStyle(
+              fontSize: 11,
+              color: SemColors.textMuted,
+              height: 1.4,
+            ),
+          ),
         ],
       ],
     );

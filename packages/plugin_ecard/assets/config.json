@@ -1,0 +1,5 @@
+{
+  "//": "校园码的可调参数。minCountdownSeconds = 倒计时下限（再短的码也留这么多秒，免得一秒一变）；quickerBySeconds = 服务端有效期更短时提前多少秒换码。",
+  "minCountdownSeconds": 5,
+  "quickerBySeconds": 3
+}

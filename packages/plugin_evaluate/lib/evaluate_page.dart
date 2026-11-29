@@ -11,6 +11,7 @@ import 'evaluate_cache.dart';
 import 'evaluate_model.dart';
 import 'evaluate_form_page.dart';
 import 'evaluate_session.dart';
+import 'evaluate_text.dart';
 import 'evaluate_views.dart';
 
 /// 学生评教列表页：复用 App 已登录的教务会话（不自己登录、不单独配代理）。
@@ -98,18 +99,25 @@ class _EvaluatePageState extends State<EvaluatePage> {
             sfcjlrjs: '1',
             tjzt: i == 0 ? '0' : '-1',
             course: [
-              '高等数学(下)',
-              '数据结构',
-              '大学物理(二)',
-              '线性代数',
-              '大学英语(三)',
-              '体育(四)',
+              eva('demo.course1'),
+              eva('demo.course2'),
+              eva('demo.course3'),
+              eva('demo.course4'),
+              eva('demo.course5'),
+              eva('demo.course6'),
             ][i],
-            teacher: ['王建国', '陈强', '孙丽', '吴敏', '李芳', '张伟'][i],
-            className: '计科2501',
-            college: '计算机学院',
-            time: '周一 3-4 节',
-            place: '一教 A20',
+            teacher: [
+              eva('demo.teacher1'),
+              eva('demo.teacher2'),
+              eva('demo.teacher3'),
+              eva('demo.teacher4'),
+              eva('demo.teacher5'),
+              eva('demo.teacher6'),
+            ][i],
+            className: eva('demo.className'),
+            college: eva('demo.college'),
+            time: eva('demo.time'),
+            place: eva('demo.place'),
           ),
       ];
       setState(() {
@@ -124,16 +132,11 @@ class _EvaluatePageState extends State<EvaluatePage> {
     // 服务器模式：先要到校园隧道代理，否则设备根本到不了教务。
     // 隧道可能还在建（服务器回 202 的那段时间），所以这里带重试，而不是一次拿不到就报错。
     if (!AppState.I.direct) {
-      setState(() => _log = '正在连接校园隧道…');
+      setState(() => _log = eva('log.connectingTunnel'));
       final proxy = await _ensureProxy();
       if (!mounted) return;
       if (proxy.isEmpty) {
-        setState(
-          () => _fail(
-            '连不上校园隧道：请先到「我的 → 校园服务」连接校园网，'
-            '或切到直连模式再进来',
-          ),
-        );
+        setState(() => _fail(eva('tunnel.failed')));
         return;
       }
     }
@@ -152,7 +155,11 @@ class _EvaluatePageState extends State<EvaluatePage> {
     // 没填服务器地址：等再久也不会有隧道，直接返回空（由调用方给出配置引导）。
     if (AppState.I.serverUrl.isEmpty) return '';
     if (!force && _serverProxyUrl.isNotEmpty) return _serverProxyUrl;
-    final deadline = DateTime.now().add(const Duration(seconds: 90));
+    final deadline = DateTime.now().add(
+      Duration(
+        seconds: PluginConfig.intOf(kEvaluateTextId, 'tunnel.waitSeconds', 90),
+      ),
+    );
     var attempt = 0;
     var warmupStarted = false;
     while (mounted && DateTime.now().isBefore(deadline)) {
@@ -174,8 +181,16 @@ class _EvaluatePageState extends State<EvaluatePage> {
         );
       }
       if (!mounted) return '';
-      setState(() => _log = '正在连接校园隧道…（第 $attempt 次探测）');
-      await Future<void>.delayed(const Duration(seconds: 3));
+      setState(() => _log = eva('log.probe', [attempt]));
+      await Future<void>.delayed(
+        Duration(
+          seconds: PluginConfig.intOf(
+            kEvaluateTextId,
+            'tunnel.probeSeconds',
+            3,
+          ),
+        ),
+      );
     }
     return _serverProxyUrl;
   }
@@ -210,7 +225,7 @@ class _EvaluatePageState extends State<EvaluatePage> {
       if (!AppState.I.direct) {
         final proxy = await _ensureProxy();
         if (proxy.isEmpty) {
-          throw const EvaluateError('连不上校园隧道：先到「我的 → 校园服务」连接校园网后再试');
+          throw EvaluateError(eva('tunnel.failedShort'));
         }
         if (proxy != _serverProxyUrl) {
           _serverProxyUrl = proxy;
@@ -219,13 +234,13 @@ class _EvaluatePageState extends State<EvaluatePage> {
       }
       await _adoptSharedSession();
       if (!_session.hasCookies) {
-        throw const EvaluateError('教务还没登录：先到「我的 → 连接设置」登录一次教务，再回来评教');
+        throw EvaluateError(eva('session.notLoggedIn'));
       }
       if (!await _api.checkSession()) {
         // 会话半失效：重新向 App 要一次（直连模式会走一遍验证码登录，服务器模式让服务器重连）
         await _adoptSharedSession();
         if (!await _api.checkSession()) {
-          throw const EvaluateError('教务会话已失效：到「我的 → 连接设置」重新登录后再进来');
+          throw EvaluateError(eva('session.expired'));
         }
       }
       // 服务器模式：隧道代理可能中途重连（端口变了 / 会话掉了），写操作前重建一次 API
@@ -273,14 +288,18 @@ class _EvaluatePageState extends State<EvaluatePage> {
       values.sort();
       return values[values.length ~/ 2]; // 取中位数：逐项微调过的分数用它更贴近原样
     }
-    return 95;
+    return PluginConfig.doubleOf(kEvaluateTextId, 'defaultScore', 95);
   }
 
   /// 「全部打分」：统一分数写进每条并保存（不提交）。
   Future<void> _fillAllTargets() async {
     final pending = _targets.where((t) => !t.submitted).toList();
     if (pending.isEmpty) {
-      showErr(context, '本轮没有可打分的条目（都已提交）', title: '无需操作');
+      showErr(
+        context,
+        eva('batch.nothingToScore'),
+        title: eva('common.noAction'),
+      );
       return;
     }
     final score = await _defaultBatchScore(pending);
@@ -298,7 +317,7 @@ class _EvaluatePageState extends State<EvaluatePage> {
         targets: _targets,
         score: picked,
         onProgress: (m) {
-          if (mounted) setState(() => _log = '正在处理 $m');
+          if (mounted) setState(() => _log = eva('log.processing', [m]));
         },
       );
       await _loadTargets();
@@ -307,7 +326,7 @@ class _EvaluatePageState extends State<EvaluatePage> {
     } catch (e) {
       if (mounted) {
         setState(() => _booting = false);
-        showErr(context, e, title: '批量打分失败');
+        showErr(context, e, title: eva('batch.fillFailed'));
       }
     } finally {
       if (mounted && _booting) setState(() => _booting = false);
@@ -329,7 +348,7 @@ class _EvaluatePageState extends State<EvaluatePage> {
         api: _api,
         targets: _targets,
         onProgress: (m) {
-          if (mounted) setState(() => _log = '正在提交 $m');
+          if (mounted) setState(() => _log = eva('log.submitting', [m]));
         },
       );
       await _loadTargets();
@@ -338,7 +357,7 @@ class _EvaluatePageState extends State<EvaluatePage> {
     } catch (e) {
       if (mounted) {
         setState(() => _booting = false);
-        showErr(context, e, title: '批量提交失败');
+        showErr(context, e, title: eva('batch.submitFailed'));
       }
     } finally {
       if (mounted && _booting) setState(() => _booting = false);
@@ -349,16 +368,24 @@ class _EvaluatePageState extends State<EvaluatePage> {
   void _tellNotSaved() {
     final missing = _targets.where((t) => !t.submitted && !t.saved).toList();
     if (missing.isEmpty) {
-      showErr(context, '本轮没有可提交的条目（都已提交）', title: '无需操作');
+      showErr(
+        context,
+        eva('batch.nothingToSubmit'),
+        title: eva('common.noAction'),
+      );
       return;
     }
-    final names = missing.take(3).map((t) => t.teacher).join('、');
-    final more = missing.length > 3 ? ' 等 ${missing.length} 条' : '';
+    final names = missing
+        .take(3)
+        .map((t) => t.teacher)
+        .join(eva('common.listSep'));
+    final more = missing.length > 3
+        ? eva('batch.moreItems', [missing.length])
+        : '';
     showErr(
       context,
-      '还有 ${missing.length} 条没保存（$names$more）。全部提交交的是已保存的内容，'
-      '先把它们保存好，按钮才会亮。',
-      title: '还不能全部提交',
+      eva('batch.cannotSubmitBody', [missing.length, names, more]),
+      title: eva('batch.cannotSubmitTitle'),
     );
   }
 
@@ -384,12 +411,12 @@ class _EvaluatePageState extends State<EvaluatePage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('学生评教'),
+            title: Text(eva('page.title')),
             actions: [
               IconButton(
                 onPressed: _booting ? null : _loadTargets,
                 icon: const Icon(Icons.refresh_rounded),
-                tooltip: '刷新',
+                tooltip: eva('common.refresh'),
               ),
             ],
           ),
@@ -424,7 +451,7 @@ class _EvaluatePageState extends State<EvaluatePage> {
         ),
         const SizedBox(height: 14),
         Text(
-          '正在读取评教列表…',
+          eva('page.loading'),
           style: TextStyle(fontSize: 12.5, color: SemColors.textMuted),
         ),
         if (_log.isNotEmpty) ...[
@@ -456,11 +483,14 @@ class _EvaluatePageState extends State<EvaluatePage> {
             ),
           ),
           const SizedBox(height: 18),
-          FilledButton(onPressed: _loadTargets, child: const Text('重试')),
+          FilledButton(
+            onPressed: _loadTargets,
+            child: Text(eva('common.retry')),
+          ),
           const SizedBox(height: 8),
           OutlinedButton(
             onPressed: _openConnectionSettings,
-            child: const Text('去连接设置'),
+            child: Text(eva('common.goConnect')),
           ),
         ],
       ),
@@ -478,7 +508,9 @@ class _EvaluatePageState extends State<EvaluatePage> {
       failed: _refreshFailed,
       onRefresh: _loadTargets,
     ),
-    connectionLabel: AppState.I.direct ? '直连' : '校园隧道',
+    connectionLabel: AppState.I.direct
+        ? eva('page.direct')
+        : eva('page.tunnel'),
     onTapTarget: _openTarget,
     onRefresh: _loadTargets,
     onFillAll: _fillAllTargets,

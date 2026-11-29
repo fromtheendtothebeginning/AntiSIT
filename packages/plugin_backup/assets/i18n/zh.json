@@ -1,0 +1,58 @@
+{
+  "plugin": {
+    "description": "导出 / 导入课表、设置、学校档案与插件偏好（不含账号密码与 AI Key）",
+    "tileTitle": "备份与恢复",
+    "tileSubtitle": "重装 / 换机前导出课表与设置（不含账号密码、登录态、AI Key）"
+  },
+  "page": {
+    "title": "备份与恢复",
+    "export": "导出备份",
+    "exportSubtitle": "课表、学期与作息、设置、学校档案、插件偏好；不含账号密码 / 登录态 / AI Key",
+    "import": "导入备份",
+    "importSubtitle": "从 .json 备份恢复；会覆盖同名数据，导入后需要重新登录",
+    "exportFailed": "导出备份失败",
+    "importFailed": "导入备份失败",
+    "pickerFailed": "打开文件选择器失败",
+    "unreadable": "备份文件无法读取",
+    "shareSubject": "AntiSIT 备份",
+    "typeGroup": "AntiSIT 备份",
+    "exportedNote": "已导出到 {0}",
+    "sharedNote": "备份已生成：{0}（在分享面板里选择保存位置）",
+    "tooLarge": "备份文件过大（超过 {0} MB）",
+    "confirmTitle": "导入备份？",
+    "confirmBody": "{0}\n\n导入会覆盖本机同名的课表、设置、学校档案与插件偏好；未包含的本机数据保留。\n备份不含账号密码、登录 token、AI Key、直连 Cookie，导入后需要重新登录并按需填写。\n\n只导入你自己导出的备份。",
+    "cancel": "取消",
+    "overwrite": "覆盖导入",
+    "doneTitle": "导入完成",
+    "doneBody": "课表与设置已恢复。账号密码、AI Key、登录态不在备份中，请重新登录并按需填写。",
+    "backHome": "返回主页",
+    "notes": {
+      "plain": "备份文件是明文 JSON，请自己保管好；里面不含账号密码、登录 token、AI Key、直连 Cookie。",
+      "extensions": "拓展（网页插件）及其数据、课表自定义背景图不包含在备份里，需要重新添加 / 安装。",
+      "overwrite": "导入会覆盖本机同名数据；账号与 AI 配置不在备份中，导入后请重新登录并按需填写。"
+    }
+  },
+  "export": {
+    "excluded": {
+      "credentials": "账号密码 / 登录 token / 直连 Cookie / AI Key",
+      "cache": "工具页缓存（成绩、活动、电费等，可重新拉取）",
+      "extensions": "拓展（插件市场安装的网页拓展）及其数据",
+      "background": "课表自定义背景图路径（图片文件本身不备份）",
+      "temp": "更新检查已忽略版本等临时状态"
+    }
+  },
+  "error": {
+    "notJson": "备份文件不是 JSON 对象",
+    "notBackup": "这不是 AntiSIT 的备份文件",
+    "versionUnsupported": "备份版本不支持：{0}",
+    "missingPrefs": "备份缺少 prefs 数据",
+    "badEntry": "备份里的「{0}」格式不对",
+    "empty": "备份里没有可恢复的数据",
+    "badType": "备份里的「{0}」类型不对"
+  },
+  "preview": {
+    "unknown": "未知",
+    "summary": "导出时间：{0} · App {1}\n共 {2} 项数据{3}",
+    "semesters": "，含 {0} 个学期课表"
+  }
+}

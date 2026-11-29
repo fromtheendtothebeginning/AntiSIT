@@ -18,3 +18,8 @@ dependencies:
   mobile_scanner: ^7.5.0
   # 从相册挑图
   image_picker: ^1.2.2
+
+# 文案随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）。
+flutter:
+  assets:
+    - assets/i18n/

@@ -1,0 +1,13 @@
+{
+  "//": "campus_core（契约层）的可调参数。缺项 / 读失败时退回代码里的默认值。",
+  "api": {
+    "requestTimeoutSeconds": 60,
+    "tunnelWaitMaxSeconds": 120
+  },
+  "jwxt": {
+    "gradesPageSize": 100
+  },
+  "activities": {
+    "watchMaxSeen": 800
+  }
+}

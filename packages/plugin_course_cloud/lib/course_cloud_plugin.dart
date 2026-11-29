@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'course_cloud_service.dart';
+import 'course_cloud_text.dart';
 import 'course_notify_tile.dart';
 
 /// 流体云课程通知：在「流体云」能力与「课程表」之上接管课程提醒。
@@ -18,13 +19,16 @@ class CourseCloudPlugin extends FeaturePlugin {
   @override
   String get id => pluginId;
   @override
-  String get name => '流体云课程通知';
+  String get name => '流体云课程通知'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description => '课程通知三选一：不通知 / 弹窗通知 / 流体云通知（依赖课程表与流体云）';
+  String get description => cc('plugin.description');
   @override
   bool get defaultEnabled => false;
   @override
-  List<String> get dependencies => const [PluginIds.timetable, PluginIds.fluidCloud];
+  List<String> get dependencies => const [
+    PluginIds.timetable,
+    PluginIds.fluidCloud,
+  ];
 
   /// 上课提醒是可选的：在就让它按新模式重排；不在就只有流体云这一路。
   @override
@@ -34,6 +38,10 @@ class CourseCloudPlugin extends FeaturePlugin {
 
   @override
   Future<void> init() async {
+    await Future.wait([
+      PluginI18n.load(kCourseCloudTextId),
+      PluginConfig.load(kCourseCloudTextId),
+    ]);
     // 回到前台时也对一次：过期窗口清掉、正在上的课补亮（闹钟被系统压掉时的兜底）。
     CourseCloudService.I.attach();
     // 启动时按当前模式对一次排期（幂等）。
@@ -42,8 +50,10 @@ class CourseCloudPlugin extends FeaturePlugin {
 
   /// 课程通知方式是课表设置的一部分，收在「课程表设置」二级页里。
   @override
-  List<Widget> timetableSettingsTiles(BuildContext context, PluginRegistry registry) =>
-      const [CourseNotifyTile()];
+  List<Widget> timetableSettingsTiles(
+    BuildContext context,
+    PluginRegistry registry,
+  ) => const [CourseNotifyTile()];
 }
 
 /// 插件包入口：tool/gen_plugins.dart 按包名登记；能力「课表保存后重排流体云」挂在

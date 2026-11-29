@@ -1,5 +1,7 @@
 import 'package:campus_core/campus_core.dart';
 
+import 'minimax_text.dart';
+
 /// AI 提供商插件：MiniMax（国内站 api.minimax.cn，OpenAI 兼容端点）。
 /// 模型 id 首字母大写；只有 M3 系列支持识图，M2.x 纯文本，故内置列表只列 M3。
 class MiniMaxProvider extends AiProviderPlugin {
@@ -10,9 +12,9 @@ class MiniMaxProvider extends AiProviderPlugin {
   @override
   String get id => pluginId;
   @override
-  String get label => 'MiniMax';
+  String get label => mmx('plugin.label');
   @override
-  String get description => 'MiniMax 开放平台（按量付费）';
+  String get description => mmx('plugin.description');
   @override
   String get baseUrl => 'https://api.minimax.cn/v1';
   @override
@@ -22,7 +24,7 @@ class MiniMaxProvider extends AiProviderPlugin {
   @override
   String get docs => 'https://platform.minimax.cn/user-center/basic-information/interface-key';
   @override
-  String get applyLabel => '申请 API Key';
+  String get applyLabel => mmx('plugin.apply');
   @override
   String get logo => 'packages/plugin_ai_minimax/assets/minimax.svg';
 
@@ -45,9 +47,9 @@ class MiniMaxTokenPlanProvider extends AiProviderPlugin {
   @override
   String get id => pluginId;
   @override
-  String get label => 'MiniMax Token Plan';
+  String get label => mmx('plan.label');
   @override
-  String get description => 'MiniMax 订阅（M Plan，只能调套餐内模型）';
+  String get description => mmx('plan.description');
   @override
   String get baseUrl => 'https://api.minimax.cn/v1';
   @override
@@ -57,7 +59,7 @@ class MiniMaxTokenPlanProvider extends AiProviderPlugin {
   @override
   String get docs => 'https://platform.minimax.cn/console/plan';
   @override
-  String get applyLabel => '订阅 M Plan';
+  String get applyLabel => mmx('plan.apply');
   @override
   String get logo => 'packages/plugin_ai_minimax/assets/minimax.svg';
 

@@ -1,0 +1,12 @@
+{
+  "plugin": {
+    "label": "MiniMax",
+    "description": "MiniMax 开放平台（按量付费）",
+    "apply": "申请 API Key"
+  },
+  "plan": {
+    "label": "MiniMax Token Plan",
+    "description": "MiniMax 订阅（M Plan，只能调套餐内模型）",
+    "apply": "订阅 M Plan"
+  }
+}

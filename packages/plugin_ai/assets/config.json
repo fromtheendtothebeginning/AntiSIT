@@ -1,0 +1,20 @@
+{
+  "//": "AI 识图 / 对话的可调参数：超时（秒）与单次输出上限（token）。缺项 / 读取失败时用代码里的默认值。",
+  "timeouts": {
+    "listModels": 20,
+    "describeImage": 60,
+    "testConnection": 30,
+    "chat": 60,
+    "chatWithTools": 90,
+    "captcha": 30,
+    "holiday": 120
+  },
+  "maxTokens": {
+    "describeImage": 1024,
+    "testConnection": 256,
+    "chat": 1024,
+    "chatWithTools": 2048,
+    "captcha": 512,
+    "holiday": 4096
+  }
+}

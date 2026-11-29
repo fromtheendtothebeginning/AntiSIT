@@ -22,6 +22,7 @@ import 'ext_voice.dart';
 import 'extension_item.dart';
 import 'extension_store.dart';
 import 'workshop/workshop_store.dart';
+import 'ext_text.dart';
 
 /// 拓展网页能用的接口（方法表见 `docs/extensions.md`，网页侧统一 `antiSIT.call(...)`）。
 ///
@@ -34,8 +35,8 @@ class ExtBridge extends WebBridge {
     this.item,
     ExtensionStore? store,
     WorkshopStore? workshop,
-  })  : store = store ?? ExtensionStore.I,
-        workshop = workshop ?? WorkshopStore();
+  }) : store = store ?? ExtensionStore.I,
+       workshop = workshop ?? WorkshopStore();
 
   /// 内置「拓展工坊」的固定 id：`workshop.*` 只给它用。
   static const String workshopExtId = 'builtin.workshop';
@@ -62,14 +63,23 @@ class ExtBridge extends WebBridge {
   /// 网页页面栈深度变化时通知内核（系统返回键先回退栈内页面）。
   void Function(bool canGoBack)? _backGuard;
 
-  late final ExtNotificationChannel _notify =
-      ExtNotificationChannel(context: context, extId: extId, item: item);
-  late final ExtPermissionChannel _permissions =
-      ExtPermissionChannel(context: context, extId: extId, item: item);
+  late final ExtNotificationChannel _notify = ExtNotificationChannel(
+    context: context,
+    extId: extId,
+    item: item,
+  );
+  late final ExtPermissionChannel _permissions = ExtPermissionChannel(
+    context: context,
+    extId: extId,
+    item: item,
+  );
   late final ExtAiChannel _ai = ExtAiChannel(events: () => _events);
   late final ExtVoiceChannel _voice = ExtVoiceChannel(events: () => _events);
-  late final WorkshopChannel _workshop =
-      WorkshopChannel(store: store, workshop: workshop, context: context);
+  late final WorkshopChannel _workshop = WorkshopChannel(
+    store: store,
+    workshop: workshop,
+    context: context,
+  );
 
   @override
   void attachEventSink(WebBridgeEventSink? sink) {
@@ -112,7 +122,7 @@ class ExtBridge extends WebBridge {
     _checkPermission(method);
     if (method.startsWith('workshop.')) {
       if (!_isWorkshop) {
-        throw ArgumentError('workshop.* 只允许内置「拓展工坊」调用');
+        throw ArgumentError(etx('ext.bridge.workshopOnly'));
       }
       // 预览要用本桥接再开一个页面，留在桥内（避免反向依赖）。
       if (method == 'workshop.preview') return _workshopPreview(args);
@@ -153,7 +163,7 @@ class ExtBridge extends WebBridge {
       case 'storage.get':
         return store.dataGet(extId, extArgKey(args));
       case 'storage.set':
-        if (args is! Map) throw ArgumentError('storage.set 要带 {key, value}');
+        if (args is! Map) throw ArgumentError(etx('ext.bridge.storageSetArgs'));
         await store.dataSet(extId, extArgKey(args), args['value']);
         return true;
       case 'storage.remove':
@@ -163,22 +173,26 @@ class ExtBridge extends WebBridge {
       case 'secrets.get':
         return ExtSecrets.get(extId, extSecretKey(args));
       case 'secrets.set':
-        if (args is! Map) throw ArgumentError('secrets.set 要带 {key, value}');
-        await ExtSecrets.set(extId, extSecretKey(args), '${args['value'] ?? ''}');
+        if (args is! Map) throw ArgumentError(etx('ext.bridge.secretsSetArgs'));
+        await ExtSecrets.set(
+          extId,
+          extSecretKey(args),
+          '${args['value'] ?? ''}',
+        );
         return true;
       case 'secrets.remove':
         await ExtSecrets.remove(extId, extSecretKey(args));
         return true;
       // 原生 HTTPS 代理：不受 CORS 限制，可带 Cookie / Authorization 头
       case 'net.request':
-        if (args is! Map) throw ArgumentError('net.request 要带 {url}');
+        if (args is! Map) throw ArgumentError(etx('ext.bridge.netRequestArgs'));
         return ExtNetService.I.request(
           Map<String, Object?>.from(args),
           onHost: (host) => _ensureConsent('net.host:$host'),
         );
       // 校内明文 http：教学站点多是 http://10.x / 210.x，默认通道一律拒
       case 'net.campus':
-        if (args is! Map) throw ArgumentError('net.campus 要带 {url}');
+        if (args is! Map) throw ArgumentError(etx('ext.bridge.netCampusArgs'));
         final campusArgs = Map<String, Object?>.from(args);
         // 拓展不填 proxy 时，服务器模式自动用 App 已连上的校园隧道
         if ('${campusArgs['proxy'] ?? ''}'.trim().isEmpty) {
@@ -205,14 +219,28 @@ class ExtBridge extends WebBridge {
         return ExtFilesService.I.save(args);
       // 通用登录页：用户可见地登录，只返回声明域名的 Cookie
       case 'login.open':
-        return loginOpen(context: context, extId: extId, item: item, args: args);
+        return loginOpen(
+          context: context,
+          extId: extId,
+          item: item,
+          args: args,
+        );
       // 退出登录：清掉 WebView CookieStore 里这些域的 Cookie
       case 'login.clear':
-        return loginClear(context: context, extId: extId, item: item, args: args);
+        return loginClear(
+          context: context,
+          extId: extId,
+          item: item,
+          args: args,
+        );
       // 后台保活：前台服务 + 常驻通知（插件页自己的定时器继续跑）
       case 'background.keepAlive':
         return backgroundKeepAlive(
-            context: context, extId: extId, item: item, args: args);
+          context: context,
+          extId: extId,
+          item: item,
+          args: args,
+        );
       case 'ai.chat':
         return _ai.chat(args);
       case 'ai.chatTools':
@@ -234,11 +262,11 @@ class ExtBridge extends WebBridge {
       case 'ai.setModel':
         // 换模型是改用户全局配置的副作用操作：只允许内置「拓展工坊」调。
         if (!_isWorkshop) {
-          throw ArgumentError('ai.setModel 只允许内置「拓展工坊」调用');
+          throw ArgumentError(etx('ext.bridge.aiSetModelOnly'));
         }
         return _ai.setModel(args);
       default:
-        throw ArgumentError('未知接口：$method');
+        throw ArgumentError(etx('ext.bridge.unknownMethod', [method]));
     }
   }
 
@@ -255,16 +283,18 @@ class ExtBridge extends WebBridge {
     final need = kMethodPermissions[method];
     if (need == null) return;
     if (!it.permissions.contains(need)) {
-      throw ArgumentError('这条拓展没有声明「${kPermissionLabels[need] ?? need}」权限（$need），接口已拒');
+      throw ArgumentError(
+        etx('ext.bridge.noPermission', [kPermissionLabels[need] ?? need, need]),
+      );
     }
   }
 
   Future<void> _ensureConsent(String capability) => ensureExtConsent(
-        context: context,
-        extId: extId,
-        item: item,
-        capability: capability,
-      );
+    context: context,
+    extId: extId,
+    item: item,
+    capability: capability,
+  );
 
   /// 页面栈深度同步：网页执行 `ctx.ui.push` / `pop` 后告诉我们还剩几层。
   Object? _backDepth(Object? args) {
@@ -277,45 +307,63 @@ class ExtBridge extends WebBridge {
   /// 改自己卡片上的一个字段（名称 / 简介 / 图标），改完落盘，回到列表即可见。
   /// 校验不过直接报错，不静默截断。
   Future<Object?> _setCard(Object? args, {required String field}) async {
-    if (args is! Map) throw ArgumentError('card.set$field 要带 {text}');
+    if (args is! Map) {
+      throw ArgumentError(etx('ext.bridge.cardSetArgs', [field]));
+    }
     final text = '${args['text'] ?? ''}'.trim();
     if (field == 'name') {
-      if (text.isEmpty) throw ArgumentError('名称不能为空');
+      if (text.isEmpty) throw ArgumentError(etx('ext.bridge.emptyName'));
       if (text.length > ExtensionItem.nameMaxLength) {
-        throw ArgumentError('名称最多 ${ExtensionItem.nameMaxLength} 个字');
+        throw ArgumentError(
+          etx('ext.bridge.nameMax', [ExtensionItem.nameMaxLength]),
+        );
       }
     } else if (field == 'icon') {
       // 图片网址 / 镂空图标不受「几个字」的限制，这里只给个长度上限
       final isLine = text.startsWith('line:');
       if (isLine && !ExtIcon.lineIcons.containsKey(text.substring(5))) {
-        throw ArgumentError('镂空图标名不认识：${text.substring(5)}（可用：'
-            '${ExtIcon.lineIcons.keys.join(' / ')}）');
+        throw ArgumentError(
+          etx('ext.bridge.unknownIcon', [
+            text.substring(5),
+            ExtIcon.lineIcons.keys.join(' / '),
+          ]),
+        );
       }
-      if (text.length > (isHttpUrl(text) || isLine ? 300 : ExtensionItem.iconTextMaxLength)) {
-        throw ArgumentError(isHttpUrl(text) || isLine
-            ? '图标值过长'
-            : '图标最多 ${ExtensionItem.iconTextMaxLength} 个字（要用图片就填 http/https 网址）');
+      if (text.length >
+          (isHttpUrl(text) || isLine ? 300 : ExtensionItem.iconTextMaxLength)) {
+        throw ArgumentError(
+          isHttpUrl(text) || isLine
+              ? etx('ext.bridge.iconValueTooLong')
+              : etx('ext.bridge.iconMax', [ExtensionItem.iconTextMaxLength]),
+        );
       }
     } else if (text.length > ExtensionItem.descMaxLength) {
-      throw ArgumentError('简介最多 ${ExtensionItem.descMaxLength} 个字');
+      throw ArgumentError(
+        etx('ext.bridge.descMax', [ExtensionItem.descMaxLength]),
+      );
     }
-    final ok = await store.setCard(extId,
-        name: field == 'name' ? text : null,
-        desc: field == 'desc' ? text : null,
-        icon: field == 'icon' ? text : null);
-    if (!ok) throw ArgumentError('这条拓展不在清单里，改不了卡片');
+    final ok = await store.setCard(
+      extId,
+      name: field == 'name' ? text : null,
+      desc: field == 'desc' ? text : null,
+      icon: field == 'icon' ? text : null,
+    );
+    if (!ok) throw ArgumentError(etx('ext.bridge.notInList'));
     return true;
   }
 
   /// 预览草稿：用本桥接给草稿开一个临时页面。
   Future<Object?> _workshopPreview(Object? args) async {
-    final a = args is Map ? Map<String, Object?>.from(args) : <String, Object?>{};
+    final a = args is Map
+        ? Map<String, Object?>.from(args)
+        : <String, Object?>{};
     final draft = await workshop.load(extArgString(a, 'draftId'));
-    if (draft == null) throw ArgumentError('拓展不存在或 ext.json 已损坏');
-    final kernel =
-        PluginRegistry.I.capability<WebViewCapability>(PluginIds.webview);
+    if (draft == null) throw ArgumentError(etx('ext.bridge.missingManifest'));
+    final kernel = PluginRegistry.I.capability<WebViewCapability>(
+      PluginIds.webview,
+    );
     if (kernel == null || !kernel.available) {
-      throw ArgumentError('WebView 内核没启用，无法预览');
+      throw ArgumentError(etx('ext.bridge.noWebview'));
     }
     final item = workshop.itemOf(draft);
     final page = await CordisBundleLoader.load(
@@ -323,12 +371,14 @@ class ExtBridge extends WebBridge {
       appVersion: await ExtensionItem.appVersionLoader(),
     );
     if (context.mounted) {
-      unawaited(kernel.openPage(
-        context,
-        html: page.html,
-        title: '预览 · ${draft.manifest.name}',
-        bridge: ExtBridge(extId: draft.id, context: context, item: item),
-      ));
+      unawaited(
+        kernel.openPage(
+          context,
+          html: page.html,
+          title: etx('ext.bridge.previewTitle', [draft.manifest.name]),
+          bridge: ExtBridge(extId: draft.id, context: context, item: item),
+        ),
+      );
     }
     return {'ok': true};
   }
@@ -340,8 +390,11 @@ class ExtBridge extends WebBridge {
     // 先收掉上一条：连点几下不会把一串提示排队堆在底部，盖住网页自己的输入区
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
+      ..showSnackBar(
+        SnackBar(
           content: Text(text, style: const TextStyle(fontSize: 13)),
-          behavior: SnackBarBehavior.floating));
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
   }
 }

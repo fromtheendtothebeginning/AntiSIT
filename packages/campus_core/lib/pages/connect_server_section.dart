@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../app_state.dart';
+import '../core_text.dart';
 import '../widgets/common.dart';
 import 'connect_self_host_card.dart';
 import 'login_page.dart';
@@ -19,10 +20,10 @@ Future<String> probeServerEndpoint(String url) async {
         .timeout(const Duration(seconds: 15));
     final ok = [400, 401, 422].contains(resp.statusCode);
     return ok
-        ? '连接成功：$url（HTTP ${resp.statusCode}，接口可用）'
-        : '该地址返回 HTTP ${resp.statusCode}，可能不是同款开放接口服务';
+        ? coreT('connect.server.probeOk', [url, resp.statusCode])
+        : coreT('connect.server.probeBad', [resp.statusCode]);
   } catch (e) {
-    return '连接失败：$e';
+    return coreT('connect.server.probeFailed', [e]);
   }
 }
 
@@ -66,13 +67,16 @@ class ConnectServerSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                '服务器地址',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              Text(
+                coreT('connect.server.title'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
               ),
               const SizedBox(height: 10),
               GlassField(
-                label: 'IP 或域名（可带端口）',
+                label: coreT('connect.server.host'),
                 controller: server,
                 keyboardType: TextInputType.url,
                 hintText: '192.168.1.10:8000 / my.server.cn:8443',
@@ -90,18 +94,18 @@ class ConnectServerSection extends StatelessWidget {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('测试连接'),
+                        : Text(coreT('connect.test')),
                   ),
                   OutlinedButton(
                     onPressed: () => server.clear(),
-                    child: const Text('清空'),
+                    child: Text(coreT('connect.server.clear')),
                   ),
                   if (kDebugMode)
                     OutlinedButton(
                       onPressed: () {
                         server.text = AppState.localUrl;
                       },
-                      child: const Text('本地调试'),
+                      child: Text(coreT('connect.server.localDebug')),
                     ),
                 ],
               ),
@@ -120,8 +124,10 @@ class ConnectServerSection extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child:
-                        FilledButton(onPressed: onSave, child: const Text('保存')),
+                    child: FilledButton(
+                      onPressed: onSave,
+                      child: Text(coreT('connect.creds.save')),
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -134,7 +140,7 @@ class ConnectServerSection extends StatelessWidget {
                           MaterialPageRoute(builder: (_) => const LoginPage()),
                         );
                       },
-                      child: const Text('保存并登录'),
+                      child: Text(coreT('connect.server.saveAndLogin')),
                     ),
                   ),
                 ],
@@ -149,23 +155,24 @@ class ConnectServerSection extends StatelessWidget {
               Icon(
                 demo
                     ? Icons.science_outlined
-                    : (loggedIn
-                        ? Icons.check_circle
-                        : Icons.info_outline),
+                    : (loggedIn ? Icons.check_circle : Icons.info_outline),
                 color: demo
                     ? SemColors.accent
-                    : (loggedIn
-                        ? SemColors.success
-                        : SemColors.textMuted),
+                    : (loggedIn ? SemColors.success : SemColors.textMuted),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   demo
-                      ? '当前为演示模式（本地假数据，不发起请求）'
+                      ? coreT('connect.server.demoOn')
                       : (loggedIn
-                          ? '已登录：${username ?? ''} @ ${serverUrl.isEmpty ? '未填写地址' : serverUrl}'
-                          : '该服务器未登录：登录后即可查询校园数据'),
+                            ? coreT('connect.server.loggedIn', [
+                                username ?? '',
+                                serverUrl.isEmpty
+                                    ? coreT('connect.server.noAddress')
+                                    : serverUrl,
+                              ])
+                            : coreT('connect.server.loggedOut')),
                   style: TextStyle(
                     fontSize: 12.5,
                     color: SemColors.textSecondary,

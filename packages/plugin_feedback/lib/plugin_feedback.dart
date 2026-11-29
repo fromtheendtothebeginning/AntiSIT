@@ -3,3 +3,4 @@ library;
 
 export 'feedback_page.dart';
 export 'feedback_plugin.dart';
+export 'feedback_text.dart';

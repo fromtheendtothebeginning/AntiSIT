@@ -17,3 +17,8 @@ dependencies:
   # 装了扫一扫插件才有入口（没装就是普通工具页）。
   plugin_scan:
     path: ../plugin_scan
+
+# 文案随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）。
+flutter:
+  assets:
+    - assets/i18n/

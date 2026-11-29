@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:campus_core/campus_core.dart';
+import 'ext_text.dart';
 
 class ExtConsentService {
   ExtConsentService._();
@@ -37,7 +38,8 @@ class ExtConsentService {
   static Future<void> migrateLegacyDenials() async {
     final prefs = await SharedPreferences.getInstance();
     if ((prefs.getInt(_schemaKey) ?? 1) >= _schema) return;
-    for (final key in prefs.getKeys().where((k) => k.startsWith(_prefix)).toList()) {
+    for (final key
+        in prefs.getKeys().where((k) => k.startsWith(_prefix)).toList()) {
       if (prefs.getBool(key) == false) await prefs.remove(key);
     }
     await prefs.setInt(_schemaKey, _schema);
@@ -73,7 +75,8 @@ class ExtConsentService {
   Future<void> revokeAll(String extId) async {
     final prefs = await SharedPreferences.getInstance();
     final prefix = '$_prefix$extId.';
-    for (final key in prefs.getKeys().where((k) => k.startsWith(prefix)).toList()) {
+    for (final key
+        in prefs.getKeys().where((k) => k.startsWith(prefix)).toList()) {
       await prefs.remove(key);
     }
   }
@@ -117,11 +120,16 @@ class ExtConsentService {
   /// * 两个 context 都失效了（页面已经关掉，比如后台定时器触发的那一刻）；
   /// * App 不在前台——框弹出来了用户也看不见，等他回来就成了一条卡住的挂起请求。
   Future<bool?> _ask(
-      BuildContext context, String extName, String capability) async {
+    BuildContext context,
+    String extName,
+    String capability,
+  ) async {
     final target = _dialogContext(context);
     if (target == null) return null;
     final lifecycle = _lifecycleState();
-    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return null;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      return null;
+    }
     return showDialog<bool>(
       context: target,
       barrierDismissible: false,
@@ -131,11 +139,11 @@ class ExtConsentService {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('拒绝'),
+            child: Text(etx('common.deny')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('允许'),
+            child: Text(etx('common.allow')),
           ),
         ],
       ),
@@ -171,56 +179,71 @@ class ExtConsentService {
 
   /// 弹窗标题（App 文案，拓展不能改）。
   static String title(String capability) {
-    if (capability == 'clipboard.read') return '读取剪贴板';
+    if (capability == 'clipboard.read') {
+      return etx('ext.consent.clipboardTitle');
+    }
     if (capability.startsWith('net.host:')) {
-      return '访问 ${capability.substring('net.host:'.length)}';
+      return etx('ext.consent.netTitle', [
+        capability.substring('net.host:'.length),
+      ]);
     }
     if (capability.startsWith('login.open:')) {
-      return '打开 ${capability.substring('login.open:'.length)} 的登录页';
+      return etx('ext.consent.loginTitle', [
+        capability.substring('login.open:'.length),
+      ]);
     }
-    if (capability == 'background.keepalive') return '后台保持运行';
-    if (capability == 'notification.popup') return '发送弹窗通知';
-    return '授权请求';
+    if (capability == 'background.keepalive') {
+      return etx('ext.consent.backgroundTitle');
+    }
+    if (capability == 'notification.popup') {
+      return etx('ext.consent.popupTitle');
+    }
+    return etx('ext.consent.genericTitle');
   }
 
   /// 弹窗正文（App 文案，拓展不能改）。
   static String body(String extName, String capability) {
     if (capability == 'clipboard.read') {
-      return '「$extName」想读取剪贴板。剪贴板里可能有验证码、链接或登录凭据，'
-          '请确认这是你主动触发的操作。';
+      return etx('ext.consent.clipText', [extName]);
     }
     if (capability.startsWith('net.host:')) {
       final host = capability.substring('net.host:'.length);
-      return '「$extName」想访问 $host。请求可能携带你保存在拓展里的登录凭据；'
-          '只在你信任这个拓展、并且确实要它访问这个站点时允许。';
+      return etx('ext.consent.netText', [extName, host]);
     }
     if (capability.startsWith('login.open:')) {
       final host = capability.substring('login.open:'.length);
-      return '「$extName」想打开 $host 的登录页。登录完成后它会拿到你在该站点及其'
-          '子域名下的 Cookie；只在你信任这个拓展时允许。';
+      return etx('ext.consent.loginText', [extName, host]);
     }
     if (capability == 'background.keepalive') {
-      return '「$extName」想在后台保持运行，并显示一条常驻通知。'
-          '只有你退到后台且没有关掉拓展页时才会继续刷新；关掉拓展页或点通知回 App 即可停止。';
+      return etx('ext.consent.backgroundText', [extName]);
     }
     if (capability == 'notification.popup') {
-      return '「$extName」想在屏幕上弹出横幅通知（高优先级，会盖在其他应用上方）。'
-          '只在你信任这个拓展时允许；之后可以在拓展菜单「运行时授权」里撤销。';
+      return etx('ext.consent.popupText', [extName]);
     }
-    return '「$extName」请求一项需要确认的权限。';
+    return etx('ext.consent.genericText', [extName]);
   }
 
   /// 授权管理页展示用。
   static String describe(String capability) {
-    if (capability == 'clipboard.read') return '读取剪贴板';
+    if (capability == 'clipboard.read') {
+      return etx('ext.consent.clipboardTitle');
+    }
     if (capability.startsWith('net.host:')) {
-      return '访问 ${capability.substring('net.host:'.length)}';
+      return etx('ext.consent.netTitle', [
+        capability.substring('net.host:'.length),
+      ]);
     }
     if (capability.startsWith('login.open:')) {
-      return '登录 ${capability.substring('login.open:'.length)}';
+      return etx('ext.consent.loginShort', [
+        capability.substring('login.open:'.length),
+      ]);
     }
-    if (capability == 'background.keepalive') return '后台保持运行';
-    if (capability == 'notification.popup') return '发送弹窗通知';
+    if (capability == 'background.keepalive') {
+      return etx('ext.consent.backgroundTitle');
+    }
+    if (capability == 'notification.popup') {
+      return etx('ext.consent.popupTitle');
+    }
     return capability;
   }
 }

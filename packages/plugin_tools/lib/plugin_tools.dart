@@ -3,3 +3,4 @@ library;
 
 export 'tools_page.dart';
 export 'tools_plugin.dart';
+export 'tools_text.dart';

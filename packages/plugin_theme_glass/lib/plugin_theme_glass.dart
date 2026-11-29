@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'theme_glass_text.dart';
+
 /// 液态玻璃（默认主题）：手调玻璃色板 + 场景光斑，玻璃无色、颜色属于场景。
 class GlassTheme extends ThemePlugin {
   const GlassTheme();
@@ -11,9 +13,9 @@ class GlassTheme extends ThemePlugin {
   @override
   String get id => themeId;
   @override
-  String get name => '液态玻璃';
+  String get name => '液态玻璃'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description => '默认主题：半透明玻璃面 + 场景光斑，玻璃无色、颜色属于场景';
+  String get description => tg('plugin.description');
 
   @override
   GlassPalette palette(Brightness brightness) =>

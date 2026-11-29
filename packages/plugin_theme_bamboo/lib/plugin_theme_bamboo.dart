@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'theme_bamboo_text.dart';
+
 /// 青竹：浅青底 + 深青强调色，柔和不刺眼。
 class BambooTheme extends ThemePlugin {
   const BambooTheme();
@@ -11,9 +13,9 @@ class BambooTheme extends ThemePlugin {
   @override
   String get id => themeId;
   @override
-  String get name => '青竹';
+  String get name => '青竹'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description => '浅青底 + 深青强调色，柔和不刺眼';
+  String get description => tb('plugin.description');
 
   @override
   GlassPalette palette(Brightness brightness) =>

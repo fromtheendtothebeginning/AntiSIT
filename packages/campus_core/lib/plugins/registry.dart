@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../plugin_i18n_preload.dart';
 import '../widgets/flexible_grid.dart';
 import 'capability.dart';
 import 'json_theme.dart';
@@ -27,10 +28,10 @@ class PluginRegistry extends ChangeNotifier {
     Map<String, PluginCapability> capabilities = const {},
     this.defaultThemeId = PluginIds.themeGlass,
     String? themeId,
-  })  : features = List<FeaturePlugin>.unmodifiable(features),
-        _themes = List<ThemePlugin>.unmodifiable(themes),
-        providers = List<AiProviderPlugin>.unmodifiable(providers),
-        capabilities = Map<String, PluginCapability>.unmodifiable(capabilities) {
+  }) : features = List<FeaturePlugin>.unmodifiable(features),
+       _themes = List<ThemePlugin>.unmodifiable(themes),
+       providers = List<AiProviderPlugin>.unmodifiable(providers),
+       capabilities = Map<String, PluginCapability>.unmodifiable(capabilities) {
     problems = [
       ...validate(this.features),
       ...validateProviders(this.providers),
@@ -104,9 +105,9 @@ class PluginRegistry extends ChangeNotifier {
 
   /// 已启用的功能插件（清单顺序）。
   List<FeaturePlugin> get enabled => [
-        for (final p in features)
-          if (isEnabled(p.id)) p,
-      ];
+    for (final p in features)
+      if (isEnabled(p.id)) p,
+  ];
 
   /// 底栏页面：已启用插件贡献的导航项，按 [PluginNavItem.order] 排。
   List<(FeaturePlugin, PluginNavItem)> navPages(ValueListenable<int> tab) {
@@ -130,19 +131,18 @@ class PluginRegistry extends ChangeNotifier {
     final rank = <String, int>{
       for (var i = 0; i < _toolOrder.length; i++) _toolOrder[i]: i,
     };
-    final keyed = <(int, int, (String, PluginTool))>[
-      for (var i = 0; i < entries.length; i++)
-        (rank[entries[i].$1] ?? (_toolOrder.length + i), i, entries[i]),
-    ]..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
-    return [
-      for (final e in keyed) e.$3,
-    ];
+    final keyed =
+        <(int, int, (String, PluginTool))>[
+          for (var i = 0; i < entries.length; i++)
+            (rank[entries[i].$1] ?? (_toolOrder.length + i), i, entries[i]),
+        ]..sort(
+          (a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2),
+        );
+    return [for (final e in keyed) e.$3];
   }
 
   /// 工具宫格卡片（已按用户的排序）。
-  List<PluginTool> get toolCards => [
-        for (final e in toolEntries) e.$2,
-      ];
+  List<PluginTool> get toolCards => [for (final e in toolEntries) e.$2];
 
   /// 保存用户排好的工具顺序（只存还存在的插件 id）。
   Future<void> setToolOrder(List<String> pluginIds) async {
@@ -184,7 +184,8 @@ class PluginRegistry extends ChangeNotifier {
     } else {
       next[pluginId] = size;
     }
-    final same = next.length == _toolSizes.length &&
+    final same =
+        next.length == _toolSizes.length &&
         next.entries.every((e) => _toolSizes[e.key] == e.value);
     if (same) return;
     _toolSizes
@@ -208,9 +209,12 @@ class PluginRegistry extends ChangeNotifier {
       await sp.remove(_kToolSizes);
       return;
     }
-    await sp.setString(_kToolSizes, jsonEncode({
-      for (final entry in _toolSizes.entries) entry.key: entry.value.key,
-    }));
+    await sp.setString(
+      _kToolSizes,
+      jsonEncode({
+        for (final entry in _toolSizes.entries) entry.key: entry.value.key,
+      }),
+    );
   }
 
   /// 读尺寸表：坏数据 / 认不出的尺寸都按默认处理，不把整页带崩。
@@ -250,9 +254,7 @@ class PluginRegistry extends ChangeNotifier {
       if (tiles.isNotEmpty) groups.add((p.settingsOrder, tiles));
     }
     groups.sort((a, b) => a.$1.compareTo(b.$1));
-    return [
-      for (final g in groups) ...g.$2,
-    ];
+    return [for (final g in groups) ...g.$2];
   }
 
   /// 当前生效的主题：选中的被删掉时回落到默认主题，再不行用第一个。
@@ -277,17 +279,20 @@ class PluginRegistry extends ChangeNotifier {
   }
 
   /// 这家装着、且没被用户停用（停用 = 不进选择器、AI 视同没配这家）。
-  bool isProviderEnabled(String id) => providerById(id) != null && !_disabled.contains(id);
+  bool isProviderEnabled(String id) =>
+      providerById(id) != null && !_disabled.contains(id);
 
   /// 启用中的提供商（清单顺序）。停用记录与功能插件共用 `plugin_disabled` 键。
-  List<AiProviderPlugin> get enabledProviders =>
-      [for (final p in providers) if (isProviderEnabled(p.id)) p];
+  List<AiProviderPlugin> get enabledProviders => [
+    for (final p in providers)
+      if (isProviderEnabled(p.id)) p,
+  ];
 
   /// 界面里列提供商的顺序：普通提供商按清单顺序，内置的「自定义」排最后。
   static List<AiProviderPlugin> _customLast(List<AiProviderPlugin> list) => [
-        ...list.where((p) => !p.isCustom),
-        ...list.where((p) => p.isCustom),
-      ];
+    ...list.where((p) => !p.isCustom),
+    ...list.where((p) => p.isCustom),
+  ];
 
   /// AI 设置的选择器用：只列启用中的。
   List<AiProviderPlugin> get providerChoices => _customLast(enabledProviders);
@@ -325,7 +330,8 @@ class PluginRegistry extends ChangeNotifier {
       validateAiProviderIds(providers);
 
   /// 能力必须挂在一个**真实存在的插件 id** 上（写错 id 就永远查不到，静默失效）。
-  static List<String> validateCapabilities(PluginRegistry r) => validateCapabilityOwners(
+  static List<String> validateCapabilities(PluginRegistry r) =>
+      validateCapabilityOwners(
         features: r.features,
         themes: r.themes,
         providers: r.providers,
@@ -348,7 +354,8 @@ class PluginRegistry extends ChangeNotifier {
   List<String> dependentsOf(String id) => hardDependentsOf(features, id);
 
   /// 传递闭包：停用 [id] 会连带停用的插件（不含自身，按依赖方向展开）。
-  List<String> disableClosure(String id) => dependencyDisableClosure(features, id, isEnabled);
+  List<String> disableClosure(String id) =>
+      dependencyDisableClosure(features, id, isEnabled);
 
   /// 启用 [id] 及其硬依赖闭包；返回本次真正被打开的 id（含自身）。
   Future<List<String>> enable(String id) async {
@@ -436,14 +443,22 @@ class PluginRegistry extends ChangeNotifier {
   // ── 持久化 / 生命周期 ──
 
   /// 读回启停、主题、工具顺序 / 尺寸与导入的自定义主题，并修复悬空依赖。
+  ///
+  /// 开头先预加载**全部插件包**的文案表（含被停用的、主题 / AI 提供商这类没有
+  /// init() 调用点的包），见 [loadAllPluginTexts]。
   Future<void> load() async {
+    // 文案先行：插件管理页 / 外观页在读回启停状态后就会渲染插件的名称与介绍。
+    await loadAllPluginTexts();
     final sp = await SharedPreferences.getInstance();
     // 停用记录里混着功能插件与 AI 提供商的 id（同一个键 `plugin_disabled`）：
     // 只留还装着的，已删插件留下的记录直接忽略
     _disabled
       ..clear()
-      ..addAll((sp.getStringList(_kDisabled) ?? const <String>[])
-          .where((id) => byId(id) != null || providerById(id) != null));
+      ..addAll(
+        (sp.getStringList(_kDisabled) ?? const <String>[]).where(
+          (id) => byId(id) != null || providerById(id) != null,
+        ),
+      );
     // 声明不可停用的（核心功能插件 / 提供商）从记录里剔掉
     _disabled.removeWhere((id) {
       final f = byId(id);
@@ -453,20 +468,27 @@ class PluginRegistry extends ChangeNotifier {
     });
     _toolOrder
       ..clear()
-      ..addAll((sp.getStringList(_kToolOrder) ?? const <String>[])
-          .where((id) => byId(id) != null));
+      ..addAll(
+        (sp.getStringList(_kToolOrder) ?? const <String>[]).where(
+          (id) => byId(id) != null,
+        ),
+      );
     // 卡片尺寸：只留还装着的插件；认不出的尺寸在解析时已回落默认，别把默认再存回去
     _toolSizes
       ..clear()
-      ..addEntries(_parseToolSizes(sp.getString(_kToolSizes))
-          .entries
-          .where((e) =>
-              byId(e.key) != null && e.value != GridCardSize.standard));
+      ..addEntries(
+        _parseToolSizes(sp.getString(_kToolSizes)).entries.where(
+          (e) => byId(e.key) != null && e.value != GridCardSize.standard,
+        ),
+      );
     // 用户显式打开过的默认关闭插件：只留还装着且仍是默认关闭的
     _userEnabled
       ..clear()
-      ..addAll((sp.getStringList(_kUserEnabled) ?? const <String>[])
-          .where((id) => byId(id)?.defaultEnabled == false));
+      ..addAll(
+        (sp.getStringList(_kUserEnabled) ?? const <String>[]).where(
+          (id) => byId(id)?.defaultEnabled == false,
+        ),
+      );
     // 运行期导入的自定义主题：逐条解析，坏的跳过（不影响其余主题）
     _extraThemes.clear();
     for (final raw in sp.getStringList(_kCustomThemes) ?? const <String>[]) {
@@ -477,8 +499,14 @@ class PluginRegistry extends ChangeNotifier {
       }
     }
     final savedTheme = sp.getString(_kTheme);
-    if (savedTheme != null && themes.any((t) => t.id == savedTheme)) _themeId = savedTheme;
-    problems = [...validate(features), ...validateProviders(providers), ...validateCapabilities(this)];
+    if (savedTheme != null && themes.any((t) => t.id == savedTheme)) {
+      _themeId = savedTheme;
+    }
+    problems = [
+      ...validate(features),
+      ...validateProviders(providers),
+      ...validateCapabilities(this),
+    ];
     _repair();
     loaded = true;
     notifyListeners();

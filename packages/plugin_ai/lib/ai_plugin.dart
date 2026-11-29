@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 import 'ai_capability_impl.dart';
 import 'ai_settings_page.dart';
+import 'ai_text.dart';
 import 'ai_vision.dart';
 
 /// AI 设置：直连模式下自动识别验证码、识别校历截图里的调休，是课程表的软依赖。
@@ -14,9 +15,9 @@ class AiPlugin extends FeaturePlugin {
   @override
   String get id => pluginId;
   @override
-  String get name => 'AI 设置';
+  String get name => 'AI 设置'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description => '配置 AI 提供商与模型：自动识别验证码、从校历截图识别调休';
+  String get description => ait('plugin.description');
   @override
   List<String> get dependencies => const [PluginIds.network];
   @override
@@ -24,6 +25,10 @@ class AiPlugin extends FeaturePlugin {
 
   @override
   Future<void> init() async {
+    await Future.wait([
+      PluginI18n.load(kAiTextId),
+      PluginConfig.load('plugin_ai'),
+    ]);
     // 启动就读一次配置，「我的 → 设置」里的摘要才准
     await AiVision.I.load();
   }
@@ -47,15 +52,18 @@ class _AiSettingsTileState extends State<_AiSettingsTile> {
     final vision = AiVision.I;
     return ListTile(
       leading: const Icon(Icons.auto_awesome_outlined),
-      title: const Text('AI 设置'),
+      title: Text(ait('page.title')),
       subtitle: Text(
-        vision.available ? '已启用 · ${vision.config.summary}' : '未配置',
+        vision.available
+            ? ait('plugin.summaryOn', [vision.config.summary])
+            : ait('plugin.summaryOff'),
         style: const TextStyle(fontSize: 12),
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () async {
-        await Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const AiSettingsPage()));
+        await Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const AiSettingsPage()));
         if (mounted) setState(() {});
       },
     );
@@ -69,9 +77,9 @@ class CustomProvider extends AiProviderPlugin {
   @override
   String get id => 'custom';
   @override
-  String get label => '自定义';
+  String get label => ait('provider.customLabel');
   @override
-  String get description => '任意 OpenAI 兼容接口（自行填写地址与模型）';
+  String get description => ait('provider.customDescription');
   @override
   String get baseUrl => '';
   @override
@@ -81,7 +89,7 @@ class CustomProvider extends AiProviderPlugin {
   @override
   String get docs => '';
   @override
-  String get applyLabel => '申请 API Key';
+  String get applyLabel => ait('provider.applyKey');
   @override
   String get logo => 'packages/plugin_ai/assets/custom.svg';
 

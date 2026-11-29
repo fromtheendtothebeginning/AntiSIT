@@ -1,8 +1,9 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import 'ext_consent.dart';
 import 'extension_item.dart';
 import 'ext_permissions.dart';
+import 'ext_text.dart';
 
 /// 权限管理弹窗：静态权限只读展示，运行时授权逐项开关。
 ///
@@ -26,7 +27,7 @@ Future<void> manageExtensionConsent(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialog) => AlertDialog(
-        title: Text('「${e.name}」的权限'),
+        title: Text(etx('ext.consent.page.title', [e.name])),
         content: SizedBox(
           width: double.maxFinite,
           child: SingleChildScrollView(
@@ -35,41 +36,35 @@ Future<void> manageExtensionConsent(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (staticLabels.isNotEmpty) ...[
-                  const Text(
-                    '安装时声明（只读）',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  Text(
+                    etx('ext.consent.page.declared'),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   ),
-                  const SizedBox(height: 4),
+                  SizedBox(height: 4),
                   for (final label in staticLabels)
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      padding: EdgeInsets.symmetric(vertical: 2),
                       child: Row(
                         children: [
-                          const Icon(Icons.lock_outline, size: 16),
-                          const SizedBox(width: 8),
+                          Icon(Icons.lock_outline, size: 16),
+                          SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              label,
-                              style: const TextStyle(fontSize: 13),
-                            ),
+                            child: Text(label, style: TextStyle(fontSize: 13)),
                           ),
                         ],
                       ),
                     ),
-                  const SizedBox(height: 10),
+                  SizedBox(height: 10),
                 ],
-                const Text(
-                  '运行时授权',
+                Text(
+                  etx('ext.consent.page.runtime'),
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                 ),
                 if (caps.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      '这个拓展没有需要单独确认的能力。',
+                      etx('ext.consent.page.none'),
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
@@ -80,9 +75,11 @@ Future<void> manageExtensionConsent(
                     title: Text(ExtConsentService.describe(cap)),
                     subtitle: Text(
                       state[cap] == true
-                          ? '已允许'
-                          : (state[cap] == false ? '已拒绝' : '未申请；插件用到时会询问'),
-                      style: const TextStyle(fontSize: 11.5),
+                          ? etx('ext.consent.page.allowed')
+                          : (state[cap] == false
+                                ? etx('ext.consent.page.denied')
+                                : etx('ext.consent.page.notAsked')),
+                      style: TextStyle(fontSize: 11.5),
                     ),
                     value: state[cap] == true,
                     onChanged: (value) async {
@@ -94,10 +91,9 @@ Future<void> manageExtensionConsent(
                       setDialog(() => state[cap] = value);
                     },
                   ),
-                const SizedBox(height: 6),
-                const Text(
-                  '关闭后，插件下次用到这项能力会重新询问或直接拒绝；'
-                  '弹窗通知会立即停止。',
+                SizedBox(height: 6),
+                Text(
+                  etx('ext.consent.page.note'),
                   style: TextStyle(fontSize: 11.5),
                 ),
               ],
@@ -107,12 +103,12 @@ Future<void> manageExtensionConsent(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('关闭'),
+            child: Text(etx('common.close')),
           ),
           if (caps.isNotEmpty)
             TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('全部重置'),
+              child: Text(etx('ext.consent.page.resetAll')),
             ),
         ],
       ),
@@ -120,6 +116,6 @@ Future<void> manageExtensionConsent(
   );
   if (reset == true) {
     await ExtConsentService.I.revokeAll(e.id);
-    toast('已重置「${e.name}」的运行时授权');
+    toast(etx('ext.consent.page.resetted', [e.name]));
   }
 }

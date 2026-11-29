@@ -2,6 +2,8 @@ import 'package:campus_core/campus_core.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
+import 'evaluate_text.dart';
+
 /// 待评的一条：一位教师 × 一个教学班。
 class EvalTarget {
   const EvalTarget({
@@ -55,35 +57,37 @@ class EvalTarget {
   bool get pending => tjzt == '-1';
 
   /// 状态胶囊：未评 / 已保存 / 已提交。
-  String get statusLabel => submitted ? '已提交' : (saved ? '已保存' : '未评');
+  String get statusLabel => submitted
+      ? eva('status.submitted')
+      : (saved ? eva('status.saved') : eva('status.pending'));
 
   /// 同一教学班可能有多位老师：用教学班 + 教师 ID 做稳定键。
   String get id => '$jxbId|$jghId';
 
   String get subtitle => [
-        if (className.trim().isNotEmpty) className,
-        if (college.trim().isNotEmpty) college,
-        if (title.trim().isNotEmpty) title,
-      ].join(' · ');
+    if (className.trim().isNotEmpty) className,
+    if (college.trim().isNotEmpty) college,
+    if (title.trim().isNotEmpty) title,
+  ].join(' · ');
 
   /// 落本地缓存用（字段名与教务返回保持一致，便于一份解析逻辑吃两种来源）。
   Map<String, dynamic> toJson() => {
-        'jxb_id': jxbId,
-        'kch_id': kchId,
-        'jgh_id': jghId,
-        'sfcjlrjs': sfcjlrjs,
-        'tjzt': tjzt,
-        'kcmc': course,
-        'jzgmc': teacher,
-        'jxbmc': className,
-        'jgmc': college,
-        'zcmc': title,
-        'sksj': time,
-        'jxdd': place,
-        'xsdm': xsdm,
-        'xnm': xnm,
-        'xqm': xqm,
-      };
+    'jxb_id': jxbId,
+    'kch_id': kchId,
+    'jgh_id': jghId,
+    'sfcjlrjs': sfcjlrjs,
+    'tjzt': tjzt,
+    'kcmc': course,
+    'jzgmc': teacher,
+    'jxbmc': className,
+    'jgmc': college,
+    'zcmc': title,
+    'sksj': time,
+    'jxdd': place,
+    'xsdm': xsdm,
+    'xnm': xnm,
+    'xqm': xqm,
+  };
 
   static EvalTarget? tryParse(Object? raw) {
     if (raw is! Map) return null;
@@ -135,8 +139,11 @@ class EvalSummary {
   int get total => pending + saved + submitted;
   bool get allDone => pending == 0 && total > 0;
 
-  Map<String, dynamic> toJson() =>
-      {'wpgs': pending, 'bcgs': saved, 'tjgs': submitted};
+  Map<String, dynamic> toJson() => {
+    'wpgs': pending,
+    'bcgs': saved,
+    'tjgs': submitted,
+  };
 
   static EvalSummary fromJson(Object? raw) {
     if (raw is! Map) return const EvalSummary();
@@ -186,7 +193,8 @@ class EvalItem {
   final double? savedValue;
 
   /// 界面上显示的序号由列表位置决定，这里只给题干。
-  String get title => text.trim().isEmpty ? '未命名指标' : text.trim();
+  String get title =>
+      text.trim().isEmpty ? eva('model.untitledItem') : text.trim();
 
   /// 把任意分数吸附进合法范围（整数步长）。
   double snap(double raw) {
@@ -269,9 +277,9 @@ class EvalForm {
 
   /// 页面回填的已保存分数（没保存过的题不在里面）。
   Map<String, double> get savedScores => {
-        for (final item in items)
-          if (item.savedValue != null) item.id: item.snap(item.savedValue!),
-      };
+    for (final item in items)
+      if (item.savedValue != null) item.id: item.snap(item.savedValue!),
+  };
 
   /// 打开表单时的初始分数：**逐题**优先用已保存分，没有的题给兜底分（默认满分档）。
   Map<String, double> initialScores({double fallback = 95}) {
@@ -303,7 +311,8 @@ class EvalForm {
     final doc = html_parser.parse(html);
     final body = doc.querySelector('div.xspj-body');
     if (body == null) return null;
-    String attr(dom.Element e, String name) => (e.attributes[name] ?? '').trim();
+    String attr(dom.Element e, String name) =>
+        (e.attributes[name] ?? '').trim();
 
     final panels = doc.querySelectorAll('div.panel-pjdx');
     final models = <EvalModel>[];
@@ -319,37 +328,44 @@ class EvalForm {
           final input = tr.querySelector('input.input-pjf');
           final id = attr(tr, 'data-pjzbxm_id');
           if (id.isEmpty) continue;
-          items.add(EvalItem(
-            id: id,
-            text: _questionText(tr),
-            required: attr(tr, 'data-sfbt') == '1',
-            min: _num(input == null ? null : attr(input, 'data-zxfz')) ?? 0,
-            max: _num(input == null ? null : attr(input, 'data-zdfz')) ?? 100,
-            gradeCodeId: attr(tr, 'data-pfdjdmb_id'),
-            templateCodeId: attr(tr, 'data-zsmbmcb_id'),
-            weight: _num(input == null ? null : attr(input, 'data-ejqz')) ??
-                _num(attr(tr, 'data-qzz')) ??
-                1,
-            savedValue: _num(input == null ? null : attr(input, 'value')),
-          ));
+          items.add(
+            EvalItem(
+              id: id,
+              text: _questionText(tr),
+              required: attr(tr, 'data-sfbt') == '1',
+              min: _num(input == null ? null : attr(input, 'data-zxfz')) ?? 0,
+              max: _num(input == null ? null : attr(input, 'data-zdfz')) ?? 100,
+              gradeCodeId: attr(tr, 'data-pfdjdmb_id'),
+              templateCodeId: attr(tr, 'data-zsmbmcb_id'),
+              weight:
+                  _num(input == null ? null : attr(input, 'data-ejqz')) ??
+                  _num(attr(tr, 'data-qzz')) ??
+                  1,
+              savedValue: _num(input == null ? null : attr(input, 'value')),
+            ),
+          );
         }
         if (items.isEmpty) continue;
-        groups.add(EvalGroup(
-          id: groupId,
-          title: _groupTitle(table),
-          weight: weight,
-          items: items,
-        ));
+        groups.add(
+          EvalGroup(
+            id: groupId,
+            title: _groupTitle(table),
+            weight: weight,
+            items: items,
+          ),
+        );
       }
       if (groups.isEmpty) continue;
-      models.add(EvalModel(
-        id: modelId,
-        name: attr(panel, 'data-pjmbmc'),
-        pjdxdm: attr(panel, 'data-pjdxdm'),
-        fxzgf: attr(panel, 'data-fxzgf'),
-        savedId: attr(panel, 'data-xspfb_id'),
-        groups: groups,
-      ));
+      models.add(
+        EvalModel(
+          id: modelId,
+          name: attr(panel, 'data-pjmbmc'),
+          pjdxdm: attr(panel, 'data-pjdxdm'),
+          fxzgf: attr(panel, 'data-fxzgf'),
+          savedId: attr(panel, 'data-xspfb_id'),
+          groups: groups,
+        ),
+      );
     }
     if (models.isEmpty) return null;
 
@@ -376,7 +392,7 @@ class EvalForm {
     t = t.replaceFirst(RegExp(r'^\*\s*'), '');
     // 页面把题号写在题干里（「1、「1.」「(1)」），界面上另有编号，去掉免得出现「1. 1、…」
     t = t.replaceFirst(RegExp(r'^\d+\s*[、.．)）]\s*'), '');
-    t = t.replaceFirst(RegExp(r'\s*[（(]\s*\d+\s*分\s*[）)]\s*$'), '');
+    t = t.replaceFirst(RegExp(eva('model.scoreTail')), '');
     return t;
   }
 
@@ -421,8 +437,8 @@ Map<String, double> initialScoresFor(
 
 /// 把统一分数摊到所有指标上（按各自范围吸附）。
 Map<String, double> presetScores(EvalForm form, double score) => {
-      for (final item in form.items) item.id: item.snap(score),
-    };
+  for (final item in form.items) item.id: item.snap(score),
+};
 
 /// 学号打码（与服务器模式 status 的口径一致），设置页展示用。
 String maskEvalStudentId(String sid) => maskStudentId(sid);

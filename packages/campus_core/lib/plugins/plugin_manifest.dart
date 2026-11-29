@@ -1,3 +1,4 @@
+import '../core_text.dart';
 import 'capability.dart';
 import 'plugin.dart';
 
@@ -8,16 +9,20 @@ List<String> validateFeatureManifest(List<FeaturePlugin> features) {
   final out = <String>[];
   final ids = <String>{};
   for (final p in features) {
-    if (!ids.add(p.id)) out.add('插件 id 重复：${p.id}');
+    if (!ids.add(p.id)) {
+      out.add(coreT('manifest.dupId', [p.id]));
+    }
   }
   for (final p in features) {
     // 只查硬依赖：软依赖的语义就是「有则增强、没有就算了」。
     for (final d in p.dependencies) {
-      if (!ids.contains(d)) out.add('${p.id} 依赖了不存在的插件：$d');
+      if (!ids.contains(d)) {
+        out.add(coreT('manifest.missingDep', [p.id, d]));
+      }
     }
   }
   for (final cycle in hardDependencyCycles(features)) {
-    out.add('硬依赖成环：${cycle.join(' → ')}');
+    out.add(coreT('manifest.cycle', [cycle.join(' → ')]));
   }
   return out;
 }
@@ -58,7 +63,9 @@ List<String> validateAiProviderIds(List<AiProviderPlugin> providers) {
   final out = <String>[];
   final ids = <String>{};
   for (final p in providers) {
-    if (!ids.add(p.id)) out.add('AI 提供商 id 重复：${p.id}');
+    if (!ids.add(p.id)) {
+      out.add(coreT('manifest.dupAiId', [p.id]));
+    }
   }
   return out;
 }
@@ -77,6 +84,6 @@ List<String> validateCapabilityOwners({
   };
   return [
     for (final id in capabilities.keys)
-      if (!known.contains(id)) '能力挂在不存在的插件 id 上：$id',
+      if (!known.contains(id)) coreT('manifest.capabilityOwner', [id]),
   ];
 }

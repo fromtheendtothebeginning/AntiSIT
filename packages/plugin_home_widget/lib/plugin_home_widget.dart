@@ -3,3 +3,4 @@ library;
 
 export 'home_widget_capability_impl.dart';
 export 'home_widget_plugin.dart';
+export 'home_widget_text.dart';

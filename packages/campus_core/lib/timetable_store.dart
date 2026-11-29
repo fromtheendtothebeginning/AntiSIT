@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'app_state.dart';
+import 'core_text.dart';
 import 'json_num.dart';
 import 'plugins/course_cloud_capability.dart';
 import 'plugins/home_widget_capability.dart';
@@ -134,9 +135,8 @@ class TimetableStore {
     final xqm = parts[1];
     if (xnm == null) return null;
     final term = (xnm - nj) * 2 + (xqm == '12' ? 2 : 1);
-    const names = ['大一上', '大一下', '大二上', '大二下', '大三上', '大三下', '大四上', '大四下'];
     if (term < 1 || term > 8) return null;
-    return names[term - 1];
+    return coreT('timetable.semester.s$term');
   }
 
   String keyOf(String xnm, String xqm) => '$xnm-$xqm';
@@ -332,7 +332,11 @@ class TimetableStore {
       ];
       await widget.syncTimetable(
         day: ttIso(now),
-        date: '${now.month}月${now.day}日 周${'一二三四五六日'[now.weekday - 1]}',
+        date: coreT('timetable.todayLabel', [
+          now.month,
+          now.day,
+          coreT('picker.weekNames')[now.weekday - 1],
+        ]),
         courses: courses,
         next: upcoming.isEmpty ? null : upcoming.first,
       );

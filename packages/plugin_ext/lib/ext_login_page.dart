@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'ext_cookie_bridge.dart';
+import 'ext_text.dart';
 
 class ExtLoginPage extends StatefulWidget {
   const ExtLoginPage({
@@ -38,13 +39,13 @@ class ExtLoginPage extends StatefulWidget {
   static Uri parseHttpsUrl(String raw) {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null || uri.host.isEmpty) {
-      throw const FormatException('登录地址不是合法网址');
+      throw FormatException(etx('ext.login.badUrl'));
     }
     if (uri.scheme != 'https') {
-      throw const FormatException('登录地址必须是 https');
+      throw FormatException(etx('ext.login.mustHttps'));
     }
     if (uri.userInfo.isNotEmpty) {
-      throw const FormatException('登录地址里不要带账号密码');
+      throw FormatException(etx('ext.login.noCreds'));
     }
     return uri;
   }
@@ -157,14 +158,14 @@ class _ExtLoginPageState extends State<ExtLoginPage> {
       final byUrl = await ExtCookieBridge.read(widget.cookieUrls);
       final header = ExtCookieBridge.mergeHeaders(byUrl, widget.cookieUrls);
       if (header.isEmpty) {
-        if (!auto) _toast('还没拿到 Cookie，请先在页面里完成登录');
+        if (!auto) _toast(etx('ext.login.noCookie'));
         return;
       }
       final required = widget.successCookie;
       if (required != null &&
           required.isNotEmpty &&
           !header.contains('$required=')) {
-        if (!auto) _toast('还没检测到 $required，请确认已经登录成功');
+        if (!auto) _toast(etx('ext.login.notDetected', [required]));
         return;
       }
       _captured = true;
@@ -174,7 +175,7 @@ class _ExtLoginPageState extends State<ExtLoginPage> {
         ).pop(<String, Object?>{'cookies': byUrl, 'cookieHeader': header});
       }
     } catch (e) {
-      if (!auto) _toast('读取 Cookie 失败：$e');
+      if (!auto) _toast(etx('ext.login.cookieFailed', [e]));
     } finally {
       _capturing = false;
     }
@@ -201,50 +202,55 @@ class _ExtLoginPageState extends State<ExtLoginPage> {
           appBar: glassAppBar(
             context,
             title: Text(widget.title),
-            actions: [TextButton(onPressed: _finish, child: const Text('完成'))],
+            actions: [
+              TextButton(
+                onPressed: _finish,
+                child: Text(etx('ext.login.done')),
+              ),
+            ],
           ),
           // 平台视图顶出悬浮顶栏
           body: GlassFadedBody(
             barHeight: topInset,
             child: Padding(
-            padding: EdgeInsets.only(top: topInset),
-            child: Column(
-              children: [
-                if (_progress > 0 && _progress < 1)
-                  LinearProgressIndicator(value: _progress, minHeight: 2),
-                Expanded(child: WebViewWidget(controller: _controller)),
-                SafeArea(
-                  top: false,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                    color: scheme.surfaceContainerHighest.withValues(
-                      alpha: 0.5,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '当前站点：$_host',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: scheme.onSurface,
-                                  ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '登录完成后只把这里声明的域名的 Cookie 交给拓展；App 不保存账号密码。',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
+              padding: EdgeInsets.only(top: topInset),
+              child: Column(
+                children: [
+                  if (_progress > 0 && _progress < 1)
+                    LinearProgressIndicator(value: _progress, minHeight: 2),
+                  Expanded(child: WebViewWidget(controller: _controller)),
+                  SafeArea(
+                    top: false,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.5,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            etx('ext.login.site', [_host]),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: scheme.onSurface,
+                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            etx('ext.login.note'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
           ),
         );
       },

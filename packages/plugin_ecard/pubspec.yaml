@@ -15,3 +15,10 @@ dependencies:
     path: ../campus_core
   qr_flutter: ^4.1.0
   wakelock_plus: ^1.4.0
+
+# 文案与参数随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）、
+# assets/config.json（倒计时下限 / 提前换码秒数，PluginConfig 读）。
+flutter:
+  assets:
+    - assets/i18n/
+    - assets/config.json

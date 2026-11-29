@@ -1,5 +1,7 @@
 import 'package:campus_core/campus_core.dart';
 
+import 'gemini_text.dart';
+
 /// AI 提供商插件：Gemini（Google，官方 OpenAI 兼容层）。
 class GeminiProvider extends AiProviderPlugin {
   const GeminiProvider();
@@ -9,9 +11,9 @@ class GeminiProvider extends AiProviderPlugin {
   @override
   String get id => pluginId;
   @override
-  String get label => 'Gemini';
+  String get label => gem('plugin.label');
   @override
-  String get description => 'Google AI Studio';
+  String get description => gem('plugin.description');
   @override
   String get baseUrl => 'https://generativelanguage.googleapis.com/v1beta/openai';
   @override
@@ -24,7 +26,7 @@ class GeminiProvider extends AiProviderPlugin {
   @override
   String get docs => 'https://aistudio.google.com/app/apikey';
   @override
-  String get applyLabel => '申请 API Key';
+  String get applyLabel => gem('plugin.apply');
   @override
   String get logo => 'packages/plugin_ai_gemini/assets/gemini.svg';
 

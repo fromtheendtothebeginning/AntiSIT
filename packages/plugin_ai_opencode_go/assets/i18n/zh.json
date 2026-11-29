@@ -1,0 +1,7 @@
+{
+  "plugin": {
+    "label": "OpenCode Go",
+    "description": "opencode.ai 聚合订阅（一个 Key 用多家模型）",
+    "apply": "订阅 / 查看用量"
+  }
+}

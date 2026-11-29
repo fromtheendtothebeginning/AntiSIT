@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core_text.dart';
 import 'direct/school.dart';
+import 'plugin_i18n.dart';
 import 'secure_store.dart';
 import 'tool_cache.dart';
 import 'tool_page_cache.dart';
@@ -147,6 +149,9 @@ class AppState extends ChangeNotifier {
     }
     await ToolCache.load(); // 工具卡副标题 / 子页首屏直接用上次的快照
     studentInfo ??= ToolCache.score?.student; // 「我的 → 学籍信息」也不必等分数页先加载
+    // 契约层自己的文案表在这里就装好：后台 isolate 只跑 AppState.load()（不跑
+    // PluginRegistry.load），二课提醒的通知标题 / 渠道名也要能取到中文。
+    await PluginI18n.load(kCoreTextId);
     loaded = true;
     // 主题等偏好可能在首帧后才异步加载完成，通知根组件按持久化偏好重建
     notifyListeners();

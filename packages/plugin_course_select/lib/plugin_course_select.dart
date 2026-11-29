@@ -3,3 +3,4 @@ library;
 
 export 'course_select_page.dart';
 export 'course_select_plugin.dart';
+export 'course_select_text.dart';

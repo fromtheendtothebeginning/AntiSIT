@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../core_text.dart';
+
 /// 连校园内网站点的两条路 + 一个 TLS 补丁：直连（[connectDirect]）或经服务器隧道代理（[connectViaProxy]）。
 ///
 /// 两种方式最后都走 [startNoSniTls]（带 SNI 会被教务的 Tengine reset），主机名由 [verifyHost] 自行核对。
@@ -14,14 +16,19 @@ class TunnelException implements Exception {
 }
 
 /// 直连 `host:port`。
-Future<Socket> connectDirect(String host, int port,
-    {Duration timeout = const Duration(seconds: 20)}) async {
+Future<Socket> connectDirect(
+  String host,
+  int port, {
+  Duration timeout = const Duration(seconds: 20),
+}) async {
   try {
     return await Socket.connect(host, port, timeout: timeout);
   } on SocketException catch (e) {
-    throw TunnelException('连不上 $host：${e.message}');
+    throw TunnelException(
+      coreT('campus.tunnel.unreachable', [host, e.message]),
+    );
   } on TimeoutException {
-    throw TunnelException('连不上 $host：连接超时');
+    throw TunnelException(coreT('campus.tunnel.unreachableTimeout', [host]));
   }
 }
 
@@ -50,14 +57,16 @@ Future<Socket> connectViaProxy(
 }) async {
   final proxy = parseHttpProxy(proxyUrl);
   if (proxy == null) {
-    throw TunnelException('代理地址不对：$proxyUrl');
+    throw TunnelException(coreT('campus.tunnel.badProxy', [proxyUrl]));
   }
   final socket = await connectDirect(proxy.host, proxy.port, timeout: timeout);
   try {
     final target = '$targetHost:$targetPort';
-    socket.add(utf8.encode(
-      'CONNECT $target HTTP/1.1\r\nHost: $target\r\nConnection: keep-alive\r\n\r\n',
-    ));
+    socket.add(
+      utf8.encode(
+        'CONNECT $target HTTP/1.1\r\nHost: $target\r\nConnection: keep-alive\r\n\r\n',
+      ),
+    );
     await socket.flush();
     final head = await readUntilHeaderEnd(socket, timeout: timeout);
     final statusLine = head.split('\r\n').first;
@@ -65,24 +74,28 @@ Future<Socket> connectViaProxy(
     final status = m == null ? 0 : int.parse(m.group(1)!);
     if (status < 200 || status >= 300) {
       socket.destroy();
-      throw TunnelException('代理拒绝连接 $targetHost（HTTP $status）');
+      throw TunnelException(
+        coreT('campus.tunnel.proxyRefused', [targetHost, status]),
+      );
     }
     return socket;
   } catch (e) {
     socket.destroy();
     if (e is TunnelException) rethrow;
     if (e is TimeoutException) {
-      throw TunnelException('代理 $proxyUrl 建隧道超时');
+      throw TunnelException(coreT('campus.tunnel.proxyTimeout', [proxyUrl]));
     }
-    throw TunnelException('经代理建隧道失败：$e');
+    throw TunnelException(coreT('campus.tunnel.proxyFailed', [e]));
   }
 }
 
 /// 从 socket 上读到 `\r\n\r\n` 为止（含）并返回该段文本。
 ///
 /// 只暂停订阅、不取消：取消会让后面的 TLS 握手收不到应答，多余字节由调用方继续读。
-Future<String> readUntilHeaderEnd(Socket socket,
-    {Duration timeout = const Duration(seconds: 25)}) async {
+Future<String> readUntilHeaderEnd(
+  Socket socket, {
+  Duration timeout = const Duration(seconds: 25),
+}) async {
   const separator = <int>[13, 10, 13, 10];
   final buffer = <int>[];
   final done = Completer<String>();
@@ -96,10 +109,16 @@ Future<String> readUntilHeaderEnd(Socket socket,
       }
     },
     onError: (Object e, StackTrace st) {
-      if (!done.isCompleted) done.completeError(TunnelException('代理连接中断：$e'));
+      if (!done.isCompleted) {
+        done.completeError(
+          TunnelException(coreT('campus.tunnel.proxyBroken', [e])),
+        );
+      }
     },
     onDone: () {
-      if (!done.isCompleted) done.completeError(const TunnelException('代理提前关闭了连接'));
+      if (!done.isCompleted) {
+        done.completeError(TunnelException(coreT('campus.tunnel.proxyClosed')));
+      }
     },
   );
   try {
@@ -109,7 +128,7 @@ Future<String> readUntilHeaderEnd(Socket socket,
     return head;
   } on TimeoutException {
     await sub.cancel();
-    throw const TunnelException('等待代理应答超时');
+    throw TunnelException(coreT('campus.tunnel.proxyNoReply'));
   } catch (e) {
     await sub.cancel();
     rethrow;
@@ -142,10 +161,10 @@ Future<SecureSocket> startNoSniTls(
     ).timeout(timeout);
   } on TimeoutException {
     socket.destroy();
-    throw const TunnelException('校园网站点握手超时（隧道很慢，或学校站点在维护）');
+    throw TunnelException(coreT('campus.tunnel.handshakeTimeout'));
   } on HandshakeException catch (e) {
     socket.destroy();
-    throw TunnelException('校园网站点握手失败：${e.message}');
+    throw TunnelException(coreT('campus.tunnel.handshakeFailed', [e.message]));
   }
 }
 
@@ -164,7 +183,9 @@ bool verifyHost(X509Certificate cert, String expected) {
     final body = cert.pem
         .replaceAll(RegExp(r'-----[^-]+-----'), '')
         .replaceAll(RegExp(r'\s+'), '');
-    texts.add(utf8.decode(base64Decode(body), allowMalformed: true).toLowerCase());
+    texts.add(
+      utf8.decode(base64Decode(body), allowMalformed: true).toLowerCase(),
+    );
   } catch (_) {}
   // 只认证书里「声明为主机名」的那几个位置：subject 的 CN= 与 SAN 的 DNS:。
   // 早先是把整段证书文本做子串搜索，等于只要证书任何一处出现目标域名就算过——
@@ -172,8 +193,9 @@ bool verifyHost(X509Certificate cert, String expected) {
   final names = <String>{};
   for (final text in texts) {
     if (text.isEmpty) continue;
-    for (final m in RegExp(r'(?:cn|dns)\s*[:=]\s*([a-z0-9*][a-z0-9*.-]*\.[a-z]{2,})')
-        .allMatches(text)) {
+    for (final m in RegExp(
+      r'(?:cn|dns)\s*[:=]\s*([a-z0-9*][a-z0-9*.-]*\.[a-z]{2,})',
+    ).allMatches(text)) {
       names.add(m.group(1)!);
     }
   }

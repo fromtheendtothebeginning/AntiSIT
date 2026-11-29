@@ -1,3 +1,4 @@
+import 'core_text.dart';
 import 'json_num.dart';
 import 'timetable_segments.dart';
 
@@ -152,13 +153,14 @@ class TtEvent {
     ];
   }
 
-  /// 重复类型的短名：单次 / 每周 / 每两周 / 每月。
+  /// 重复类型的短名：单次 / 每周 / 每两周 / 每月（走文案表，详见 [coreT]）。
   String get repeatLabel => switch (repeat) {
-    repeatWeekly => '每周',
-    repeatBiweekly => '每两周',
-    repeatMonthly => '每月',
-    repeatCustom => segments.length <= 1 ? '重复' : '分段重复',
-    _ => '单次',
+    repeatWeekly => coreT('repeat.weekly'),
+    repeatBiweekly => coreT('repeat.biweekly'),
+    repeatMonthly => coreT('repeat.monthly'),
+    repeatCustom =>
+      segments.length <= 1 ? coreT('repeat.custom') : coreT('repeat.customSeg'),
+    _ => coreT('repeat.single'),
   };
 
   /// 去重键：同名同时间的同一天算同一条（考试导入 / 日历导入共用）。

@@ -1,0 +1,7 @@
+{
+  "plugin": {
+    "label": "Qwen（通义千问）",
+    "description": "阿里云百炼（DashScope 兼容模式）",
+    "apply": "申请 API Key"
+  }
+}

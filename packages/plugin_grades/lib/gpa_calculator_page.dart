@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'gpa_math.dart';
+import 'grades_text.dart';
 
 /// 绩点计算器：勾选部分课程，按「类别 tag / 学期」批量选，实时给出加权绩点。
 ///
@@ -97,7 +98,7 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
       listenable: AppState.I,
       builder: (context, _) => Scaffold(
         extendBodyBehindAppBar: glassTopBarEnabled,
-        appBar: glassAppBar(context, title: const Text('绩点计算器')),
+        appBar: glassAppBar(context, title: Text(gr('calc.title'))),
         body: GlassFadedBody(
           barHeight: topInset,
           child: ListView(
@@ -112,7 +113,7 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         BigStat(
-                          label: '加权绩点',
+                          label: gr('calc.weightedGpa'),
                           value: result.gpa == null
                               ? '—'
                               : result.gpa!.toStringAsFixed(2),
@@ -123,7 +124,10 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
-                              '已选 ${result.count} 门 · ${_fmt(result.credit)} 学分',
+                              gr('calc.selected', [
+                                result.count,
+                                _fmt(result.credit),
+                              ]),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: SemColors.textSecondary,
@@ -132,7 +136,7 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
                             if (result.skipped > 0) ...[
                               const SizedBox(height: 4),
                               Text(
-                                '${result.skipped} 门缺学分 / 绩点未参与计算',
+                                gr('calc.skipped', [result.skipped]),
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: SemColors.warning,
@@ -145,7 +149,7 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      '加权绩点 = Σ(绩点 × 学分) / Σ学分，只算勾选的课程',
+                      gr('calc.formula'),
                       style: TextStyle(
                         fontSize: 11,
                         color: SemColors.textMuted,
@@ -161,15 +165,18 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _sectionTitle('批量选择'),
+                    _sectionTitle(gr('calc.batch')),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        _action('全选', _selectAll),
-                        _action('除通识课全选', _selectAllExceptGeneral),
-                        _action('清空', _clearAll),
+                        _action(gr('calc.selectAll'), _selectAll),
+                        _action(
+                          gr('calc.exceptGeneral'),
+                          _selectAllExceptGeneral,
+                        ),
+                        _action(gr('calc.clear'), _clearAll),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -183,7 +190,7 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _sectionTitle('按类别（可多选）'),
+                      _sectionTitle(gr('calc.byCategory')),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 6,
@@ -203,7 +210,7 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _sectionTitle('按学期（可多选）'),
+                      _sectionTitle(gr('calc.byTerm')),
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 6,
@@ -217,14 +224,14 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
                 ),
               ],
               const SizedBox(height: 12),
-              _sectionTitle('课程（${widget.grades.length} 门，勾选即参与计算）'),
+              _sectionTitle(gr('calc.courseList', [widget.grades.length])),
               const SizedBox(height: 6),
               for (final g in widget.grades) _courseTile(g, result),
-              const PageNotes(
+              PageNotes(
                 lines: [
-                  '勾选状态只在本次打开有效：返回成绩页再进来会重新全选。',
-                  '缺学分或缺绩点的课程（成绩为「P」「合格」这类）不参与加权，已单独标出。',
-                  '类别与学期标签来自学校成绩单字段；学校没给的课不归入任何 tag。',
+                  gr('calc.noteSelection'),
+                  gr('calc.noteSkipped'),
+                  gr('calc.noteTags'),
                 ],
               ),
             ],
@@ -326,11 +333,11 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
                     [
                       if (tag.isNotEmpty) tag,
                       term,
-                      if (credit != null) '${_fmt(credit)} 学分',
+                      if (credit != null) gr('calc.credit', [_fmt(credit)]),
                       if (point != null)
-                        '绩点 ${point.toStringAsFixed(1)}'
+                        gr('calc.point', [point.toStringAsFixed(1)])
                       else
-                        '无绩点',
+                        gr('calc.noPoint'),
                     ].join(' · '),
                     style: TextStyle(fontSize: 11, color: SemColors.textMuted),
                   ),

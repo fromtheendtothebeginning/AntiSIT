@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'ai_text.dart';
+
 /// 选择弹窗的一项。
 typedef AiPickerItem = ({String value, String title, Widget? leading});
 
@@ -58,17 +60,20 @@ class _AiPickerDialogState extends State<AiPickerDialog> {
     final list = q.isEmpty
         ? widget.items
         : widget.items
-            .where((it) => it.title.toLowerCase().contains(q))
-            .toList();
+              .where((it) => it.title.toLowerCase().contains(q))
+              .toList();
     // 允许手填时：筛选框里输入的内容若不是现成项，置顶一条「使用 …」
-    final custom = widget.allowCustom &&
+    final custom =
+        widget.allowCustom &&
         raw.isNotEmpty &&
         !widget.items.any((it) => it.value == raw);
 
     // 弹窗高度自适应：放得下就不出现滚动，放不下才滚并常显滚动条。
-    const rowH = 46.0; // dense ListTile 一行的大致高度
+    // dense ListTile 一行的大致高度
+    const rowH = 46.0;
     final listRows = list.length + (custom ? 1 : 0);
-    final chrome = 150.0 +
+    final chrome =
+        150.0 +
         (widget.searchHint != null ? 62.0 : 0) +
         widget.notes.length * 40.0;
     final screenH = MediaQuery.of(context).size.height;
@@ -110,14 +115,14 @@ class _AiPickerDialogState extends State<AiPickerDialog> {
               const SizedBox(height: 10),
               Text(
                 q.isEmpty
-                    ? '共 ${list.length} 项'
-                    : '匹配 ${list.length} / ${widget.items.length}',
+                    ? ait('picker.count', [list.length])
+                    : ait('picker.matched', [list.length, widget.items.length]),
                 style: TextStyle(fontSize: 11, color: SemColors.textMuted),
               ),
               const SizedBox(height: 2),
             ] else
               Text(
-                '共 ${widget.items.length} 项',
+                ait('picker.count', [widget.items.length]),
                 style: TextStyle(fontSize: 11, color: SemColors.textMuted),
               ),
             Expanded(
@@ -125,7 +130,7 @@ class _AiPickerDialogState extends State<AiPickerDialog> {
               child: (list.isEmpty && !custom)
                   ? Center(
                       child: Text(
-                        '没有匹配的项',
+                        ait('picker.noMatch'),
                         style: TextStyle(
                           fontSize: 13,
                           color: SemColors.textMuted,
@@ -151,7 +156,7 @@ class _AiPickerDialogState extends State<AiPickerDialog> {
                                 color: SemColors.accent,
                               ),
                               title: Text(
-                                '使用「$raw」',
+                                ait('picker.useInput', [raw]),
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: SemColors.accent,
@@ -172,8 +177,9 @@ class _AiPickerDialogState extends State<AiPickerDialog> {
                               style: TextStyle(
                                 fontSize: 13,
                                 color: SemColors.textPrimary,
-                                fontWeight:
-                                    sel ? FontWeight.w700 : FontWeight.w400,
+                                fontWeight: sel
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
                               ),
                             ),
                             trailing: sel
@@ -195,7 +201,7 @@ class _AiPickerDialogState extends State<AiPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('取消'),
+          child: Text(ait('form.cancel')),
         ),
       ],
     );

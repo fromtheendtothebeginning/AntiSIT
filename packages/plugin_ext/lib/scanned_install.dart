@@ -10,6 +10,7 @@ import 'bundle_import.dart';
 import 'cordis_bundle.dart';
 import 'extension_item.dart';
 import 'extension_store.dart';
+import 'ext_text.dart';
 
 /// 下载并校验过、但还没解压安装的扫码拓展包。
 class ScannedBundle {
@@ -30,12 +31,17 @@ class ScannedBundle {
 ///
 /// 只接受 https 且必须带 sha256（二维码可能被换成另一张图），对不上连解压都不做。
 class ScannedBundleInstaller {
-  ScannedBundleInstaller({ExtensionStore? store}) : store = store ?? ExtensionStore.I;
+  ScannedBundleInstaller({ExtensionStore? store})
+    : store = store ?? ExtensionStore.I;
 
   final ExtensionStore store;
 
   /// 压缩包原始字节上限（解压后的 8 MB / 200 文件限制在 [extractBundle] 里）。
-  static const int maxBytes = 12 * 1024 * 1024;
+  static int get maxBytes => PluginConfig.intOf(
+    'plugin_ext',
+    'limits.scannedMaxBytes',
+    12 * 1024 * 1024,
+  );
 
   /// 测试注入点：替身下载（不联网）。默认走真实 HTTP。
   @visibleForTesting
@@ -44,21 +50,21 @@ class ScannedBundleInstaller {
   Future<ScannedBundle> download(ScanBundleOutcome spec) async {
     final uri = Uri.tryParse(spec.url);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-      throw const FormatException('下载地址必须是 https');
+      throw FormatException(etx('ext.scanned.mustHttps'));
     }
     final bytes = debugDownload != null
         ? await debugDownload!(uri)
         : await _httpDownload(uri);
     if (bytes.length > maxBytes) {
-      throw StateError('拓展包太大（超过 ${maxBytes ~/ 1024 ~/ 1024} MB）');
+      throw StateError(etx('ext.scanned.tooBig', [maxBytes ~/ 1024 ~/ 1024]));
     }
     final actual = sha256.convert(bytes).toString();
     if (actual != spec.sha256.toLowerCase()) {
-      throw StateError('下载到的内容和二维码里的 sha256 不一致，已放弃安装');
+      throw StateError(etx('ext.scanned.hashMismatch'));
     }
     final manifest = readBundleManifest(bytes);
     if (spec.id != null && spec.id!.isNotEmpty && spec.id != manifest.id) {
-      throw StateError('拓展包里的 id（${manifest.id}）与二维码里的（${spec.id}）不一致，已放弃安装');
+      throw StateError(etx('ext.scanned.idMismatch', [manifest.id, spec.id]));
     }
     return ScannedBundle(bytes: bytes, manifest: manifest, sha256: actual);
   }
@@ -66,19 +72,19 @@ class ScannedBundleInstaller {
   Future<ExtensionItem> install(ScannedBundle bundle) async {
     final manifest = bundle.manifest;
     if (store.isBuiltin(manifest.id)) {
-      throw StateError('拓展 id「${manifest.id}」与内置拓展冲突，装不了');
+      throw StateError(etx('ext.scanned.builtinConflict', [manifest.id]));
     }
     if (store.items.any((e) => e.id == manifest.id)) {
-      throw StateError('已存在 id 为「${manifest.id}」的拓展，请先卸载或让作者换一个 id');
+      throw StateError(etx('ext.scanned.idExists', [manifest.id]));
     }
     final dir = await store.bundleDir(manifest.id);
     final ExtBundle extracted;
     try {
       extracted = extractBundle(bytes: bundle.bytes, dir: dir);
     } on FormatException catch (e) {
-      throw StateError('这个拓展包有问题：${e.message}');
+      throw StateError(etx('ext.market.install.packageBroken', [e.message]));
     } on FileSystemException catch (e) {
-      throw StateError('解压失败（${e.message}）');
+      throw StateError(etx('ext.market.install.unzipFailed', [e.message]));
     }
     final item = ExtensionItem(
       id: manifest.id,
@@ -100,12 +106,16 @@ class ScannedBundleInstaller {
   }
 
   static Future<List<int>> _httpDownload(Uri uri) async {
-    final res = await http.get(
-      uri,
-      headers: const {'Accept': 'application/zip,application/octet-stream,*/*'},
-    ).timeout(const Duration(seconds: 30));
+    final res = await http
+        .get(
+          uri,
+          headers: const {
+            'Accept': 'application/zip,application/octet-stream,*/*',
+          },
+        )
+        .timeout(const Duration(seconds: 30));
     if (res.statusCode != 200) {
-      throw StateError('下载失败：HTTP ${res.statusCode}');
+      throw StateError(etx('ext.scanned.downloadFailed', [res.statusCode]));
     }
     return res.bodyBytes;
   }

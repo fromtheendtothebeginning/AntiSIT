@@ -1,0 +1,162 @@
+{
+  "plugin": {
+    "description": "原生评教：一键给全部老师同分，逐条确认提交（不再内嵌网页）"
+  },
+  "page": {
+    "title": "学生评教",
+    "loading": "正在读取评教列表…",
+    "direct": "直连",
+    "tunnel": "校园隧道"
+  },
+  "tool": {
+    "subtitle": "一键打分 / 逐条提交"
+  },
+  "common": {
+    "retry": "重试",
+    "refresh": "刷新",
+    "goConnect": "去连接设置",
+    "ok": "知道了",
+    "cancel": "取消",
+    "start": "开始",
+    "rethink": "再想想",
+    "confirmSubmit": "确认提交",
+    "noAction": "无需操作",
+    "listSep": "、"
+  },
+  "word": {
+    "save": "保存",
+    "submit": "提交"
+  },
+  "status": {
+    "pending": "未评",
+    "saved": "已保存",
+    "submitted": "已提交"
+  },
+  "log": {
+    "connectingTunnel": "正在连接校园隧道…",
+    "probe": "正在连接校园隧道…（第 {0} 次探测）",
+    "processing": "正在处理 {0}",
+    "submitting": "正在提交 {0}"
+  },
+  "tunnel": {
+    "failed": "连不上校园隧道：请先到「我的 → 校园服务」连接校园网，或切到直连模式再进来",
+    "failedShort": "连不上校园隧道：先到「我的 → 校园服务」连接校园网后再试"
+  },
+  "session": {
+    "notLoggedIn": "教务还没登录：先到「我的 → 连接设置」登录一次教务，再回来评教",
+    "expired": "教务会话已失效：到「我的 → 连接设置」重新登录后再进来"
+  },
+  "summary": {
+    "title": "本轮评教",
+    "allDone": "本轮已全部提交，感谢参与评教。",
+    "allSaved": "共 {0} 门次；都已保存，点「全部提交」把保存的内容交上去。",
+    "normal": "共 {0} 门次；点「全部打分」可以一次给所有老师同分并保存，点开每一条还能单独调。全部保存后才能「全部提交」。",
+    "empty": "没有待评的教学班（本轮评教可能还没开始，或已全部完成）"
+  },
+  "batch": {
+    "fillAll": "全部打分",
+    "submitAll": "全部提交",
+    "nothingToScore": "本轮没有可打分的条目（都已提交）",
+    "nothingToSubmit": "本轮没有可提交的条目（都已提交）",
+    "fillFailed": "批量打分失败",
+    "submitFailed": "批量提交失败",
+    "hintNotSaved": "还有 {0} 条没保存：「全部提交」交的是已保存的内容，都保存好（可以点「全部打分」）之后按钮才会亮。",
+    "cannotSubmitTitle": "还不能全部提交",
+    "cannotSubmitBody": "还有 {0} 条没保存（{1}{2}）。全部提交交的是已保存的内容，先把它们保存好，按钮才会亮。",
+    "moreItems": " 等 {0} 条"
+  },
+  "fillAll": {
+    "body": "把分数写进 {0} 位老师的每一道题，并保存（不提交）。",
+    "note": "保存好之后，「全部提交」交的就是这套分——不会另设分数。"
+  },
+  "submitAll": {
+    "title": "提交全部评教？",
+    "body": "把已保存的 {0} 条评教原样提交（分数是你保存时打的那套）。",
+    "warning": "提交之后不能修改，也不能撤销。评教是匿名的：教师看不到你的具体打分。"
+  },
+  "result": {
+    "titleSubmitted": "已提交 {0} 条",
+    "titleSaved": "已保存 {0} 条",
+    "unconfirmedOne": "{0}（教务回了成功，但复查没看到变化）",
+    "unchecked": "已发出 {0} 条，但复查时没连上教务：请下拉刷新列表确认状态，别当成没提交又点一次。",
+    "allSubmitted": "全部提交完成，列表里可以看到状态变成「已提交」。",
+    "someSubmitted": "已提交 {0} 条，还有 {1} 条没成功。",
+    "allSavedNote": "全部保存成功，现在可以点「全部提交」了。",
+    "someSaved": "已保存 {0} 条，还有 {1} 条没成功。",
+    "skipped": "已提交的 {0} 条已跳过。"
+  },
+  "batchErr": {
+    "notSavedItem": "{0}（{1}）：还没保存过，没有可提交的内容",
+    "noLocalScores": "{0}（{1}）：本机没有这套已保存的打分记录，无法照原样提交——请点开这一条确认分数并保存一次再提交",
+    "item": "{0}（{1}）：{2}",
+    "nowGone": "列表里已经没有这条",
+    "nowStill": "仍是「{0}」"
+  },
+  "form": {
+    "missingRequired": "还有 {0} 项必填指标没打分",
+    "cannot": "不能{0}",
+    "schoolNotice": "教务提示",
+    "noSchoolText": "教务没有返回文案",
+    "submittedSnack": "已提交，这条不能再改了",
+    "savedSnack": "已保存，可以继续调整",
+    "opFailed": "操作失败",
+    "confirmTitle": "确认提交评教？",
+    "confirmWarning": "提交后不能修改，也不可撤销。评教是匿名：教师看不到你的具体打分。",
+    "uniformScore": "统一分数",
+    "scoreUnit": " 分",
+    "scoreValue": "{0} 分",
+    "totalPreview": "总分预览：{0} / 100　已填 {1} / {2} 项",
+    "commentLabel": "评语（选填，{0} 字以内）",
+    "commentHint": "可以写下对本课程的建议",
+    "saveButton": "保存",
+    "submitButton": "提交评教"
+  },
+  "verify": {
+    "unconfirmed": "结果未确认",
+    "gone": "复查时这条教学班已不在待评列表里，请回列表确认",
+    "ok": "复查通过：教务显示「{0}」",
+    "mismatch": "教务返回值像成功，但复查显示仍是「{0}」——数据可能被服务端丢弃，请稍后再试或联系教务",
+    "failed": "复查失败：{0}"
+  },
+  "notes": {
+    "anonymous": "评教是匿名的：教师看不到你的具体打分，只看到汇总结果。",
+    "saveOverwrite": "保存可以反复覆盖，提交之后不能修改，也不能撤销。"
+  },
+  "model": {
+    "untitledItem": "未命名指标",
+    "scoreTail": "\\s*[（(]\\s*\\d+\\s*分\\s*[）)]\\s*$"
+  },
+  "api": {
+    "hintLoginExpired": "登录状态失效，请重新登录",
+    "hintSessionExpired": "会话已失效，请重新登录",
+    "hintLoginInvalid": "登录已失效，请重新登录",
+    "err911": "请求被教务拒绝（911）：请重新登录后再试",
+    "errNoForm": "没解析出评分表单：这一条可能已提交，或教务页面改版了",
+    "errBadCert": "代理后面的证书不属于 {0}：连接可能被劫持，已中止",
+    "errTimeout": "教务响应超时，请检查校园网络后重试",
+    "errBroken": "校园代理返回了不完整的响应（可能链路被中断）",
+    "errMissingScores": "还有 {0} 项指标没打分，无法{1}",
+    "errHttpNoBody": "教务返回 HTTP {0}",
+    "errHttpBody": "教务返回 HTTP {0}：{1}",
+    "matchFailure": "失败",
+    "matchNoPermission": "无功能权限"
+  },
+  "demo": {
+    "course1": "高等数学(下)",
+    "course2": "数据结构",
+    "course3": "大学物理(二)",
+    "course4": "线性代数",
+    "course5": "大学英语(三)",
+    "course6": "体育(四)",
+    "teacher1": "王建国",
+    "teacher2": "陈强",
+    "teacher3": "孙丽",
+    "teacher4": "吴敏",
+    "teacher5": "李芳",
+    "teacher6": "张伟",
+    "className": "计科2501",
+    "college": "计算机学院",
+    "time": "周一 3-4 节",
+    "place": "一教 A20"
+  }
+}

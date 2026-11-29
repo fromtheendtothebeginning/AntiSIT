@@ -34,9 +34,21 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   bool _grabBusy = false;
   String _grabText = '';
 
-  /// 提交间隔与总次数上限。
-  static const int _grabIntervalMs = 1500;
-  static const int _grabMaxAttempts = 120;
+  /// 提交间隔与总次数上限（默认值在 assets/config.json 的 grab.*，这里只是兜底）。
+  static const int _grabIntervalMsDefault = 1500;
+  static const int _grabMaxAttemptsDefault = 120;
+
+  static int get _grabIntervalMs => PluginConfig.intOf(
+    kCourseSelectTextId,
+    'grab.intervalMs',
+    _grabIntervalMsDefault,
+  );
+
+  static int get _grabMaxAttempts => PluginConfig.intOf(
+    kCourseSelectTextId,
+    'grab.maxAttempts',
+    _grabMaxAttemptsDefault,
+  );
 
   /// 加载选课轮次，成功后自动拉第一轮课程。
   Future<void> _loadScopes() async {
@@ -166,24 +178,23 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('确认抢课'),
+        title: Text(crs('grab.confirmTitle')),
         content: Text(
-          '课程：${offer.name}\n'
-          '教学班：${section.name.isEmpty ? '默认教学班' : section.name}\n\n'
-          '将每 ${_grabIntervalMs ~/ 1000} 秒向教务提交一次选课请求，'
-          '名额满时会继续等待，直到成功或你手动停止。\n\n'
-          '选课是写操作：若出现网络超时等结果不确定的情况，会立即停止并提示你到'
-          '「已选课程」确认，不会盲目重试。',
+          crs('grab.confirmBody', [
+            offer.name,
+            section.name.isEmpty ? crs('grab.defaultSection') : section.name,
+            _grabIntervalMs ~/ 1000,
+          ]),
           style: const TextStyle(fontSize: 13.5, height: 1.6),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('取消'),
+            child: Text(crs('common.cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('开始抢课'),
+            child: Text(crs('grab.start')),
           ),
         ],
       ),
@@ -200,10 +211,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _grabAttempt = 0;
       _grabActive = true;
       _grabBusy = false;
-      _grabText = '准备抢课…';
+      _grabText = crs('grab.preparing');
     });
     _grabTimer = Timer.periodic(
-      const Duration(milliseconds: _grabIntervalMs),
+      Duration(milliseconds: _grabIntervalMs),
       (_) => _grabTick(),
     );
     _grabTick();
@@ -216,7 +227,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     if (!_grabActive || _grabBusy || offer == null || section == null) return;
     if (_grabAttempt >= _grabMaxAttempts) {
       _stopGrab(
-        message: '已尝试 $_grabMaxAttempts 次，先停下来；稍后可以重新开始',
+        message: crs('grab.maxAttempts', [_grabMaxAttempts]),
         success: false,
       );
       return;
@@ -224,7 +235,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     setState(() {
       _grabBusy = true;
       _grabAttempt++;
-      _grabText = '第 $_grabAttempt 次提交中…';
+      _grabText = crs('grab.attempting', [_grabAttempt]);
     });
     try {
       final result = await ApiClient.I.selectCourse(offer, section);
@@ -233,49 +244,57 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         case CourseSelectStatus.success:
         case CourseSelectStatus.alreadySelected:
           _stopGrab(
-            message: result.message.isEmpty ? '选课成功' : result.message,
+            message: result.message.isEmpty
+                ? crs('grab.success')
+                : result.message,
             success: true,
           );
           _loadSections(offer, force: true);
           _loadOffers(reset: true);
         case CourseSelectStatus.noCapacity:
           setState(
-            () => _grabText =
-                '第 $_grabAttempt 次 · 名额已满，继续等待…${result.message.isEmpty ? '' : '\n${result.message}'}',
+            () => _grabText = crs('grab.full', [
+              _grabAttempt,
+              result.message.isEmpty ? '' : '\n${result.message}',
+            ]),
           );
         case CourseSelectStatus.roundClosed:
           _stopGrab(
-            message: result.message.isEmpty ? '当前不属于选课阶段' : result.message,
+            message: result.message.isEmpty
+                ? crs('grab.closed')
+                : result.message,
           );
         case CourseSelectStatus.needCaptcha:
           _stopGrab(
-            message:
-                result.message.isEmpty ? '教务要求验证码，请重新登录后再试' : result.message,
+            message: result.message.isEmpty
+                ? crs('grab.captcha')
+                : result.message,
           );
         case CourseSelectStatus.sessionExpired:
-          _stopGrab(message: '教务登录已失效，请返回重新进入后重试');
+          _stopGrab(message: crs('grab.expired'));
         case CourseSelectStatus.conflict:
         case CourseSelectStatus.creditLimit:
           _stopGrab(
-            message: result.message.isEmpty ? '选课被学校拒绝' : result.message,
+            message: result.message.isEmpty
+                ? crs('grab.rejected')
+                : result.message,
           );
         case CourseSelectStatus.networkRetryable:
         case CourseSelectStatus.unknown:
           _stopGrab(
-            message: '提交结果不确定，已停止自动重试。请到「已选课程」确认是否已选上'
-                '${result.message.isEmpty ? '' : '\n${result.message}'}',
+            message: crs('grab.uncertain', [
+              result.message.isEmpty ? '' : '\n${result.message}',
+            ]),
           );
       }
     } catch (e) {
       if (!mounted) return;
       final msg = e is ApiError ? e.message : e.toString();
       final uncertain = RegExp(
-        r'超时|网络|连接|Socket|timed out',
+        crs('grab.uncertainPattern'),
         caseSensitive: false,
       ).hasMatch(msg);
-      _stopGrab(
-        message: uncertain ? '请求结果不确定，已停止自动重试。请到「已选课程」确认是否已选上\n$msg' : msg,
-      );
+      _stopGrab(message: uncertain ? crs('grab.uncertainShort', [msg]) : msg);
     } finally {
       if (mounted && _grabActive) setState(() => _grabBusy = false);
     }

@@ -6,6 +6,7 @@ import 'package:campus_core/campus_core.dart';
 import 'score_credits_view.dart';
 import 'score_overview_view.dart';
 import 'score_target_settings_page.dart';
+import 'score_text.dart';
 
 /// 第二课堂分：分数概览与加分明细两页，左右滑动切换（复刻网站单面板排版）。
 class ScorePage extends StatefulWidget {
@@ -133,7 +134,8 @@ class _ScorePageState extends State<ScorePage> {
     String key(Map<String, dynamic> r) =>
         '${(r['start'] ?? '').toString().trim().isNotEmpty ? r['start'] : r['date'] ?? ''}'
             .trim();
-    final sorted = [...list]..sort((a, b) {
+    final sorted = [...list]
+      ..sort((a, b) {
         final ka = key(a);
         final kb = key(b);
         if (ka == kb) return 0;
@@ -163,7 +165,7 @@ class _ScorePageState extends State<ScorePage> {
     } catch (e) {
       if (_credits.isEmpty) {
         _creditsErr = e is ApiError ? e.message : e.toString();
-        if (mounted) showErr(context, e, title: '加分明细加载失败');
+        if (mounted) showErr(context, e, title: sc('error.loadCredits'));
       } else {
         _creditsRefreshFailed = true;
       }
@@ -230,7 +232,7 @@ class _ScorePageState extends State<ScorePage> {
       // 有缓存时保留旧数据、只在顶部提示失败，不弹窗打断。
       if (_data == null) {
         _err = e is ApiError ? e.message : e.toString();
-        if (mounted) showErr(context, e, title: '成绩加载失败');
+        if (mounted) showErr(context, e, title: sc('error.loadScore'));
       } else {
         _refreshFailed = true;
       }
@@ -304,10 +306,10 @@ class _ScorePageState extends State<ScorePage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('第二课堂分'),
+            title: Text(sc('page.title')),
             actions: [
               IconButton(
-                tooltip: '达标线设置',
+                tooltip: sc('page.targetTooltip'),
                 icon: const Icon(Icons.tune_rounded),
                 onPressed: _openTargetSettings,
               ),
@@ -376,7 +378,7 @@ class _ScorePageState extends State<ScorePage> {
     position: _pos,
     // 页面横滑时驱动滑块（默认行为）
     dragPosition: _dragPos,
-    labels: const ['分数概览', '加分明细'],
+    labels: [sc('page.tabOverview'), sc('page.tabCredits')],
     index: _tab,
     onChanged: _onTabChanged,
     height: 32,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'score_target_service.dart';
+import 'score_text.dart';
 
 /// 三级页面：调整本机二课达标线（只改对比线，不改学校返回的分数）。
 /// 修改按入学年级保存在本机、优先于远端配置；留空表示该项不比较。
@@ -121,8 +122,8 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
       if (!mounted) return;
       setState(() => _hasLocal = true);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('已保存本机达标线'),
+        SnackBar(
+          content: Text(sc('targets.saved')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -141,8 +142,8 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
     await _load();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('已恢复默认达标线'),
+        SnackBar(
+          content: Text(sc('targets.resetDone')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -166,7 +167,7 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
         final topInset = glassTopInset(context);
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
-          appBar: glassAppBar(context, title: const Text('第二课堂达标线')),
+          appBar: glassAppBar(context, title: Text(sc('targets.title'))),
           body: GlassFadedBody(
             barHeight: topInset,
             child: _loading
@@ -180,7 +181,9 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              _cohort.isEmpty ? '未填写年级' : '当前年级 $_cohort',
+                              _cohort.isEmpty
+                                  ? sc('targets.noCohort')
+                                  : sc('targets.cohort', [_cohort]),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
@@ -189,10 +192,10 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
                             const SizedBox(height: 4),
                             Text(
                               _cohort.isEmpty
-                                  ? '未填年级时，这里的调整作为默认自定义规则'
+                                  ? sc('targets.noCohortHint')
                                   : (_hasLocal
-                                      ? '当前使用本机自定义达标线'
-                                      : '当前使用默认 / 远端达标线'),
+                                        ? sc('targets.localInUse')
+                                        : sc('targets.remoteInUse')),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: SemColors.textSecondary,
@@ -208,7 +211,7 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
                                     Icons.edit_outlined,
                                     size: 16,
                                   ),
-                                  label: const Text('去直连设置填写年级'),
+                                  label: Text(sc('targets.goConnect')),
                                 ),
                               ),
                           ],
@@ -219,16 +222,16 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              '实践学分总目标',
-                              style: TextStyle(
+                            Text(
+                              sc('targets.totalTitle'),
+                              style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
                               ),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '留空表示不比较总分',
+                              sc('targets.totalHint'),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: SemColors.textMuted,
@@ -239,13 +242,13 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
                               controller: _total,
                               keyboardType:
                                   const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
-                              decoration: const InputDecoration(
-                                suffixText: '分',
-                                hintText: '如 8',
+                                    decimal: true,
+                                  ),
+                              decoration: InputDecoration(
+                                suffixText: sc('targets.unit'),
+                                hintText: sc('targets.totalPlaceholder'),
                                 isDense: true,
-                                border: OutlineInputBorder(),
+                                border: const OutlineInputBorder(),
                               ),
                             ),
                           ],
@@ -257,16 +260,16 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                '一级板块目标',
-                                style: TextStyle(
+                              Text(
+                                sc('targets.groupTitle'),
+                                style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
                                 ),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '留空表示该板块不比较',
+                                sc('targets.groupHint'),
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   color: SemColors.textMuted,
@@ -288,16 +291,16 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                '二级条目目标',
-                                style: TextStyle(
+                              Text(
+                                sc('targets.subTitle'),
+                                style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 14,
                                 ),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '留空表示该条目只显示实际值',
+                                sc('targets.subHint'),
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   color: SemColors.textMuted,
@@ -331,21 +334,21 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
                           Expanded(
                             child: OutlinedButton(
                               onPressed: _hasLocal ? _reset : null,
-                              child: const Text('恢复默认'),
+                              child: Text(sc('targets.reset')),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: FilledButton(
                               onPressed: _save,
-                              child: const Text('保存'),
+                              child: Text(sc('targets.save')),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        '只调整 App 的达标对比线，不改变学校返回的分数；修改只保存在本机。',
+                        sc('targets.footnote'),
                         style: TextStyle(
                           fontSize: 11.5,
                           color: SemColors.textMuted,
@@ -386,10 +389,10 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
                 decimal: true,
               ),
               textAlign: TextAlign.end,
-              decoration: const InputDecoration(
-                suffixText: '分',
+              decoration: InputDecoration(
+                suffixText: sc('targets.unit'),
                 isDense: true,
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
               ),
             ),
           ),

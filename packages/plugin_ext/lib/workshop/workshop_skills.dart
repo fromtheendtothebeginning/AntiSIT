@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import 'workshop_models.dart';
 import 'workshop_store.dart';
+import '../ext_text.dart';
 
 final RegExp _skillIdPattern = RegExp(r'^s[0-9a-z_]{2,63}$');
 
@@ -14,12 +15,12 @@ Future<Directory> _skillsDir(WorkshopStore store) async =>
 
 Future<File> _skillFile(WorkshopStore store, String id) async {
   if (!_skillIdPattern.hasMatch(id)) {
-    throw const FormatException('技能 id 不合法');
+    throw FormatException(etx('ext.workshop.skill.badId'));
   }
   final dir = await _skillsDir(store);
   final file = File(p.join(dir.path, '$id.json'));
   if (!p.isWithin(dir.path, file.path)) {
-    throw const FormatException('技能路径越界');
+    throw FormatException(etx('ext.workshop.skill.pathOutside'));
   }
   return file;
 }
@@ -32,7 +33,9 @@ Map<String, Object?>? _readSkillMap(File file) {
     final id = '${decoded['id'] ?? ''}'.trim();
     final name = '${decoded['name'] ?? ''}'.trim();
     final content = '${decoded['content'] ?? ''}';
-    if (!_skillIdPattern.hasMatch(id) || name.isEmpty || content.trim().isEmpty) {
+    if (!_skillIdPattern.hasMatch(id) ||
+        name.isEmpty ||
+        content.trim().isEmpty) {
       return null;
     }
     return {
@@ -63,12 +66,14 @@ extension WorkshopSkills on WorkshopStore {
       if (entity is! File || !entity.path.endsWith('.json')) continue;
       final data = _readSkillMap(entity);
       if (data == null) continue;
-      out.add(WorkshopSkill(
-        id: '${data['id']}',
-        name: '${data['name']}',
-        description: '${data['description']}',
-        updatedAt: data['updatedAt'] is int ? data['updatedAt'] as int : 0,
-      ));
+      out.add(
+        WorkshopSkill(
+          id: '${data['id']}',
+          name: '${data['name']}',
+          description: '${data['description']}',
+          updatedAt: data['updatedAt'] is int ? data['updatedAt'] as int : 0,
+        ),
+      );
     }
     out.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return out;
@@ -77,7 +82,7 @@ extension WorkshopSkills on WorkshopStore {
   Future<WorkshopSkillContent> readSkill(String id) async {
     final file = await _skillFile(this, id);
     final data = _readSkillMap(file);
-    if (data == null) throw const FormatException('技能不存在或已损坏');
+    if (data == null) throw FormatException(etx('ext.workshop.skill.missing'));
     return WorkshopSkillContent(
       id: '${data['id']}',
       name: '${data['name']}',
@@ -95,20 +100,34 @@ extension WorkshopSkills on WorkshopStore {
     final cleanName = name.trim();
     final cleanDesc = description.trim();
     final cleanContent = content.trim();
-    if (cleanName.isEmpty) throw const FormatException('技能名称不能为空');
-    if (cleanName.length > 40) throw const FormatException('技能名称最多 40 个字');
-    if (cleanDesc.length > 160) throw const FormatException('技能说明最多 160 个字');
-    if (cleanContent.isEmpty) throw const FormatException('技能内容不能为空');
+    if (cleanName.isEmpty) {
+      throw FormatException(etx('ext.workshop.skill.emptyName'));
+    }
+    if (cleanName.length > 40) {
+      throw FormatException(etx('ext.workshop.skill.nameMax'));
+    }
+    if (cleanDesc.length > 160) {
+      throw FormatException(etx('ext.workshop.skill.descMax'));
+    }
+    if (cleanContent.isEmpty) {
+      throw FormatException(etx('ext.workshop.skill.emptyContent'));
+    }
     if (utf8.encode(cleanContent).length > WorkshopStore.maxSkillBytes) {
-      throw FormatException('技能内容太大（上限 ${WorkshopStore.maxSkillBytes ~/ 1024} KB）');
+      throw FormatException(
+        etx('ext.workshop.skill.contentTooBig', [
+          WorkshopStore.maxSkillBytes ~/ 1024,
+        ]),
+      );
     }
 
     final existing = await listSkills();
     final sameName = existing.where(
-        (s) => s.name.toLowerCase() == cleanName.toLowerCase());
+      (s) => s.name.toLowerCase() == cleanName.toLowerCase(),
+    );
     if (sameName.isEmpty && existing.length >= WorkshopStore.maxSkills) {
       throw FormatException(
-          '技能库已满（最多 ${WorkshopStore.maxSkills} 条），先删掉不用的再装');
+        etx('ext.workshop.skill.storeFull', [WorkshopStore.maxSkills]),
+      );
     }
     final dir = await _skillsDir(this);
     dir.createSync(recursive: true);
@@ -116,14 +135,17 @@ extension WorkshopSkills on WorkshopStore {
         ? 's${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
         : sameName.first.id;
     var n = 0;
-    while (sameName.isEmpty && File(p.join(dir.path, '$id.json')).existsSync()) {
+    while (sameName.isEmpty &&
+        File(p.join(dir.path, '$id.json')).existsSync()) {
       n += 1;
       id = 's${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}_$n';
     }
     var createdAt = DateTime.now().millisecondsSinceEpoch;
     final oldFile = File(p.join(dir.path, '$id.json'));
     final old = oldFile.existsSync() ? _readSkillMap(oldFile) : null;
-    if (old != null && old['createdAt'] is int && (old['createdAt'] as int) > 0) {
+    if (old != null &&
+        old['createdAt'] is int &&
+        (old['createdAt'] as int) > 0) {
       createdAt = old['createdAt'] as int;
     }
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -138,11 +160,19 @@ extension WorkshopSkills on WorkshopStore {
     await _skillFile(this, id); // 先校验 id
     final bytes = utf8.encode(payload);
     if (bytes.length > WorkshopStore.maxSkillBytes) {
-      throw FormatException('技能内容太大（上限 ${WorkshopStore.maxSkillBytes ~/ 1024} KB）');
+      throw FormatException(
+        etx('ext.workshop.skill.contentTooBig', [
+          WorkshopStore.maxSkillBytes ~/ 1024,
+        ]),
+      );
     }
     oldFile.writeAsBytesSync(bytes, flush: true);
     return WorkshopSkill(
-        id: id, name: cleanName, description: cleanDesc, updatedAt: now);
+      id: id,
+      name: cleanName,
+      description: cleanDesc,
+      updatedAt: now,
+    );
   }
 
   Future<void> deleteSkill(String id) async {

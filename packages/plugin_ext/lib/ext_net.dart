@@ -12,6 +12,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'ext_text.dart';
 
 class ExtNetException implements Exception {
   const ExtNetException(this.message);
@@ -57,7 +58,7 @@ class ExtNetService {
   }) async {
     final method = '${args['method'] ?? 'GET'}'.toUpperCase();
     if (!_methods.contains(method)) {
-      throw ExtNetException('不支持的方法：$method');
+      throw ExtNetException(etx('ext.net.badMethod', [method]));
     }
     final headers = sanitizeHeaders(args['headers']);
     headers.putIfAbsent(HttpHeaders.userAgentHeader, () => 'AntiSIT-Ext/1.0');
@@ -78,7 +79,8 @@ class ExtNetService {
         }
         final response = await request.close().timeout(timeout);
         setCookies.addAll(
-            response.headers[HttpHeaders.setCookieHeader] ?? const []);
+          response.headers[HttpHeaders.setCookieHeader] ?? const [],
+        );
         final location = response.headers.value(HttpHeaders.locationHeader);
         if (response.statusCode >= 300 &&
             response.statusCode < 400 &&
@@ -91,11 +93,11 @@ class ExtNetService {
         }
         return await _readResponse(response, uri, setCookies);
       }
-      throw const ExtNetException('重定向次数过多');
+      throw ExtNetException(etx('ext.net.tooManyRedirects'));
     } on TimeoutException {
-      throw const ExtNetException('请求超时');
+      throw ExtNetException(etx('ext.net.timeout'));
     } on SocketException catch (e) {
-      throw ExtNetException('连接失败：${e.message}');
+      throw ExtNetException(etx('ext.net.connectFailed', [e.message]));
     } finally {
       client.close(force: true);
     }
@@ -109,7 +111,7 @@ class ExtNetService {
   }) async {
     final method = '${args['method'] ?? 'GET'}'.toUpperCase();
     if (!_methods.contains(method)) {
-      throw ExtNetException('不支持的方法：$method');
+      throw ExtNetException(etx('ext.net.badMethod', [method]));
     }
     final headers = sanitizeHeaders(args['headers']);
     headers.putIfAbsent(HttpHeaders.userAgentHeader, () => 'AntiSIT-Ext/1.0');
@@ -123,7 +125,14 @@ class ExtNetService {
     if (proxyUrl.isEmpty) {
       return _campusDirect(method, uri, headers, body, asBase64: asBase64);
     }
-    return _campusViaProxy(proxyUrl, method, uri, headers, body, asBase64: asBase64);
+    return _campusViaProxy(
+      proxyUrl,
+      method,
+      uri,
+      headers,
+      body,
+      asBase64: asBase64,
+    );
   }
 
   /// 直连：设备自己在校园网里时走这条。
@@ -149,9 +158,9 @@ class ExtNetService {
       ];
       return await _readResponse(response, uri, setCookies, asBase64: asBase64);
     } on TimeoutException {
-      throw const ExtNetException('请求超时');
+      throw ExtNetException(etx('ext.net.timeout'));
     } on SocketException catch (e) {
-      throw ExtNetException('连接失败：${e.message}');
+      throw ExtNetException(etx('ext.net.connectFailed', [e.message]));
     } finally {
       client.close(force: true);
     }
@@ -168,22 +177,29 @@ class ExtNetService {
   }) async {
     final proxy = parseProxyUrl(proxyUrl);
     if (proxy == null) {
-      throw ExtNetException('隧道代理地址不对：$proxyUrl');
+      throw ExtNetException(etx('ext.net.badProxy', [proxyUrl]));
     }
     Socket socket;
     try {
       socket = await Socket.connect(proxy.host, proxy.port, timeout: timeout);
     } on SocketException catch (e) {
-      throw ExtNetException('连不上隧道代理 ${proxy.host}：${e.message}');
+      throw ExtNetException(
+        etx('ext.net.proxyUnreachable', [proxy.host, e.message]),
+      );
     }
     try {
-      socket.add(utf8.encode(buildProxyHead(
-        method: method,
-        uri: uri,
-        headers: headers,
-        contentLength:
-            body != null && method != 'GET' && method != 'HEAD' ? body.length : null,
-      )));
+      socket.add(
+        utf8.encode(
+          buildProxyHead(
+            method: method,
+            uri: uri,
+            headers: headers,
+            contentLength: body != null && method != 'GET' && method != 'HEAD'
+                ? body.length
+                : null,
+          ),
+        ),
+      );
       if (body != null && method != 'GET' && method != 'HEAD') socket.add(body);
       await socket.flush();
 
@@ -192,11 +208,15 @@ class ExtNetService {
         chunks.addAll(chunk);
         if (chunks.length > maxBodyBytes + 64 * 1024) break;
       }
-      return parseProxyResponse(Uint8List.fromList(chunks), uri, asBase64: asBase64);
+      return parseProxyResponse(
+        Uint8List.fromList(chunks),
+        uri,
+        asBase64: asBase64,
+      );
     } on TimeoutException {
-      throw const ExtNetException('请求超时');
+      throw ExtNetException(etx('ext.net.timeout'));
     } on SocketException catch (e) {
-      throw ExtNetException('隧道代理连接中断：${e.message}');
+      throw ExtNetException(etx('ext.net.proxyBroken', [e.message]));
     } finally {
       socket.destroy();
     }
@@ -231,15 +251,19 @@ class ExtNetService {
     bool asBase64 = false,
   }) {
     final split = _indexOfHeaderEnd(bytes);
-    if (split < 0) throw const ExtNetException('代理没有返回完整的 HTTP 响应');
+    if (split < 0) throw ExtNetException(etx('ext.net.proxyIncomplete'));
     final head = utf8.decode(bytes.sublist(0, split), allowMalformed: true);
     final headLines = head.split('\r\n');
-    final status = int.tryParse(
-          RegExp(r'HTTP/1\.[01] (\d{3})').firstMatch(headLines.first)?.group(1) ?? '',
+    final status =
+        int.tryParse(
+          RegExp(
+                r'HTTP/1\.[01] (\d{3})',
+              ).firstMatch(headLines.first)?.group(1) ??
+              '',
         ) ??
         0;
     if (status == 0) {
-      throw ExtNetException('代理返回了看不懂的响应：${headLines.first}');
+      throw ExtNetException(etx('ext.net.proxyUnreadable', [headLines.first]));
     }
     final respHeaders = <String, String>{};
     final setCookies = <String>[];
@@ -303,36 +327,37 @@ class ExtNetService {
   Future<Uri> validateCampusUrl(String raw) async {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null || uri.host.isEmpty) {
-      throw const ExtNetException('url 不是合法网址');
+      throw ExtNetException(etx('ext.net.badUrl'));
     }
     if (uri.scheme != 'http') {
-      throw const ExtNetException('校内通道只接受 http（校内站点没有证书）');
+      throw ExtNetException(etx('ext.net.campusHttpOnly'));
     }
     if (uri.userInfo.isNotEmpty) {
-      throw const ExtNetException('url 里不要带账号密码');
+      throw ExtNetException(etx('ext.net.noCreds'));
     }
     final host = uri.host.toLowerCase();
     if (host == 'localhost' ||
         host.endsWith('.localhost') ||
         host.endsWith('.local') ||
         host == 'metadata.google.internal') {
-      throw const ExtNetException('不允许访问本机 / 内网地址');
+      throw ExtNetException(etx('ext.net.loopback'));
     }
     List<InternetAddress> addresses;
     try {
-      addresses = await InternetAddress.lookup(host)
-          .timeout(const Duration(seconds: 10));
+      addresses = await InternetAddress.lookup(
+        host,
+      ).timeout(const Duration(seconds: 10));
     } on TimeoutException {
-      throw const ExtNetException('域名解析超时');
+      throw ExtNetException(etx('ext.net.dnsTimeout'));
     } on SocketException {
-      throw const ExtNetException('域名解析失败');
+      throw ExtNetException(etx('ext.net.dnsFailed'));
     }
     if (addresses.isEmpty) {
-      throw const ExtNetException('域名解析失败');
+      throw ExtNetException(etx('ext.net.dnsFailed'));
     }
     for (final address in addresses) {
       if (isLoopbackOrLinkLocal(address)) {
-        throw const ExtNetException('不允许访问本机 / 回环 / 链路本地地址');
+        throw ExtNetException(etx('ext.net.linkLocal'));
       }
     }
     return uri;
@@ -349,9 +374,9 @@ class ExtNetService {
       if (bytes.take(10).every((b) => b == 0) &&
           bytes[10] == 0xff &&
           bytes[11] == 0xff) {
-        return isLoopbackOrLinkLocal(InternetAddress.fromRawAddress(
-          Uint8List.fromList(bytes.sublist(12)),
-        ));
+        return isLoopbackOrLinkLocal(
+          InternetAddress.fromRawAddress(Uint8List.fromList(bytes.sublist(12))),
+        );
       }
       return false;
     }
@@ -367,37 +392,38 @@ class ExtNetService {
   Future<Uri> validateUrl(String raw) async {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null || uri.host.isEmpty) {
-      throw const ExtNetException('url 不是合法网址');
+      throw ExtNetException(etx('ext.net.badUrl'));
     }
     if (uri.scheme != 'https') {
-      throw const ExtNetException('只允许 https');
+      throw ExtNetException(etx('ext.net.httpsOnly'));
     }
     if (uri.userInfo.isNotEmpty) {
-      throw const ExtNetException('url 里不要带账号密码');
+      throw ExtNetException(etx('ext.net.noCreds'));
     }
     final host = uri.host.toLowerCase();
     if (host == 'localhost' ||
         host.endsWith('.localhost') ||
         host.endsWith('.local') ||
         host == 'metadata.google.internal') {
-      throw const ExtNetException('不允许访问本机 / 内网地址');
+      throw ExtNetException(etx('ext.net.loopback'));
     }
 
     List<InternetAddress> addresses;
     try {
-      addresses = await InternetAddress.lookup(host)
-          .timeout(const Duration(seconds: 10));
+      addresses = await InternetAddress.lookup(
+        host,
+      ).timeout(const Duration(seconds: 10));
     } on TimeoutException {
-      throw const ExtNetException('域名解析超时');
+      throw ExtNetException(etx('ext.net.dnsTimeout'));
     } on SocketException {
-      throw const ExtNetException('域名解析失败');
+      throw ExtNetException(etx('ext.net.dnsFailed'));
     }
     if (addresses.isEmpty) {
-      throw const ExtNetException('域名解析失败');
+      throw ExtNetException(etx('ext.net.dnsFailed'));
     }
     for (final address in addresses) {
       if (isBlockedAddress(address)) {
-        throw const ExtNetException('不允许访问本机 / 内网地址');
+        throw ExtNetException(etx('ext.net.loopback'));
       }
     }
     return uri;
@@ -463,7 +489,7 @@ class ExtNetService {
       try {
         return base64Decode(encoded.trim());
       } catch (_) {
-        throw const ExtNetException('bodyBase64 不是合法 base64');
+        throw ExtNetException(etx('ext.net.badBase64'));
       }
     }
     final text = args['body'];
@@ -472,11 +498,11 @@ class ExtNetService {
   }
 
   static Future<Map<String, Object?>> _readResponse(
-      HttpClientResponse response,
-      Uri uri,
-      List<String> setCookies, {
-      bool asBase64 = false,
-    }) async {
+    HttpClientResponse response,
+    Uri uri,
+    List<String> setCookies, {
+    bool asBase64 = false,
+  }) async {
     final headers = <String, String>{};
     response.headers.forEach((name, values) {
       headers[name] = values.join(', ');

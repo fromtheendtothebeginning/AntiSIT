@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'gpa_calculator_page.dart';
+import 'grades_text.dart';
 
 /// 成绩查询页：先读本机缓存立即展示，再按设置后台刷新。
 class GradesPage extends StatefulWidget {
@@ -14,9 +15,9 @@ class GradesPage extends StatefulWidget {
 
 /// 学期码 → 名称（接口返回 1/2 序号，旧版网站学期码 3/12/16 也兼容）。
 String _xqName(String? s) => switch (s) {
-  '1' || '3' => '第一学期',
-  '2' || '12' => '第二学期',
-  '16' => '短学期',
+  '1' || '3' => gr('term.first'),
+  '2' || '12' => gr('term.second'),
+  '16' => gr('term.short'),
   _ => (s ?? '').trim(),
 };
 
@@ -104,7 +105,7 @@ class _GradesPageState extends State<GradesPage> {
       // 有缓存时保留旧列表、只在顶部提示失败，不弹窗打断。
       if (_all.isEmpty) {
         _err = e is ApiError ? e.message : e.toString();
-        if (mounted) showErr(context, e, title: '成绩加载失败');
+        if (mounted) showErr(context, e, title: gr('page.loadFailed'));
       } else {
         _refreshFailed = true;
       }
@@ -123,7 +124,7 @@ class _GradesPageState extends State<GradesPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: const Text('全部学期'),
+              title: Text(gr('page.allTerms')),
               trailing: _xnm.isEmpty
                   ? Icon(Icons.check, color: SemColors.accent)
                   : null,
@@ -182,7 +183,7 @@ class _GradesPageState extends State<GradesPage> {
   Widget build(BuildContext context) {
     final list = _all;
     final filterLabel = _xnm.isEmpty
-        ? '按学年学期筛选'
+        ? gr('page.filterHint')
         : () {
             final t = _terms
                 .where((t) => '${t['xnm']}' == _xnm && '${t['xqm']}' == _xqm)
@@ -201,11 +202,11 @@ class _GradesPageState extends State<GradesPage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('成绩查询'),
+            title: Text(gr('page.title')),
             actions: [
               // 绩点计算器：按当前列表挑课 / 按类别与学期批量选，算加权绩点
               IconButton(
-                tooltip: '绩点计算器',
+                tooltip: gr('page.calculator'),
                 onPressed: _all.isEmpty ? null : _openGpaCalculator,
                 icon: const Icon(Icons.calculate_outlined),
               ),
@@ -217,7 +218,7 @@ class _GradesPageState extends State<GradesPage> {
               loading: _loading && _all.isEmpty,
               error: _err,
               empty: !_loading && _err == null && _all.isEmpty,
-              emptyText: '暂无成绩记录',
+              emptyText: gr('page.empty'),
               onRetry: _load,
               child: RefreshIndicator(
                 // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
@@ -238,7 +239,7 @@ class _GradesPageState extends State<GradesPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           BigStat(
-                            label: '平均绩点',
+                            label: gr('page.gpa'),
                             value: _gpa.toStringAsFixed(1),
                             color: SemColors.accent,
                           ),
@@ -285,7 +286,7 @@ class _GradesPageState extends State<GradesPage> {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                '共 ${_all.length} 门 · 满分绩点 5.0',
+                                gr('page.count', [_all.length]),
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: SemColors.textSecondary,
@@ -348,7 +349,10 @@ class _GradesPageState extends State<GradesPage> {
                                     ),
                                   ),
                                   Text(
-                                    '学分 ${g['xf']} · 绩点 ${g['jd']}',
+                                    gr('page.creditAndPoint', [
+                                      '${g['xf']}',
+                                      '${g['jd']}',
+                                    ]),
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: SemColors.textMuted,

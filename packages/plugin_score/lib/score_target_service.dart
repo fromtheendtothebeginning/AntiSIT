@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'score_text.dart';
+
 /// 当前年级：直连手填优先，其次传入年级，最后学籍缓存。
 String resolveScoreCohort(String? passed) {
   if (AppState.I.direct) {
@@ -21,7 +23,7 @@ double? parseScoreTarget(TextEditingController c) {
   if (s.isEmpty) return null;
   final v = double.tryParse(s);
   if (v == null || v < 0) {
-    throw const FormatException('请输入不小于 0 的数字，留空表示不比较');
+    throw FormatException(sc('service.invalidTarget'));
   }
   return v;
 }

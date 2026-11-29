@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../core_text.dart';
 import 'crypto.dart';
 import 'http_session.dart';
 
@@ -34,7 +35,14 @@ class CasLogin {
   bool adopt(HttpResult page) {
     final html = page.text;
     final fields = <String, String>{};
-    for (final name in ['execution', '_eventId', 'lt', 'rmShown', 'dllt', 'geolocation']) {
+    for (final name in [
+      'execution',
+      '_eventId',
+      'lt',
+      'rmShown',
+      'dllt',
+      'geolocation',
+    ]) {
       final v = _hiddenField(html, name);
       if (v != null) fields[name] = v;
     }
@@ -57,8 +65,10 @@ class CasLogin {
 
   /// 提交登录（[password] 为统一认证密码原文）；返回 CAS 的跳转响应，业务登录态由调用方自行探活。
   Future<HttpResult> submit(String studentId, String password, String captcha) {
-    if (!ready) throw StateError('CAS 登录页尚未打开');
-    final pwd = _salt.isEmpty ? password : wiseduEncryptPassword(password, _salt);
+    if (!ready) throw StateError(coreT('campus.cas.notOpen'));
+    final pwd = _salt.isEmpty
+        ? password
+        : wiseduEncryptPassword(password, _salt);
     return http.postForm(
       _action,
       {
@@ -77,14 +87,28 @@ class CasLogin {
   static String errorTip(String html) {
     final clean = html
         .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), ' ')
-        .replaceAll(RegExp(r'<script\b.*?</script>', dotAll: true, caseSensitive: false), ' ')
-        .replaceAll(RegExp(r'<style\b.*?</style>', dotAll: true, caseSensitive: false), ' ');
-    final hidden = RegExp(r'display\s*:\s*none|visibility\s*:\s*hidden', caseSensitive: false);
+        .replaceAll(
+          RegExp(r'<script\b.*?</script>', dotAll: true, caseSensitive: false),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(r'<style\b.*?</style>', dotAll: true, caseSensitive: false),
+          ' ',
+        );
+    final hidden = RegExp(
+      r'display\s*:\s*none|visibility\s*:\s*hidden',
+      caseSensitive: false,
+    );
     for (final re in <RegExp>[
       RegExp(r'<[^>]*id="msg"[^>]*>(.*?)</(?:span|div)>', dotAll: true),
-      RegExp(r'<[^>]*id="(?:username|password|cpatcha|captcha|login)Error"[^>]*>(.*?)</(?:span|div)>',
-          dotAll: true),
-      RegExp(r'<[^>]*class="[^"]*auth_error[^"]*"[^>]*>(.*?)</(?:span|div)>', dotAll: true),
+      RegExp(
+        r'<[^>]*id="(?:username|password|cpatcha|captcha|login)Error"[^>]*>(.*?)</(?:span|div)>',
+        dotAll: true,
+      ),
+      RegExp(
+        r'<[^>]*class="[^"]*auth_error[^"]*"[^>]*>(.*?)</(?:span|div)>',
+        dotAll: true,
+      ),
     ]) {
       for (final m in re.allMatches(clean)) {
         if (hidden.hasMatch(m.group(0)!)) continue;
@@ -108,14 +132,19 @@ class CasLogin {
       RegExp('name="$name"[^>]*value="([^"]*)"').firstMatch(html)?.group(1);
 
   static String _findSalt(String html) {
-    final tag = RegExp(r'<input[^>]*pwdDefaultEncryptSalt[^>]*>', caseSensitive: false)
-        .firstMatch(html)
-        ?.group(0);
+    final tag = RegExp(
+      r'<input[^>]*pwdDefaultEncryptSalt[^>]*>',
+      caseSensitive: false,
+    ).firstMatch(html)?.group(0);
     if (tag != null) {
-      final v = RegExp('''value\\s*=\\s*["']([^"']+)["']''').firstMatch(tag)?.group(1);
+      final v = RegExp(
+        '''value\\s*=\\s*["']([^"']+)["']''',
+      ).firstMatch(tag)?.group(1);
       if (v != null && v.isNotEmpty) return v;
     }
-    return RegExp('''pwdDefaultEncryptSalt\\s*[:=]\\s*["']([^"']+)["']''').firstMatch(html)?.group(1) ??
+    return RegExp(
+          '''pwdDefaultEncryptSalt\\s*[:=]\\s*["']([^"']+)["']''',
+        ).firstMatch(html)?.group(1) ??
         '';
   }
 }

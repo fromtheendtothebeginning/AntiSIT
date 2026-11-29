@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core_text.dart';
+
 /// 基础网格列数：卡片按 6 列等分，最宽档位占 3 列（半屏）。
 const int kGridColumns = 6;
 
@@ -56,27 +58,27 @@ class GridCardSize {
 
   /// 这一档在尺寸条 / 提示里的短名。
   String get specLabel => switch (key) {
-        '1x1' => '小方格',
-        '1x3' => '横条',
-        '2x1' => '竖条',
-        '2x2' => '竖卡',
-        '2x3' => '默认',
-        _ => label,
-      };
+    '1x1' => coreT('grid.label.square'),
+    '1x3' => coreT('grid.label.row'),
+    '2x1' => coreT('grid.label.column'),
+    '2x2' => coreT('grid.label.tall'),
+    '2x3' => coreT('grid.label.standard'),
+    _ => label,
+  };
 
   /// 内容排版取向：页面按它决定「只有图标 / 图标在左 / 图标在上 / 完整卡」。
   GridCardKind get kind => switch (key) {
-        '1x1' => GridCardKind.iconOnly,
-        '1x3' => GridCardKind.row,
-        '2x1' => GridCardKind.stack,
-        _ => GridCardKind.full,
-      };
+    '1x1' => GridCardKind.iconOnly,
+    '1x3' => GridCardKind.row,
+    '2x1' => GridCardKind.stack,
+    _ => GridCardKind.full,
+  };
 
   /// 尺寸条上那个小预览的宽高（按行 × 列比例，封顶 22×16）。
   ({double w, double h}) get previewBox => (
-        w: math.max(9, math.min(22, columns * 8)).toDouble(),
-        h: math.max(8, math.min(16, rows * 7)).toDouble(),
-      );
+    w: math.max(9, math.min(22, columns * 8)).toDouble(),
+    h: math.max(8, math.min(16, rows * 7)).toDouble(),
+  );
 
   /// 显示用标签（`2×3`，行 × 列）。
   String get label => '$rows×$columns';
@@ -85,7 +87,10 @@ class GridCardSize {
   String get key => '${rows}x$columns';
 
   /// 解析落盘值；认不出来就回落到 [fallback]。
-  static GridCardSize parse(Object? raw, {GridCardSize fallback = defaultSize}) {
+  static GridCardSize parse(
+    Object? raw, {
+    GridCardSize fallback = defaultSize,
+  }) {
     if (raw is! String) return fallback;
     final t = raw.trim().toLowerCase();
     for (final preset in presets) {
@@ -134,9 +139,9 @@ class GridCardMetrics {
 
   /// 某一档的像素尺寸（宽 × 高）。
   Size pxOf(GridCardSize size) => Size(
-        size.columns * colWidth + (size.columns - 1) * gap,
-        size.rows * unitHeight + (size.rows - 1) * gap,
-      );
+    size.columns * colWidth + (size.columns - 1) * gap,
+    size.rows * unitHeight + (size.rows - 1) * gap,
+  );
 
   /// 连续尺寸 → 最接近的设计档位（宽高各自按列 / 行步长归一后比距离）。
   GridCardSize nearestPreset(Size px) {

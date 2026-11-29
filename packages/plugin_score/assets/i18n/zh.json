@@ -1,0 +1,71 @@
+{
+  "plugin": {
+    "description": "第二课堂学分：达标进度与分项明细"
+  },
+  "tool": {
+    "title": "二课分数",
+    "subtitleFallback": "达标进度与明细",
+    "subtitleScore": "{0} / {1} 分"
+  },
+  "config": {
+    "tileSubtitle": "按年级调整各板块的达标分数"
+  },
+  "page": {
+    "title": "第二课堂分",
+    "targetTooltip": "达标线设置",
+    "tabOverview": "分数概览",
+    "tabCredits": "加分明细"
+  },
+  "overview": {
+    "empty": "暂无第二课堂数据，请稍后重试",
+    "noTarget": "本年级达标线尚未配置，仅显示实际分数",
+    "studentId": "学号 {0}",
+    "studentName": "姓名 {0}",
+    "studentGrade": "年级 {0}",
+    "totalLabel": "总得分",
+    "creditLabel": "实践学分",
+    "creditTarget": "/ {0}"
+  },
+  "credits": {
+    "empty": "暂无加分明细",
+    "records": "加分记录",
+    "count": "{0} 条",
+    "sumTitle": "累计学分",
+    "searchHint": "搜索活动名 / 类别，支持拼音…",
+    "dlTitle": "大类",
+    "lbTitle": "类别",
+    "noMatch": "没有符合条件的记录",
+    "filtered": "已筛出 {0} / {1} 条",
+    "creditUnit": "{0} 学分",
+    "time": "时间：{0}"
+  },
+  "error": {
+    "loadCredits": "加分明细加载失败",
+    "loadScore": "成绩加载失败"
+  },
+  "targets": {
+    "title": "第二课堂达标线",
+    "saved": "已保存本机达标线",
+    "resetDone": "已恢复默认达标线",
+    "noCohort": "未填写年级",
+    "cohort": "当前年级 {0}",
+    "noCohortHint": "未填年级时，这里的调整作为默认自定义规则",
+    "localInUse": "当前使用本机自定义达标线",
+    "remoteInUse": "当前使用默认 / 远端达标线",
+    "goConnect": "去直连设置填写年级",
+    "totalTitle": "实践学分总目标",
+    "totalHint": "留空表示不比较总分",
+    "unit": "分",
+    "totalPlaceholder": "如 8",
+    "groupTitle": "一级板块目标",
+    "groupHint": "留空表示该板块不比较",
+    "subTitle": "二级条目目标",
+    "subHint": "留空表示该条目只显示实际值",
+    "reset": "恢复默认",
+    "save": "保存",
+    "footnote": "只调整 App 的达标对比线，不改变学校返回的分数；修改只保存在本机。"
+  },
+  "service": {
+    "invalidTarget": "请输入不小于 0 的数字，留空表示不比较"
+  }
+}

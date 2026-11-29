@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/foundation.dart';
 
+import '../core_text.dart';
 import 'http_session.dart';
 
 /// 取 `<input ... name="x" value="y">` 的 value。
@@ -11,35 +12,48 @@ String? xgHiddenField(String html, String name) =>
 
 /// 加密盐：`<input ... pwdDefaultEncryptSalt value="...">` 或 JS 变量（不假设 id/value 顺序，单双引号都认）。
 String xgFindSalt(String html) {
-  final tag = RegExp(r'<input[^>]*pwdDefaultEncryptSalt[^>]*>', caseSensitive: false)
-      .firstMatch(html)
-      ?.group(0);
+  final tag = RegExp(
+    r'<input[^>]*pwdDefaultEncryptSalt[^>]*>',
+    caseSensitive: false,
+  ).firstMatch(html)?.group(0);
   if (tag != null) {
-    final v = RegExp('''value\\s*=\\s*["']([^"']+)["']''').firstMatch(tag)?.group(1);
+    final v = RegExp(
+      '''value\\s*=\\s*["']([^"']+)["']''',
+    ).firstMatch(tag)?.group(1);
     if (v != null && v.isNotEmpty) return v;
   }
-  return RegExp('''pwdDefaultEncryptSalt\\s*[:=]\\s*["']([^"']+)["']''').firstMatch(html)?.group(1) ??
+  return RegExp(
+        '''pwdDefaultEncryptSalt\\s*[:=]\\s*["']([^"']+)["']''',
+      ).firstMatch(html)?.group(1) ??
       '';
 }
 
 /// 取不到加密盐时的诊断：把「请求到哪个页面、页面里有哪些要素」一并给出，便于分辨登录页改版。
 String xgSaltError(HttpResult page, String html, String loginUrl) {
-  const marks = {
-    'pwdDefaultEncryptSalt': '盐字段名',
-    'auth_login_btn': '登录按钮',
-    'captchaImg': '验证码图',
-    'execution': 'CAS 令牌',
-    'username': '用户名框',
-    'publicKey': '公钥',
+  final marks = {
+    'pwdDefaultEncryptSalt': coreT('campus.xg.markSalt'),
+    'auth_login_btn': coreT('campus.xg.markLoginBtn'),
+    'captchaImg': coreT('campus.xg.markCaptcha'),
+    'execution': coreT('campus.xg.markCasToken'),
+    'username': coreT('campus.xg.markUsername'),
+    'publicKey': coreT('campus.xg.markPublicKey'),
   };
-  final found = [for (final e in marks.entries) if (html.contains(e.key)) e.value];
+  final found = [
+    for (final e in marks.entries)
+      if (html.contains(e.key)) e.value,
+  ];
   final at = html.toLowerCase().indexOf('salt');
   final snippet = at < 0
-      ? '（整页没有 salt 字样）'
+      ? coreT('campus.xg.noSaltWord')
       : '…${html.substring((at - 80).clamp(0, html.length), (at + 80).clamp(0, html.length)).replaceAll(RegExp(r'\s+'), ' ')}…';
-  return '统一认证登录页异常（请求 $loginUrl → HTTP ${page.status} · ${page.url} · ${html.length} 字）：'
-      '${found.isEmpty ? '页面上没有登录表单要素' : '命中 ${found.join('/')}'}，'
-      '但取不到加密盐 pwdDefaultEncryptSalt。$snippet';
+  return coreT('campus.xg.saltError', [
+    loginUrl,
+    page.status,
+    page.url,
+    html.length,
+    found.isEmpty ? coreT('campus.xg.noFormElements') : found.join('/'),
+    snippet,
+  ]);
 }
 
 /// 登录页上的可见错误文案；取不到返回 [fallback]。
@@ -48,14 +62,28 @@ String xgSaltError(HttpResult page, String html, String loginUrl) {
 String xgLoginErrorTip(String html, String fallback) {
   final clean = html
       .replaceAll(RegExp(r'<!--.*?-->', dotAll: true), ' ')
-      .replaceAll(RegExp(r'<script\b.*?</script>', dotAll: true, caseSensitive: false), ' ')
-      .replaceAll(RegExp(r'<style\b.*?</style>', dotAll: true, caseSensitive: false), ' ');
-  final hidden = RegExp(r'display\s*:\s*none|visibility\s*:\s*hidden', caseSensitive: false);
+      .replaceAll(
+        RegExp(r'<script\b.*?</script>', dotAll: true, caseSensitive: false),
+        ' ',
+      )
+      .replaceAll(
+        RegExp(r'<style\b.*?</style>', dotAll: true, caseSensitive: false),
+        ' ',
+      );
+  final hidden = RegExp(
+    r'display\s*:\s*none|visibility\s*:\s*hidden',
+    caseSensitive: false,
+  );
   final rules = <RegExp>[
     RegExp(r'<[^>]*id="msg"[^>]*>(.*?)</(?:span|div)>', dotAll: true),
-    RegExp(r'<[^>]*id="(?:username|password|cpatcha|captcha|login)Error"[^>]*>(.*?)</(?:span|div)>',
-        dotAll: true),
-    RegExp(r'<[^>]*class="[^"]*auth_error[^"]*"[^>]*>(.*?)</(?:span|div)>', dotAll: true),
+    RegExp(
+      r'<[^>]*id="(?:username|password|cpatcha|captcha|login)Error"[^>]*>(.*?)</(?:span|div)>',
+      dotAll: true,
+    ),
+    RegExp(
+      r'<[^>]*class="[^"]*auth_error[^"]*"[^>]*>(.*?)</(?:span|div)>',
+      dotAll: true,
+    ),
   ];
   for (final re in rules) {
     for (final m in re.allMatches(clean)) {
@@ -83,7 +111,17 @@ Map<String, dynamic> xgScoreView(Map j) {
     final fc = (h['fieldCode'] ?? '').toString();
     final name = (h['fieldName'] ?? fc).toString();
     final grp = (h['fieldTh'] ?? '其他').toString();
-    if (['xh', 'xm', 'nj', 'bmmc', 'zymc', 'bjmc', 'zxs', 'sjxf', 'sjxs'].contains(fc)) {
+    if ([
+      'xh',
+      'xm',
+      'nj',
+      'bmmc',
+      'zymc',
+      'bjmc',
+      'zxs',
+      'sjxf',
+      'sjxs',
+    ].contains(fc)) {
       continue;
     }
     final g = groups.putIfAbsent(grp, () => {'subtotal': null, 'rows': []});
@@ -106,7 +144,11 @@ Map<String, dynamic> xgScoreView(Map j) {
     'credit': it['sjxf'],
     'groups': [
       for (final e in groups.entries)
-        {'name': e.key, 'subtotal': e.value['subtotal'], 'rows': e.value['rows']},
+        {
+          'name': e.key,
+          'subtotal': e.value['subtotal'],
+          'rows': e.value['rows'],
+        },
     ],
   };
 }

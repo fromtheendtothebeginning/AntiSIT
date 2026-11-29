@@ -1,5 +1,6 @@
 // 第二课堂活动说明的解析工具：名额 / 报名线索 / 校区 / 事后补录。
 
+import '../core_text.dart';
 import '../json_num.dart';
 
 final List<RegExp> _qqRes = [
@@ -51,11 +52,19 @@ Map<String, dynamic> extractSignup(String? text) {
     }
   }
   final phone = _phonesIn(t);
-  final qqList = qq.where((q) => q.length >= 5 && q.length <= 12 && !phone.contains(q)).toList()
-    ..sort();
-  final tips = ['扫码', '二维码', '扫码进群', '报名成功', '请勿申请', '无需报名']
-      .where(t.contains)
-      .toList();
+  final qqList =
+      qq
+          .where((q) => q.length >= 5 && q.length <= 12 && !phone.contains(q))
+          .toList()
+        ..sort();
+  final tips = [
+    '扫码',
+    '二维码',
+    '扫码进群',
+    '报名成功',
+    '请勿申请',
+    '无需报名',
+  ].where(t.contains).toList();
   final lines = t
       .split(RegExp(r'[\r\n]+'))
       .map((l) => l.trim())
@@ -78,7 +87,7 @@ String? extractQuota(String? text) {
   if (t.isEmpty || _unlimitedRe.hasMatch(t)) return null;
   for (final r in _quotaRes) {
     final m = r.firstMatch(t);
-    if (m != null) return '${int.parse(m.group(1)!)} 人';
+    if (m != null) return coreT('activities.quota', [int.parse(m.group(1)!)]);
   }
   return null;
 }
@@ -113,7 +122,9 @@ bool isFullSignup(Map a) {
   if ('${a['status_code'] ?? a['hdbmzt'] ?? ''}' == '4') return true;
   final enrolled = asInt(a['enrolled']) ?? enrolledOf(a);
   final quota = quotaCount(a['quota']);
-  if (enrolled != null && quota != null && quota > 0 && enrolled >= quota) return true;
+  if (enrolled != null && quota != null && quota > 0 && enrolled >= quota) {
+    return true;
+  }
   final status = '${a['status_text'] ?? signupStatusText(a)}';
   if (RegExp(r'已满|满员|人满').hasMatch(status)) return true;
   return RegExp(r'(?:名额|人数|报名)\s*已满|已满员|人满').hasMatch('${a['hdms'] ?? ''}');

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../api_client.dart';
 import '../app_state.dart';
+import '../core_text.dart';
 import '../host.dart';
 import '../widgets/common.dart';
 import 'connect_page.dart';
@@ -94,7 +95,7 @@ class _LoginPageState extends State<LoginPage> {
     final st = AppState.I;
     try {
       final url = AppState.normalizeServer(_server.text);
-      if (url.isEmpty) throw ApiError('请填写服务器域名或 IP');
+      if (url.isEmpty) throw ApiError(coreT('login.serverUrlRequired'));
       await st.setServer(url);
       await st.setMode(AppMode.server);
       st.statusInfo = null;
@@ -102,7 +103,7 @@ class _LoginPageState extends State<LoginPage> {
       final r = await ApiClient.I.login(_user.text.trim(), _pwd.text);
       final token = r['access_token'];
       if (token is! String || token.isEmpty) {
-        throw ApiError('登录响应异常：未获取到 token');
+        throw ApiError(coreT('login.noToken'));
       }
       await st.saveLogin(
         token: token,
@@ -153,31 +154,44 @@ class _LoginPageState extends State<LoginPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Center(
-                      child: Image.asset('assets/sit-mark.png',
-                          width: 76,
-                          height: 76,
-                          // 测试环境拿不到 asset，缺图不该让整页报错。
-                          errorBuilder: (_, __, ___) =>
-                              const Icon(Icons.school_outlined, size: 64)),
+                      child: Image.asset(
+                        'assets/sit-mark.png',
+                        width: 76,
+                        height: 76,
+                        // 测试环境拿不到 asset，缺图不该让整页报错。
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.school_outlined, size: 64),
+                      ),
                     ),
                     const SizedBox(height: 10),
-                    Text('AntiSIT',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            color: SemColors.textPrimary)),
+                    Text(
+                      'AntiSIT',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.bold,
+                        color: SemColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 6),
                     Text(
-                      direct ? '直连校园系统 · 手机直连，经校园网访问' : '服务器代连 · 登录服务器上的账号',
+                      direct
+                          ? coreT('login.subtitleDirect')
+                          : coreT('login.subtitleServer'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: SemColors.textSecondary),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: SemColors.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 18),
 
                     // 接入方式二选一（默认直连）。
                     GlassTabs(
-                      labels: const ['直连模式', '服务器模式'],
+                      labels: [
+                        coreT('login.modeDirect'),
+                        coreT('login.modeServer'),
+                      ],
                       index: _mode,
                       onChanged: (i) => setState(() {
                         _mode = i;
@@ -195,28 +209,45 @@ class _LoginPageState extends State<LoginPage> {
                         decoration: BoxDecoration(
                           color: SemColors.dangerSoft,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: SemColors.danger.withValues(alpha: 0.3)),
+                          border: Border.all(
+                            color: SemColors.danger.withValues(alpha: 0.3),
+                          ),
                         ),
-                        child: Text(_error!,
-                            style: TextStyle(
-                                fontSize: 13, color: SemColors.danger, height: 1.5)),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: SemColors.danger,
+                            height: 1.5,
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 8),
                     ],
 
                     const SizedBox(height: 6),
                     FilledButton(
-                      onPressed: _busy ? null : (direct ? _loginDirect : _loginServer),
+                      onPressed: _busy
+                          ? null
+                          : (direct ? _loginDirect : _loginServer),
                       style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
                       child: _busy
                           ? const SizedBox(
                               width: 22,
                               height: 22,
                               child: CircularProgressIndicator(
-                                  strokeWidth: 2.4, color: Colors.white))
-                          : Text(direct ? '直连并进入' : '登 录',
-                              style: const TextStyle(fontSize: 15)),
+                                strokeWidth: 2.4,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              direct
+                                  ? coreT('login.goDirect')
+                                  : coreT('login.goServer'),
+                              style: const TextStyle(fontSize: 15),
+                            ),
                     ),
                     const SizedBox(height: 4),
                     Row(
@@ -226,9 +257,12 @@ class _LoginPageState extends State<LoginPage> {
                             listenable: AppState.I,
                             builder: (_, __) => CheckboxListTile(
                               value: AppState.I.remember,
-                              onChanged: (v) => AppState.I.setRemember(v ?? true),
-                              title: const Text('记住密码，掉线自动重登',
-                                  style: TextStyle(fontSize: 13)),
+                              onChanged: (v) =>
+                                  AppState.I.setRemember(v ?? true),
+                              title: Text(
+                                coreT('login.remember'),
+                                style: const TextStyle(fontSize: 13),
+                              ),
                               controlAffinity: ListTileControlAffinity.leading,
                               dense: true,
                               contentPadding: EdgeInsets.zero,
@@ -243,27 +277,45 @@ class _LoginPageState extends State<LoginPage> {
                         Expanded(
                           child: TextButton(
                             onPressed: _busy ? null : _guest,
-                            child: const Text('先逛逛（免登录）', style: TextStyle(fontSize: 13)),
+                            child: Text(
+                              coreT('login.guest'),
+                              style: const TextStyle(fontSize: 13),
+                            ),
                           ),
                         ),
                         SizedBox(
-                            width: 1, height: 18, child: ColoredBox(color: SemColors.border)),
+                          width: 1,
+                          height: 18,
+                          child: ColoredBox(color: SemColors.border),
+                        ),
                         Expanded(
                           child: TextButton(
                             onPressed: _busy
                                 ? null
                                 : () => Navigator.of(context).push(
-                                    MaterialPageRoute(builder: (_) => const ConnectPage())),
-                            child: const Text('更多设置', style: TextStyle(fontSize: 13)),
+                                    MaterialPageRoute(
+                                      builder: (_) => const ConnectPage(),
+                                    ),
+                                  ),
+                            child: Text(
+                              coreT('login.moreSettings'),
+                              style: const TextStyle(fontSize: 13),
+                            ),
                           ),
                         ),
                         if (kDebugMode) ...[
                           SizedBox(
-                              width: 1, height: 18, child: ColoredBox(color: SemColors.border)),
+                            width: 1,
+                            height: 18,
+                            child: ColoredBox(color: SemColors.border),
+                          ),
                           Expanded(
                             child: TextButton(
                               onPressed: _busy ? null : _demo,
-                              child: const Text('演示模式', style: TextStyle(fontSize: 13)),
+                              child: Text(
+                                coreT('login.demo'),
+                                style: const TextStyle(fontSize: 13),
+                              ),
                             ),
                           ),
                         ],
@@ -271,13 +323,13 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     const SizedBox(height: 10),
                     // 说明文案统一沉到页底。
-                    PageNotes(lines: [
-                      direct
-                          ? '直连模式：用学号和统一身份认证密码直接连学校系统'
-                              '（教务 / 学工 / 校园卡），需手机处于校园网或校内 VPN；凭据只存本机。'
-                          : '服务器模式：填写服务器域名或 IP，登录该服务器上的 anticraft 账号；'
-                              '校园凭据在服务器端配置，服务器会代为连接校园内网。',
-                    ]),
+                    PageNotes(
+                      lines: [
+                        direct
+                            ? coreT('login.notesDirect')
+                            : coreT('login.notesServer'),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -293,8 +345,13 @@ class _LoginPageState extends State<LoginPage> {
     final schools = st.schools.isEmpty ? [st.school] : st.schools;
     return [
       DropdownButtonFormField<String>(
-        initialValue: schools.any((s) => s.name == st.school.name) ? st.school.name : schools.first.name,
-        decoration: const InputDecoration(labelText: '学校', isDense: true),
+        initialValue: schools.any((s) => s.name == st.school.name)
+            ? st.school.name
+            : schools.first.name,
+        decoration: InputDecoration(
+          labelText: coreT('login.school'),
+          isDense: true,
+        ),
         items: [
           for (final s in schools)
             DropdownMenuItem(value: s.name, child: Text(s.name)),
@@ -308,26 +365,35 @@ class _LoginPageState extends State<LoginPage> {
               },
       ),
       const SizedBox(height: 4),
-      Text('只有一所学校档案；如需增改（教务/学工等系统地址）请点下方「更多设置」。',
-          style: TextStyle(fontSize: 11, color: SemColors.textMuted, height: 1.5)),
+      Text(
+        coreT('login.oneSchoolHint'),
+        style: TextStyle(fontSize: 11, color: SemColors.textMuted, height: 1.5),
+      ),
       const SizedBox(height: 12),
       GlassField(
-        label: '学号',
+        label: coreT('login.studentId'),
         controller: _sid,
         prefixIcon: const Icon(Icons.badge_outlined),
-        validator: (v) => (v == null || v.trim().isEmpty) ? '请输入学号' : null,
+        validator: (v) => (v == null || v.trim().isEmpty)
+            ? coreT('login.studentIdRequired')
+            : null,
       ),
       const SizedBox(height: 14),
       GlassField(
-        label: '统一身份认证密码',
+        label: coreT('login.campusPassword'),
         controller: _campusPwd,
         obscureText: _hideCampusPwd,
         prefixIcon: const Icon(Icons.lock_outline),
         suffixIcon: IconButton(
           onPressed: () => setState(() => _hideCampusPwd = !_hideCampusPwd),
-          icon: Icon(_hideCampusPwd ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+          icon: Icon(
+            _hideCampusPwd
+                ? Icons.visibility_off_outlined
+                : Icons.visibility_outlined,
+          ),
         ),
-        validator: (v) => (v == null || v.isEmpty) ? '请输入密码' : null,
+        validator: (v) =>
+            (v == null || v.isEmpty) ? coreT('login.passwordRequired') : null,
         onSubmitted: (_) => _busy ? null : _loginDirect(),
       ),
     ];
@@ -335,38 +401,45 @@ class _LoginPageState extends State<LoginPage> {
 
   /// 服务器模式字段：服务器地址（域名或 IP）+ 账号 + 密码。
   List<Widget> _serverFields() => [
-        GlassField(
-          label: '服务器地址（域名或 IP，可带端口）',
-          controller: _server,
-          hintText: '如 anticraft.top 或 192.168.1.10:8000',
-          prefixIcon: const Icon(Icons.dns_outlined),
-          validator: (v) {
-            final url = AppState.normalizeServer(v ?? '');
-            if (url.isEmpty) return '请输入服务器域名或 IP';
-            return Uri.tryParse(url)?.host.isEmpty ?? true ? '地址格式不正确' : null;
-          },
+    GlassField(
+      label: coreT('login.serverAddress'),
+      controller: _server,
+      hintText: coreT('login.serverAddressHint'),
+      prefixIcon: const Icon(Icons.dns_outlined),
+      validator: (v) {
+        final url = AppState.normalizeServer(v ?? '');
+        if (url.isEmpty) return coreT('login.serverUrlRequired');
+        return Uri.tryParse(url)?.host.isEmpty ?? true
+            ? coreT('login.addressInvalid')
+            : null;
+      },
+    ),
+    const SizedBox(height: 14),
+    GlassField(
+      label: coreT('login.username'),
+      controller: _user,
+      autofillHints: const [AutofillHints.username],
+      prefixIcon: const Icon(Icons.person_outline),
+      validator: (v) => (v == null || v.trim().isEmpty)
+          ? coreT('login.usernameRequired')
+          : null,
+    ),
+    const SizedBox(height: 14),
+    GlassField(
+      label: coreT('login.password'),
+      controller: _pwd,
+      obscureText: _hidePwd,
+      autofillHints: const [AutofillHints.password],
+      prefixIcon: const Icon(Icons.lock_outline),
+      suffixIcon: IconButton(
+        onPressed: () => setState(() => _hidePwd = !_hidePwd),
+        icon: Icon(
+          _hidePwd ? Icons.visibility_off_outlined : Icons.visibility_outlined,
         ),
-        const SizedBox(height: 14),
-        GlassField(
-          label: '用户名',
-          controller: _user,
-          autofillHints: const [AutofillHints.username],
-          prefixIcon: const Icon(Icons.person_outline),
-          validator: (v) => (v == null || v.trim().isEmpty) ? '请输入用户名' : null,
-        ),
-        const SizedBox(height: 14),
-        GlassField(
-          label: '密码',
-          controller: _pwd,
-          obscureText: _hidePwd,
-          autofillHints: const [AutofillHints.password],
-          prefixIcon: const Icon(Icons.lock_outline),
-          suffixIcon: IconButton(
-            onPressed: () => setState(() => _hidePwd = !_hidePwd),
-            icon: Icon(_hidePwd ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-          ),
-          validator: (v) => (v == null || v.isEmpty) ? '请输入密码' : null,
-          onSubmitted: (_) => _busy ? null : _loginServer(),
-        ),
-      ];
+      ),
+      validator: (v) =>
+          (v == null || v.isEmpty) ? coreT('login.passwordRequired') : null,
+      onSubmitted: (_) => _busy ? null : _loginServer(),
+    ),
+  ];
 }

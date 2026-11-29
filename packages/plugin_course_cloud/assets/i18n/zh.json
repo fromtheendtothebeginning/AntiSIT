@@ -1,0 +1,46 @@
+{
+  "plugin": {
+    "description": "课程通知三选一：不通知 / 弹窗通知 / 流体云通知（依赖课程表与流体云）"
+  },
+  "tile": {
+    "title": "课程通知方式",
+    "desc": "由「流体云课程通知」接管课程提醒；日程与考试提醒仍走「上课提醒」。",
+    "none": "不通知",
+    "popup": "弹窗通知",
+    "cloud": "流体云通知",
+    "noneDesc": "课前不再提醒",
+    "popupDesc": "课前 {0} 分钟系统通知（原上课提醒）",
+    "cloudDesc": "课前 {0} 分钟亮起常驻倒计时，下课前收起",
+    "unknownVendor": "未识别到 ColorOS / OriginOS / 荣耀 MagicOS / 澎湃OS：流体云会以普通常驻通知显示。",
+    "oldAndroid": "当前系统是 Android {0}：流体云会以常驻倒计时通知显示，Android 16+ 才会交给系统升格。",
+    "knownVendor": "已识别 {0}（Android {1}）：将由系统按流体云 / 原子通知 / 焦点通知 / 灵动胶囊展示。",
+    "colorosUpk": "ColorOS 的真实流体云形态需要 OPPO 泛在服务卡片（UPK）接入；当前按系统实时通知呈现。",
+    "noNotify": "通知权限未开启：流体云不会显示，请到系统设置里允许 AntiSIT 发通知。",
+    "noExactAlarm": "精确闹钟未授权：后台到点亮起 / 收起可能延迟，可在系统设置里允许「闹钟与提醒」。",
+    "previewSend": "已发送预览通知，1 分钟后自动收起",
+    "previewFailed": "预览发送失败：请允许 AntiSIT 发送通知后重试",
+    "previewButton": "预览流体云通知（1 分钟）"
+  },
+  "preview": {
+    "title": "流体云预览",
+    "realStyle": "实际样式由系统决定",
+    "nearEnd": "还有十五分钟下课",
+    "inClass": "上课中 · {0} 下课",
+    "startsIn": "{0} 分钟后上课",
+    "nextLesson": "下一节课",
+    "nextWithPlace": "下节 {0} {1}",
+    "nextNoPlace": "下节 {0}",
+    "placeTbd": "地点待定",
+    "endsAt": "{0} 下课",
+    "startsAt": "{0} 上课",
+    "viewTimetable": "查看课表 ›",
+    "demoCourse": "高等数学",
+    "demoPlace": "二教E101"
+  },
+  "demo": {
+    "previewTitle": "预览：高等数学",
+    "previewSubtitle": "二教E101 · 演示",
+    "nextPlace": "二教E201",
+    "nextTitle": "大学物理"
+  }
+}

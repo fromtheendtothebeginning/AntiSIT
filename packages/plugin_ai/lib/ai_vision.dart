@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'ai_config.dart';
+import 'ai_text.dart';
 import 'ai_vision_parse.dart';
 import 'ai_vision_request.dart';
 
@@ -106,7 +107,8 @@ class AiVision {
   }
 
   /// 识图是否可用（已开启、参数齐全，且「AI 设置」插件没被停用）。
-  bool get available => _config.ready && PluginRegistry.I.isEnabled(_aiPluginId);
+  bool get available =>
+      _config.ready && PluginRegistry.I.isEnabled(_aiPluginId);
 
   void _loadModelsCache(SharedPreferences sp) {
     final raw = sp.getString(_modelsCacheKey);
@@ -115,14 +117,17 @@ class AiVision {
       final j = jsonDecode(raw);
       if (j is Map) {
         j.forEach((k, v) {
-          if (v is List) _modelsCache[k.toString()] = v.map((e) => e.toString()).toList();
+          if (v is List) {
+            _modelsCache[k.toString()] = v.map((e) => e.toString()).toList();
+          }
         });
       }
     } catch (_) {}
   }
 
   /// 某提供商已缓存的模型列表（上次拉取成功的），没有则空。
-  List<String> cachedModels(String providerId) => _modelsCache[providerId] ?? const [];
+  List<String> cachedModels(String providerId) =>
+      _modelsCache[providerId] ?? const [];
 
   Future<void> _saveModelsCache(String providerId, List<String> models) async {
     _modelsCache[providerId] = models;
@@ -130,25 +135,39 @@ class AiVision {
     await sp.setString(_modelsCacheKey, jsonEncode(_modelsCache));
   }
 
+  /// 拉模型列表的超时：读配置，缺项时用 20 秒。
+  static Duration get _listModelsTimeout => Duration(
+    seconds: PluginConfig.intOf('plugin_ai', 'timeouts.listModels', 20),
+  );
+
   /// 用当前 Key 调 `GET {base}/models` 拉真实可用模型；失败抛 ApiError。
   Future<List<String>> listModels({AiConfig? cfg}) async {
     await load();
     final c = cfg ?? _config;
-    if (c.effectiveApiKey.isEmpty) throw ApiError('请先填写 API Key');
-    if (c.baseUrl.isEmpty) throw ApiError('请先填写 Base URL');
+    if (c.effectiveApiKey.isEmpty) {
+      throw ApiError(ait('error.noKey'));
+    }
+    if (c.baseUrl.isEmpty) throw ApiError(ait('error.noBaseUrl'));
     final url = '${c.baseUrl.replaceAll(RegExp(r'/+$'), '')}/models';
     http.Response resp;
     try {
-      resp = await _client.get(Uri.parse(url), headers: {
-        'Authorization': 'Bearer ${c.effectiveApiKey}',
-      }).timeout(const Duration(seconds: 20));
+      resp = await _client
+          .get(
+            Uri.parse(url),
+            headers: {'Authorization': 'Bearer ${c.effectiveApiKey}'},
+          )
+          .timeout(_listModelsTimeout);
     } catch (e) {
-      throw ApiError('拉取模型列表失败：$e');
+      throw ApiError(ait('error.listModels', [e]));
     }
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       final detail = utf8.decode(resp.bodyBytes, allowMalformed: true);
-      throw ApiError('拉取模型列表失败（HTTP ${resp.statusCode}）：'
-          '${detail.length > 160 ? detail.substring(0, 160) : detail}');
+      throw ApiError(
+        ait('error.listModelsHttp', [
+          resp.statusCode,
+          detail.length > 160 ? detail.substring(0, 160) : detail,
+        ]),
+      );
     }
     final ids = <String>[];
     try {
@@ -161,7 +180,7 @@ class AiVision {
         }
       }
     } catch (_) {}
-    if (ids.isEmpty) throw ApiError('该提供商未返回可用模型（或返回格式不识别）');
+    if (ids.isEmpty) throw ApiError(ait('error.noModels'));
     ids.sort();
     await _saveModelsCache(c.providerId, ids);
     return ids;
@@ -183,35 +202,53 @@ class AiVision {
     required String prompt,
     String? system,
     String mime = 'image/png',
-    Duration timeout = const Duration(seconds: 60),
-    int maxTokens = 1024,
+    Duration? timeout,
+    int? maxTokens,
     bool thinkingOff = false,
   }) async {
     await load();
     if (!_config.ready) {
-      throw ApiError('尚未配置识图模型：请在「我的 → AI 设置」填写 API Key 与模型');
+      throw ApiError(ait('error.notConfiguredVision'));
     }
-    var reply = await _chat(image,
+    final to =
+        timeout ??
+        Duration(
+          seconds: PluginConfig.intOf(
+            'plugin_ai',
+            'timeouts.describeImage',
+            60,
+          ),
+        );
+    final tokens =
+        maxTokens ??
+        PluginConfig.intOf('plugin_ai', 'maxTokens.describeImage', 1024);
+    var reply = await _chat(
+      image,
+      prompt: prompt,
+      system: system,
+      mime: mime,
+      maxTokens: tokens,
+      thinkingOff: thinkingOff,
+      timeout: to,
+    );
+    if (reply.text.isEmpty && !thinkingOff) {
+      reply = await _chat(
+        image,
         prompt: prompt,
         system: system,
         mime: mime,
-        maxTokens: maxTokens,
-        thinkingOff: thinkingOff,
-        timeout: timeout);
-    if (reply.text.isEmpty && !thinkingOff) {
-      reply = await _chat(image,
-          prompt: prompt,
-          system: system,
-          mime: mime,
-          maxTokens: maxTokens,
-          thinkingOff: true,
-          timeout: timeout);
+        maxTokens: tokens,
+        thinkingOff: true,
+        timeout: to,
+      );
     }
     if (reply.text.isNotEmpty) return reply.text;
     // finish_reason=length 说明撞上了 max_tokens，与「模型不支持识图」是两回事。
-    throw ApiError(reply.finishReason == 'length'
-        ? 'AI 输出被截断（撞上 token 上限），没有给出结果：请重试或换一个模型'
-        : 'AI 未返回内容（模型可能不支持识图）');
+    throw ApiError(
+      reply.finishReason == 'length'
+          ? ait('error.truncated')
+          : ait('error.emptyVision'),
+    );
   }
 
   /// 发一次带图对话请求，返回 (输出文本, finish_reason)。
@@ -225,9 +262,17 @@ class AiVision {
     required Duration timeout,
   }) {
     return _sendChat(
-        buildImagePayload(_config, prompt, system, image, mime, maxTokens,
-            thinkingOff),
-        timeout);
+      buildImagePayload(
+        _config,
+        prompt,
+        system,
+        image,
+        mime,
+        maxTokens,
+        thinkingOff,
+      ),
+      timeout,
+    );
   }
 
   /// 「测试连接」：发一张极小的图问一句，确认 Key/模型/地址都通。
@@ -241,9 +286,19 @@ class AiVision {
     try {
       return await describeImage(
         _tinyPng,
-        prompt: '请只回复两个字：成功',
-        timeout: const Duration(seconds: 30),
-        maxTokens: 256,
+        prompt: ait('prompt.testConnection'),
+        timeout: Duration(
+          seconds: PluginConfig.intOf(
+            'plugin_ai',
+            'timeouts.testConnection',
+            30,
+          ),
+        ),
+        maxTokens: PluginConfig.intOf(
+          'plugin_ai',
+          'maxTokens.testConnection',
+          256,
+        ),
       );
     } finally {
       _config = saved;
@@ -254,23 +309,40 @@ class AiVision {
   Future<String> chat(
     String prompt, {
     String? system,
-    int maxTokens = 1024,
-    Duration timeout = const Duration(seconds: 60),
+    int? maxTokens,
+    Duration? timeout,
   }) async {
     await load();
     if (!_config.ready) {
-      throw ApiError('尚未配置 AI：请在「我的 → AI 设置」填写 API Key 与模型');
+      throw ApiError(ait('error.notConfigured'));
     }
-    var reply = await _chatText(prompt,
-        system: system, maxTokens: maxTokens, thinkingOff: false, timeout: timeout);
+    final tokens =
+        maxTokens ?? PluginConfig.intOf('plugin_ai', 'maxTokens.chat', 1024);
+    final to =
+        timeout ??
+        Duration(seconds: PluginConfig.intOf('plugin_ai', 'timeouts.chat', 60));
+    var reply = await _chatText(
+      prompt,
+      system: system,
+      maxTokens: tokens,
+      thinkingOff: false,
+      timeout: to,
+    );
     if (reply.text.isEmpty) {
-      reply = await _chatText(prompt,
-          system: system, maxTokens: maxTokens, thinkingOff: true, timeout: timeout);
+      reply = await _chatText(
+        prompt,
+        system: system,
+        maxTokens: tokens,
+        thinkingOff: true,
+        timeout: to,
+      );
     }
     if (reply.text.isNotEmpty) return reply.text;
-    throw ApiError(reply.finishReason == 'length'
-        ? 'AI 输出被截断（撞上 token 上限），没有给出结果：请重试或换一个模型'
-        : 'AI 未返回内容');
+    throw ApiError(
+      reply.finishReason == 'length'
+          ? ait('error.truncated')
+          : ait('error.empty'),
+    );
   }
 
   /// 文本对话的请求体：user content 直接是字符串。
@@ -282,8 +354,9 @@ class AiVision {
     required Duration timeout,
   }) {
     return _sendChat(
-        buildTextPayload(_config, prompt, system, maxTokens, thinkingOff),
-        timeout);
+      buildTextPayload(_config, prompt, system, maxTokens, thinkingOff),
+      timeout,
+    );
   }
 
   /// 发一次对话请求并解开回答。
@@ -300,34 +373,52 @@ class AiVision {
   Future<AiChatReply> chatWithTools(
     List<AiChatMessage> messages, {
     List<AiToolSpec> tools = const [],
-    int maxTokens = 2048,
-    Duration timeout = const Duration(seconds: 90),
+    int? maxTokens,
+    Duration? timeout,
     String reasoningEffort = '',
   }) async {
     await load();
     if (!_config.ready) {
-      throw ApiError('尚未配置 AI：请在「我的 → AI 设置」填写 API Key 与模型');
+      throw ApiError(ait('error.notConfigured'));
     }
+    final tokens =
+        maxTokens ??
+        PluginConfig.intOf('plugin_ai', 'maxTokens.chatWithTools', 2048);
+    final to =
+        timeout ??
+        Duration(
+          seconds: PluginConfig.intOf(
+            'plugin_ai',
+            'timeouts.chatWithTools',
+            90,
+          ),
+        );
     var useTools = tools.isNotEmpty;
-    var reply = await _requestMessages(messages,
-        tools: useTools ? tools : const [],
-        maxTokens: maxTokens,
-        thinkingOff: false,
-        timeout: timeout,
-        usedTools: useTools);
+    var reply = await _requestMessages(
+      messages,
+      tools: useTools ? tools : const [],
+      maxTokens: tokens,
+      thinkingOff: false,
+      timeout: to,
+      usedTools: useTools,
+    );
     if (useTools && reply.toolCalls.isEmpty && reply.text.isEmpty) {
       // 空回复常见于「思考把 max_tokens 吃光」；先关思考再试一次，别急着丢 tools。
-      reply = await _requestMessages(messages,
-          tools: tools,
-          maxTokens: maxTokens,
-          thinkingOff: true,
-          timeout: timeout,
-          usedTools: true);
+      reply = await _requestMessages(
+        messages,
+        tools: tools,
+        maxTokens: tokens,
+        thinkingOff: true,
+        timeout: to,
+        usedTools: true,
+      );
     }
     if (reply.text.isEmpty && reply.toolCalls.isEmpty) {
-      throw ApiError(reply.finishReason == 'length'
-          ? 'AI 输出被截断（撞上 token 上限），没有给出结果：请重试或换一个模型'
-          : 'AI 未返回内容');
+      throw ApiError(
+        reply.finishReason == 'length'
+            ? ait('error.truncated')
+            : ait('error.empty'),
+      );
     }
     return reply;
   }
@@ -337,31 +428,49 @@ class AiVision {
   Future<AiChatReply> chatWithToolsStream(
     List<AiChatMessage> messages, {
     List<AiToolSpec> tools = const [],
-    int maxTokens = 2048,
-    Duration timeout = const Duration(seconds: 90),
+    int? maxTokens,
+    Duration? timeout,
     String reasoningEffort = '',
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
   }) async {
     await load();
     if (!_config.ready) {
-      throw ApiError('尚未配置 AI：请在「我的 → AI 设置」填写 API Key 与模型');
+      throw ApiError(ait('error.notConfigured'));
     }
+    final tokens =
+        maxTokens ??
+        PluginConfig.intOf('plugin_ai', 'maxTokens.chatWithTools', 2048);
+    final to =
+        timeout ??
+        Duration(
+          seconds: PluginConfig.intOf(
+            'plugin_ai',
+            'timeouts.chatWithTools',
+            90,
+          ),
+        );
     try {
-      return await _requestMessagesStream(messages,
-          tools: tools,
-          maxTokens: maxTokens,
-          thinkingOff: reasoningEffort == 'none',
-          reasoningEffort: reasoningEffort,
-          timeout: timeout,
-          usedTools: tools.isNotEmpty,
-          onText: onText,
-          onReasoning: onReasoning);
+      return await _requestMessagesStream(
+        messages,
+        tools: tools,
+        maxTokens: tokens,
+        thinkingOff: reasoningEffort == 'none',
+        reasoningEffort: reasoningEffort,
+        timeout: to,
+        usedTools: tools.isNotEmpty,
+        onText: onText,
+        onReasoning: onReasoning,
+      );
     } on ApiError catch (e) {
       if (!_looksLikeStreamUnsupported(e.message)) rethrow;
       // 有些兼容端点不认 stream：退回普通请求，全文一次回调。
-      final reply = await chatWithTools(messages,
-          tools: tools, maxTokens: maxTokens, timeout: timeout);
+      final reply = await chatWithTools(
+        messages,
+        tools: tools,
+        maxTokens: tokens,
+        timeout: to,
+      );
       if (reply.reasoning.isNotEmpty) onReasoning?.call(reply.reasoning);
       if (reply.text.isNotEmpty) onText?.call(reply.text);
       return reply;
@@ -385,19 +494,41 @@ class AiVision {
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
   }) async {
-    final body = buildMessagesPayload(_config, messages, tools, maxTokens,
-        thinkingOff, reasoningEffort: reasoningEffort);
+    final body = buildMessagesPayload(
+      _config,
+      messages,
+      tools,
+      maxTokens,
+      thinkingOff,
+      reasoningEffort: reasoningEffort,
+    );
     body['stream'] = true;
     try {
-      return await _sendStream(body, timeout,
-          usedTools: usedTools, onText: onText, onReasoning: onReasoning);
+      return await _sendStream(
+        body,
+        timeout,
+        usedTools: usedTools,
+        onText: onText,
+        onReasoning: onReasoning,
+      );
     } on ApiError catch (e) {
       if (tools.isEmpty || !_looksLikeToolsUnsupported(e.message)) rethrow;
-      final fallback = buildMessagesPayload(_config, messages, const [],
-          maxTokens, thinkingOff, reasoningEffort: reasoningEffort);
+      final fallback = buildMessagesPayload(
+        _config,
+        messages,
+        const [],
+        maxTokens,
+        thinkingOff,
+        reasoningEffort: reasoningEffort,
+      );
       fallback['stream'] = true;
-      return _sendStream(fallback, timeout,
-          usedTools: false, onText: onText, onReasoning: onReasoning);
+      return _sendStream(
+        fallback,
+        timeout,
+        usedTools: false,
+        onText: onText,
+        onReasoning: onReasoning,
+      );
     }
   }
 
@@ -409,8 +540,15 @@ class AiVision {
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
   }) {
-    return sendChatStream(_client, _config, body, timeout,
-        usedTools: usedTools, onText: onText, onReasoning: onReasoning);
+    return sendChatStream(
+      _client,
+      _config,
+      body,
+      timeout,
+      usedTools: usedTools,
+      onText: onText,
+      onReasoning: onReasoning,
+    );
   }
 
   Future<AiChatReply> _requestMessages(
@@ -421,34 +559,51 @@ class AiVision {
     required Duration timeout,
     required bool usedTools,
   }) async {
-    final body =
-        buildMessagesPayload(_config, messages, tools, maxTokens, thinkingOff);
+    final body = buildMessagesPayload(
+      _config,
+      messages,
+      tools,
+      maxTokens,
+      thinkingOff,
+    );
     try {
       return parseChatReply(
-          await postChatRequest(_client, _config, body, timeout),
-          usedTools: usedTools);
+        await postChatRequest(_client, _config, body, timeout),
+        usedTools: usedTools,
+      );
     } on ApiError catch (e) {
       if (tools.isEmpty || !_looksLikeToolsUnsupported(e.message)) rethrow;
       // 这家模型 / 端点不支持 function calling：去掉 tools 再来一次。
-      final fallback =
-          buildMessagesPayload(_config, messages, const [], maxTokens, thinkingOff);
+      final fallback = buildMessagesPayload(
+        _config,
+        messages,
+        const [],
+        maxTokens,
+        thinkingOff,
+      );
       return parseChatReply(
-          await postChatRequest(_client, _config, fallback, timeout),
-          usedTools: false);
+        await postChatRequest(_client, _config, fallback, timeout),
+        usedTools: false,
+      );
     }
   }
 
   static bool _looksLikeToolsUnsupported(String message) {
     final m = message.toLowerCase();
     return (m.contains('400') || m.contains('422') || m.contains('invalid')) &&
-        (m.contains('tool') || m.contains('function') || m.contains('unsupported'));
+        (m.contains('tool') ||
+            m.contains('function') ||
+            m.contains('unsupported'));
   }
 
   /// 关闭思考的请求字段：写法随提供商插件走，实现见 [thinkingOffPayload]。
-  static Map<String, dynamic> applyThinkingOff(String providerId, String model) =>
-      thinkingOffPayload(providerId, model);
+  static Map<String, dynamic> applyThinkingOff(
+    String providerId,
+    String model,
+  ) => thinkingOffPayload(providerId, model);
 
   /// 1×1 透明 PNG：用于「测试连接」探活（不耗流量、不需要真实图片）。
   static final Uint8List _tinyPng = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  );
 }

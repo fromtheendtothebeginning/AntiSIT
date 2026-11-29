@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'evaluate_page.dart';
+import 'evaluate_text.dart';
 
 /// 学生评教（原生界面）：App 自己经校园代理连教务，逐位老师打分，协议细节见 [EvaluateApi]。
 class EvaluatePlugin extends FeaturePlugin {
@@ -13,9 +14,17 @@ class EvaluatePlugin extends FeaturePlugin {
   @override
   String get id => pluginId;
   @override
-  String get name => '学生评教';
+  String get name => '学生评教'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description => '原生评教：一键给全部老师同分，逐条确认提交（不再内嵌网页）';
+  String get description => eva('plugin.description');
+
+  @override
+  Future<void> init() async {
+    await Future.wait([
+      PluginI18n.load(kEvaluateTextId),
+      PluginConfig.load(kEvaluateTextId),
+    ]);
+  }
 
   @override
   List<PluginTool> tools(PluginRegistry registry) {
@@ -24,8 +33,8 @@ class EvaluatePlugin extends FeaturePlugin {
       PluginTool(
         icon: Icons.rate_review_outlined,
         color: Colors.indigo,
-        title: '学生评教',
-        subtitle: () => '一键打分 / 逐条提交',
+        title: eva('page.title'),
+        subtitle: () => eva('tool.subtitle'),
         open: () => const EvaluatePage(),
       ),
     ];

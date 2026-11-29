@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'ext_voice_channel.dart';
+import 'ext_text.dart';
 
 /// 语音输入通道（`voice.*`）：给拓展页一个「按一下说话、转成文字填进输入框」的能力。
 ///
@@ -20,12 +21,10 @@ class ExtVoiceChannel {
   /// 调用方自己提示（错误详情走 `voice.error` 事件）。
   Future<Object?> start(Object? args) async {
     final sink = events();
-    if (sink == null) throw ArgumentError('voice.start 只能用在内核页面里');
+    if (sink == null) throw ArgumentError(etx('ext.voice.coreOnly'));
     final ok = await _impl.start(
-      onResult: (text, isFinal) => sink.emit('voice.result', {
-        'text': text,
-        'isFinal': isFinal,
-      }),
+      onResult: (text, isFinal) =>
+          sink.emit('voice.result', {'text': text, 'isFinal': isFinal}),
       onError: (message) => sink.emit('voice.error', {'message': message}),
     );
     return ok;

@@ -7,13 +7,11 @@ import 'package:campus_core/campus_core.dart';
 import 'evaluate_api.dart';
 import 'evaluate_cache.dart';
 import 'evaluate_model.dart';
+import 'evaluate_text.dart';
 
 /// 评分表单列表的内边距：留白必须进列表自己的 padding，内容才能从悬浮顶栏 /
 /// 底栏底下穿过去（issue #15）。
-EdgeInsets evaluateFormListPadding(
-  double topInset, {
-  double bottomInset = 0,
-}) =>
+EdgeInsets evaluateFormListPadding(double topInset, {double bottomInset = 0}) =>
     EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24 + bottomInset);
 
 /// 单个老师的评分页：一列题 + 一条「统一分数」滑条 + 保存 / 提交。
@@ -124,8 +122,10 @@ class _EvaluateFormPageState extends State<EvaluateFormPage> {
     if (_scores.length < form.requiredCount) {
       showErr(
         context,
-        '还有 ${form.requiredCount - _filled} 项必填指标没打分',
-        title: '不能${submit ? '提交' : '保存'}',
+        eva('form.missingRequired', [form.requiredCount - _filled]),
+        title: eva('form.cannot', [
+          submit ? eva('word.submit') : eva('word.save'),
+        ]),
       );
       return;
     }
@@ -138,7 +138,7 @@ class _EvaluateFormPageState extends State<EvaluateFormPage> {
       final warn = await widget.api.precheck(form, _total);
       if (warn.isNotEmpty) {
         if (!mounted) return;
-        showErr(context, warn, title: '教务提示');
+        showErr(context, warn, title: eva('form.schoolNotice'));
         return;
       }
       final text = submit
@@ -160,13 +160,17 @@ class _EvaluateFormPageState extends State<EvaluateFormPage> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(verdict.ok ? (submit ? '已提交' : '已保存') : '结果未确认'),
+          title: Text(
+            verdict.ok
+                ? (submit ? eva('status.submitted') : eva('status.saved'))
+                : eva('verify.unconfirmed'),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                text.isEmpty ? '教务没有返回文案' : text,
+                text.isEmpty ? eva('form.noSchoolText') : text,
                 style: const TextStyle(fontSize: 13, height: 1.6),
               ),
               const SizedBox(height: 8),
@@ -183,7 +187,7 @@ class _EvaluateFormPageState extends State<EvaluateFormPage> {
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('知道了'),
+              child: Text(eva('common.ok')),
             ),
           ],
         ),
@@ -195,16 +199,18 @@ class _EvaluateFormPageState extends State<EvaluateFormPage> {
         // 只有「提交」不可逆，才顺手退回列表（列表会显示已提交）。
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(submit ? '已提交，这条不能再改了' : '已保存，可以继续调整'),
+            content: Text(
+              submit ? eva('form.submittedSnack') : eva('form.savedSnack'),
+            ),
             duration: const Duration(seconds: 2),
           ),
         );
         if (submit) Navigator.of(context).maybePop();
       }
     } on EvaluateError catch (e) {
-      if (mounted) showErr(context, e, title: '操作失败');
+      if (mounted) showErr(context, e, title: eva('form.opFailed'));
     } catch (e) {
-      if (mounted) showErr(context, e, title: '操作失败');
+      if (mounted) showErr(context, e, title: eva('form.opFailed'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -214,56 +220,56 @@ class _EvaluateFormPageState extends State<EvaluateFormPage> {
   Future<({bool ok, String detail})> _verify({required bool submit}) async {
     try {
       final targets = await widget.api.fetchTargets();
-      final match =
-          targets.where((t) => t.jxbId == widget.target.jxbId).toList();
+      final match = targets
+          .where((t) => t.jxbId == widget.target.jxbId)
+          .toList();
       if (match.isEmpty) {
-        return (ok: false, detail: '复查时这条教学班已不在待评列表里，请回列表确认');
+        return (ok: false, detail: eva('verify.gone'));
       }
       final now = match.first;
       final ok = submit ? now.submitted : (now.saved || now.submitted);
       return (
         ok: ok,
         detail: ok
-            ? '复查通过：教务显示「${now.statusLabel}」'
-            : '教务返回值像成功，但复查显示仍是「${now.statusLabel}」——数据可能被服务端丢弃，请稍后再试或联系教务',
+            ? eva('verify.ok', [now.statusLabel])
+            : eva('verify.mismatch', [now.statusLabel]),
       );
     } catch (e) {
-      return (ok: false, detail: '复查失败：$e');
+      return (ok: false, detail: eva('verify.failed', [e]));
     }
   }
 
   Future<bool?> _confirmSubmit() => showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('确认提交评教？'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${widget.target.teacher} · ${widget.target.course}',
-                style:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                '提交后不能修改，也不可撤销。评教是匿名：教师看不到你的具体打分。',
-                style: TextStyle(fontSize: 12.5, height: 1.7),
-              ),
-            ],
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(eva('form.confirmTitle')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${widget.target.teacher} · ${widget.target.course}',
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('再想想'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('确认提交'),
-            ),
-          ],
+          const SizedBox(height: 10),
+          Text(
+            eva('form.confirmWarning'),
+            style: const TextStyle(fontSize: 12.5, height: 1.7),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(eva('common.rethink')),
         ),
-      );
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(eva('common.confirmSubmit')),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -290,13 +296,13 @@ class _EvaluateFormPageState extends State<EvaluateFormPage> {
                     child: const Center(child: CircularProgressIndicator()),
                   )
                 : (_error != null
-                    ? Padding(
-                        padding: EdgeInsets.only(top: topInset),
-                        child: _errorView(),
-                      )
-                    : (form == null
-                        ? const SizedBox.shrink()
-                        : _formView(form, topInset, bottomInset))),
+                      ? Padding(
+                          padding: EdgeInsets.only(top: topInset),
+                          child: _errorView(),
+                        )
+                      : (form == null
+                            ? const SizedBox.shrink()
+                            : _formView(form, topInset, bottomInset))),
           ),
           bottomNavigationBar: form == null || _error != null
               ? null
@@ -307,167 +313,168 @@ class _EvaluateFormPageState extends State<EvaluateFormPage> {
   }
 
   Widget _errorView() => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.error_outline, size: 40, color: SemColors.textMuted),
+          const SizedBox(height: 12),
+          Text(
+            _error!,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.7,
+              color: SemColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: _load, child: Text(eva('common.retry'))),
+        ],
+      ),
+    ),
+  );
+
+  Widget _formView(
+    EvalForm form,
+    double topInset,
+    double bottomInset,
+  ) => ListView(
+    padding: evaluateFormListPadding(topInset, bottomInset: bottomInset),
+    children: [
+      if (_busy && _log.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
             children: [
-              Icon(Icons.error_outline, size: 40, color: SemColors.textMuted),
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.7,
-                  color: SemColors.textSecondary,
+              const SizedBox(
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _log,
+                  style: TextStyle(fontSize: 11.5, color: SemColors.textMuted),
                 ),
               ),
-              const SizedBox(height: 16),
-              FilledButton(onPressed: _load, child: const Text('重试')),
             ],
           ),
         ),
-      );
-
-  Widget _formView(EvalForm form, double topInset, double bottomInset) => ListView(
-        padding: evaluateFormListPadding(topInset, bottomInset: bottomInset),
-        children: [
-          if (_busy && _log.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  const SizedBox(
-                    width: 12,
-                    height: 12,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _log,
-                      style:
-                          TextStyle(fontSize: 11.5, color: SemColors.textMuted),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.target.teacher,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            widget.target.course +
-                                (widget.target.className.isEmpty
-                                    ? ''
-                                    : ' · ${widget.target.className}'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: SemColors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Capsule(
-                      widget.target.statusLabel,
-                      color: widget.target.submitted
-                          ? SemColors.success
-                          : SemColors.accent,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Text(
-                      '统一分数',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: SemColors.textPrimary,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      _uniform.toInt().toString(),
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w700,
-                        color: SemColors.accent,
-                      ),
-                    ),
-                    Text(
-                      ' 分',
-                      style:
-                          TextStyle(fontSize: 12, color: SemColors.textMuted),
-                    ),
-                  ],
-                ),
-                Slider(
-                  value: _uniform,
-                  min: 0,
-                  max: 100,
-                  divisions: 20,
-                  label: _uniform.toInt().toString(),
-                  onChanged: _busy ? null : (v) => _applyUniform(v),
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final v in const [100.0, 95.0, 90.0, 80.0, 60.0])
-                      ActionChip(
-                        label: Text(
-                          '${v.toInt()} 分',
-                          style: const TextStyle(fontSize: 11.5),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.target.teacher,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
                         ),
-                        onPressed: _busy ? null : () => _applyUniform(v),
                       ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.target.course +
+                            (widget.target.className.isEmpty
+                                ? ''
+                                : ' · ${widget.target.className}'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: SemColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  '总分预览：${_total.toStringAsFixed(2)} / 100　已填 $_filled / ${form.count} 项',
-                  style: TextStyle(fontSize: 11.5, color: SemColors.textMuted),
+                Capsule(
+                  widget.target.statusLabel,
+                  color: widget.target.submitted
+                      ? SemColors.success
+                      : SemColors.accent,
                 ),
               ],
             ),
-          ),
-          for (var gi = 0; gi < form.models.length; gi++)
-            for (var g = 0; g < form.models[gi].groups.length; g++)
-              _groupCard(form.models[gi], form.models[gi].groups[g]),
-          AppCard(
-            child: GlassField(
-              label: '评语（选填，${form.commentMax} 字以内）',
-              controller: _comment,
-              maxLines: 4,
-              hintText: '可以写下对本课程的建议',
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Text(
+                  eva('form.uniformScore'),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: SemColors.textPrimary,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  _uniform.toInt().toString(),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: SemColors.accent,
+                  ),
+                ),
+                Text(
+                  eva('form.scoreUnit'),
+                  style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+                ),
+              ],
             ),
-          ),
-          PageNotes(
-            lines: const [
-              '评教是匿名的：教师看不到你的具体打分，只看到汇总结果。',
-              '保存可以反复覆盖，提交之后不能修改，也不能撤销。',
-            ],
-          ),
-        ],
-      );
+            Slider(
+              value: _uniform,
+              min: 0,
+              max: 100,
+              divisions: 20,
+              label: _uniform.toInt().toString(),
+              onChanged: _busy ? null : (v) => _applyUniform(v),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final v in const [100.0, 95.0, 90.0, 80.0, 60.0])
+                  ActionChip(
+                    label: Text(
+                      eva('form.scoreValue', [v.toInt()]),
+                      style: const TextStyle(fontSize: 11.5),
+                    ),
+                    onPressed: _busy ? null : () => _applyUniform(v),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              eva('form.totalPreview', [
+                _total.toStringAsFixed(2),
+                _filled,
+                form.count,
+              ]),
+              style: TextStyle(fontSize: 11.5, color: SemColors.textMuted),
+            ),
+          ],
+        ),
+      ),
+      for (var gi = 0; gi < form.models.length; gi++)
+        for (var g = 0; g < form.models[gi].groups.length; g++)
+          _groupCard(form.models[gi], form.models[gi].groups[g]),
+      AppCard(
+        child: GlassField(
+          label: eva('form.commentLabel', [form.commentMax]),
+          controller: _comment,
+          maxLines: 4,
+          hintText: eva('form.commentHint'),
+        ),
+      ),
+      PageNotes(lines: [eva('notes.anonymous'), eva('notes.saveOverwrite')]),
+    ],
+  );
 
   Widget _groupCard(EvalModel model, EvalGroup group) {
     final title = group.title.isEmpty ? model.name : group.title;
@@ -552,32 +559,32 @@ class _EvaluateFormPageState extends State<EvaluateFormPage> {
 
   /// 操作条内容（安全区与玻璃胶囊由 [glassBottomBar] 提供）。
   Widget _actionBar() => SizedBox(
-        height: 44,
-        child: Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _busy ? null : () => _save(submit: false),
-                icon: const Icon(Icons.save_outlined, size: 18),
-                label: const Text('保存'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: FilledButton.icon(
-                onPressed: _busy ? null : () => _save(submit: true),
-                icon: _busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.check_rounded, size: 18),
-                label: const Text('提交评教'),
-              ),
-            ),
-          ],
+    height: 44,
+    child: Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: _busy ? null : () => _save(submit: false),
+            icon: const Icon(Icons.save_outlined, size: 18),
+            label: Text(eva('form.saveButton')),
+          ),
         ),
-      );
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 2,
+          child: FilledButton.icon(
+            onPressed: _busy ? null : () => _save(submit: true),
+            icon: _busy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.check_rounded, size: 18),
+            label: Text(eva('form.submitButton')),
+          ),
+        ),
+      ],
+    ),
+  );
 }

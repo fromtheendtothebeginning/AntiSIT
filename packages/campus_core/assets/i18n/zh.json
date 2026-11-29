@@ -1,0 +1,410 @@
+{
+  "//": "campus_core（契约层）的界面文案。代码里只写 key，缺 key 时界面显示 key 本身。",
+  "action": {
+    "cancel": "取消",
+    "ok": "确定",
+    "add": "添加",
+    "delete": "删除"
+  },
+  "common": {
+    "error": {
+      "title": "操作失败",
+      "ok": "知道了"
+    },
+    "empty": "暂无数据",
+    "retry": "重试",
+    "tunnel": {
+      "waiting": "正在建立校园网隧道…首次查询可能要几十秒，请稍候"
+    },
+    "refresh": {
+      "running": "正在刷新…",
+      "failed": "刷新失败，显示本地数据",
+      "cache": "显示本地缓存",
+      "latest": "已是最新数据",
+      "action": "刷新"
+    },
+    "login": {
+      "title": "未登录",
+      "hintDirect": "直连模式：填写学号与统一身份认证密码后\n由本机直接访问学校系统（需在校园网 / 校内 VPN 内）",
+      "hintServer": "登录服务器账号后查看校园数据\n校园凭据在该服务器网站「我的 → 校园服务」配置一次即可",
+      "goDirect": "去填写校园凭据",
+      "goServer": "去登录 / 设置服务器",
+      "demo": "演示模式（本地假数据）"
+    }
+  },
+  "captcha": {
+    "lastFailed": "上次提交失败：{0}",
+    "refreshFailed": "换验证码失败：{0}",
+    "refresh": "换一张",
+    "aiHint": "AI 正在后台识别，认出来会自动提交；想自己输就直接输",
+    "label": "验证码",
+    "modelHint": "服务器模式配置识图模型后由 AI 自动识别；未配置或识别失败时，与直连模式一样需手动输入。"
+  },
+  "grid": {
+    "sizeCurrent": "卡片大小 · {0}",
+    "sizePrompt": "点选一张卡片调整大小",
+    "sizeSemantic": "卡片大小 {0}",
+    "label": {
+      "square": "小方格",
+      "row": "横条",
+      "column": "竖条",
+      "tall": "竖卡",
+      "standard": "默认"
+    }
+  },
+  "picker": {
+    "dateTitle": "选择日期",
+    "timeTitle": "选择时间",
+    "yearMonth": "{0} 年 {1} 月",
+    "weekNames": "一二三四五六日",
+    "unselected": "未选择"
+  },
+  "balance": {
+    "tooFew": "数据不足，需至少两天的记录"
+  },
+  "theme": {
+    "title": "主题",
+    "subtitle": "主题也是插件：可在「我的 → 插件管理」里查看它们的介绍",
+    "deleteTitle": "删除主题「{0}」",
+    "deleteBody": "删除后选择器里不再出现；正在使用时会回落默认主题。",
+    "json": {
+      "badJson": "不是合法的 JSON：{0}",
+      "rootNotObject": "根节点应当是一个 JSON 对象",
+      "noName": "缺少 name（主题名）",
+      "noPalette": "缺少 {0}（该档色板，含 bg / surface / accent / gold / text）",
+      "badColor": "{0}.{1} 不是合法的颜色值：\"{2}\"",
+      "description": "导入的自定义主题"
+    }
+  },
+  "api": {
+    "noServerUrl": "尚未配置服务器地址：请在「我的 → 连接设置 → 服务器模式」填写",
+    "timeout": "请求超时，首次调用可能正在建立校园网隧道，请稍后重试",
+    "network": "网络错误，请检查网络或服务器地址",
+    "tunnelPending": "校园网隧道尚未建立，本次请求未执行，请稍后重试",
+    "tunnelTimeout": "校园网隧道建立超时，请稍后重试",
+    "validation": "参数校验失败：{0}",
+    "loginExpired": "登录已过期，请重新登录",
+    "requestFailed": "请求失败（{0}）",
+    "captchaIncomplete": "验证码登录未完成，请稍后重试",
+    "captchaHintJwxt": "教务系统验证码",
+    "captchaHintAuth": "统一身份认证验证码",
+    "captchaNoPrompt": "{0}：需要输入验证码，但当前界面无法弹出输入框",
+    "captchaCanceled": "已取消验证码输入",
+    "captchaFailThrice": "{0}：连续 3 次验证码未通过，请稍后重试",
+    "directModeNoLogin": "当前是直连模式：请在「连接设置」填写校园凭据，无需服务器账号",
+    "loginTimeout": "登录超时，请检查网络",
+    "loginFailed": "登录失败（{0}）",
+    "courseSelectDirectOnly": "抢课目前只支持直连模式：请到「我的 → 连接设置」切换到直连模式，并在校园网 / 校内 VPN 下使用"
+  },
+  "campus": {
+    "probe": {
+      "reachable": "可达"
+    },
+    "cas": {
+      "notOpen": "CAS 登录页尚未打开"
+    },
+    "net": {
+      "timeout": "连接超时",
+      "unreachable": "无法连接",
+      "accessFailed": "访问学校系统失败（{0}）：{1}",
+      "tooManyRedirects": "学校系统（{0}）重定向次数过多，请核对该校系统地址是否配置正确",
+      "hint": "{0}学校系统（{1}）：直连模式不走服务器，请确认设备已连接校园网 / 校内 VPN 后重试"
+    },
+    "dorm": {
+      "bad": "无法解析寝室号「{0}」，请按「24号楼1016」格式填写"
+    },
+    "ecard": {
+      "badStatus": "校园卡返回 HTTP {0}，请核对该校校园卡域名",
+      "reachable": "可达（公网直连，无需校园网）",
+      "noStudentId": "缺少学号，请在连接设置里填写校园凭据",
+      "noRealName": "缺少姓名：校园卡登录需要真实姓名，请在连接设置里填写",
+      "noPayPassword": "缺少校园卡支付密码，请在连接设置里填写",
+      "abnormal": "校园卡系统返回异常（HTTP {0}）",
+      "loginFailed": "校园卡自动登录失败（姓名或支付密码错误）",
+      "noToken": "校园卡自动登录未返回令牌",
+      "callFailed": "校园卡接口调用失败",
+      "amountPositive": "充值金额必须大于 0",
+      "noBillNo": "创建电费订单失败，未返回订单号",
+      "recharged": "充值成功",
+      "noCode": "校园卡未返回校园码"
+    },
+    "jwxt": {
+      "sessionLost": "教务登录已失效，请重新导入/查询",
+      "reachableLogin": "可达（教务登录页正常）",
+      "reachable": "可达",
+      "notLoginPage": "返回内容不是教务登录页，请核对该校教务域名",
+      "ssoEntryLost": "统一身份认证入口已失效，请稍后重试",
+      "publicKeyFailed": "教务系统公钥获取失败：请确认已连接校园网/校内 VPN 后重试",
+      "loginExpired": "教务登录会话已过期，请重新登录",
+      "ssoLoginFailed": "统一身份认证登录未通过（HTTP {0}），请稍后重试",
+      "notLoggedIn": "未登录教务系统",
+      "queryFailed": "教务系统查询失败（{0}）：{1}",
+      "noWeekData": "该周没有课表数据（可能已超出学期范围）",
+      "academicFailed": "学业情况查询失败：{0}",
+      "academicParseFailed": "学业情况页面解析失败（页面结构可能已改版）：{0}",
+      "loginFailedNoTip": "教务登录未通过（HTTP {0}，学校登录页没有错误文案，可能是登录页改版）：{1}",
+      "emptyPage": "（学校返回了空页面）",
+      "noCourseEntry": "未找到选课入口参数：当前可能未开放选课，或教务选课页面已改版",
+      "courseSelectName": "选课",
+      "scopeLoadFailed": "选课轮次「{0}」加载失败（HTTP {1}）",
+      "offerParseFailed": "选课列表解析失败（教务返回的不是 JSON）：{0}",
+      "sectionParseFailed": "教学班列表解析失败（教务返回的不是 JSON）：{0}",
+      "selectedParseFailed": "已选课程解析失败（教务返回的不是 JSON）：{0}"
+    },
+    "xg": {
+      "sessionLost": "学工登录已失效，请重新查询",
+      "badStatus": "学工系统返回 HTTP {0}",
+      "reachable": "可达（HTTP {0}）",
+      "loginExpired": "登录会话已过期，请重新登录",
+      "sessionNotBuilt": "统一身份认证已通过，但学工系统会话没建起来（可能是系统繁忙或网络抖动），请稍后重试",
+      "loginFailedNoTip": "统一认证登录未通过（HTTP {0}，学校页面没有错误文案），请稍后重试",
+      "notLoggedIn": "未登录学工系统",
+      "queryFailed": "查询失败",
+      "activityQueryFailed": "查询活动失败",
+      "detailQueryFailed": "查询活动详情失败",
+      "statusSettingUp": "流程设置中",
+      "statusClosed": "报名已截止",
+      "statusNotStarted": "报名未开始",
+      "statusFull": "报名已满",
+      "statusSigned": "已报名",
+      "statusNoSignup": "无需报名",
+      "signedQueryFailed": "我的报名查询失败（{0}）",
+      "creditsQueryFailed": "加分明细查询失败（{0}）",
+      "signInFailed": "签到未成功（HTTP {0}）",
+      "signupNetworkHint": "{0}\n\n多半是学校学工系统这边临时断开了连接（与 App 无关）：过一会儿再点报名，或先用浏览器登录学工系统完成报名",
+      "formQueryFailed": "报名表单获取失败",
+      "formMissing": "报名表还有 {0} 项没填：{1}{2}。请先到学工系统补齐个人资料后再报名",
+      "formParseFailed": "报名表单解析失败（活动可能不存在、不在报名期或已报名）（{0}）",
+      "signupFailed": "报名提交失败（{0}）",
+      "markSalt": "盐字段名",
+      "markLoginBtn": "登录按钮",
+      "markCaptcha": "验证码图",
+      "markCasToken": "CAS 令牌",
+      "markUsername": "用户名框",
+      "markPublicKey": "公钥",
+      "noSaltWord": "（整页没有 salt 字样）",
+      "noFormElements": "页面上没有登录表单要素",
+      "saltError": "统一认证登录页异常（请求 {0} → HTTP {1} · {2} · {3} 字）：{4}，但取不到加密盐 pwdDefaultEncryptSalt。{5}"
+    },
+    "direct": {
+      "noCreds": "请先在「连接设置 → 直连模式」填写学号和统一身份认证密码",
+      "captchaNoPrompt": "{0}：需要输入验证码，但当前界面无法弹出输入框",
+      "authCaptchaFailed": "统一认证验证码获取失败，请稍后重试",
+      "jwxtCaptchaFailed": "教务验证码获取失败，请稍后重试",
+      "captchaFailed": "验证码获取失败，请重试",
+      "authLoginFailed": "统一认证登录失败：{0}",
+      "jwxtLoginFailed": "教务系统登录失败：{0}",
+      "tryLater": "请稍后重试",
+      "jwxtPasswordHint": "{0}。教务系统的密码可能与统一身份认证密码不是同一个（2026 级新生尤其常见）：请在校园网内到教务登录页点「忘记密码」自助重置，或向学校确认自己的教务密码后再试。",
+      "needRealName": "校园卡登录需要真实姓名：请在「连接设置 → 直连模式」填写姓名（或在校园网下先查询第二课堂分数自动补全）",
+      "noDorm": "请先在「连接设置 → 直连模式」填写寝室号（如「24号楼1016」）"
+    },
+    "tunnel": {
+      "unreachable": "连不上 {0}：{1}",
+      "unreachableTimeout": "连不上 {0}：连接超时",
+      "badProxy": "代理地址不对：{0}",
+      "proxyRefused": "代理拒绝连接 {0}（HTTP {1}）",
+      "proxyTimeout": "代理 {0} 建隧道超时",
+      "proxyFailed": "经代理建隧道失败：{0}",
+      "proxyBroken": "代理连接中断：{0}",
+      "proxyClosed": "代理提前关闭了连接",
+      "proxyNoReply": "等待代理应答超时",
+      "handshakeTimeout": "校园网站点握手超时（隧道很慢，或学校站点在维护）",
+      "handshakeFailed": "校园网站点握手失败：{0}"
+    },
+    "courseSelect": {
+      "httpStatus": "教务系统返回 HTTP {0}，请到已选课程确认结果",
+      "success": "选课成功",
+      "unknown": "教务没有返回明确结果，请到已选课程确认"
+    }
+  },
+  "connect": {
+    "test": "测试连接",
+    "creds": {
+      "title": "校园凭据",
+      "studentId": "学号",
+      "password": "统一身份认证密码",
+      "payPassword": "校园卡支付密码",
+      "dormBuilding": "楼号",
+      "dormRoom": "寝室号",
+      "realName": "姓名",
+      "grade": "年级",
+      "save": "保存"
+    },
+    "direct": {
+      "offline": "直连模式不走服务器：请先连接校园网或校内 VPN（校园内网）。校外且没有校内 VPN 时，请改用服务器模式，或让学校提供可访问的服务器地址。"
+    },
+    "mock": {
+      "title": "本地模拟服务（仅调试构建）",
+      "intro": "在 App 内监听 127.0.0.1 起一套与学校系统行为一致的模拟服务：正方教务（RSA 加密 + 图形验证码）、统一认证 CAS（AES 加密 + 图形验证码）、学工二课、校园卡（SM4 支付密码）。没有校园网也能把直连链路跑通。",
+      "restart": "重启并切到本地模拟服务",
+      "use": "使用本地模拟服务",
+      "running": "运行中：{0}（模拟凭据 学号 {1} / 密码 {2} / 支付密码 {3}）",
+      "idle": "模拟凭据：学号 {0} / 密码 {1} / 支付密码 {2} / 寝室 {3}"
+    },
+    "page": {
+      "title": "连接设置",
+      "serverUrlFirst": "请先填写服务器地址",
+      "mockSwitched": "已切换到本地模拟服务（{0}）：教务 / 统一认证 / 学工 / 校园卡都在本机模拟。返回首页查询会弹出验证码，图片上的数字就是答案（日志里也会打印）。",
+      "mockFailed": "本地模拟服务启动失败：{0}",
+      "addSchool": "添加学校",
+      "schoolDomain": "学校域名",
+      "keepOneSchool": "至少保留一个学校",
+      "savedServer": "已保存：服务器模式 · {0}",
+      "needFourBases": "直连模式需要四个学校系统地址（教务 / 学工 / 统一认证 / 校园卡）",
+      "gradeFormat": "年级请填 4 位入学年，如 2027",
+      "dormPair": "楼号和寝室号请一起填写（电费查询用，不用可都留空）",
+      "savedNoPassword": "已保存学校信息：还需填写统一身份认证密码才能查询校园数据",
+      "savedDirect": "已保存：直连模式 · {0}（首次查询会要求输入验证码）",
+      "modeServer": "服务器模式",
+      "modeDirect": "直连模式",
+      "noteServer": "服务器模式：由服务器代连校园内网；登录用该服务器的账号密码，校园凭据（学号 / 校园网密码）在该服务器的网站「我的 → 校园服务」配置一次。",
+      "noteDirect": "直连模式：本机凭据直连学校系统，数据不经过任何服务器；需设备在校园网 / 校内 VPN 内。",
+      "noteLocalOnly": "校园凭据仅保存在本机，不会上传到任何服务器。",
+      "noteName": "直连模式的「姓名」留空时查学工会自动补全（校园卡登录用）。"
+    },
+    "school": {
+      "title": "学校信息",
+      "add": "添加",
+      "remove": "删除",
+      "current": "当前学校",
+      "name": "学校名称",
+      "jwxt": "教务系统",
+      "xg": "学工系统",
+      "auth": "统一身份认证",
+      "ecard": "校园卡",
+      "advanced": "高级",
+      "selfSigned": "允许学校系统使用自签证书",
+      "selfSignedHint": "默认关闭：证书校验失败会直接断开，避免校园网里用假证书替换登录页。仅当学校系统确实使用自签证书时开启；开启会降低登录密码的抗中间人能力。",
+      "aesKey": "响应解密密钥"
+    },
+    "selfHost": {
+      "copied": "已复制链接：{0}",
+      "title": "自建服务器",
+      "intro": "上面填的地址可以是任何实现了同一套开放接口的服务器，两种方式：",
+      "optionA": "① 参照 API 文档自行实现：本项目仓库内 docs/campus-api.md 是完整接口规约，照此用任意语言 / 框架重建服务端即可接入本 App。",
+      "linkA": "github.com/fromtheendtothebeginning/AntiSIT（含 API 文档）",
+      "optionB": "② 直接部署现成服务端：anticraft 校园服务网站就是这套接口的参考实现，同样开源，部署好把地址填到上方即可。",
+      "linkB": "github.com/fromtheendtothebeginning/anticraft（GPL-3.0）",
+      "license": "两个项目均为 GPL-3.0 开源。协议要点：可自由使用、学习、修改与再分发；再分发或衍生作品必须同样以 GPL-3.0 开源并提供完整源码；软件不含任何担保。"
+    },
+    "server": {
+      "title": "服务器地址",
+      "host": "IP 或域名（可带端口）",
+      "clear": "清空",
+      "localDebug": "本地调试",
+      "saveAndLogin": "保存并登录",
+      "demoOn": "当前为演示模式（本地假数据，不发起请求）",
+      "loggedIn": "已登录：{0} @ {1}",
+      "noAddress": "未填写地址",
+      "loggedOut": "该服务器未登录：登录后即可查询校园数据",
+      "probeOk": "连接成功：{0}（HTTP {1}，接口可用）",
+      "probeBad": "该地址返回 HTTP {0}，可能不是同款开放接口服务",
+      "probeFailed": "连接失败：{0}"
+    }
+  },
+  "login": {
+    "subtitleDirect": "直连校园系统 · 手机直连，经校园网访问",
+    "subtitleServer": "服务器代连 · 登录服务器上的账号",
+    "modeDirect": "直连模式",
+    "modeServer": "服务器模式",
+    "goDirect": "直连并进入",
+    "goServer": "登 录",
+    "remember": "记住密码，掉线自动重登",
+    "guest": "先逛逛（免登录）",
+    "moreSettings": "更多设置",
+    "demo": "演示模式",
+    "notesDirect": "直连模式：用学号和统一身份认证密码直接连学校系统（教务 / 学工 / 校园卡），需手机处于校园网或校内 VPN；凭据只存本机。",
+    "notesServer": "服务器模式：填写服务器域名或 IP，登录该服务器上的 anticraft 账号；校园凭据在服务器端配置，服务器会代为连接校园内网。",
+    "school": "学校",
+    "oneSchoolHint": "只有一所学校档案；如需增改（教务/学工等系统地址）请点下方「更多设置」。",
+    "studentId": "学号",
+    "studentIdRequired": "请输入学号",
+    "campusPassword": "统一身份认证密码",
+    "password": "密码",
+    "passwordRequired": "请输入密码",
+    "serverAddress": "服务器地址（域名或 IP，可带端口）",
+    "serverAddressHint": "如 anticraft.top 或 192.168.1.10:8000",
+    "serverUrlRequired": "请输入服务器域名或 IP",
+    "addressInvalid": "地址格式不正确",
+    "username": "用户名",
+    "usernameRequired": "请输入用户名",
+    "noToken": "登录响应异常：未获取到 token"
+  },
+  "manifest": {
+    "dupId": "插件 id 重复：{0}",
+    "missingDep": "{0} 依赖了不存在的插件：{1}",
+    "cycle": "硬依赖成环：{0}",
+    "dupAiId": "AI 提供商 id 重复：{0}",
+    "capabilityOwner": "能力挂在不存在的插件 id 上：{0}"
+  },
+  "plugin": {
+    "fallback": {
+      "themeName": "默认",
+      "themeDesc": "兜底主题：没有安装任何主题插件时使用",
+      "aiLabel": "未选择提供商",
+      "aiDesc": "没有装入任何 AI 提供商插件",
+      "aiApply": "申请 API Key"
+    }
+  },
+  "activities": {
+    "watch": {
+      "channelName": "第二课堂新活动",
+      "channelDesc": "选中分类出现新活动时提醒",
+      "title": "第二课堂有新活动",
+      "more": " 等 {0} 个活动"
+    },
+    "quota": "{0} 人"
+  },
+  "repeat": {
+    "single": "单次",
+    "weekly": "每周",
+    "biweekly": "每两周",
+    "monthly": "每月",
+    "custom": "重复",
+    "customSeg": "分段重复"
+  },
+  "parity": {
+    "all": "每周",
+    "odd": "单周",
+    "even": "双周",
+    "day": "周{0}",
+    "any": "不限",
+    "semesterEnd": "学期末",
+    "anyRange": "不限起止",
+    "range": "{0} ~ {1}",
+    "daySlash": "周{0}"
+  },
+  "ics": {
+    "calendarName": "AntiSIT 课表",
+    "teachers": "教师：{0}",
+    "weekLine": "第 {0} 周（{1}，第 {2}-{3} 周）",
+    "slotLine": "第 {0}-{1} 节",
+    "clazz": "班级：{0}",
+    "exam": "考试",
+    "repeat": "重复：{0}",
+    "place": "地点：{0}",
+    "seat": "座位：{0}",
+    "scope": {
+      "day": "今天",
+      "week": "本周",
+      "month": "本月",
+      "semester": "全学期"
+    },
+    "repeatSegments": "重复：{0}"
+  },
+  "timetable": {
+    "seat": "座位 {0}",
+    "todayLabel": "{0}月{1}日 周{2}",
+    "semester": {
+      "s1": "大一上",
+      "s2": "大一下",
+      "s3": "大二上",
+      "s4": "大二下",
+      "s5": "大三上",
+      "s6": "大三下",
+      "s7": "大四上",
+      "s8": "大四下"
+    }
+  }
+}

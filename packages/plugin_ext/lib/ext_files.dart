@@ -11,6 +11,8 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'ext_text.dart';
+import 'package:campus_core/campus_core.dart';
 
 class ExtFilesException implements Exception {
   const ExtFilesException(this.message);
@@ -26,13 +28,19 @@ class ExtFilesService {
   static final ExtFilesService I = ExtFilesService._();
 
   /// 单个文件上限：base64 后约 10.7 MB，WebView 通道能扛住，也不至于把手机内存吃满。
-  static const int maxFileBytes = 8 * 1024 * 1024;
+  static int get maxFileBytes =>
+      PluginConfig.intOf('plugin_ext', 'limits.filesMaxBytes', 8 * 1024 * 1024);
 
   /// 一次最多带回几个文件。
-  static const int maxFiles = 10;
+  static int get maxFiles =>
+      PluginConfig.intOf('plugin_ext', 'limits.filesMaxCount', 10);
 
   /// 一次调用合计上限（防止选 10 个 8 MB 的文件）。
-  static const int maxTotalBytes = 16 * 1024 * 1024;
+  static int get maxTotalBytes => PluginConfig.intOf(
+    'plugin_ext',
+    'limits.filesMaxTotalBytes',
+    16 * 1024 * 1024,
+  );
 
   /// Android 侧用 ACTION_CREATE_DOCUMENT 保存（见 `ExtFilesBridge.kt`）。
   static const MethodChannel _channel = MethodChannel('antisit/ext_files');
@@ -43,12 +51,12 @@ class ExtFilesService {
     final a = args is Map
         ? args
         : args is String
-            ? <String, Object?>{'accept': args}
-            : const <String, Object?>{};
+        ? <String, Object?>{'accept': args}
+        : const <String, Object?>{};
     final multiple = a['multiple'] == true;
     final encoding = '${a['encoding'] ?? 'text'}'.trim().toLowerCase();
     if (encoding != 'text' && encoding != 'base64') {
-      throw const ExtFilesException('encoding 只能是 text 或 base64');
+      throw ExtFilesException(etx('ext.files.badEncoding'));
     }
     final groups = typeGroupsFromAccept(a['accept']);
 
@@ -61,13 +69,13 @@ class ExtFilesService {
         files = file == null ? const [] : [file];
       }
     } on PlatformException catch (e) {
-      throw ExtFilesException(e.message ?? '打开文件选择器失败');
+      throw ExtFilesException(e.message ?? etx('ext.files.pickerFailed'));
     } on MissingPluginException {
-      throw const ExtFilesException('当前平台不支持文件选择器');
+      throw ExtFilesException(etx('ext.files.pickerUnsupported'));
     }
 
     if (files.length > maxFiles) {
-      throw ExtFilesException('一次最多选 $maxFiles 个文件');
+      throw ExtFilesException(etx('ext.files.tooMany', [maxFiles]));
     }
     var total = 0;
     final out = <Map<String, Object?>>[];
@@ -75,11 +83,18 @@ class ExtFilesService {
       final bytes = await file.readAsBytes();
       if (bytes.length > maxFileBytes) {
         throw ExtFilesException(
-            '「${file.name}」太大（${_sizeText(bytes.length)}，上限 ${_sizeText(maxFileBytes)}）');
+          etx('ext.files.fileTooBig', [
+            file.name,
+            _sizeText(bytes.length),
+            _sizeText(maxFileBytes),
+          ]),
+        );
       }
       total += bytes.length;
       if (total > maxTotalBytes) {
-        throw ExtFilesException('选中的文件合计太大（上限 ${_sizeText(maxTotalBytes)}）');
+        throw ExtFilesException(
+          etx('ext.files.totalTooBig', [_sizeText(maxTotalBytes)]),
+        );
       }
       out.add({
         'name': file.name,
@@ -96,9 +111,9 @@ class ExtFilesService {
 
   /// `files.save({name, text?/base64?, mime?})`：用户在系统「保存到」里确认后返回 true。
   Future<bool> save(Object? args) async {
-    if (args is! Map) throw const ExtFilesException('files.save 要带 {name, text|base64}');
+    if (args is! Map) throw ExtFilesException(etx('ext.files.saveArgs'));
     var name = _safeFileName('${args['name'] ?? ''}');
-    if (name.isEmpty) name = '文件.txt';
+    if (name.isEmpty) name = etx('ext.files.defaultName');
     final text = args['text'];
     final base64Text = args['base64'];
     final Uint8List bytes;
@@ -106,15 +121,20 @@ class ExtFilesService {
       try {
         bytes = base64Decode(base64Text.trim());
       } catch (_) {
-        throw const ExtFilesException('base64 不是合法内容');
+        throw ExtFilesException(etx('ext.files.badBase64'));
       }
     } else if (text != null) {
       bytes = Uint8List.fromList(utf8.encode('$text'));
     } else {
-      throw const ExtFilesException('files.save 要带 text 或 base64');
+      throw ExtFilesException(etx('ext.files.saveArgsText'));
     }
     if (bytes.length > maxFileBytes) {
-      throw ExtFilesException('文件太大（${_sizeText(bytes.length)}，上限 ${_sizeText(maxFileBytes)}）');
+      throw ExtFilesException(
+        etx('ext.files.fileTooBig', [
+          _sizeText(bytes.length),
+          _sizeText(maxFileBytes),
+        ]),
+      );
     }
     final mimeRaw = '${args['mime'] ?? ''}'.trim();
     final mime = mimeRaw.contains('/') ? mimeRaw : _mimeForName(name);
@@ -133,16 +153,23 @@ class ExtFilesService {
       final location = await getSaveLocation(
         suggestedName: name,
         acceptedTypeGroups: [
-          XTypeGroup(label: '文件', extensions: [_extensionOf(name)]),
+          XTypeGroup(
+            label: etx('ext.files.typeLabel'),
+            extensions: [_extensionOf(name)],
+          ),
         ],
       );
       if (location == null) return false;
-      await XFile.fromData(bytes, mimeType: mime, name: name).saveTo(location.path);
+      await XFile.fromData(
+        bytes,
+        mimeType: mime,
+        name: name,
+      ).saveTo(location.path);
       return true;
     } on UnimplementedError {
-      throw const ExtFilesException('保存文件目前只支持 Android / 桌面端');
+      throw ExtFilesException(etx('ext.files.saveUnsupported'));
     } on PlatformException catch (e) {
-      throw ExtFilesException(e.message ?? '保存文件失败');
+      throw ExtFilesException(e.message ?? etx('ext.files.saveFailed'));
     }
   }
 
@@ -172,7 +199,7 @@ class ExtFilesService {
     if (extensions.isEmpty && mimeTypes.isEmpty) return const [];
     return [
       XTypeGroup(
-        label: '文件',
+        label: etx('ext.files.typeLabel'),
         extensions: extensions.isEmpty ? null : extensions.toList(),
         mimeTypes: mimeTypes.isEmpty ? null : mimeTypes.toList(),
       ),
@@ -185,7 +212,8 @@ class ExtFilesService {
     if (name.length > 120) {
       final ext = p.extension(name);
       final base = name.substring(0, name.length - ext.length);
-      name = '${base.substring(0, (120 - ext.length).clamp(0, base.length))}$ext';
+      name =
+          '${base.substring(0, (120 - ext.length).clamp(0, base.length))}$ext';
     }
     return name;
   }

@@ -18,6 +18,7 @@ import 'market/market_installer.dart';
 import 'market/market_source.dart';
 import 'market/market_sources.dart';
 import 'market/market_sources_view.dart';
+import 'ext_text.dart';
 
 /// 「拓展」页：网页形态的小功能，用户自己加进来。
 ///
@@ -93,9 +94,9 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
   /// 打开拓展；有新版就直接跳到插件市场并定位到这条，用户在那儿更新。
   Future<void> _open(ExtensionItem e) async {
     if (_isUpdatable(e)) {
-      await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => MarketPage(focusId: e.id)),
-      );
+      await Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => MarketPage(focusId: e.id)));
       return;
     }
     openExtension(context, e, onMessage: _toast);
@@ -107,7 +108,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(msg, style: const TextStyle(fontSize: 13)),
+          content: Text(msg, style: TextStyle(fontSize: 13)),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -122,38 +123,38 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.link_rounded),
-              title: const Text('填写网址'),
-              subtitle: const Text(
-                '给它起个名字，填一个 http(s) 网址',
+              leading: Icon(Icons.link_rounded),
+              title: Text(etx('ext.page.addUrlTitle')),
+              subtitle: Text(
+                etx('ext.page.addUrlSubtitle'),
                 style: TextStyle(fontSize: 12),
               ),
               onTap: () => Navigator.pop(ctx, 'url'),
             ),
             ListTile(
-              leading: const Icon(Icons.folder_zip_outlined),
-              title: const Text('导入 Cordis 压缩包'),
-              subtitle: const Text(
-                'ext.json + main.js 打成 zip；导入后自动解压',
+              leading: Icon(Icons.folder_zip_outlined),
+              title: Text(etx('ext.page.addZipTitle')),
+              subtitle: Text(
+                etx('ext.page.addZipSubtitle'),
                 style: TextStyle(fontSize: 12),
               ),
               onTap: () => Navigator.pop(ctx, 'zip'),
             ),
             ListTile(
-              leading: const Icon(Icons.data_object_rounded),
-              title: const Text('导入 JSON'),
-              subtitle: const Text(
-                '粘贴一份拓展 JSON（单条或数组）',
+              leading: Icon(Icons.data_object_rounded),
+              title: Text(etx('ext.page.addJsonTitle')),
+              subtitle: Text(
+                etx('ext.page.addJsonSubtitle'),
                 style: TextStyle(fontSize: 12),
               ),
               onTap: () => Navigator.pop(ctx, 'json'),
             ),
-            const Divider(height: 1),
+            Divider(height: 1),
             ListTile(
-              leading: const Icon(Icons.storefront_outlined),
-              title: const Text('插件市场'),
-              subtitle: const Text(
-                '从市场目录里发现并安装别人做的拓展',
+              leading: Icon(Icons.storefront_outlined),
+              title: Text(etx('ext.page.addMarketTitle')),
+              subtitle: Text(
+                etx('ext.page.addMarketSubtitle'),
                 style: TextStyle(fontSize: 12),
               ),
               onTap: () => Navigator.pop(ctx, 'market'),
@@ -177,9 +178,9 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
 
   /// 打开独立的插件市场页。
   Future<void> _openMarketPage() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => MarketPage(onInstalled: _toast)),
-    );
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => MarketPage(onInstalled: _toast)));
     if (mounted) setState(() {});
   }
 
@@ -197,24 +198,18 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
     if (out == null) return;
     if (isNew) {
       await _store.add(out);
-      _toast('已添加「${out.name}」');
+      _toast(etx('ext.page.added', [out.name]));
     } else {
       await _store.update(out);
-      _toast('已保存');
+      _toast(etx('ext.page.saved'));
     }
   }
 
-  Future<void> _importBundle() => importExtensionBundle(
-        context: context,
-        store: _store,
-        toast: _toast,
-      );
+  Future<void> _importBundle() =>
+      importExtensionBundle(context: context, store: _store, toast: _toast);
 
-  Future<void> _importJson() => importExtensionJson(
-        context: context,
-        store: _store,
-        toast: _toast,
-      );
+  Future<void> _importJson() =>
+      importExtensionJson(context: context, store: _store, toast: _toast);
 
   /// 扫一扫加拓展：网址 → 加一条 web 拓展；规定格式的安装码 → 下载安装。
   /// 码型识别与结果面板在扫码插件里，这里只处理「用户确认后」的落库动作。
@@ -246,7 +241,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
     );
     if (item == null) return;
     await _store.add(item);
-    _toast('已添加「${item.name}」');
+    _toast(etx('ext.page.added', [item.name]));
   }
 
   Future<void> _installScannedBundle(ScanBundleOutcome code) =>
@@ -270,7 +265,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
     switch (pick) {
       case 'demo-downgrade':
         await _store.demoResetNote();
-        _toast('演示记事本已降回 v1.0.0，点它重走跳转流程');
+        _toast(etx('ext.page.demoDowngraded'));
       case 'detail':
         await _edit(item: e, isNew: false, readOnly: true);
       case 'consent':
@@ -280,7 +275,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
       case 'delete':
         if (!await confirmRemoveExtension(context, e)) return;
         await _store.remove(e.id);
-        _toast('已删除「${e.name}」');
+        _toast(etx('ext.page.removed', [e.name]));
     }
   }
 
@@ -334,21 +329,21 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('拓展'),
+            title: Text(etx('ext.page.title')),
             actions: [
               Padding(
-                padding: const EdgeInsets.only(right: 14),
+                padding: EdgeInsets.only(right: 14),
                 child: _editing
                     ? TextButton(
                         onPressed: () => _setEditing(false),
                         style: TextButton.styleFrom(
                           foregroundColor: SemColors.accent,
-                          textStyle: const TextStyle(
+                          textStyle: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        child: const Text('完成'),
+                        child: Text(etx('common.done')),
                       )
                     : Row(
                         mainAxisSize: MainAxisSize.min,
@@ -357,7 +352,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                           if (scan != null)
                             _roundAction(
                               Icons.qr_code_scanner_outlined,
-                              '扫一扫',
+                              etx('ext.page.scan'),
                               () => _scanExtension(scan),
                             ),
                           ...[
@@ -365,7 +360,9 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                               hide
                                   ? Icons.visibility_off_outlined
                                   : Icons.visibility_outlined,
-                              hide ? '显示全部网址' : '隐藏全部网址',
+                              hide
+                                  ? etx('ext.page.showUrls')
+                                  : etx('ext.page.hideUrls'),
                               items.isEmpty ? null : _toggleHideUrls,
                               color: hide ? SemColors.accent : null,
                             ),
@@ -373,10 +370,14 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                             if (items.length > 1 || _store.hasCustomSizes)
                               _roundAction(
                                 Icons.swap_vert_rounded,
-                                '排序拓展',
+                                etx('ext.page.order'),
                                 _openSorter,
                               ),
-                            _roundAction(Icons.add, '添加拓展', _addMenu),
+                            _roundAction(
+                              Icons.add,
+                              etx('ext.page.addTitle'),
+                              _addMenu,
+                            ),
                           ],
                         ],
                       ),
@@ -387,36 +388,36 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
           body: GlassFadedBody(
             barHeight: topInset,
             child: Column(
-            children: [
-              Expanded(
-                // 编辑态卡片自己不吃点击（onTap 为 null），用 translucent 让点空白处落到这一层
-                child: _editing
-                    ? GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTap: () => _setEditing(false),
-                        child: myPage,
-                      )
-                    : myPage,
-              ),
-              // 尺寸条放在页面下方、底栏上方：单手握持时拇指正好够得着
-              if (_editing && items.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    14,
-                    4,
-                    14,
-                    8 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  child: CardSizeBar(
-                    size: selectedSize,
-                    onChanged: (size) {
-                      final id = selectedId;
-                      if (id != null) unawaited(_store.setSize(id, size));
-                    },
-                  ),
+              children: [
+                Expanded(
+                  // 编辑态卡片自己不吃点击（onTap 为 null），用 translucent 让点空白处落到这一层
+                  child: _editing
+                      ? GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onTap: () => _setEditing(false),
+                          child: myPage,
+                        )
+                      : myPage,
                 ),
-            ],
-          ),
+                // 尺寸条放在页面下方、底栏上方：单手握持时拇指正好够得着
+                if (_editing && items.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      14,
+                      4,
+                      14,
+                      8 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    child: CardSizeBar(
+                      size: selectedSize,
+                      onChanged: (size) {
+                        final id = selectedId;
+                        if (id != null) unawaited(_store.setSize(id, size));
+                      },
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -434,7 +435,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
     ),
     child: Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
+        constraints: BoxConstraints(maxWidth: 420),
         child: AppCard(
           child: Column(
             children: [
@@ -443,15 +444,14 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                 size: 40,
                 color: SemColors.textMuted,
               ),
-              const SizedBox(height: 12),
-              const Text(
-                '还没有拓展',
+              SizedBox(height: 12),
+              Text(
+                etx('ext.page.emptyTitle'),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
               Text(
-                '拓展是网页形态的小功能：填一个网址、导入一份 html/js/css 压缩包，'
-                '或粘贴一份拓展 JSON 都行。加进来就会以卡片出现在这里，点开即用。',
+                etx('ext.page.emptyBody'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12,
@@ -467,26 +467,25 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                 children: [
                   FilledButton.tonal(
                     onPressed: _openMarketPage,
-                    child: const Text('去市场看看'),
+                    child: Text(etx('ext.page.emptyAddMarket')),
                   ),
                   OutlinedButton(
                     onPressed: () => _edit(),
-                    child: const Text('填写网址'),
+                    child: Text(etx('ext.page.addUrlTitle')),
                   ),
                   OutlinedButton(
                     onPressed: _importBundle,
-                    child: const Text('导入压缩包'),
+                    child: Text(etx('ext.page.emptyImportZip')),
                   ),
                   OutlinedButton(
                     onPressed: _importJson,
-                    child: const Text('导入 JSON'),
+                    child: Text(etx('ext.page.addJsonTitle')),
                   ),
                 ],
               ),
               const SizedBox(height: 14),
               Text(
-                '打开的网页带着 antiSIT 接口：读 App 配色、用自己的本地存储、弹提示、关页面。'
-                'App 里的用户数据（学号 / 课表 / 成绩）不会给出去。',
+                etx('ext.page.emptyNote'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11,
@@ -506,50 +505,49 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
     List<ExtensionItem> items,
     String? selectedId,
     double topInset,
-  ) =>
-      CustomScrollView(
-        slivers: [
-          SliverToBoxAdapter(
-            child: FlexibleCardGrid(
-              // 顶部让出悬浮顶栏
-              padding: EdgeInsets.fromLTRB(14, 12 + topInset, 14, 0),
-              items: [
-                for (final e in items)
-                  FlexibleGridItem(
-                    id: e.id,
-                    size: _store.sizeOf(e.id),
-                    builder: (context, size, editing) => ExtensionCard(
-                      item: e,
-                      size: size,
-                      editing: editing,
-                      hideUrls: _store.hideUrls,
-                      appVersion: _appVersion,
-                      updatable: _isUpdatable(e),
-                      onOpen: () => _open(e),
-                      onMore: () => _itemMenu(e),
-                    ),
-                  ),
-              ],
-              selectedId: selectedId,
-              onSelected: _selectCard,
-              editing: _editing,
-              onEditingChanged: _setEditing,
-              onOrderChanged: (ids) => _store.setOrder(ids),
-              onSizeChanged: (id, size) => _store.setSize(id, size),
-            ),
-          ),
-          SliverPadding(
-            // 底栏是玻璃浮层：最后一张卡要能滚出底栏上方；整理态时那份留白交给尺寸条。
-            padding: EdgeInsets.fromLTRB(
-              14,
-              12,
-              14,
-              _editing ? 12 : 24 + MediaQuery.paddingOf(context).bottom,
-            ),
-            sliver: SliverToBoxAdapter(child: ExtensionAddCard(onTap: _addMenu)),
-          ),
-        ],
-      );
+  ) => CustomScrollView(
+    slivers: [
+      SliverToBoxAdapter(
+        child: FlexibleCardGrid(
+          // 顶部让出悬浮顶栏
+          padding: EdgeInsets.fromLTRB(14, 12 + topInset, 14, 0),
+          items: [
+            for (final e in items)
+              FlexibleGridItem(
+                id: e.id,
+                size: _store.sizeOf(e.id),
+                builder: (context, size, editing) => ExtensionCard(
+                  item: e,
+                  size: size,
+                  editing: editing,
+                  hideUrls: _store.hideUrls,
+                  appVersion: _appVersion,
+                  updatable: _isUpdatable(e),
+                  onOpen: () => _open(e),
+                  onMore: () => _itemMenu(e),
+                ),
+              ),
+          ],
+          selectedId: selectedId,
+          onSelected: _selectCard,
+          editing: _editing,
+          onEditingChanged: _setEditing,
+          onOrderChanged: (ids) => _store.setOrder(ids),
+          onSizeChanged: (id, size) => _store.setSize(id, size),
+        ),
+      ),
+      SliverPadding(
+        // 底栏是玻璃浮层：最后一张卡要能滚出底栏上方；整理态时那份留白交给尺寸条。
+        padding: EdgeInsets.fromLTRB(
+          14,
+          12,
+          14,
+          _editing ? 12 : 24 + MediaQuery.paddingOf(context).bottom,
+        ),
+        sliver: SliverToBoxAdapter(child: ExtensionAddCard(onTap: _addMenu)),
+      ),
+    ],
+  );
 
   /// 顶栏按钮：用全站统一的悬浮玻璃圆钮（40 直径、thumb 玻璃面 + 描边、无投影）。
   Widget _roundAction(
@@ -557,16 +555,15 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
     String tooltip,
     VoidCallback? onPressed, {
     Color? color,
-  }) =>
-      glassTopBarAction(
-        IconButton(
-          tooltip: tooltip,
-          onPressed: onPressed,
-          icon: Icon(icon, size: 22, color: color ?? SemColors.textSecondary),
-          padding: EdgeInsets.zero,
-        ),
-        edge: 4,
-      );
+  }) => glassTopBarAction(
+    IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 22, color: color ?? SemColors.textSecondary),
+      padding: EdgeInsets.zero,
+    ),
+    edge: 4,
+  );
 
   /// 市场里这条有没有新版：目录还没拉到时返回 false，拉到后监听会重建。
   bool _isUpdatable(ExtensionItem e) {

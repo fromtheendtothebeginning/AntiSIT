@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core_text.dart';
 import '../direct/campus_direct.dart';
 import '../widgets/common.dart';
 import 'connect_common.dart';
@@ -50,7 +51,7 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
   Widget build(BuildContext context) {
     return ConnectCollapsibleCard(
       icon: Icons.badge_outlined,
-      title: '校园凭据',
+      title: coreT('connect.creds.title'),
       open: _open,
       onToggle: () => setState(() => _open = !_open),
       content: Column(
@@ -58,13 +59,13 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
         children: [
           const SizedBox(height: 12),
           GlassField(
-            label: '学号',
+            label: coreT('connect.creds.studentId'),
             controller: widget.sid,
             prefixIcon: const Icon(Icons.badge_outlined),
           ),
           const SizedBox(height: 10),
           GlassField(
-            label: '统一身份认证密码',
+            label: coreT('connect.creds.password'),
             controller: widget.pwd,
             obscureText: _hidePwd,
             prefixIcon: const Icon(Icons.lock_outline),
@@ -79,7 +80,7 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
           ),
           const SizedBox(height: 10),
           GlassField(
-            label: '校园卡支付密码',
+            label: coreT('connect.creds.payPassword'),
             controller: widget.payPwd,
             obscureText: _hidePayPwd,
             prefixIcon: const Icon(Icons.credit_card_outlined),
@@ -99,7 +100,7 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
             children: [
               Expanded(
                 child: GlassField(
-                  label: '楼号',
+                  label: coreT('connect.creds.dormBuilding'),
                   controller: widget.dormBuilding,
                   prefixIcon: const Icon(Icons.apartment_outlined),
                 ),
@@ -107,7 +108,7 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
               const SizedBox(width: 10),
               Expanded(
                 child: GlassField(
-                  label: '寝室号',
+                  label: coreT('connect.creds.dormRoom'),
                   controller: widget.dormRoom,
                   prefixIcon: const Icon(Icons.house_outlined),
                 ),
@@ -116,13 +117,13 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
           ),
           const SizedBox(height: 10),
           GlassField(
-            label: '姓名',
+            label: coreT('connect.creds.realName'),
             controller: widget.realName,
             prefixIcon: const Icon(Icons.person_outline),
           ),
           const SizedBox(height: 10),
           GlassField(
-            label: '年级',
+            label: coreT('connect.creds.grade'),
             controller: widget.grade,
             prefixIcon: const Icon(Icons.school_outlined),
           ),
@@ -130,8 +131,10 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
           Row(
             children: [
               Expanded(
-                child:
-                    FilledButton(onPressed: widget.onSave, child: const Text('保存')),
+                child: FilledButton(
+                  onPressed: widget.onSave,
+                  child: Text(coreT('connect.creds.save')),
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -143,7 +146,7 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Text('测试连接'),
+                      : Text(coreT('connect.test')),
                 ),
               ),
             ],

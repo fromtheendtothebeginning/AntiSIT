@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../api_client.dart';
 import '../app_state.dart';
+import '../core_text.dart';
 import '../pages/connect_page.dart';
 import 'theme_palette.dart';
 
@@ -20,25 +21,33 @@ final GlobalKey<NavigatorState> navKey = GlobalKey<NavigatorState>();
 bool _errDialogOpen = false;
 
 /// 统一错误弹窗：完整展示学校 / 服务器返回的原因（可长按复制），同一时间只弹一个。
-void showErr(BuildContext context, Object e, {String title = '操作失败', StackTrace? st}) {
+void showErr(BuildContext context, Object e, {String? title, StackTrace? st}) {
   final msg = e is ApiError ? e.message : e.toString();
   if (!context.mounted || _errDialogOpen) return;
   _errDialogOpen = true;
-  unawaited(showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 360),
-        child: SingleChildScrollView(
-          child: SelectableText(msg, style: const TextStyle(fontSize: 13.5, height: 1.6)),
+  unawaited(
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title ?? coreT('common.error.title')),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 360),
+          child: SingleChildScrollView(
+            child: SelectableText(
+              msg,
+              style: const TextStyle(fontSize: 13.5, height: 1.6),
+            ),
+          ),
         ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(coreT('common.error.ok')),
+          ),
+        ],
       ),
-      actions: [
-        FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('知道了')),
-      ],
-    ),
-  ).whenComplete(() => _errDialogOpen = false));
+    ).whenComplete(() => _errDialogOpen = false),
+  );
 }
 
 /// 页面级加载中 / 出错重试 / 空数据 三态容器。
@@ -49,7 +58,7 @@ class PageStateView extends StatelessWidget {
     this.error,
     this.empty = false,
     required this.onRetry,
-    this.emptyText = '暂无数据',
+    this.emptyText,
     required this.child,
   });
 
@@ -58,8 +67,8 @@ class PageStateView extends StatelessWidget {
   final bool empty;
   final VoidCallback onRetry;
 
-  /// 空态文案。
-  final String emptyText;
+  /// 空态文案；不传就用「暂无数据」。
+  final String? emptyText;
   final Widget child;
 
   @override
@@ -79,10 +88,15 @@ class PageStateView extends StatelessWidget {
                     ? const SizedBox.shrink()
                     : Padding(
                         padding: const EdgeInsets.only(top: 14),
-                        child: Text('正在建立校园网隧道…首次查询可能要几十秒，请稍候',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                fontSize: 12.5, color: SemColors.textMuted, height: 1.6)),
+                        child: Text(
+                          coreT('common.tunnel.waiting'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: SemColors.textMuted,
+                            height: 1.6,
+                          ),
+                        ),
                       ),
               ),
             ],
@@ -95,15 +109,25 @@ class PageStateView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.cloud_off_outlined, size: 44, color: SemColors.textMuted),
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 44,
+              color: SemColors.textMuted,
+            ),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 32),
-              child: Text(error!, textAlign: TextAlign.center,
-                  style: TextStyle(color: SemColors.textMuted)),
+              child: Text(
+                error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: SemColors.textMuted),
+              ),
             ),
             const SizedBox(height: 12),
-            FilledButton.tonal(onPressed: onRetry, child: const Text('重试')),
+            FilledButton.tonal(
+              onPressed: onRetry,
+              child: Text(coreT('common.retry')),
+            ),
           ],
         ),
       );
@@ -112,7 +136,10 @@ class PageStateView extends StatelessWidget {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Text(emptyText, style: TextStyle(color: SemColors.textMuted)),
+          child: Text(
+            emptyText ?? coreT('common.empty'),
+            style: TextStyle(color: SemColors.textMuted),
+          ),
         ),
       );
     }
@@ -143,22 +170,28 @@ class ToolRefreshBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = failed ? SemColors.danger : SemColors.textMuted;
     final text = refreshing
-        ? '正在刷新…'
+        ? coreT('common.refresh.running')
         : failed
-            ? '刷新失败，显示本地数据'
-            : fromCache
-                ? '显示本地缓存'
-                : '已是最新数据';
+        ? coreT('common.refresh.failed')
+        : fromCache
+        ? coreT('common.refresh.cache')
+        : coreT('common.refresh.latest');
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 4, 0),
       child: Row(
         children: [
           if (refreshing)
             const SizedBox(
-                width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2))
+              width: 13,
+              height: 13,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
           else
-            Icon(failed ? Icons.cloud_off_outlined : Icons.schedule_rounded,
-                size: 15, color: color),
+            Icon(
+              failed ? Icons.cloud_off_outlined : Icons.schedule_rounded,
+              size: 15,
+              color: color,
+            ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(text, style: TextStyle(fontSize: 11.5, color: color)),
@@ -166,7 +199,7 @@ class ToolRefreshBar extends StatelessWidget {
           IconButton(
             onPressed: refreshing ? null : onRefresh,
             icon: const Icon(Icons.refresh_rounded, size: 20),
-            tooltip: '刷新',
+            tooltip: coreT('common.refresh.action'),
             visualDensity: VisualDensity.compact,
           ),
         ],
@@ -177,9 +210,10 @@ class ToolRefreshBar extends StatelessWidget {
 
 /// 未登录提示卡：数据页在游客模式下的占位内容（文案随数据来源模式变化）。
 class LoginPrompt extends StatelessWidget {
-  const LoginPrompt({super.key, this.title = '未登录'});
+  const LoginPrompt({super.key, this.title});
 
-  final String title;
+  /// 标题；不传就用「未登录」。
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
@@ -190,29 +224,44 @@ class LoginPrompt extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.account_circle_outlined, size: 56, color: SemColors.textMuted),
+            Icon(
+              Icons.account_circle_outlined,
+              size: 56,
+              color: SemColors.textMuted,
+            ),
             const SizedBox(height: 12),
-            Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Text(
+              title ?? coreT('common.login.title'),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 6),
             Text(
               st.direct
-                  ? '直连模式：填写学号与统一身份认证密码后\n由本机直接访问学校系统（需在校园网 / 校内 VPN 内）'
-                  : '登录服务器账号后查看校园数据\n校园凭据在该服务器网站「我的 → 校园服务」配置一次即可',
+                  ? coreT('common.login.hintDirect')
+                  : coreT('common.login.hintServer'),
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: SemColors.textMuted, height: 1.7),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: SemColors.textMuted,
+                height: 1.7,
+              ),
             ),
             const SizedBox(height: 20),
             FilledButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ConnectPage()),
+              onPressed: () => Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const ConnectPage())),
+              child: Text(
+                st.direct
+                    ? coreT('common.login.goDirect')
+                    : coreT('common.login.goServer'),
               ),
-              child: Text(st.direct ? '去填写校园凭据' : '去登录 / 设置服务器'),
             ),
             const SizedBox(height: 10),
             if (kDebugMode)
               OutlinedButton(
                 onPressed: () => AppState.I.setDemo(true),
-                child: const Text('演示模式（本地假数据）'),
+                child: Text(coreT('common.login.demo')),
               ),
           ],
         ),
@@ -235,7 +284,9 @@ class LoginGate extends StatelessWidget {
         final st = AppState.I;
         if (!st.loggedIn) return const LoginPrompt();
         return KeyedSubtree(
-          key: ValueKey('gate_${st.demo}_${st.direct}_${st.token != null}_${st.creds.hasLogin}'),
+          key: ValueKey(
+            'gate_${st.demo}_${st.direct}_${st.token != null}_${st.creds.hasLogin}',
+          ),
           child: child,
         );
       },
@@ -256,7 +307,9 @@ class QrPlate extends StatelessWidget {
       width: side,
       height: side,
       decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark ? Colors.white : null,
+        color: Theme.of(context).brightness == Brightness.dark
+            ? Colors.white
+            : null,
         borderRadius: BorderRadius.circular(12),
       ),
       alignment: Alignment.center,

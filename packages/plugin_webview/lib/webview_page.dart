@@ -11,6 +11,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'webview_policy.dart';
+import 'webview_text.dart';
 
 /// 内核自带的整页浏览器：加载 [url] 或 [html]，带加载进度与出错提示；供 [WebViewCapabilityImpl.openPage] 推入导航栈。
 /// 带 [bridge] 时注入网页 ↔ App 通道（垫片 `antiSIT` + 原始通道 `antiSITBridge` + Promise 回填）。
@@ -295,7 +296,7 @@ class _WebViewPageState extends State<WebViewPage>
     } catch (_) {
       ok = false;
     }
-    if (!ok && mounted) setState(() => _error = '打不开这个链接：$url');
+    if (!ok && mounted) setState(() => _error = wv('page.openFailed', [url]));
   }
 
   /// 网页里的 `<input type=file>`：Android 走系统文件选择器，选完把文件 URI 交回 WebView。
@@ -325,7 +326,7 @@ class _WebViewPageState extends State<WebViewPage>
     final groups = <XTypeGroup>[
       if (extensions.isNotEmpty || mimeTypes.isNotEmpty)
         XTypeGroup(
-          label: '文件',
+          label: wv('page.fileType'),
           extensions: extensions.isEmpty ? null : extensions.toList(),
           mimeTypes: mimeTypes.isEmpty ? null : mimeTypes.toList(),
         ),
@@ -368,7 +369,7 @@ class _WebViewPageState extends State<WebViewPage>
     if (url != null && url.trim().isNotEmpty) {
       final uri = Uri.tryParse(url.trim());
       if (uri == null || !uri.hasScheme) {
-        if (mounted) setState(() => _error = '网址格式不对：$url');
+        if (mounted) setState(() => _error = wv('page.badUrl', [url]));
         return;
       }
       await _controller.loadRequest(uri);
@@ -400,10 +401,10 @@ class _WebViewPageState extends State<WebViewPage>
     Object? id;
     try {
       final req = jsonDecode(message.message);
-      if (req is! Map) throw const FormatException('调用格式不对');
+      if (req is! Map) throw FormatException(wv('bridge.badCall'));
       id = req['id'];
       if (!_canUseBridge) {
-        throw const FormatException('当前页面不在拓展的源内，接口不可用');
+        throw FormatException(wv('bridge.foreignPage'));
       }
       final result = await bridge.call('${req['method']}', req['args']);
       await _reply('__antiSITResolve', id, result);
@@ -464,7 +465,7 @@ class _WebViewPageState extends State<WebViewPage>
             appBar: glassAppBar(
               context,
               title: Text(
-                widget.title.isEmpty ? '网页' : widget.title,
+                widget.title.isEmpty ? wv('page.untitled') : widget.title,
                 overflow: TextOverflow.ellipsis,
               ),
               actions: [
@@ -472,13 +473,13 @@ class _WebViewPageState extends State<WebViewPage>
                 // 「按了没反应」和「退不出去」在观感上是两件不同的事。
                 _navButton(
                   Icons.arrow_back_rounded,
-                  '后退',
+                  wv('page.back'),
                   _canGoBackHistory,
                   _goBackHistory,
                 ),
                 _navButton(
                   Icons.arrow_forward_rounded,
-                  '前进',
+                  wv('page.forward'),
                   _canGoForwardHistory,
                   _goForwardHistory,
                 ),

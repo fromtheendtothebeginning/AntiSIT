@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'ai_text.dart';
+
 /// AI 配置（本机保存）：统一走 OpenAI 兼容接口；[keys] 按提供商分别保存。
 /// 提供商本身不在这里：一家一个插件包，这里只按 id 解析（见 [provider]）。
 class AiConfig {
@@ -42,7 +44,8 @@ class AiConfig {
   String setApiKey(String v) => keys[providerId] = v.trim();
 
   /// 实际请求用的 Base URL：自定义用填的，其余用注册表里那家的。
-  String get baseUrl => provider.isCustom ? customBaseUrl.trim() : provider.baseUrl;
+  String get baseUrl =>
+      provider.isCustom ? customBaseUrl.trim() : provider.baseUrl;
 
   /// 实际发请求用的 API Key：优先用用户填的；debug 构建下用户没填时用本机调试 Key
   /// （由 `AiVision.load` 读入），release 构建永远不读该字段。
@@ -59,7 +62,10 @@ class AiConfig {
       model.trim().isNotEmpty &&
       baseUrl.isNotEmpty;
 
-  String get summary => '${provider.label} · ${model.isEmpty ? '未选模型' : model}';
+  String get summary => ait('plugin.summaryLine', [
+    provider.label,
+    model.isEmpty ? ait('plugin.summaryNoModel') : model,
+  ]);
 
   /// 复制（含调试 Key，便于测试连接时仍能用到临时 Key）。
   AiConfig copy() {
@@ -74,12 +80,12 @@ class AiConfig {
   }
 
   Map<String, dynamic> toJson() => {
-        'enabled': enabled,
-        'providerId': providerId,
-        'model': model,
-        'customBaseUrl': customBaseUrl,
-        'keys': keys,
-      };
+    'enabled': enabled,
+    'providerId': providerId,
+    'model': model,
+    'customBaseUrl': customBaseUrl,
+    'keys': keys,
+  };
 
   static AiConfig fromJson(Map<String, dynamic>? j) {
     if (j == null) return AiConfig();
@@ -89,7 +95,9 @@ class AiConfig {
       model: (j['model'] ?? '').toString(),
       customBaseUrl: (j['customBaseUrl'] ?? '').toString(),
       keys: (j['keys'] is Map)
-          ? (j['keys'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()))
+          ? (j['keys'] as Map).map(
+              (k, v) => MapEntry(k.toString(), v.toString()),
+            )
           : {},
     );
   }
@@ -102,7 +110,9 @@ class AiConfig {
       final j = jsonDecode(raw);
       final c = fromJson(j is Map ? j.cast<String, dynamic>() : null);
       // 兼容早期单 Key 版本（apiKey 字段）：迁移到当前提供商名下
-      if (j is Map && j['apiKey'] is String && (j['apiKey'] as String).trim().isNotEmpty) {
+      if (j is Map &&
+          j['apiKey'] is String &&
+          (j['apiKey'] as String).trim().isNotEmpty) {
         c.keys.putIfAbsent(c.providerId, () => (j['apiKey'] as String).trim());
       }
       return c;

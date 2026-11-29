@@ -1,0 +1,7 @@
+{
+  "plugin": {
+    "label": "DeepSeek",
+    "description": "深度求索官方",
+    "apply": "申请 API Key"
+  }
+}

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'ext_bridge_consent.dart';
 import 'ext_notification.dart';
 import 'extension_item.dart';
+import 'ext_text.dart';
 
 /// 通知通道：`notify.*` 的参数解析、弹窗渠道授权与调用。
 class ExtNotificationChannel {
@@ -31,7 +32,7 @@ class ExtNotificationChannel {
   }
 
   Future<Object?> schedule(Object? args) async {
-    if (args is! Map) throw ArgumentError('notify.schedule 要带 {key, title, at}');
+    if (args is! Map) throw ArgumentError(etx('ext.notify.api.scheduleArgs'));
     final popup = args['popup'] == true;
     if (popup) await _consent('notification.popup');
     await ExtNotificationService.instance.schedule(
@@ -46,8 +47,10 @@ class ExtNotificationChannel {
   }
 
   Future<Object?> cancel(Object? args) async {
-    await ExtNotificationService.instance
-        .cancel(extId: extId, key: _notifyKey(args, required: true)!);
+    await ExtNotificationService.instance.cancel(
+      extId: extId,
+      key: _notifyKey(args, required: true)!,
+    );
     return true;
   }
 
@@ -57,17 +60,17 @@ class ExtNotificationChannel {
   }
 
   Future<void> _consent(String capability) => ensureExtConsent(
-        context: context,
-        extId: extId,
-        item: item,
-        capability: capability,
-      );
+    context: context,
+    extId: extId,
+    item: item,
+    capability: capability,
+  );
 
   /// 通知标题：必填，给个 200 字上限（系统通知栏也放不下更多）。
   static String _notifyTitle(Object? args) {
     final title = args is Map ? '${args['title'] ?? ''}'.trim() : '';
-    if (title.isEmpty) throw ArgumentError('通知要带 title');
-    if (title.length > 200) throw ArgumentError('通知 title 最多 200 字');
+    if (title.isEmpty) throw ArgumentError(etx('ext.notify.api.titleMissing'));
+    if (title.length > 200) throw ArgumentError(etx('ext.notify.api.titleMax'));
     return title;
   }
 
@@ -75,7 +78,7 @@ class ExtNotificationChannel {
   static String? _notifyBody(Object? args) {
     if (args is! Map) return null;
     final body = '${args['body'] ?? ''}'.trim();
-    if (body.length > 1000) throw ArgumentError('通知 body 最多 1000 字');
+    if (body.length > 1000) throw ArgumentError(etx('ext.notify.api.bodyMax'));
     return body.isEmpty ? null : body;
   }
 
@@ -83,10 +86,10 @@ class ExtNotificationChannel {
   static String? _notifyKey(Object? args, {required bool required}) {
     final key = args is Map ? '${args['key'] ?? ''}'.trim() : '';
     if (key.isEmpty) {
-      if (required) throw ArgumentError('要带 key（取消 / 覆盖同一条通知靠它）');
+      if (required) throw ArgumentError(etx('ext.notify.api.keyMissing'));
       return null;
     }
-    if (key.length > 100) throw ArgumentError('通知 key 最多 100 字');
+    if (key.length > 100) throw ArgumentError(etx('ext.notify.api.keyMax'));
     return key;
   }
 
@@ -100,9 +103,11 @@ class ExtNotificationChannel {
       at = DateTime.tryParse(raw.trim());
     }
     if (at == null) {
-      throw ArgumentError('notify.schedule 要带 at（ISO 8601 时间或毫秒时间戳）');
+      throw ArgumentError(etx('ext.notify.api.atArgs'));
     }
-    if (!at.isAfter(DateTime.now())) throw ArgumentError('at 必须是未来时间');
+    if (!at.isAfter(DateTime.now())) {
+      throw ArgumentError(etx('ext.notify.api.atFuture'));
+    }
     return at;
   }
 }
