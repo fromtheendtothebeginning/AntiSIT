@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.2-dev.1',
+    date: '2026-11-29',
+    notes: [
+      '内测版号改成 1.48.2-dev.N：之前用 1.48.1-dev.N，比正式版 1.48.1 还旧，装过稳定版的人切到内测渠道收不到更新',
+      '发版前会先体检版本号：内测版基线压不过稳定版、构建号没涨，构建直接失败，不再让这类错误发出去',
+      '课程表插件的文案与排版尺寸挪进插件自己的 assets（i18n/zh.json 与 config.json），改文案、调格子高度不用再动源码',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.1',
     date: '2026-11-28',
     notes: [

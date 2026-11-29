@@ -41,6 +41,10 @@ OUT="$OUT_DIR/$OUT_NAME"
 
 [ -n "$VERSION" ] || { echo "读不到 pubspec.yaml 的 version" >&2; exit 1; }
 
+# 0) 发版前体检：内测版基线压不过稳定版、构建号没涨，发出去用户收不到更新。
+#    规则与单测在 lib/version_rules.dart / test/version_rules_test.dart。
+dart run tool/check_version.dart --exclude-tag="$TAG"
+
 # 1) 有令牌时：仓库不存在就创建（公开仓库，Release 附件才能匿名下载）
 if [ -n "$TOKEN" ] && ! curl -fsS "$API/repos/$REPO?access_token=$TOKEN" -o /dev/null; then
   echo "创建 Gitee 仓库 $REPO ..."

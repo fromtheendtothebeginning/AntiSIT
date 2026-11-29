@@ -62,6 +62,16 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
 
+      - name: 版本号体检（发出去却收不到更新的那几类错误）
+        # 2026-11-29 发 1.48.1-dev.14 的教训：它比稳定版 1.48.1 还「旧」（semver 里预发布段
+        # 算比正式版旧），装过稳定版的用户切到内测渠道永远点不到更新，而 CI 全绿。
+        # 规则与单测在 lib/version_rules.dart / test/version_rules_test.dart。
+        # 工具 import 的是包名（package:campus_service/...），要先解析依赖；
+        # flutter build apk 才会自动 pub get，放在这之前得自己来一次（几秒钟）。
+        run: |
+          flutter pub get
+          dart run tool/check_version.dart --exclude-tag="$GITHUB_REF_NAME"
+
       - name: 预装 Gradle 发行包（多源下载，绕开发行包 CDN 故障）
         # services.gradle.org 的发行包会 302 到 github 的发行包 CDN，该 CDN 2026-11-08
         # 间歇 504，Gradle 自带的下载毫无重试，连续 6 次构建全挂在它上面。

@@ -12,7 +12,7 @@
 
 - **Android 7.0+**：[GitHub Releases](https://github.com/fromtheendtothebeginning/AntiSIT/releases) 或 [Gitee Releases](https://gitee.com/ender123/AntiSIT/releases) 下载 `AntiSIT-x.y.z.apk` 直接安装（首次需允许「未知来源」），同名 `.sha256` 可校验完整性。
 - **应用内更新**：「我的 → 检查更新」是二级页面——分别显示**稳定版**与**内测版**有没有更高版本，可一键切渠道，也能关掉新版本弹窗；下载先校验 `.sha256`，再核对包名与签名才交给系统安装器；更新源 Gitee 优先，GitHub 与 anticraft.top 镜像兜底；装完自动删包，不会一直占空间。
-- **两个发布渠道**：稳定版打 `v1.48.0` tag 发正式 Release；内测版 `version` 写成 `1.48.0-dev.2+…`、打 `dev-1.48.0-dev.2` tag 发 prerelease。App 按版本号里的预发布段区分两条线。
+- **两个发布渠道**：稳定版打 `v1.48.1` tag 发正式 Release；内测版 `version` 写成 `1.48.2-dev.1+223`、打 `dev-1.48.2-dev.1` tag 发 prerelease。App 按版本号里的预发布段区分两条线。**内测版的数字基线必须比最新稳定版高一个补丁位**（稳定版 1.48.1 → 内测版 1.48.2-dev.1）：semver 里预发布段算作比正式版旧，同基线（1.48.1-dev.14 vs 1.48.1）装了稳定版的人永远收不到内测版更新。
 - **Windows**：CI 不发 Windows 包，需自行构建（见下方「构建」）。
 
 同一套接口支持两种接入方式（「我的 → 连接设置」切换）：
@@ -71,7 +71,9 @@ flutter build windows        # 需本机 Visual Studio 含 C++ 桌面开发工�
 
 ### 发版
 
-`pubspec.yaml` 升版本号 → 提交推送 → 打同名 tag（`git tag v1.0.4 && git push origin v1.0.4`），[release.yml](.github/workflows/release.yml) 会构建、校验签名指纹并发布 Release。
+`pubspec.yaml` 升版本号 → `dart run tool/check_version.dart` 体检 → 提交推送 → 打同名 tag（`git tag v1.48.1 && git push origin v1.48.1`），[release.yml](.github/workflows/release.yml) 会构建、校验签名指纹并发布 Release。
+
+- 版本号体检（[tool/check_version.dart](tool/check_version.dart)，规则与单测在 [lib/version_rules.dart](lib/version_rules.dart) / [test/version_rules_test.dart](test/version_rules_test.dart)）拦三类「发出去却收不到更新」的错误：内测版基线不高于最新稳定版、构建号（`+N`）没往上涨、内测版漏写构建号。release.yml 与 `release_gitee.sh` 都会先跑它，不合格直接失败。
 
 - 发布到 Gitee 与自建镜像：[tool/release_gitee.sh](tool/release_gitee.sh)（推代码 + tag + Release + APK）与 [tool/upload_mirror.sh](tool/upload_mirror.sh)（`anticraft.top/apk` 直链 + `latest.json` 兜底更新源）。
 - Gitee Release 附件合计仅 1 GB，发版脚本会先跑 [tool/gitee_prune.py](tool/gitee_prune.py) 只保留最近 5 个版本（`GITEE_KEEP_VERSIONS` 可调），更老的 APK 删除——源码都在 git tag 里，更新链路只分发最新版。

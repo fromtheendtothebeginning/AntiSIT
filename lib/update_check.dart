@@ -1,6 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+/// 版本号规则（渠道判定、版本比较、发版前体检）实现在 [version_rules.dart]，
+/// 那里是纯 Dart：`tool/check_version.dart` 要能在没有 Flutter 的环境里跑。
+/// 这里整体 re-export，调用方（页面 / 测试）的 import 不用改。
+export 'version_rules.dart';
+
+import 'version_rules.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -56,23 +63,6 @@ bool isAllowedUpdateUrl(Uri uri) {
       _allowedUpdateHostSuffixes.any((s) => host.endsWith(s));
 }
 
-/// 更新渠道：稳定版只跟正式 tag，内测版跟带预发布段的开发 tag（`v1.48.0-dev.2`）。
-enum UpdateChannel { stable, dev }
-
-/// 持久化键（渠道值），改名字等于丢用户选择。
-String channelKey(UpdateChannel c) =>
-    c == UpdateChannel.stable ? 'stable' : 'dev';
-
-/// 界面上的叫法：「内测版」对用户比「开发版」更好懂，代码里仍叫 dev。
-String channelLabel(UpdateChannel c) =>
-    c == UpdateChannel.stable ? '稳定版' : '内测版';
-
-/// 版本号（或 tag）属于哪个渠道：带 `-dev.N` / `-rc2` 这类预发布段的是内测版。
-UpdateChannel channelOfVersion(String version) =>
-    normalizeVersion(version).split('+').first.contains('-')
-    ? UpdateChannel.dev
-    : UpdateChannel.stable;
-
 /// 一个比本机新的版本，以及引导更新要用的东西。
 class UpdateInfo {
   const UpdateInfo({
@@ -112,76 +102,6 @@ class UpdateInfo {
         isAllowedUpdateUrl(s);
   }
 }
-
-/// 'v1.13.5' / ' 1.13.5 ' → '1.13.5'；内测版的 tag 还带 `dev-` 前缀
-/// （`dev-1.48.1-dev.1`，与 release.yml / release_gitee.sh 的约定一致）→ '1.48.1-dev.1'。
-///
-/// 不剥这个前缀会出大问题：`dev-1.48.1-dev.1` 按 `.` 切出来是 `["dev-1", 48, 1]`，
-/// 首个数字段变成 0，比 `1.47.4` 还"小"，内测版用户永远等不到提示。
-String normalizeVersion(String raw) {
-  var s = raw.trim();
-  if (s.startsWith('dev-')) s = s.substring(4);
-  if (s.startsWith('v') || s.startsWith('V')) s = s.substring(1);
-  return s;
-}
-
-/// 版本号比较：a 新于 b 返回正数、旧返回负数、等价返回 0。
-/// 只比数字段（`1.13` 与 `1.13.0` 等价），构建号不参与，尾部预发布标记算「比正式版旧」。
-int compareVersions(String a, String b) {
-  final (na, pa) = _splitVersion(a);
-  final (nb, pb) = _splitVersion(b);
-  final len = na.length > nb.length ? na.length : nb.length;
-  for (var i = 0; i < len; i++) {
-    final x = i < na.length ? na[i] : 0;
-    final y = i < nb.length ? nb[i] : 0;
-    if (x != y) return x > y ? 1 : -1;
-  }
-  if (pa == pb) return 0;
-  if (pa.isEmpty) return 1; // 正式版 > 预发布
-  if (pb.isEmpty) return -1;
-  // 预发布段不能按字典序比：`rc10` < `rc2`、`alpha` < `beta` 都会反。
-  return _comparePreRelease(pa, pb);
-}
-
-/// 预发布段比较：先按 `.` / `-` 切段，每段再拆「字母前缀 + 数字后缀」按 (alpha, num) 比。
-/// 这样 `rc2 < rc10`、`alpha < beta`、`rc1 < rc1.1`；纯数字段比纯字母段新。
-int _comparePreRelease(String a, String b) {
-  final pa = a.split(RegExp(r'[.-]')).where((s) => s.isNotEmpty).toList();
-  final pb = b.split(RegExp(r'[.-]')).where((s) => s.isNotEmpty).toList();
-  final len = pa.length > pb.length ? pa.length : pb.length;
-  for (var i = 0; i < len; i++) {
-    if (i >= pa.length) return -1; // 前缀相同，段多的更新（rc1 < rc1.1）
-    if (i >= pb.length) return 1;
-    final c = _compareSegment(pa[i], pb[i]);
-    if (c != 0) return c;
-  }
-  return 0;
-}
-
-/// 单个预发布段比较：`rc10` 拆成 ('rc', 10)，`10` 拆成 ('', 10)，`beta` 拆成 ('beta', -1)。
-int _compareSegment(String a, String b) {
-  final (ka, na) = _splitSegment(a);
-  final (kb, nb) = _splitSegment(b);
-  if (ka != kb) return ka.compareTo(kb) > 0 ? 1 : -1;
-  if (na == nb) return 0;
-  return na > nb ? 1 : -1;
-}
-
-(String, int) _splitSegment(String s) {
-  final m = RegExp(r'^([A-Za-z]*)(\d*)$').firstMatch(s);
-  if (m == null) return (s.toLowerCase(), -1); // 认不出的段按整串文字比
-  final num = m.group(2)!;
-  return (m.group(1)!.toLowerCase(), num.isEmpty ? -1 : int.parse(num));
-}
-
-/// 'v1.13.5+92' → ([1, 13, 5], '')；'1.14.0-rc1' → ([1, 14, 0], 'rc1')。
-(List<int>, String) _splitVersion(String raw) {
-  var s = normalizeVersion(raw).split('+').first;
-  final parts = s.split('-');
-  final nums = [for (final p in parts.first.split('.')) int.tryParse(p) ?? 0];
-  return (nums, parts.length > 1 ? parts.sublist(1).join('-') : '');
-}
-
 /// Release JSON（GitHub / Gitee / 自建镜像同构）→ [UpdateInfo]，没有 tag_name 返回 null。
 UpdateInfo? parseRelease(Map<String, dynamic> json) {
   final tag = '${json['tag_name'] ?? ''}'.trim();
