@@ -17,3 +17,10 @@ dependencies:
   flutter_local_notifications: ^19.5.0
   shared_preferences: ^2.5.5
   timezone: ^0.10.1
+
+# 文案与参数随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）、
+# assets/config.json（课前分钟数 / 排期天数，PluginConfig 读）。
+flutter:
+  assets:
+    - assets/i18n/
+    - assets/config.json

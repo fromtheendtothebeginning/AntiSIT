@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'reminder_text.dart';
+
 import 'class_reminder_service.dart';
 
 /// 上课提醒的二级页：自检结果 + 各项系统设置入口。
@@ -55,13 +57,13 @@ class _ReminderGuidePageState extends State<ReminderGuidePage>
         final topInset = glassTopInset(context);
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
-          appBar: glassAppBar(context, title: const Text('上课提醒')),
+          appBar: glassAppBar(context, title: Text(rt('guide.title'))),
           body: GlassFadedBody(
             barHeight: topInset,
             child: h == null
               ? Center(
                   child: Text(
-                    '自检中…',
+                    rt('guide.checking'),
                     style: TextStyle(fontSize: 13, color: SemColors.textMuted),
                   ),
                 )
@@ -70,19 +72,21 @@ class _ReminderGuidePageState extends State<ReminderGuidePage>
                   children: [
                     _verdict(h),
                     const SizedBox(height: 10),
-                    _sectionTitle('系统权限'),
+                    _sectionTitle(rt('guide.permissions')),
                     AppCard(
                       child: Column(
                         children: [
                           if (h.notifications != null)
                             _StatusRow(
                               ok: h.notifications == true,
-                              label: '通知权限',
-                              value: h.notifications == true ? '已允许' : '未允许',
+                              label: rt('guide.notify'),
+                              value: h.notifications == true
+          ? rt('guide.allowed')
+          : rt('guide.notAllowed'),
                               action: h.notifications == true
                                   ? null
                                   : (
-                                      '去开启',
+                                      rt('guide.goEnable'),
                                       ClassReminderService
                                           .I.openNotificationSettings,
                                     ),
@@ -90,12 +94,14 @@ class _ReminderGuidePageState extends State<ReminderGuidePage>
                           if (h.exactAlarm != null)
                             _StatusRow(
                               ok: h.exactAlarm == true,
-                              label: '精确闹钟',
-                              value: h.exactAlarm == true ? '已允许' : '未允许',
+                              label: rt('guide.exactAlarm'),
+                              value: h.exactAlarm == true
+          ? rt('guide.allowed')
+          : rt('guide.notAllowed'),
                               action: h.exactAlarm == true
                                   ? null
                                   : (
-                                      '去允许',
+                                      rt('guide.goAllow'),
                                       ClassReminderService
                                           .I.openExactAlarmSettings,
                                     ),
@@ -103,18 +109,20 @@ class _ReminderGuidePageState extends State<ReminderGuidePage>
                           if (h.batteryUnrestricted != null)
                             _StatusRow(
                               ok: h.batteryUnrestricted == true,
-                              label: '后台运行',
+                              label: rt('guide.background'),
                               value:
-                                  h.batteryUnrestricted == true ? '不受限' : '受限',
+                                  h.batteryUnrestricted == true
+              ? rt('guide.unrestricted')
+              : rt('guide.restricted'),
                               action: h.batteryUnrestricted == true
                                   ? null
-                                  : ('去设置', _openBattery),
+                                  : (rt('guide.goSettings'), _openBattery),
                             ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 10),
-                    _sectionTitle('已排提醒'),
+                    _sectionTitle(rt('guide.planned')),
                     AppCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -122,12 +130,12 @@ class _ReminderGuidePageState extends State<ReminderGuidePage>
                           _StatusRow(
                             ok: h.planned > 0,
                             muted: h.planned == 0,
-                            label: '未来 ${ClassReminderService.horizonDays} 天',
-                            value: h.planned > 0 ? '${h.planned} 条' : '无',
+                            label: rt('guide.horizonDays', [ClassReminderService.horizonDays]),
+                            value: h.planned > 0 ? rt('guide.count', [h.planned]) : rt('guide.none'),
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '按当前课表排期；打开 App 或修改课表时重新排。',
+                            rt('guide.plannedHint'),
                             style: TextStyle(
                               fontSize: 11.5,
                               color: SemColors.textMuted,
@@ -138,13 +146,15 @@ class _ReminderGuidePageState extends State<ReminderGuidePage>
                       ),
                     ),
                     const SizedBox(height: 10),
-                    _sectionTitle('常见原因'),
+                    _sectionTitle(rt('guide.reasons')),
                     AppCard(
                       child: Text(
-                        '· 未允许通知权限：提醒不会出现。\n'
-                        '· 未允许精确闹钟：可能在原定时间之后触发。\n'
-                        '· 部分机型的省电策略会拦截后台提醒，需在系统设置中允许后台运行。\n'
-                        '· 从最近任务划除或强行停止会取消已排提醒，重新打开 App 即恢复。',
+                        [
+                          rt('guide.reasonNotify'),
+                          rt('guide.reasonExact'),
+                          rt('guide.reasonBackground'),
+                          rt('guide.reasonSwept'),
+                        ].join('\n'),
                         style: TextStyle(
                           fontSize: 12,
                           color: SemColors.textSecondary,
@@ -177,7 +187,9 @@ class _ReminderGuidePageState extends State<ReminderGuidePage>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    h.allGood ? '状态正常' : '${h.issueCount} 项未就绪',
+                    h.allGood
+                        ? rt('guide.healthy')
+                        : rt('guide.issues', [h.issueCount]),
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
@@ -188,8 +200,8 @@ class _ReminderGuidePageState extends State<ReminderGuidePage>
                   const SizedBox(height: 3),
                   Text(
                     h.allGood
-                        ? '课前 ${ClassReminderService.leadMinutes} 分钟提醒'
-                        : '按下方状态逐项开启',
+                        ? rt('guide.lead', [ClassReminderService.leadMinutes])
+                        : rt('guide.stepHint'),
                     style: TextStyle(
                       fontSize: 12,
                       color: SemColors.textMuted,

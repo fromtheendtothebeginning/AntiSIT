@@ -1,0 +1,42 @@
+{
+  "plugin": {
+    "name": "外观设置",
+    "description": "主题与夜间模式（跟随系统 / 浅色 / 深色）、界面跟手切换、预测式返回动画",
+    "tileTitle": "外观"
+  },
+  "mode": {
+    "system": "跟随系统",
+    "light": "浅色",
+    "dark": "深色"
+  },
+  "theme": {
+    "title": "主题",
+    "import": "导入主题"
+  },
+  "page": {
+    "title": "外观",
+    "appearance": "夜间模式",
+    "followSlider": "界面实时跟着滑块切换",
+    "predictiveBack": "预测式返回动画",
+    "predictiveBackStyle": "预测式返回样式",
+    "predictiveBackHint": "「位移」与默认返回动画一致：整页往右让出、下层页就位；「淡化」是旧样式：当前页整页淡出并轻微缩小、露出下层页",
+    "styleSlide": "位移 + 压暗",
+    "styleFade": "淡化 + 透明",
+    "bootAnimation": "启动动画",
+    "bootAnimationHint": "打开 App 时播 logo 装配。关掉直接进主页，冷启动快一点",
+    "glassTopBar": "悬浮玻璃顶栏",
+    "glassTopBarHint": "内容从顶栏底下穿过，靠近顶栏时渐变淡出（不做实时模糊，滚动最稳）；关闭则用普通顶栏"
+  },
+  "navOpacity": {
+    "title": "底部导航栏不透明度",
+    "hint": "越低越透，底下的课表 / 卡片会透上来；文字颜色不跟着变，调到最透也读得清"
+  },
+  "importDialog": {
+    "title": "导入主题",
+    "hint": "粘贴主题 JSON（bg / surface / accent / gold / text 的浅深两档）：",
+    "placeholder": "{\"name\": \"我的主题\", \"light\": {...}, \"dark\": {...}}",
+    "cancel": "取消",
+    "confirm": "导入",
+    "done": "主题已导入并启用"
+  }
+}

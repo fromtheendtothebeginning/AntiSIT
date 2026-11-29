@@ -1,0 +1,8 @@
+{
+  "//": "外观插件的可调参数。缺项 / 读取失败时用代码里的默认值（见 appearance_settings_page.dart）。",
+  "navOpacity": {
+    "min": 0.3,
+    "max": 1,
+    "divisions": 70
+  }
+}

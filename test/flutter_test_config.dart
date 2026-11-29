@@ -29,7 +29,30 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     );
     PluginI18n.install(p, _flatten(raw, ''));
   }
+  // 可调参数同理：插件用 assets/config.json 里的值，测试里也得先装进来。
+  for (final p in packages) {
+    final cfg = File('packages/$p/assets/config.json');
+    if (!cfg.existsSync()) continue;
+    final raw = jsonDecode(cfg.readAsStringSync());
+    PluginConfig.install(p, _flattenConfig(raw, ''));
+  }
   await testMain();
+}
+
+/// 配置表：分层的 JSON 拍平成 `navOpacity.min` 这种 key（与 [PluginConfig] 内部一致）。
+Map<String, Object?> _flattenConfig(Object? raw, String prefix) {
+  final out = <String, Object?>{};
+  if (raw is! Map) return out;
+  for (final e in raw.entries) {
+    final k = '$prefix${e.key}';
+    final v = e.value;
+    if (v is Map) {
+      out.addAll(_flattenConfig(v, '$k.'));
+    } else if (v != null) {
+      out[k] = v;
+    }
+  }
+  return out;
 }
 
 /// 与 [PluginI18n] 内部一样：分层的 JSON 拍平成 `form.save` 这种 key。

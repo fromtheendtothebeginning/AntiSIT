@@ -7,6 +7,8 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'package:campus_core/campus_core.dart';
 
+import 'reminder_text.dart';
+
 /// 「上课提醒」插件的 id；用字面量而不是 import 插件文件（插件可删，服务是基础设施）。
 /// 课表页要用它判断「提醒按钮该不该出现」，所以是公开的。
 const String reminderPluginId = PluginIds.reminder;
@@ -19,7 +21,7 @@ class ClassReminder {
     required this.at,
     this.course,
     this.event,
-  }) : assert(course != null || event != null, '课程 / 日程二选一');
+  }) : assert(course != null || event != null, 'course or event');
 
   final int id; // 通知 id（按课次去重、稳定）
   final DateTime at; // 提前 leadMinutes 的本机时刻
@@ -59,17 +61,19 @@ class ClassReminderService extends ChangeNotifier {
 
   static const String _spKey = 'class_reminder_on';
   static const String _channelId = 'class_reminder';
-  static const String _channelName = '上课提醒';
-  static const String _channelDesc = '课程开始前提醒';
+  static String get _channelName => rt('service.title');
+  static String get _channelDesc => rt('service.channelName');
 
   /// 提前分钟数（需求：上课前 15 分钟）。
-  static const int leadMinutes = 15;
+  static int get leadMinutes =>
+      PluginConfig.intOf('plugin_reminder', 'leadMinutes', 15);
 
   /// 一次最多排多少条（每学期 20 周 × 每周若干节，够覆盖未来一个多月；避免排期过多）。
   static const int maxScheduled = 64;
 
   /// 排期最远看多少天（超出不排，下次打开 App 再补）。
-  static const int horizonDays = 30;
+  static int get horizonDays =>
+      PluginConfig.intOf('plugin_reminder', 'horizonDays', 30);
 
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _enabled = false;
@@ -129,11 +133,16 @@ class ClassReminderService extends ChangeNotifier {
   static List<ClassReminder> plan(
     TimetableStore store,
     DateTime from, {
-    int leadMinutes = ClassReminderService.leadMinutes,
-    int horizonDays = ClassReminderService.horizonDays,
-    int maxScheduled = ClassReminderService.maxScheduled,
+    int? leadMinutes,
+    int? horizonDays,
+    int? maxScheduled,
   }) {
-    final until = from.add(Duration(days: horizonDays));
+    // 可调参数从配置读（缺省值见 assets/config.json）：默认值不能写成 const，
+    // 所以用 null 表示「没传，取当前的配置值」。
+    final lead = leadMinutes ?? ClassReminderService.leadMinutes;
+    final horizon = horizonDays ?? ClassReminderService.horizonDays;
+    final maxCount = maxScheduled ?? ClassReminderService.maxScheduled;
+    final until = from.add(Duration(days: horizon));
     final out = <ClassReminder>[];
     final seen = <String>{};
     for (final tt in store.semesters.values) {
@@ -154,7 +163,7 @@ class ClassReminderService extends ChangeNotifier {
             final day = dateOfWeekWeek(start, w, di);
             final at = day
                 .add(Duration(minutes: classStartMinutes(c)))
-                .subtract(Duration(minutes: leadMinutes));
+                .subtract(Duration(minutes: lead));
             if (at.isBefore(from) || !at.isBefore(until)) continue;
             final key = '${c.name}|${c.place}|${at.toIso8601String()}';
             if (!seen.add(key)) continue;
@@ -182,7 +191,7 @@ class ClassReminderService extends ChangeNotifier {
           if (sm < 0) return DateTime.fromMicrosecondsSinceEpoch(0);
           return day
               .add(Duration(minutes: sm))
-              .subtract(Duration(minutes: leadMinutes));
+              .subtract(Duration(minutes: lead));
         }
 
         if (!e.isRepeating && hhmm(e.start) < 0) continue;
@@ -233,7 +242,7 @@ class ClassReminderService extends ChangeNotifier {
       }
     }
     out.sort((a, b) => a.at.compareTo(b.at));
-    return out.length > maxScheduled ? out.sublist(0, maxScheduled) : out;
+    return out.length > maxCount ? out.sublist(0, maxCount) : out;
   }
 
   /// 第 [week] 周第 [dayIndex] 列（0=周一）实际按星期几上课；调休放假返回 null。
@@ -283,7 +292,7 @@ class ClassReminderService extends ChangeNotifier {
             AndroidFlutterLocalNotificationsPlugin
           >()
           ?.createNotificationChannel(
-            const AndroidNotificationChannel(
+            AndroidNotificationChannel(
               _channelId,
               _channelName,
               description: _channelDesc,
@@ -342,10 +351,10 @@ class ClassReminderService extends ChangeNotifier {
       for (final r in reminders) {
         await _plugin.zonedSchedule(
           r.id,
-          '${r.title} ${r.isEvent ? '即将开始' : '即将上课'}',
+          '${r.title} ${rt(r.isEvent ? 'service.titleEvent' : 'service.titleClass')}',
           body(r, leadMinutes),
           tz.TZDateTime.from(r.at, tz.local),
-          const NotificationDetails(
+          NotificationDetails(
             android: AndroidNotificationDetails(
               _channelId,
               _channelName,
@@ -417,9 +426,12 @@ class ClassReminderService extends ChangeNotifier {
       if (r.place.isNotEmpty) r.place,
       if (r.note.isNotEmpty) r.note,
     ].join(' · ');
-    return '${_hhmm(r.startMinutes)} ${r.isEvent ? '开始' : '上课'}'
-        '${extra.isEmpty ? '' : ' · $extra'}'
-        '（$lead 分钟后）';
+    return rt('service.body', [
+      _hhmm(r.startMinutes),
+      rt(r.isEvent ? 'service.startWord' : 'service.classWord'),
+      extra.isEmpty ? '' : ' · $extra',
+      lead,
+    ]);
   }
 
   static String _hhmm(int minutes) =>
@@ -439,7 +451,7 @@ class ClassReminderService extends ChangeNotifier {
   /// 返回 null 表示成功，否则返回要展示给用户的提示。
   Future<String?> enable() async {
     await init();
-    if (!_ready) return '通知功能初始化失败，请重启 App 后重试';
+    if (!_ready) return rt('service.initFailed');
     AndroidFlutterLocalNotificationsPlugin? android;
     try {
       android = _plugin
@@ -450,7 +462,7 @@ class ClassReminderService extends ChangeNotifier {
     try {
       final granted = await android?.requestNotificationsPermission();
       if (granted == false) {
-        return '未获得通知权限：请在系统设置里允许 AntiSIT 发送通知';
+        return rt('service.noPermission');
       }
       final canExact = await android?.canScheduleExactNotifications();
       if (canExact == false) {
@@ -459,8 +471,7 @@ class ClassReminderService extends ChangeNotifier {
         if (after == false) {
           await _setEnabled(true);
           await reschedule();
-          return '已开启，但系统未允许「精确闹钟」：提醒可能延迟几分钟。'
-              '可在系统设置 → 应用 → AntiSIT → 闹钟与提醒里允许';
+          return rt('service.noExactAlarm') + rt('service.exactAlarmHint');
         }
       }
     } catch (e) {
@@ -600,9 +611,9 @@ class ReminderHealth {
 
   /// 摘要用的第一处问题；都正常返回 null。
   String? get firstIssue {
-    if (notifications == false) return '通知权限未允许';
-    if (exactAlarm == false) return '精确闹钟未允许';
-    if (batteryUnrestricted == false) return '后台运行受限制';
+    if (notifications == false) return rt('health.noNotify');
+    if (exactAlarm == false) return rt('health.noExactAlarm');
+    if (batteryUnrestricted == false) return rt('health.backgroundRestricted');
     return null;
   }
 }

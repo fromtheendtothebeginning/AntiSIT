@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'class_reminder_service.dart';
+import 'reminder_text.dart';
 import 'reminder_capability_impl.dart';
 import 'reminder_guide_page.dart';
 
@@ -18,10 +19,9 @@ class ReminderPlugin extends FeaturePlugin {
   @override
   String get id => pluginId;
   @override
-  String get name => '上课提醒';
+  String get name => '上课提醒'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description =>
-      '课前 ${ClassReminderService.leadMinutes} 分钟本地通知，App 不用打开；上课时间取自课程表';
+  String get description => rt('plugin.description', [ClassReminderService.leadMinutes]);
   @override
   List<String> get dependencies => const [PluginIds.timetable];
   @override
@@ -29,6 +29,10 @@ class ReminderPlugin extends FeaturePlugin {
 
   @override
   Future<void> init() async {
+    await Future.wait([
+      PluginI18n.load(kReminderTextId),
+      PluginConfig.load('plugin_reminder'),
+    ]);
     await ClassReminderService.I.loadEnabled();
     // 初始化通知插件 + 排最多 64 条定时通知，别挡着进主页。
     unawaited(_rescheduleQuietly());
@@ -95,7 +99,7 @@ class _ReminderTileState extends State<_ReminderTile> with WidgetsBindingObserve
       await _load(); // 自检摘要这时才出现
     } else {
       await ClassReminderService.I.disable();
-      tip = '已关闭上课提醒';
+      tip = rt('tile.justOff');
     }
     if (!mounted || tip == null) return;
     messenger.showSnackBar(SnackBar(content: Text(tip), behavior: SnackBarBehavior.floating));
@@ -116,9 +120,11 @@ class _ReminderTileState extends State<_ReminderTile> with WidgetsBindingObserve
         children: [
           SwitchListTile(
             secondary: const Icon(Icons.notifications_active_outlined),
-            title: const Text('上课提醒'),
+            title: Text(rt('tile.title')),
             subtitle: Text(
-              svc.enabled ? '已开启 · 课前 ${ClassReminderService.leadMinutes} 分钟' : '已关闭',
+              svc.enabled
+                  ? rt('tile.on', [ClassReminderService.leadMinutes])
+                  : rt('tile.off'),
               style: const TextStyle(fontSize: 12),
             ),
             value: svc.enabled,
@@ -138,14 +144,19 @@ class _ReminderTileState extends State<_ReminderTile> with WidgetsBindingObserve
         issue == null ? Icons.fact_check_outlined : Icons.error_outline_rounded,
         color: issue == null ? SemColors.accent : SemColors.danger,
       ),
-      title: const Text('提醒状态',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+      title: Text(
+        rt('tile.stateTitle'),
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
       subtitle: Text(
         h == null
-            ? '检查中…'
+            ? rt('tile.checking')
             : issue == null
-                ? '正常 · 未来 ${ClassReminderService.horizonDays} 天 ${h.planned} 条'
-                : '$issue（${h.issueCount} 项未就绪）',
+            ? rt('tile.healthy', [
+                ClassReminderService.horizonDays,
+                h.planned,
+              ])
+            : rt('tile.issue', [issue, h.issueCount]),
         style: TextStyle(
           fontSize: 12,
           color: issue == null ? SemColors.textMuted : SemColors.danger,

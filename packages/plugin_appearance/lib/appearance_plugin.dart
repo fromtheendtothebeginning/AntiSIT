@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'appearance_settings_page.dart';
+import 'appearance_text.dart';
 
 /// 外观设置：主题、夜间模式、界面跟手切换、预测式返回动画等二级页入口。
 /// 取值本身存在 core 的 [AppState] 里（壳层行为要读到它们）。
@@ -14,24 +15,32 @@ class AppearancePlugin extends FeaturePlugin {
   @override
   String get id => pluginId;
   @override
-  String get name => '外观设置';
+  String get name => '外观设置'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description =>
-      '主题与夜间模式（跟随系统 / 浅色 / 深色）、界面跟手切换、预测式返回动画';
+  String get description => at('plugin.description');
   @override
   int get settingsOrder => 55; // 介于课表 45 与 AI 60 之间。
 
+  /// 启动时读随包走的文案表与配置（都按「读不到就用默认」处理）。
+  @override
+  Future<void> init() async {
+    await Future.wait([
+      PluginI18n.load(kAppearanceTextId),
+      PluginConfig.load('plugin_appearance'),
+    ]);
+  }
+
   @override
   List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) {
-    final mode = switch (AppState.I.themeMode) {
-      ThemeMode.light => '浅色',
-      ThemeMode.dark => '深色',
-      _ => '跟随系统',
-    };
+    final mode = at(switch (AppState.I.themeMode) {
+      ThemeMode.light => 'mode.light',
+      ThemeMode.dark => 'mode.dark',
+      _ => 'mode.system',
+    });
     return [
       ListTile(
         leading: const Icon(Icons.brightness_6_outlined),
-        title: const Text('外观'),
+        title: Text(at('plugin.tileTitle')),
         subtitle: Text('${registry.theme.name} · $mode',
             style: const TextStyle(fontSize: 12)),
         trailing: const Icon(Icons.chevron_right),

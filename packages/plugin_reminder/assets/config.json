@@ -1,0 +1,5 @@
+{
+  "//": "上课提醒的可调参数。改 leadMinutes 就是「课前多少分钟提醒」，不用动代码。",
+  "leadMinutes": 15,
+  "horizonDays": 30
+}

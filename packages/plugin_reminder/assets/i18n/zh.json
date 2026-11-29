@@ -1,0 +1,65 @@
+{
+  "plugin": {
+    "name": "上课提醒",
+    "description": "课前 {0} 分钟本地通知，App 不用打开；上课时间取自课程表"
+  },
+  "tile": {
+    "title": "上课提醒",
+    "on": "已开启 · 课前 {0} 分钟",
+    "off": "已关闭",
+    "justOff": "已关闭上课提醒",
+    "stateTitle": "提醒状态",
+    "checking": "检查中…",
+    "healthy": "正常 · 未来 {0} 天 {1} 条",
+    "issue": "{0}（{1} 项未就绪）"
+  },
+  "service": {
+    "courseOrEvent": "课程 / 日程二选一",
+    "title": "上课提醒",
+    "channelName": "课程开始前提醒",
+    "leadSuffix": "（{0} 分钟后）",
+    "initFailed": "通知功能初始化失败，请重启 App 后重试",
+    "noPermission": "未获得通知权限：请在系统设置里允许 AntiSIT 发送通知",
+    "noExactAlarm": "已开启，但系统未允许「精确闹钟」：提醒可能延迟几分钟。",
+    "exactAlarmHint": "可在系统设置 → 应用 → AntiSIT → 闹钟与提醒里允许",
+    "body": "{0} {1}{2}（{3} 分钟后）",
+    "startWord": "开始",
+    "classWord": "上课",
+    "titleClass": "即将上课",
+    "titleEvent": "即将开始"
+  },
+  "health": {
+    "noNotify": "通知权限未允许",
+    "noExactAlarm": "精确闹钟未允许",
+    "backgroundRestricted": "后台运行受限制"
+  },
+  "guide": {
+    "title": "上课提醒",
+    "checking": "自检中…",
+    "permissions": "系统权限",
+    "notify": "通知权限",
+    "allowed": "已允许",
+    "notAllowed": "未允许",
+    "goEnable": "去开启",
+    "exactAlarm": "精确闹钟",
+    "goAllow": "去允许",
+    "background": "后台运行",
+    "unrestricted": "不受限",
+    "restricted": "受限",
+    "goSettings": "去设置",
+    "planned": "已排提醒",
+    "horizonDays": "未来 {0} 天",
+    "count": "{0} 条",
+    "none": "无",
+    "plannedHint": "按当前课表排期；打开 App 或修改课表时重新排。",
+    "reasons": "常见原因",
+    "reasonNotify": "· 未允许通知权限：提醒不会出现。",
+    "reasonExact": "· 未允许精确闹钟：可能在原定时间之后触发。",
+    "reasonBackground": "· 部分机型的省电策略会拦截后台提醒，需在系统设置中允许后台运行。",
+    "reasonSwept": "· 从最近任务划除或强行停止会取消已排提醒，重新打开 App 即恢复。",
+    "healthy": "状态正常",
+    "issues": "{0} 项未就绪",
+    "lead": "课前 {0} 分钟提醒",
+    "stepHint": "按下方状态逐项开启"
+  }
+}
