@@ -170,6 +170,7 @@ void main() {
   shots('timetable', () => const TimetablePage());
   shots('ecard', () => const EcardPage(), extraMs: 1200);
   shots('grades', () => const GradesPage());
+  shots('gpa-calculator', () => const GpaCalculatorPage(), extraMs: 800);
   shots('activities', () => const ActivitiesPage());
   // 拓展页不种演示数据：官网展示不想出现「演示记事本」这种假卡片
   shots('extensions', () => const ExtensionsPage(), extraMs: 800, demo: false);

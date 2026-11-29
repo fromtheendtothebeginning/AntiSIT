@@ -79,6 +79,10 @@
         {
           "id": "grades",
           "kind": "feature"
+        },
+        {
+          "id": "gpa_calculator",
+          "kind": "feature"
         }
       ],
       "dependencies": [

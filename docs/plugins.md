@@ -140,25 +140,26 @@ packages/plugin_timetable/
 | （宿主） | `profile` | `network` | — | — | ✗ 核心 | 底栏页 |
 | `plugin_feedback` | `feedback` | — | — | — | ✓ | 设置条目 + 启动初始化 |
 | `plugin_electricity` | `electricity` | `network`、`tools` | `risk` | `risk` | ✓ | 工具卡片 + 卡面预取 + 启动初始化 |
-| `plugin_activities` | `activities` | `network`、`tools` | `scan` | `scan` | ✓ | 工具卡片 |
+| `plugin_activities` | `activities` | `network`、`tools` | `scan` | `scan` | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_score` | `score` | `network`、`tools` | — | — | ✓ | 工具卡片 + 卡面预取 + 启动初始化 |
 | `plugin_exams` | `exams` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_grades` | `grades` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
+| `plugin_grades` | `gpa_calculator` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_academic` | `academic` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_course_select` | `course_select` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_timetable` | `timetable` | `network` | `ai`、`reminder` | `ai`、`reminder` | ✓ | 底栏页 + 设置条目 + 启动初始化 |
 | `plugin_webview` | `webview` | — | — | — | ✓ | 无界面 + 启动初始化 |
 | `plugin_ext` | `ext` | `webview` | `ai`、`scan` | `ai`、`scan`、`webview` | ✓ | 底栏页 + 启动初始化 |
-| `plugin_camera` | `camera` | — | — | — | ✓ | 无界面 |
+| `plugin_camera` | `camera` | — | — | — | ✓ | 无界面 + 启动初始化 |
 | `plugin_scan` | `scan` | `camera` | `webview`、`activities` | `activities`、`camera`、`webview` | ✓ | 无界面 + 启动初始化 |
 | `plugin_evaluate` | `evaluate` | — | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_ecard` | `ecard` | `network` | `risk`、`home_widget` | `home_widget`、`risk` | ✓ | 底栏页 + 启动初始化 |
-| `plugin_tools` | `tools` | — | `scan` | `scan` | ✓ | 底栏页 |
+| `plugin_tools` | `tools` | — | `scan` | `scan` | ✓ | 底栏页 + 启动初始化 |
 | `plugin_backup` | `backup` | — | — | — | ✓ | 设置条目 + 启动初始化 |
 | `plugin_ai` | `ai` | `network` | — | — | ✓ | 设置条目 + 启动初始化 |
 | `plugin_ai` | `custom` | — | — | — | ✓ | AI 提供商（一家一个包） |
 | `plugin_appearance` | `appearance` | — | — | — | ✓ | 设置条目 + 启动初始化 |
-| `plugin_risk` | `risk` | — | — | — | ✓ | 设置条目 |
+| `plugin_risk` | `risk` | — | — | — | ✓ | 设置条目 + 启动初始化 |
 | `plugin_ai_deepseek` | `deepseek` | — | — | — | ✓ | AI 提供商（一家一个包） |
 | `plugin_ai_opencode_go` | `opencode-go` | — | — | — | ✓ | AI 提供商（一家一个包） |
 | `plugin_ai_kimi` | `kimi` | — | — | — | ✓ | AI 提供商（一家一个包） |
@@ -171,7 +172,7 @@ packages/plugin_timetable/
 | `plugin_ai_minimax` | `minimax` | — | — | — | ✓ | AI 提供商（一家一个包） |
 | `plugin_ai_minimax` | `minimaxtokenplan` | — | — | — | ✓ | AI 提供商（一家一个包） |
 | `plugin_reminder` | `reminder` | `timetable` | — | — | ✓ | 设置条目 + 启动初始化 |
-| `plugin_fluid_cloud` | `fluid_cloud` | — | — | — | ✓ | 无界面 |
+| `plugin_fluid_cloud` | `fluid_cloud` | — | — | — | ✓ | 无界面 + 启动初始化 |
 | `plugin_course_cloud` | `course_cloud` | `timetable`、`fluid_cloud` | `reminder` | `fluid_cloud`、`reminder` | ✓ | 设置条目 + 启动初始化 |
 | `plugin_home_widget` | `home_widget` | — | — | — | ✓ | 无界面 + 启动初始化 |
 | `plugin_theme_glass` | `theme.glass` | — | — | — | 主题只选不关 | 主题色板 + 场景光斑 |
@@ -186,6 +187,9 @@ packages/plugin_timetable/
   `timetableSettingsTiles` 贡献「上课提醒」那两行。入口两处——课表页右上角菜单、
   「我的 → 设置 → 课程表设置」——进的是同一页；两处宿主共用一套排序（`settingsOrder`）。
 - `score` 的工具卡片顺带缓存学籍给「我的」页；`tools` 的底栏页在没有工具启用时自动隐藏。
+- `plugin_grades` 一个文件夹贡献两个 id：`grades`（成绩单，成绩页右上角有「绩点计算器」入口）
+  与 `gpa_calculator`（绩点计算器，独立工具卡片、可单独停用）。计算器**自己拉全部学期成绩**
+  （与成绩单页当前的学期筛选无关），别再把它接回「只算成绩页那一批」。
 - `evaluate` 的工具卡片是原生界面（不内嵌 WebView）：一键给全部老师同分，再逐条确认提交。
 - `reminder` 的「上课提醒」开关带一行自检摘要，详情与引导在二级页 `ReminderGuidePage`
   （通知权限 / 精确闹钟 / 省电策略，一键跳系统设置），启动时还负责排期。

@@ -1,7 +1,8 @@
 {
   "plugin": {
     "name": "成绩单",
-    "description": "各学期成绩、学分与 GPA"
+    "description": "各学期成绩、学分与 GPA",
+    "calcDescription": "勾选课程算加权绩点，可按类别与学期批量选"
   },
   "page": {
     "title": "成绩查询",
@@ -21,6 +22,8 @@
   },
   "calc": {
     "title": "绩点计算器",
+    "toolTitle": "绩点计算器",
+    "toolSubtitle": "按全部学期成绩勾选课程算加权绩点",
     "weightedGpa": "加权绩点",
     "selected": "已选 {0} 门 · {1} 学分",
     "skipped": "{0} 门缺学分 / 绩点未参与计算",
@@ -32,10 +35,12 @@
     "byCategory": "按类别（可多选）",
     "byTerm": "按学期（可多选）",
     "courseList": "课程（{0} 门，勾选即参与计算）",
+    "empty": "暂无成绩记录",
+    "noteAllTerms": "这里是全部学期的成绩，与成绩单页当前的学期筛选无关。",
     "credit": "{0} 学分",
     "point": "绩点 {0}",
     "noPoint": "无绩点",
-    "noteSelection": "勾选状态只在本次打开有效：返回成绩页再进来会重新全选。",
+    "noteSelection": "勾选状态只在本次打开有效；下拉刷新时保留已勾的课，新出现的课自动补勾。",
     "noteSkipped": "缺学分或缺绩点的课程（成绩为「P」「合格」这类）不参与加权，已单独标出。",
     "noteTags": "类别与学期标签来自学校成绩单字段；学校没给的课不归入任何 tag。"
   },

@@ -1,6 +1,8 @@
+import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_grades/plugin_grades.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 绩点计算器：批量选择（全选 / 除通识课全选 / 按类别 / 按学期）与加权绩点计算。
 void main() {
@@ -140,6 +142,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('已选 0 门 · 0 学分'), findsOneWidget);
       expect(find.text('—'), findsOneWidget);
+    });
+  });
+
+  group('独立插件', () {
+    test('一个文件夹贡献两个插件：成绩单与绩点计算器', () {
+      final ids = pluginBundle.features.map((f) => f.id).toList();
+      expect(ids, ['grades', 'gpa_calculator']);
+      final gpa = pluginBundle.features.firstWhere(
+        (f) => f.id == GpaCalculatorPlugin.pluginId,
+      );
+      expect(
+        gpa.tools(PluginRegistry.I).map((t) => t.title),
+        contains('绩点计算器'),
+        reason: '要出现在工具宫格里，插件管理页才会列出这张卡片',
+      );
+    });
+
+    testWidgets('不带参数打开时自己拉「全部学期」成绩（不再只算当前筛选的学期）', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      AppState.I.demo = true;
+      addTearDown(() => AppState.I.demo = false);
+      tester.view.physicalSize = const Size(1080, 2600);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const MaterialApp(home: GpaCalculatorPage()));
+      await tester.pumpAndSettle();
+
+      // 演示数据：2026-2027 与 2025-2026 两个学年共 9 门
+      expect(find.text('课程（9 门，勾选即参与计算）'), findsOneWidget);
+      expect(find.textContaining('2026-2027学年'), findsWidgets);
+      expect(find.textContaining('2025-2026学年'), findsWidgets);
+      // 2026 学年 15.5 学分 + 2025 学年 8 学分
+      expect(find.text('已选 9 门 · 23.5 学分'), findsOneWidget);
     });
   });
 }

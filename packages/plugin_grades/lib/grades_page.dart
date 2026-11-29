@@ -172,11 +172,15 @@ class _GradesPageState extends State<GradesPage> {
     await _load();
   }
 
-  /// 打开绩点计算器：把当前成绩列表带过去（同一次筛选的课才可比）。
+  /// 打开绩点计算器。
+  ///
+  /// **不再把当前筛选的那一批传过去**：以前在成绩页切到某个学期再打开，
+  /// 计算器里只剩这一个学期的课（用户反馈「绩点计算器获取的成绩不完整」）。
+  /// 现在它自己拉全部学期，与成绩页的筛选无关。
   void _openGpaCalculator() {
     Navigator.of(
       context,
-    ).push(MaterialPageRoute(builder: (_) => GpaCalculatorPage(grades: _all)));
+    ).push(MaterialPageRoute(builder: (_) => const GpaCalculatorPage()));
   }
 
   @override

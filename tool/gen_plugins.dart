@@ -400,16 +400,17 @@ String _renderFolders(List<_Plugin> plugins, List<_PluginMeta> metas) {
             },
           },
       ],
-      'dependencies': [
+      // 一个文件夹多个部件时取并集：两个部件都依赖 network 时不能列两遍。
+      'dependencies': {
         for (final m in parts)
           for (final d in m.hard)
             if (!parts.any((x) => x.id == d)) d,
-      ],
-      'optionalDependencies': [
+      }.toList(),
+      'optionalDependencies': {
         for (final m in parts)
           for (final d in m.soft)
             if (!parts.any((x) => x.id == d)) d,
-      ],
+      }.toList(),
     });
   }
   return const JsonEncoder.withIndent('  ').convert({
