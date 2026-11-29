@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.2-dev.2',
+    date: '2026-11-29',
+    notes: [
+      '绩点计算器改成独立插件：工具页有单独一张卡片，插件管理里能单独启停',
+      '修：在成绩单页切到某个学期后再打开绩点计算器，只看得到那一个学期的课；现在它自己拉全部学期成绩',
+      '绩点计算器下拉刷新时保留已勾的课，新出现的课自动补勾',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.2-dev.1',
     date: '2026-11-29',
     notes: [
