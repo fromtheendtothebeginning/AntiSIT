@@ -79,6 +79,47 @@ Widget Function() hostShellBuilder = () => const SizedBox.shrink();
 
 宿主在 `main()` 里赋值（`lib/main.dart`）。
 
+## 文案与可调参数：随包走
+
+插件的**界面文案**与**可调参数**都放在插件自己的文件夹里，代码里只写 key / 名字：
+
+```
+packages/plugin_timetable/
+  assets/
+    i18n/zh.json      ← 全部界面文案（分层 JSON：{"form": {"save": "保存"}} → key form.save）
+    config.json       ← 可调参数（格子高度、学期周数上限、默认提醒时刻…）
+  lib/
+    timetable_text.dart    ← tts('form.save') / tts('week.count', [week])
+    timetable_config.dart  ← 按名字取数值（缺项退回代码里的默认值）
+```
+
+两条基础设施在契约层（所有插件都能直接用）：
+
+| | 干什么 | 用法 |
+|---|---|---|
+| `PluginI18n` | 读 `packages/<包>/assets/i18n/<语言>.json`，按 key 取文案 | `PluginI18n.load('plugin_x')` 一次，之后 `PluginI18n.t('plugin_x', 'form.save')` |
+| `PluginConfig` | 读 `packages/<包>/assets/config.json`，按 key 取有类型的值 | `PluginConfig.intOf('plugin_x', 'limit', 20)` |
+
+**三个必须知道的约定**：
+
+1. **缺 key 返回 key 本身**，不抛异常：界面上会露出一个可疑的 `form.save`，一眼就能看出漏了；不会白屏。
+2. **读不到配置就用代码里的默认值**：配置坏了顶多重置成默认排版，页面照样能起。
+3. **每个包必须在 `pubspec.yaml` 里声明自己那份 assets**（`assets/i18n/` 与 `assets/config.json`），
+   否则运行时 `rootBundle` 读不到，全靠上面的「返回 key」兜底——那就等于没搬。
+
+`test/flutter_test_config.dart` 会在每个测试文件跑之前，把所有包的 `assets/i18n/zh.json` 与
+`assets/config.json` 装进测试环境，所以**测试里照旧断言中文原文**，不用改测试写法。
+`test/plugin_i18n_audit_test.dart` 会检查「代码里用到的 key 在 json 里都有」和「有文案表的包都声明了资产」。
+
+**什么该搬、什么不该搬**：
+
+| 该搬 | 不该搬 |
+|---|---|
+| `Text('保存')`、tooltip、dialog 正文、SnackBar、表单 label / hint | 注释、`debugPrint` 日志、`assert` 消息（开发者看的） |
+| 时长、上限、条数、轮询间隔、默认值这类**以后还会调**的数字 | `fontSize` / `padding` 这类纯排版值（跟着设计走，进配置只会更难找） |
+| 给用户看的错误提示 | 服务端返回的**原文**用于比对时（如学校给的「已报名」「未标注」） |
+| 长文案（条款、帮助正文），整段一个 json 值、`\n` 原样保留 | 插件的 `name`：清单里的稳定标识，改它会牵动插件管理页与生成器 |
+
 ## 依赖关系
 
 硬依赖 = 启停联动（启用我时一起启用；停用被依赖者会连带停用我，关系图画实线）；
