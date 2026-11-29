@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.2-dev.3',
+    date: '2026-11-29',
+    notes: [
+      '绩点计算器改为依附成绩单：工具页不再有单独卡片，入口只在成绩单页右上角，成绩单停用它会一起停用',
+      '点成绩单上任意一门课，可以看平时 / 期中 / 期末各自占多少、各得多少（直连与服务器模式都支持）',
+      '修：宿主的文案表读错了路径，装机后「我的」页、底栏与更新日志弹窗会显示成 profile.title 这样的 key',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.2-dev.2',
     date: '2026-11-29',
     notes: [
