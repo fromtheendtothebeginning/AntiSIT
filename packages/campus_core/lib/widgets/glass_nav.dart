@@ -15,6 +15,9 @@ class GlassNavBarItem {
 }
 
 /// 液态玻璃底栏：thumb 可拖拽、带动量回弹；页面横滑时由外壳通过 [dragPosition] 驱动同一位置。
+///
+/// 配色全部来自 [NavSkin]（面 / 滑块 / 描边 / 字色各一份）：底栏压在整页内容上，
+/// 深色模式下页面底是深蓝，不能沿用卡片那套「白半透明面 + 灰字」的令牌。
 class GlassNavBar extends StatefulWidget {
   const GlassNavBar({
     super.key,
@@ -102,55 +105,55 @@ class _GlassNavBarState extends State<GlassNavBar>
   @override
   Widget build(BuildContext context) {
     final n = widget.items.length;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-        child: Container(
-          height: 66,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            // 投影留在玻璃外面：里面那层交给 ClipRRect 裁圆，裁完就画不出外投影。
-            boxShadow: [
-              BoxShadow(
-                color: SemColors.shadow,
-                offset: const Offset(0, 8),
-                blurRadius: 24,
+    return ValueListenableBuilder<GlassPalette>(
+      // 配色不是 const：换主题 / 切深浅色时必须重建（以前写死 SemColors 的取值，
+      // 页面重建时会被跳过，深浅色切换后底栏还停在旧色）。
+      valueListenable: SemColors.palette,
+      builder: (context, palette, _) {
+        final skin = palette.nav;
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+            child: Container(
+              height: 66,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                // 投影留在玻璃外面：里面那层交给 ClipRRect 裁圆，裁完就画不出外投影。
+                boxShadow: [
+                  BoxShadow(
+                    color: SemColors.shadow,
+                    offset: const Offset(0, 8),
+                    blurRadius: 24,
+                  ),
+                ],
               ),
-            ],
+              // 不做实时模糊（issue #20）：BackdropFilter 每帧都要把底栏下面那块内容
+              // 离屏重采样，页面横滑 / 转场时跟着动就是掉帧主因。玻璃面本身已足够遮住
+              // 穿过去的内容，观感几乎无差别，但少了整帧的一次 saveLayer。
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: _face(skin, n),
+              ),
+            ),
           ),
-          // 不做实时模糊（issue #20）：BackdropFilter 每帧都要把底栏下面那块内容
-          // 离屏重采样，页面横滑 / 转场时跟着动就是掉帧主因。玻璃面本身已足够遮住
-          // 穿过去的内容，观感几乎无差别，但少了整帧的一次 saveLayer。
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(22),
-            child: _face(n),
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  /// 玻璃面：底栏比卡片更实一档（navPill 是同一套色板里为「压在内容上也读得清」
-  /// 准备的那一档：浅色 78% 白、深色 28% 白），顶部再叠一点白做出玻璃的高光带。
-  /// 底栏下面常常是课表格子、卡片边缘，透光度跟 card 走的话文字会糊。
-  Widget _face(int n) => Container(
+  /// 玻璃面：面 / 滑块 / 描边 / 字色都取 [NavSkin]，深浅两档各自配好，不在代码里硬编码高光。
+  Widget _face(NavSkin skin, int n) => Container(
     padding: const EdgeInsets.all(4),
     decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(22),
       gradient: LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [
-          Color.alphaBlend(
-            Colors.white.withValues(alpha: 0.16),
-            SemColors.navSolid,
-          ),
-          SemColors.navSolid,
-        ],
+        colors: [skin.faceTop, skin.face],
         stops: const [0, 0.5],
       ),
-      border: Border.all(color: SemColors.border),
+      border: Border.all(color: skin.border),
     ),
     child: LayoutBuilder(
       builder: (context, cons) {
@@ -179,15 +182,9 @@ class _GlassNavBarState extends State<GlassNavBar>
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [
-                          Color.alphaBlend(
-                            Colors.white.withValues(alpha: 0.25),
-                            SemColors.thumb,
-                          ),
-                          SemColors.thumb,
-                        ],
+                        colors: [skin.thumbTop, skin.thumb],
                       ),
-                      border: Border.all(color: SemColors.borderStrong),
+                      border: Border.all(color: skin.thumbBorder),
                       boxShadow: [
                         BoxShadow(
                           color: SemColors.shadow,
@@ -240,8 +237,8 @@ class _GlassNavBarState extends State<GlassNavBar>
                                 widget.items[i].icon,
                                 size: 22,
                                 color: i == visual
-                                    ? SemColors.accent
-                                    : SemColors.textMuted,
+                                    ? skin.inkActive
+                                    : skin.inkIdle,
                               ),
                               const SizedBox(height: 2),
                               Text(
@@ -253,8 +250,8 @@ class _GlassNavBarState extends State<GlassNavBar>
                                       ? FontWeight.w600
                                       : FontWeight.w500,
                                   color: i == visual
-                                      ? SemColors.accent
-                                      : SemColors.textMuted,
+                                      ? skin.inkActive
+                                      : skin.inkIdle,
                                 ),
                               ),
                             ],

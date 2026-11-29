@@ -75,8 +75,8 @@ void main() {
     await tester.pump();
     final third = tester.widget<Icon>(find.byIcon(Icons.build_outlined));
     final first = tester.widget<Icon>(find.byIcon(Icons.home_outlined));
-    expect(third.color, SemColors.accent, reason: '最近的格子高亮');
-    expect(first.color, SemColors.textMuted, reason: '离开的格子恢复普通色');
+    expect(third.color, SemColors.nav.inkActive, reason: '最近的格子用底栏选中色');
+    expect(first.color, SemColors.nav.inkIdle, reason: '离开的格子恢复底栏未选中色');
 
     dragPos.value = null; // 松手：落点由外壳决定，底栏只负责滑过去
     await tester.pumpAndSettle();

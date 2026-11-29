@@ -1,6 +1,54 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+/// 底部主导航栏的成分配色。
+///
+/// 以前的底栏直接复用 `navSolid` / `thumb` / `border` / `textMuted`，还硬编码了
+/// `Colors.white.withValues(alpha: 0.16 / 0.25)` 两档高光。那套令牌是给「玻璃卡面」
+/// 设计的（深色下就是一层半透明白），压到导航栏上会变成浅灰底 + 浅灰字，
+/// 深色模式里前后景对比只剩 1~2:1，字基本读不出来。
+///
+/// 导航栏单独一套「面 / 滑块 / 描边 / 字色」：深浅两档各按自己的底配，
+/// 面上任意位置（含顶部高光与选中滑块）与字色的对比度都不低于 4.5:1。
+class NavSkin {
+  const NavSkin({
+    required this.face,
+    required this.faceTop,
+    required this.thumb,
+    required this.thumbTop,
+    required this.border,
+    required this.thumbBorder,
+    required this.inkActive,
+    required this.inkIdle,
+  });
+
+  final Color face; // 面底（压在页面内容上的那层）。
+  final Color faceTop; // 面上沿高光（只铺上半段）。
+  final Color thumb; // 选中滑块底。
+  final Color thumbTop; // 滑块上沿高光。
+  final Color border; // 面描边。
+  final Color thumbBorder; // 滑块描边。
+  final Color inkActive; // 选中项的图标 / 文字。
+  final Color inkIdle; // 未选中项的图标 / 文字。
+
+  /// 两档之间按 [t] 插值（「外观」滑块拖动时的实时预览用）。
+  static NavSkin lerp(NavSkin a, NavSkin b, double t) {
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    Color m(Color x, Color y) => Color.lerp(x, y, t)!;
+    return NavSkin(
+      face: m(a.face, b.face),
+      faceTop: m(a.faceTop, b.faceTop),
+      thumb: m(a.thumb, b.thumb),
+      thumbTop: m(a.thumbTop, b.thumbTop),
+      border: m(a.border, b.border),
+      thumbBorder: m(a.thumbBorder, b.thumbBorder),
+      inkActive: m(a.inkActive, b.inkActive),
+      inkIdle: m(a.inkIdle, b.inkIdle),
+    );
+  }
+}
+
 /// 液态玻璃色板：浅色 = 晨光玻璃（#E3E9F2 底 + 白 55% 玻璃面），深色 = 夜景色（#0B1322 底 + 白 8% 玻璃面）。
 /// 强调双色分工：钢蓝（链接 / 激活）+ 香槟金（主 CTA / 关键数字 / 警告语义）。
 class GlassPalette {
@@ -11,6 +59,7 @@ class GlassPalette {
     required this.cardElevated,
     required this.navPill,
     required this.navSolid,
+    required this.nav,
     required this.menuBg,
     required this.border,
     required this.borderStrong,
@@ -39,6 +88,7 @@ class GlassPalette {
   final Color cardElevated; // 次级玻璃面（嵌套控件底）。
   final Color navPill; // 周切换 / 日切换那类小胶囊条的底色。
   final Color navSolid; // 底部主导航栏底色：比 navPill 再实一档，压在课表格子上也不糊。
+  final NavSkin nav; // 底部主导航栏成分配色（面 / 滑块 / 描边 / 字色）。
   final Color menuBg; // 弹窗 / 菜单近实底。
   final Color border; // 玻璃描边。
   final Color borderStrong; // 输入框 / 独立控件描边。
@@ -67,6 +117,16 @@ class GlassPalette {
     cardElevated: Color(0x66FFFFFF), // 白 40%
     navPill: Color(0xC7FFFFFF), // 白 78%（周切换胶囊条）
     navSolid: Color(0xF0FFFFFF), // 白 94%（底部主导航栏：压在课格子上文字也清晰）
+    nav: NavSkin(
+      face: Color(0xF0FFFFFF), // 白 94%
+      faceTop: Color(0xF2FFFFFF), // 顶部再亮一档
+      thumb: Color(0xD9FFFFFF), // 白 85%
+      thumbTop: Color(0xE3FFFFFF),
+      border: Color(0xB3FFFFFF), // 白 70%
+      thumbBorder: Color(0x4216233A), // 淡墨线：白滑块压在白面上靠它分界
+      inkActive: Color(0xFF3E639B), // 与 accent 一致
+      inkIdle: Color(0xAD16233A), // ink 68%，浅底上也够 4.5:1
+    ),
     menuBg: Color(0xF7FFFFFF), // 白 97%
     border: Color(0xB3FFFFFF), // 白 70%
     borderStrong: Color(0xF2FFFFFF), // 白 95%
@@ -96,6 +156,19 @@ class GlassPalette {
     cardElevated: Color(0x0FFFFFFF), // 白 6%
     navPill: Color(0x47FFFFFF), // 白 28%（周切换胶囊条）
     navSolid: Color(0x85FFFFFF), // 白 52%（底部主导航栏：深色下也压得住课格子）
+    // ⚠️ 底栏不能用上面那套「白面积半透明」令牌：深色页面底本身就是深蓝，
+    // 再铺一层白半透明的面 + 灰字，字与面的对比只剩 1.0~2.5:1，白字读不成。
+    // 这里换成「深色面 + 亮字」：面是墨底 94% + 顶部高光，选中项用提亮的冷蓝，未选中用白 72%。
+    nav: NavSkin(
+      face: Color(0xF00B1322), // 墨底 94%
+      faceTop: Color(0xFF252C39), // 顶部高光（已合成，是不透明色）
+      thumb: Color(0x1AFFFFFF), // 白 10%
+      thumbTop: Color(0x33FFFFFF), // 白 20%
+      border: Color(0x26FFFFFF), // 白 15%
+      thumbBorder: Color(0x4DFFFFFF), // 白 30%
+      inkActive: Color(0xFFC6DAF2), // 提亮的钢蓝：比 accent 亮两档，压在滑块上也 ≥4.5:1
+      inkIdle: Color(0xB8FFFFFF), // 白 72%
+    ),
     menuBg: Color(0xF5111A2B), // #111A2B 96%
     border: Color(0x26FFFFFF), // 白 15%
     borderStrong: Color(0x52FFFFFF), // 白 32%
@@ -131,6 +204,7 @@ class GlassPalette {
       cardElevated: mix(a.cardElevated, b.cardElevated),
       navPill: mix(a.navPill, b.navPill),
       navSolid: mix(a.navSolid, b.navSolid),
+      nav: NavSkin.lerp(a.nav, b.nav, t),
       menuBg: mix(a.menuBg, b.menuBg),
       border: mix(a.border, b.border),
       borderStrong: mix(a.borderStrong, b.borderStrong),
@@ -174,6 +248,19 @@ class GlassPalette {
       cardElevated: isDark ? soft(Colors.white, 0.06) : soft(ink, 0.03),
       navPill: surface,
       navSolid: surface,
+      // 非玻璃主题的面是实底，导航栏就在同色面上做「滑块 + 描边」，不再叠半透明层。
+      nav: NavSkin(
+        face: surface,
+        faceTop: isDark
+            ? Color.alphaBlend(soft(Colors.white, 0.10), surface)
+            : surface,
+        thumb: isDark ? soft(Colors.white, 0.10) : soft(ink, 0.04),
+        thumbTop: isDark ? soft(Colors.white, 0.16) : soft(ink, 0.02),
+        border: isDark ? soft(Colors.white, 0.15) : soft(ink, 0.10),
+        thumbBorder: isDark ? soft(Colors.white, 0.30) : soft(ink, 0.18),
+        inkActive: accent,
+        inkIdle: soft(text, isDark ? 0.78 : 0.68),
+      ),
       menuBg: surface,
       border: isDark ? soft(Colors.white, 0.12) : soft(ink, 0.12),
       borderStrong: isDark ? soft(Colors.white, 0.26) : soft(ink, 0.26),
@@ -258,6 +345,7 @@ class SemColors {
   static Color get cardElevated => p.cardElevated;
   static Color get navPill => p.navPill;
   static Color get navSolid => p.navSolid;
+  static NavSkin get nav => p.nav;
   static Color get menuBg => p.menuBg;
   static Color get borderStrong => p.borderStrong;
   static Color get inputFill => p.inputFill;
