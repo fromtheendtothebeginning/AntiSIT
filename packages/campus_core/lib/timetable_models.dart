@@ -1,4 +1,5 @@
 import 'json_num.dart';
+import 'timetable_segments.dart';
 
 /// 一门课的学期内排课（JSON 字段名与网站 store 一致，便于云同步互通）。
 class TtCourse {
@@ -61,10 +62,12 @@ class TtCourse {
   };
 }
 
-/// 一条日程（考试 / 自定义事项）：单次，或每周 / 每两周 / 每月重复。
+/// 一条日程（考试 / 自定义事项）：单次，或按若干段重复（见 [TtEventSegment]）。
 ///
 /// 老数据靠「[date] 为空 = 每周重复」区分单次与重复；现在显式写成 [repeat]，
 /// 缺字段的老数据在 [TtEvent.fromJson] 里按同一规则换算，升级后课表不会变形。
+/// 「每周一周二」「单周周一 + 双周周二」这类自定义重复才写 [segments]；
+/// 不写就仍按 repeat + day + 起止日期 + 自身时刻这一档来，老数据零改动。
 class TtEvent {
   TtEvent({
     required this.id,
@@ -80,13 +83,18 @@ class TtEvent {
     String? repeat,
     this.repeatStart = '',
     this.repeatEnd = '',
-  }) : repeat = _normRepeat(repeat, date);
+    List<TtEventSegment> segments = const [],
+  }) : repeat = segments.isEmpty ? _normRepeat(repeat, date) : repeatCustom,
+       segments = List<TtEventSegment>.unmodifiable(segments);
 
   /// 重复类型取值。
   static const String repeatNone = 'none';
   static const String repeatWeekly = 'weekly';
   static const String repeatBiweekly = 'biweekly';
   static const String repeatMonthly = 'monthly';
+
+  /// 自定义重复（由 [segments] 描述）：每周几、单双周、各段自己的时段与日期范围。
+  static const String repeatCustom = 'custom';
 
   String id;
   String name;
@@ -113,14 +121,43 @@ class TtEvent {
   /// 循环结束日期（YYYY-MM-DD）；空 = 学期末，由调用方按日期范围判断。
   String repeatEnd;
 
-  /// 是否重复日程（每周 / 每两周 / 每月）。
+  /// 自定义重复的每一段（空 = 不是自定义重复，走 repeat 那一档）。
+  ///
+  /// 段与段之间是并集：一天里可以命中多段（单周周一 + 单周周二都选中时），
+  /// 只要有一段命中，这条日程这一天就算发生；时刻取命中的那一段自己的。
+  final List<TtEventSegment> segments;
+
+  /// 是否重复日程（每周 / 每两周 / 每月 / 自定义）。
   bool get isRepeating => repeat.isNotEmpty && repeat != repeatNone;
+
+  /// 是否是「自定义重复」（由 [segments] 描述的那种）。
+  bool get isCustomRepeat => repeat == repeatCustom && segments.isNotEmpty;
+
+  /// 这条日程该按哪几段展开：自定义重复用自己的段，老式重复现推一段，
+  /// 单次返回空列表（单次不走段逻辑）。
+  List<TtEventSegment> get effectiveSegments {
+    if (segments.isNotEmpty) return segments;
+    if (!isRepeating) return const [];
+    return [
+      TtEventSegment(
+        weekdays: [day],
+        start: start,
+        end: end,
+        parity: repeat == repeatBiweekly
+            ? TtEventSegment.parityEven
+            : TtEventSegment.parityAll,
+        from: repeatStart,
+        to: repeatEnd,
+      ),
+    ];
+  }
 
   /// 重复类型的短名：单次 / 每周 / 每两周 / 每月。
   String get repeatLabel => switch (repeat) {
     repeatWeekly => '每周',
     repeatBiweekly => '每两周',
     repeatMonthly => '每月',
+    repeatCustom => segments.length <= 1 ? '重复' : '分段重复',
     _ => '单次',
   };
 
@@ -129,7 +166,8 @@ class TtEvent {
   /// 单次日程与老格式一致；重复日程额外带上重复类型与星期，免得两条不同的
   /// 每周日程（同名字同时刻）被误判成重复。
   String get dedupeKey => isRepeating
-      ? '$repeat|$day|$repeatStart|$repeatEnd|$name|$start|$end'
+      ? '$repeat|$day|$repeatStart|$repeatEnd|$name|$start|$end|'
+            '${segments.map((x) => x.label).join('+')}'
       : '$date|$name|$start|$end';
 
   /// 归一重复类型：空串（老数据）或未知值按老规则推断——日期为空算每周，否则单次。
@@ -138,7 +176,8 @@ class TtEvent {
     if (s == repeatNone ||
         s == repeatWeekly ||
         s == repeatBiweekly ||
-        s == repeatMonthly) {
+        s == repeatMonthly ||
+        s == repeatCustom) {
       return s;
     }
     return date.isEmpty ? repeatWeekly : repeatNone;
@@ -158,6 +197,10 @@ class TtEvent {
     repeat: '${j['repeat'] ?? ''}',
     repeatStart: '${j['repeatStart'] ?? ''}',
     repeatEnd: '${j['repeatEnd'] ?? ''}',
+    segments: ((j['segments'] as List?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(TtEventSegment.fromJson)
+        .toList(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -174,6 +217,8 @@ class TtEvent {
     'repeat': repeat,
     'repeatStart': repeatStart,
     'repeatEnd': repeatEnd,
+    if (segments.isNotEmpty)
+      'segments': segments.map((x) => x.toJson()).toList(),
   };
 
   /// 这条日程在 [date] 这一天是否发生（只判日期，不看时刻）。
@@ -212,6 +257,21 @@ class TtEvent {
     }
     // 调休放假（这一列没有课）：当天的日程也跟着这一列走，不显示。
     if (requireWeekday && weekday == null) return false;
+    final wd = weekday ?? (at.weekday - 1);
+    // 自定义重复：逐段判（段与段是并集）。
+    if (isCustomRepeat) {
+      final semester0 = DateTime(
+        semesterStart.year,
+        semesterStart.month,
+        semesterStart.day,
+      );
+      for (final seg in segments) {
+        if (!_segmentCovers(seg, at, semester0: semester0)) continue;
+        final from = _isoDate(seg.from) ?? semester0;
+        if (_segmentMatches(seg, at, from: from, wd: wd)) return true;
+      }
+      return false;
+    }
     final from = _isoDate(repeatStart);
     final to = _isoDate(repeatEnd);
     if (from != null && at.isBefore(from)) return false;
@@ -219,13 +279,69 @@ class TtEvent {
     final anchor =
         from ??
         DateTime(semesterStart.year, semesterStart.month, semesterStart.day);
-    final wd = weekday ?? (at.weekday - 1);
     return switch (repeat) {
       repeatWeekly => wd == day,
       repeatBiweekly => wd == day && _weekIndex(at, anchor).isEven,
       repeatMonthly => _isMonthDay(at, anchor),
       _ => false,
     };
+  }
+
+  /// 自定义重复里，[at] 这一天是否命中 [seg]：日期范围 + 星期 + 单双周。
+  static bool _segmentMatches(
+    TtEventSegment seg,
+    DateTime at, {
+    required DateTime from,
+    required int wd,
+  }) {
+    if (!seg.weekdays.contains(wd)) return false;
+    if (seg.parity == TtEventSegment.parityAll) return true;
+    // 第 1 周是「单周」：_weekIndex 从锚点所在那周算起，0 是单周、1 是双周。
+    final odd = _weekIndex(at, from).isEven;
+    return seg.parity == TtEventSegment.parityEven ? !odd : odd;
+  }
+
+  /// [seg] 的日期范围（from/to 为空的端点不设限）。
+  static bool _segmentCovers(
+    TtEventSegment seg,
+    DateTime at, {
+    required DateTime semester0,
+  }) {
+    final from = _isoDate(seg.from);
+    final to = _isoDate(seg.to);
+    if (from != null && at.isBefore(from)) return false;
+    if (to != null && at.isAfter(to)) return false;
+    return true;
+  }
+
+  /// 这一天这条日程的起止时刻（HH:mm）：自定义重复取命中的那一段，
+  /// 其余按自身 start / end。没写时刻返回空串。
+  (String, String) timeOn(DateTime date, {required DateTime semesterStart}) {
+    final seg = segmentOn(date, semesterStart: semesterStart);
+    if (seg == null) return (start, end);
+    return (seg.start, seg.end);
+  }
+
+  /// 按月重复那档不算段（每月几号看锚点日期），其余都走段。
+  /// 单次不算重复，段的语义只在重复日程上有意义。
+  bool get usesSegments => isRepeating && repeat != repeatMonthly;
+
+  /// [date] 这一天命中的段（没命中返回 null）：网格 / 日视图 / 详情据此取当天时刻。
+  TtEventSegment? segmentOn(DateTime date, {required DateTime semesterStart}) {
+    if (!isCustomRepeat) return null;
+    final at = DateTime(date.year, date.month, date.day);
+    if (at.year <= 1970) return null;
+    final semester0 = DateTime(
+      semesterStart.year,
+      semesterStart.month,
+      semesterStart.day,
+    );
+    for (final seg in segments) {
+      if (!_segmentCovers(seg, at, semester0: semester0)) continue;
+      final from = _isoDate(seg.from) ?? semester0;
+      if (_segmentMatches(seg, at, from: from, wd: at.weekday - 1)) return seg;
+    }
+    return null;
   }
 
   /// [from] 起（含）[limitDays] 天内最近的一次发生；没有返回 null。

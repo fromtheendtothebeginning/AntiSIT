@@ -464,8 +464,11 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
 
   String _eventSubtitle(TtEvent e) {
     final wd = '周${'一二三四五六日'[e.day.clamp(0, 6)]}';
+    // 自定义重复每段各有星期 / 时段，逐段列出来才说得清。
     final when = !e.isRepeating
         ? '${e.date} $wd'
+        : e.isCustomRepeat
+        ? e.segments.map((s) => '${s.label}（${s.rangeLabel}）').join('；')
         : [
             '${e.repeatLabel}$wd',
             if (e.repeatStart.isNotEmpty || e.repeatEnd.isNotEmpty)
@@ -473,7 +476,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
           ].join(' · ');
     return [
       when,
-      if (e.start.isNotEmpty) '${e.start}-${e.end}',
+      if (!e.isCustomRepeat && e.start.isNotEmpty) '${e.start}-${e.end}',
       if (e.place.isNotEmpty) e.place,
       if (e.kind == 'exam') '考试',
     ].join(' · ');

@@ -58,6 +58,8 @@ export 'plugins/scan_capability.dart';
 export 'plugins/webview_capability.dart';
 export 'score_targets.dart';
 export 'timetable_ics.dart';
+export 'timetable_models.dart';
+export 'timetable_segments.dart';
 export 'timetable_store.dart';
 export 'tool_page_cache.dart';
 export 'widgets/balance_chart.dart';

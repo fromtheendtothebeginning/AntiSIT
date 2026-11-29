@@ -13,11 +13,9 @@ Widget buildTodayCard({
   required List<TtCourse> allCourses,
   required VoidCallback onOpenSemesterSettings,
 
-  /// 页面级日程筛选后的清单（null = 全部）；被筛掉的不会出现在「今天」卡上。
-  List<TtEvent>? shownEvents,
   ValueChanged<TtEvent>? onEventTap,
 }) {
-  final shown = shownEvents ?? tt.events;
+  final shown = tt.events;
   final now = DateTime.now();
   final tw = todayWeek;
   final noStart = tt.startDate.isEmpty;
@@ -109,7 +107,7 @@ Widget buildTodayCard({
           ),
           if (!noStart && tw != null && todayEvents.isNotEmpty) ...[
             const SizedBox(height: 8),
-            _todayEventRow(todayEvents, now, onEventTap),
+            _todayEventRow(tt, todayEvents, now, onEventTap),
           ],
           if (!noStart && tw != null && next != null) ...[
             const SizedBox(height: 8),
@@ -130,49 +128,62 @@ String _todayISO(SemesterTt tt, int? todayWeek) {
 
 /// 今天还有的日程（考试 / 自定义事项）：一列小胶囊，按开始时刻排序，已结束的压暗。
 Widget _todayEventRow(
+  SemesterTt tt,
   List<TtEvent> events,
   DateTime now,
   ValueChanged<TtEvent>? onEventTap,
 ) {
+  final colISO = TimetableStore.iso(now);
   return SingleChildScrollView(
     scrollDirection: Axis.horizontal,
     child: Row(
       children: [
         for (final e in events) ...[
-          Opacity(
-            opacity:
-                eventIsPast(e, TimetableStore.iso(now)) &&
-                    AppState.I.dimCompleted
-                ? 0.55
-                : 1,
-            child: GestureDetector(
-              onTap: onEventTap == null ? null : () => onEventTap(e),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: e.kind == 'exam'
-                      ? SemColors.dangerSoft
-                      : SemColors.accentSoft,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color:
-                        (e.kind == 'exam' ? SemColors.danger : SemColors.accent)
-                            .withValues(alpha: 0.3),
+          Builder(
+            builder: (context) {
+              // 自定义重复当天命中的那一段决定这次几点到几点。
+              final (st, et) = eventTimesOn(tt, e, now);
+              return Opacity(
+                opacity:
+                    eventIsPastOn(e, colISO, start: st, end: et) &&
+                        AppState.I.dimCompleted
+                    ? 0.55
+                    : 1,
+                child: GestureDetector(
+                  onTap: onEventTap == null ? null : () => onEventTap(e),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: e.kind == 'exam'
+                          ? SemColors.dangerSoft
+                          : SemColors.accentSoft,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color:
+                            (e.kind == 'exam'
+                                    ? SemColors.danger
+                                    : SemColors.accent)
+                                .withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Text(
+                      st.isEmpty ? e.name : '$st ${e.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: e.kind == 'exam'
+                            ? SemColors.danger
+                            : SemColors.accent,
+                      ),
+                    ),
                   ),
                 ),
-                child: Text(
-                  e.start.isEmpty ? e.name : '${e.start} ${e.name}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: e.kind == 'exam'
-                        ? SemColors.danger
-                        : SemColors.accent,
-                  ),
-                ),
-              ),
-            ),
+              );
+            },
           ),
           const SizedBox(width: 8),
         ],
@@ -278,15 +289,9 @@ Widget _nextClassRow(TtCourse c, DateTime now, SemesterTt tt, int todayWeek) {
 
 /// 近期考试 / 日程提醒条：全局信息，不随左右切周变化；没有日程时不占位。
 ///
-/// 「近期」按下一次发生的日期算：每周 / 每两周 / 每月重复的日程也各有下一次，
-/// 被筛掉的日程不进这条（[events] 就是页面级筛选后的清单）。
-Widget buildExamStrip({
-  required SemesterTt tt,
-
-  /// 页面级日程筛选后的清单（null = 全部）。
-  List<TtEvent>? shownEvents,
-}) {
-  final shown = shownEvents ?? tt.events;
+/// 「近期」按下一次发生的日期算：每周 / 每两周 / 每月 / 自定义重复都各有下一次。
+Widget buildExamStrip({required SemesterTt tt}) {
+  final shown = tt.events;
   final now = DateTime.now();
   final day0 = DateTime(now.year, now.month, now.day);
   final upcoming = <(TtEvent, int)>[];
@@ -381,9 +386,6 @@ Widget buildDayBody({
   required int? todayWeek,
   required void Function(TtCourse course, int week) onCourseTap,
   required ValueChanged<TtEvent> onEventTap,
-
-  /// 页面级日程筛选（null = 全放行）。
-  bool Function(TtEvent)? eventFilter,
 }) {
   final colISO = columnISO(tt, week, day);
   final adj = columnAdjust(tt, week, day);
@@ -398,14 +400,12 @@ Widget buildDayBody({
                   .toList())
         ..sort((a, b) => a.slotStart.compareTo(b.slotStart));
   final dayEvents =
-      tt.events
-          .where(
-            (e) =>
-                (eventFilter?.call(e) ?? true) &&
-                eventOccursInColumn(tt, e, week, day),
-          )
-          .toList()
-        ..sort((a, b) => hm(a.start).compareTo(hm(b.start)));
+      tt.events.where((e) => eventOccursInColumn(tt, e, week, day)).toList()
+        ..sort(
+          (a, b) => hm(
+            eventTimesInColumn(tt, a, week, day).$1,
+          ).compareTo(hm(eventTimesInColumn(tt, b, week, day).$1)),
+        );
 
   final isToday = todayWeek == week && day == DateTime.now().weekday - 1;
   final dateText = colISO.isEmpty
@@ -419,7 +419,18 @@ Widget buildDayBody({
         _dayCourseCard(c, week, colISO, onCourseTap),
       ),
     for (final e in dayEvents)
-      (hm(e.start) < 0 ? 0 : hm(e.start), _dayEventCard(e, colISO, onEventTap)),
+      (
+        hm(eventTimesInColumn(tt, e, week, day).$1) < 0
+            ? 0
+            : hm(eventTimesInColumn(tt, e, week, day).$1),
+        _dayEventCard(
+          e,
+          colISO,
+          onEventTap,
+          startText: eventTimesInColumn(tt, e, week, day).$1,
+          endText: eventTimesInColumn(tt, e, week, day).$2,
+        ),
+      ),
   ]..sort((a, b) => a.$1.compareTo(b.$1));
 
   return Padding(
@@ -576,10 +587,15 @@ Widget _dayCourseCard(
 Widget _dayEventCard(
   TtEvent e,
   String colISO,
-  ValueChanged<TtEvent> onEventTap,
-) {
+  ValueChanged<TtEvent> onEventTap, {
+  String? startText,
+  String? endText,
+}) {
   final isExam = e.kind == 'exam';
-  final past = eventIsPast(e, colISO) && AppState.I.dimCompleted;
+  final st = startText ?? e.start;
+  final et = endText ?? e.end;
+  final past =
+      eventIsPastOn(e, colISO, start: st, end: et) && AppState.I.dimCompleted;
   return Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Opacity(
@@ -599,16 +615,16 @@ Widget _dayEventCard(
               child: Column(
                 children: [
                   Text(
-                    e.start.isEmpty ? '—' : e.start,
+                    st.isEmpty ? '—' : st,
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                       color: isExam ? SemColors.danger : SemColors.accent,
                     ),
                   ),
-                  if (e.end.isNotEmpty)
+                  if (et.isNotEmpty)
                     Text(
-                      e.end,
+                      et,
                       style: TextStyle(
                         fontSize: 10,
                         color: SemColors.textSecondary,

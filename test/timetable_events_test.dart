@@ -193,116 +193,204 @@ void main() {
     });
   });
 
-  group('筛选条件（EventFilter）', () {
-    final tt = SemesterTt(
-      startDate: '2026-03-02',
-      weekCount: 16,
-      events: [
-        TtEvent(
-          id: 'once',
-          name: '期中考试',
-          date: '2026-03-12',
-          day: 3,
-          start: '10:00',
-          end: '11:30',
-          repeat: TtEvent.repeatNone,
-        ),
-        TtEvent(
-          id: 'weekly',
-          name: '组会',
-          date: '',
-          day: 4,
-          start: '16:00',
-          end: '17:00',
-          repeat: TtEvent.repeatWeekly,
-        ),
-        TtEvent(
-          id: 'biweekly',
-          name: '双周讲座',
-          date: '',
-          day: 2,
-          start: '18:00',
-          end: '19:00',
-          repeat: TtEvent.repeatBiweekly,
-          repeatStart: '2026-03-02',
-        ),
-        TtEvent(
-          id: 'monthly',
-          name: '月度例会',
-          date: '',
-          day: 0,
-          start: '20:00',
-          end: '21:00',
-          repeat: TtEvent.repeatMonthly,
-          repeatStart: '2026-03-04',
-        ),
-      ],
-    );
-
-    test('不选条件 = 全放行', () {
-      expect(
-        filterEvents(tt, filter: const EventFilter()).length,
-        tt.events.length,
+  group('自定义重复（分段）', () {
+    // 学期从 2026-03-02（周一）起，第 1 周是 3/2~3/8。
+    test('「每周一周二」：一段选两天，两天都发生', () {
+      final e = TtEvent(
+        id: 'x',
+        name: '周一周二例会',
+        date: '',
+        start: '09:00',
+        end: '10:00',
+        segments: [
+          TtEventSegment(weekdays: const [0, 1], start: '09:00', end: '10:00'),
+        ],
       );
-      expect(filterEvents(tt).length, tt.events.length);
-    });
-
-    test('重复类型多选（同类 OR）', () {
-      final weeklyOrBiweekly = const EventFilter(
-        repeats: {TtEvent.repeatWeekly, TtEvent.repeatBiweekly},
-      );
-      final hit = filterEvents(tt, filter: weeklyOrBiweekly);
-      expect(hit.map((e) => e.id), ['weekly', 'biweekly']);
-    });
-
-    test('时间段：开始不早于 + 结束不晚于（AND）', () {
-      const f = EventFilter(startFrom: '16:00', startTo: '19:00');
-      final hit = filterEvents(tt, filter: f);
-      expect(hit.map((e) => e.id), ['weekly', 'biweekly']);
-    });
-
-    test('日期范围：只看区间里会发生的（重复日程也算下一次）', () {
-      const f = EventFilter(dateFrom: '2026-03-09', dateTo: '2026-03-15');
-      final hit = filterEvents(tt, filter: f);
-      // 3/12 考试、3/13 组会在这周；双周讲座从 3/2 那周起算，3/11 落在单周不出。
-      expect(hit.map((e) => e.id), ['once', 'weekly']);
+      expect(e.isCustomRepeat, isTrue);
       expect(
-        hit.any((e) => e.id == 'monthly'),
+        e.occursOn(DateTime(2026, 3, 2), semesterStart: DateTime(2026, 3, 2)),
+        isTrue,
+      );
+      expect(
+        e.occursOn(DateTime(2026, 3, 3), semesterStart: DateTime(2026, 3, 2)),
+        isTrue,
+      );
+      expect(
+        e.occursOn(DateTime(2026, 3, 4), semesterStart: DateTime(2026, 3, 2)),
         isFalse,
-        reason: '3/4 之后下一次在 4/4',
       );
-
-      // 下一周（3/16~3/22）轮到双周讲座
-      const next = EventFilter(dateFrom: '2026-03-16', dateTo: '2026-03-22');
-      expect(filterEvents(tt, filter: next).map((e) => e.id), [
-        'weekly',
-        'biweekly',
-      ]);
     });
 
-    test('多类条件同时生效：重复类型 + 时间段 + 日期范围', () {
-      const f = EventFilter(
-        repeats: {TtEvent.repeatWeekly},
-        startFrom: '15:00',
-        dateFrom: '2026-03-01',
-        dateTo: '2026-03-31',
+    test('「单周周一 + 双周周二」：两段各自挑单双周', () {
+      final e = TtEvent(
+        id: 'y',
+        name: '交替例会',
+        date: '',
+        start: '09:00',
+        end: '10:00',
+        segments: [
+          TtEventSegment(
+            weekdays: const [0],
+            start: '09:00',
+            end: '10:00',
+            parity: TtEventSegment.parityOdd,
+          ),
+          TtEventSegment(
+            weekdays: const [1],
+            start: '14:00',
+            end: '15:00',
+            parity: TtEventSegment.parityEven,
+          ),
+        ],
       );
-      expect(filterEvents(tt, filter: f).map((e) => e.id), ['weekly']);
+      final semester = DateTime(2026, 3, 2);
+      // 第 1 周（单周）：3/2 周一有，3/3 周二（双周段）没有
+      expect(e.occursOn(DateTime(2026, 3, 2), semesterStart: semester), isTrue);
+      expect(
+        e.occursOn(DateTime(2026, 3, 3), semesterStart: semester),
+        isFalse,
+      );
+      // 第 2 周（双周）：3/9 周一（单周段）没有，3/10 周二有
+      expect(
+        e.occursOn(DateTime(2026, 3, 9), semesterStart: semester),
+        isFalse,
+      );
+      expect(
+        e.occursOn(DateTime(2026, 3, 10), semesterStart: semester),
+        isTrue,
+      );
+      // 每一段有自己的时刻
+      expect(e.timeOn(DateTime(2026, 3, 2), semesterStart: semester), (
+        '09:00',
+        '10:00',
+      ));
+      expect(e.timeOn(DateTime(2026, 3, 10), semesterStart: semester), (
+        '14:00',
+        '15:00',
+      ));
     });
 
-    test('条件摘要写清已选的每一类', () {
-      const f = EventFilter(
-        startFrom: '16:00',
-        repeats: {TtEvent.repeatMonthly},
-        dateFrom: '2026-03-01',
-        dateTo: '2026-03-31',
+    test('「3/1~4/30 单周周一 9-10、双周周二 14-15」：日期范围按段各管各的', () {
+      final e = TtEvent(
+        id: 'z',
+        name: '限定区间',
+        date: '',
+        start: '09:00',
+        end: '10:00',
+        segments: [
+          TtEventSegment(
+            weekdays: const [0],
+            start: '09:00',
+            end: '10:00',
+            parity: TtEventSegment.parityOdd,
+            from: '2026-03-02',
+            to: '2026-04-30',
+          ),
+          TtEventSegment(
+            weekdays: const [1],
+            start: '14:00',
+            end: '15:00',
+            parity: TtEventSegment.parityEven,
+            from: '2026-03-02',
+            to: '2026-04-30',
+          ),
+        ],
       );
-      expect(f.summary, '16:00–不限 · 每月 · 03/01~03/31');
-      expect(const EventFilter().summary, isEmpty);
+      final semester = DateTime(2026, 3, 2);
+      expect(e.occursOn(DateTime(2026, 3, 2), semesterStart: semester), isTrue);
+      expect(
+        e.occursOn(DateTime(2026, 3, 10), semesterStart: semester),
+        isTrue,
+      );
+      // 5/4（周一，单周）越过了 4/30 的结束日期
+      expect(
+        e.occursOn(DateTime(2026, 5, 4), semesterStart: semester),
+        isFalse,
+      );
+    });
+
+    test('ICS 导出：自定义重复展开成逐次发生，时刻用对应那一段', () {
+      final e = TtEvent(
+        id: 'ics',
+        name: '分段导出',
+        date: '',
+        start: '09:00',
+        end: '10:00',
+        segments: [
+          TtEventSegment(
+            weekdays: const [0],
+            start: '09:00',
+            end: '10:00',
+            parity: TtEventSegment.parityOdd,
+          ),
+          TtEventSegment(
+            weekdays: const [1],
+            start: '14:00',
+            end: '15:00',
+            parity: TtEventSegment.parityEven,
+          ),
+        ],
+      );
+      final sem = SemesterTt(
+        startDate: '2026-03-02',
+        weekCount: 4,
+        events: [e],
+      );
+      final out = TimetableIcs.occurrences(
+        tt: sem,
+        courses: const [],
+        events: [e],
+        scope: IcsScope.semester,
+        slotStarts: TimetableStore.slotStarts,
+        slotEnds: TimetableStore.slotEnds,
+      );
+      // 4 周里：单周周一 (3/2, 3/16) + 双周周二 (3/10, 3/24) 共 4 场
+      expect(out.length, 4);
+      final byDay = {for (final o in out) o.date: (o.startMin, o.endMin)};
+      expect(byDay[DateTime(2026, 3, 2)], (9 * 60, 10 * 60));
+      expect(byDay[DateTime(2026, 3, 10)], (14 * 60, 15 * 60));
+      // 展开的场次不带 RRULE（每段时刻不同，RRULE 表达不了）
+      expect(out.every((o) => o.rrule.isEmpty), isTrue);
+    });
+
+    test('序列化：段随日程一起存取；去掉段就退回老式重复', () {
+      final e = TtEvent(
+        id: 'w',
+        name: '分段',
+        date: '',
+        start: '09:00',
+        end: '10:00',
+        segments: [
+          TtEventSegment(
+            weekdays: const [0, 2],
+            start: '09:00',
+            end: '10:00',
+            parity: TtEventSegment.parityOdd,
+            from: '2026-03-02',
+          ),
+        ],
+      );
+      final back = TtEvent.fromJson(e.toJson());
+      expect(back.repeat, TtEvent.repeatCustom);
+      expect(back.segments.single.weekdays, [0, 2]);
+      expect(back.segments.single.parity, TtEventSegment.parityOdd);
+      expect(back.segments.single.from, '2026-03-02');
+
+      final plain = TtEvent(
+        id: 'p',
+        name: '每周',
+        date: '',
+        start: '09:00',
+        end: '10:00',
+        day: 1,
+        repeat: TtEvent.repeatWeekly,
+      );
+      expect(plain.segments, isEmpty);
+      expect(plain.effectiveSegments.single.weekdays, [1]);
     });
   });
 
-  group('表单与筛选面板（界面）', () {
+  group('表单（界面）', () {
     setUp(() {
       SharedPreferences.setMockInitialValues({});
       TimetableStore.instance.semesters = {};
@@ -336,14 +424,22 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('每两周'), findsOneWidget);
       expect(find.text('每月'), findsOneWidget);
-      // 起止日期现在是玻璃选择器：「开始」显示学期起点，「结束」空着就是不限
-      expect(find.text('开始'), findsOneWidget, reason: '循环开始是个日期选择器');
-      expect(find.text('结束'), findsOneWidget, reason: '循环结束是个日期选择器');
+      expect(find.text('自定义'), findsOneWidget);
+      // 起止日期是玻璃选择器：空值走 hint，不占一行文字
+      expect(find.text('循环开始'), findsOneWidget);
+      expect(find.text('循环结束'), findsOneWidget);
       expect(find.text('不限（排到学期末）'), findsOneWidget, reason: '结束默认不限');
 
       await tester.tap(find.text('每两周'));
       await tester.pumpAndSettle();
       expect(find.text('星期'), findsOneWidget);
+
+      // 切到「自定义」：出现分段编辑器，可多选星期、可单双周、各段自己的时段
+      await tester.tap(find.text('自定义'));
+      await tester.pumpAndSettle();
+      expect(find.text('每周哪几天'), findsOneWidget, reason: '分段编辑器列出星期');
+      expect(find.text('再加一段'), findsOneWidget);
+      expect(find.text('这段几点开始'), findsOneWidget);
     });
 
     testWidgets('重复日程创建后按重复规则显示（每周出现两次）', (tester) async {
@@ -372,7 +468,32 @@ void main() {
       expect(find.text('每周例会'), findsWidgets, reason: '每周重复的日程要画在网格里');
     });
 
-    testWidgets('筛选面板：按重复类型筛掉后，顶栏出现「筛选生效中」，点一下清掉', (tester) async {
+    testWidgets('切「单次 / 重复」不挪位置：两排选择条原地不动', (tester) async {
+      await pumpTimetable(tester);
+      await openMenu(tester, '添加日程');
+
+      final onceY = tester.getTopLeft(find.text('单次')).dy;
+      await tester.tap(find.text('重复'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('单次')).dy,
+        onceY,
+        reason: '第一排「单次 / 重复」切到重复后位置不变',
+      );
+      // 第二排（每周 / 每两周 / 每月 / 自定义）占据固定槽位：
+      // 它在重复时的位置 = 单次时那一块空位的位置，切回来也不动。
+      final weeklyY = tester.getTopLeft(find.text('每周')).dy;
+      expect(weeklyY, greaterThan(onceY));
+
+      await tester.tap(find.text('单次'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('单次')).dy, onceY);
+      await tester.tap(find.text('重复'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('每周')).dy, weeklyY, reason: '第二排回到原位');
+    });
+
+    testWidgets('自定义重复：从表单选「自定义」能存下多段，网格里按段显示', (tester) async {
       final now = DateTime.now();
       final start = now.subtract(const Duration(days: 2));
       final (xnm, xqm) = AppState.inferSemester(now);
@@ -380,44 +501,41 @@ void main() {
         '$xnm-$xqm': SemesterTt(
           startDate: TimetableStore.iso(start),
           weekCount: 20,
-          events: [
-            TtEvent(
-              id: 'w1',
-              name: '每周例会',
-              date: '',
-              day: now.weekday - 1,
-              start: '20:00',
-              end: '21:00',
-              repeat: TtEvent.repeatWeekly,
-            ),
-            TtEvent(
-              id: 'o1',
-              name: '一次性讲座',
-              date: TimetableStore.iso(now),
-              day: now.weekday - 1,
-              start: '18:00',
-              end: '19:00',
-            ),
-          ],
         ),
       };
       TimetableStore.instance.active = '$xnm-$xqm';
       await pumpTimetable(tester);
+      await openMenu(tester, '添加日程');
 
-      await openMenu(tester, '筛选日程');
-      expect(find.text('筛选日程'), findsWidgets);
-      await tester.tap(find.widgetWithText(FilterChip, '每周'));
+      await tester.enterText(find.byType(TextFormField).first, '双段日程');
+      await tester.tap(find.text('重复'));
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('应用'));
+      await tester.tap(find.text('自定义'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('筛选生效中'), findsOneWidget);
-      expect(find.text('一次性讲座'), findsNothing, reason: '单次日程被筛掉了');
-
-      await tester.tap(find.textContaining('筛选生效中'));
+      // 切到自定义时自动把当前这套落成第一段；再加一段、改成周二
+      await tester.tap(find.text('再加一段'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('筛选生效中'), findsNothing);
-      expect(find.text('一次性讲座'), findsWidgets);
+      expect(find.text('第 2 段：每周哪几天'), findsOneWidget);
+      await tester.tap(find.text('周二').last);
+      await tester.pumpAndSettle();
+
+      // 表单面板是固定高度、内容可滚：先把「保存」滚进可视区再点。
+      await tester.scrollUntilVisible(
+        find.text('保存'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      final tt = TimetableStore.instance.semester(xnm, xqm);
+      expect(tt.events, hasLength(1));
+      expect(tt.events.single.isCustomRepeat, isTrue);
+      expect(tt.events.single.segments, hasLength(2));
+      expect(tt.events.single.segments.last.weekdays, contains(1));
+      expect(tt.events.single.name, '双段日程');
     });
   });
 }

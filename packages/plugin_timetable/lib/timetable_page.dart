@@ -9,7 +9,6 @@ import 'package:campus_core/campus_core.dart';
 import 'timetable_background.dart';
 import 'timetable_cards.dart';
 import 'timetable_detail_sheets.dart';
-import 'timetable_events_filter.dart';
 import 'timetable_forms.dart';
 import 'timetable_grid.dart';
 import 'timetable_ics_page.dart';
@@ -89,9 +88,6 @@ class _TimetablePageState extends State<TimetablePage> {
   List<Map<String, dynamic>>? _terms; // 成绩接口返回的学期列表（登录后）
   Timer? _tick;
 
-  /// 日程筛选条件：页面级状态，网格 / 今天卡 / 日视图 / 近期日程都用它过滤。
-  EventFilter _eventFilter = const EventFilter();
-
   /// 待跳的周视图页码（null = 没有待办）：等 PageView 挂上后由 [_applyPendingWeek] 消费。
   int? _pendingWeekPage;
 
@@ -123,15 +119,6 @@ class _TimetablePageState extends State<TimetablePage> {
     ...TimetableStore.deriveImported(tt),
     ...tt.courses,
   ];
-
-  /// 过一遍当前筛选条件的日程：网格、今天卡、日视图、近期日程共用这一份。
-  List<TtEvent> get _shownEvents => filterEvents(tt, filter: _eventFilter);
-
-  /// 传给网格 / 今天卡 / 日视图的页面级过滤器（筛掉的不画）。
-  bool _matchesFilter(TtEvent e) => _eventFilter.matches(e, tt);
-
-  /// 筛选生效中：日程被筛掉一部分 / 全部时给顶栏一个可见提示。
-  bool get _filterActive => _eventFilter.isActive;
 
   @override
   void initState() {
@@ -397,21 +384,6 @@ class _TimetablePageState extends State<TimetablePage> {
     if (mounted) setState(() {});
   }
 
-  /// 日程筛选面板：条件写进页面级状态，网格 / 今天卡 / 日视图立即跟着变。
-  Future<void> _openEventFilter() async {
-    final picked = await showEventFilterSheet(
-      context,
-      tt: tt,
-      initial: _eventFilter,
-    );
-    if (!mounted || picked == null) return;
-    setState(() => _eventFilter = picked);
-  }
-
-  /// 清掉筛选条件：顶栏筛选钮与提示条都走它。
-  void _clearEventFilter() =>
-      setState(() => _eventFilter = const EventFilter());
-
   /// 「导出 / 导入日历」：把课表导成 .ics，或把日历文件导进来当日程。
   Future<void> _openCalendarIo() async {
     await Navigator.of(context).push(
@@ -523,8 +495,6 @@ class _TimetablePageState extends State<TimetablePage> {
             onToggleReminder: _toggleReminder,
             loggedIn: AppState.I.loggedIn,
             onMenuSelected: _onMenu,
-            filteredHits: _filterActive ? _shownEvents.length : null,
-            onClearFilter: _clearEventFilter,
           ),
           body: buildTimetableBody(
             context: context,
@@ -535,7 +505,6 @@ class _TimetablePageState extends State<TimetablePage> {
             examStrip: _examStrip,
             pagerBuilder: (width) => _dayView ? _dayPager(width) : _weekPager(),
             navBar: _dayView ? _dayNav : _weekNav,
-            filterBanner: _filterActive ? _filterBanner : null,
           ),
         );
       },
@@ -605,8 +574,6 @@ class _TimetablePageState extends State<TimetablePage> {
         _importExams();
       case 'ical':
         _openCalendarIo();
-      case 'filter':
-        _openEventFilter();
       case 'settings':
         _openSettings();
       case 'switch':
@@ -634,7 +601,6 @@ class _TimetablePageState extends State<TimetablePage> {
       loading: _loadingWeeks.contains(week),
       onCourseTap: _showCourseDetail,
       onEventTap: _showEventDetail,
-      eventFilter: _eventFilter.isActive ? _matchesFilter : null,
     ),
   );
 
@@ -678,7 +644,6 @@ class _TimetablePageState extends State<TimetablePage> {
     todayWeek: _todayWeek,
     onCourseTap: _showCourseDetail,
     onEventTap: _showEventDetail,
-    eventFilter: _eventFilter.isActive ? _matchesFilter : null,
   );
 
   Widget _todayCard() => buildTodayCard(
@@ -686,19 +651,10 @@ class _TimetablePageState extends State<TimetablePage> {
     todayWeek: _todayWeek,
     allCourses: _allCourses,
     onOpenSemesterSettings: _semSettings,
-    shownEvents: _shownEvents,
     onEventTap: _showEventDetail,
   );
 
-  Widget _examStrip() => buildExamStrip(tt: tt, shownEvents: _shownEvents);
-
-  /// 筛选生效提示条：点一下把条件清掉，课表立即恢复全量。
-  Widget _filterBanner() => buildEventFilterBanner(
-    filter: _eventFilter,
-    hit: _shownEvents.length,
-    total: tt.events.length,
-    onClear: () => setState(() => _eventFilter = const EventFilter()),
-  );
+  Widget _examStrip() => buildExamStrip(tt: tt);
 
   Widget _weekNav() => buildWeekNav(
     shownWeek: _shownWeek,

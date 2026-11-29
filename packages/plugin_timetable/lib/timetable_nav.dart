@@ -132,10 +132,6 @@ List<Widget> buildTimetableActions({
   required VoidCallback onToggleReminder,
   required bool loggedIn,
   required ValueChanged<String> onMenuSelected,
-
-  /// 日程筛选命中条数（null = 没有筛选生效）；生效时顶栏多一颗可见的筛选钮。
-  int? filteredHits,
-  VoidCallback? onClearFilter,
 }) {
   return [
     IconButton(
@@ -147,15 +143,6 @@ List<Widget> buildTimetableActions({
       ),
       tooltip: dayView ? '周视图' : '日视图',
     ),
-    // 筛选生效：顶栏给一颗「筛选生效中」的可见按钮，点一下直接清掉
-    if (filteredHits case final hits?)
-      glassTopBarAction(
-        IconButton(
-          onPressed: onClearFilter,
-          icon: Icon(Icons.filter_alt_rounded, color: SemColors.info),
-          tooltip: '筛选生效中 · 命中 $hits 条（点击清除）',
-        ),
-      ),
     // 上课提醒由插件提供：能力取不到时整颗按钮都不出现
     if (reminder case final r?)
       glassTopBarAction(
@@ -211,15 +198,6 @@ List<Widget> buildTimetableActions({
             child: ListTile(
               leading: Icon(Icons.event_note_outlined),
               title: Text('导入考试安排'),
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-            ),
-          ),
-          const PopupMenuItem(
-            value: 'filter',
-            child: ListTile(
-              leading: Icon(Icons.filter_list_rounded),
-              title: Text('筛选日程'),
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),

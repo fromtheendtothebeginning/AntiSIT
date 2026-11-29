@@ -88,8 +88,13 @@ Widget _courseCardBody(
   );
   final teacherStyle = TextStyle(fontSize: 9.5, color: SemColors.textMuted);
 
-  double nameAt(int lines) =>
-      measureTextHeight(context, c.name, nameStyle, maxWidth: w, maxLines: lines);
+  double nameAt(int lines) => measureTextHeight(
+    context,
+    c.name,
+    nameStyle,
+    maxWidth: w,
+    maxLines: lines,
+  );
   final codeH = placeCode.isEmpty
       ? 0.0
       : measureTextHeight(
@@ -226,20 +231,27 @@ Widget _courseCardBody(
   final m = matches.last;
   final code = m.group(0)!;
   if (code.length < 2 && !RegExp(r'[A-Za-z]').hasMatch(code)) return (p, '');
-  final prefix =
-      p.substring(0, m.start).replaceAll(RegExp(r'[\s·,，、/|-]+$'), '').trim();
+  final prefix = p
+      .substring(0, m.start)
+      .replaceAll(RegExp(r'[\s·,，、/|-]+$'), '')
+      .trim();
   return (prefix, code);
 }
 
 /// 日程 / 考试块：按真实时刻定位，不吸附到整节（首尾相接的日程不会叠在一起）。
 List<Widget> buildEventBlocks({
+  required SemesterTt tt,
+  required int week,
+  required int day,
   required TtEvent event,
   required String colISO,
   required bool solid,
   required VoidCallback onTap,
 }) {
-  final sm = hm(event.start);
-  final em = hm(event.end);
+  // 自定义重复的时刻各段自己带：这一天命中哪一段，就用那一场的时刻画。
+  final (startText, endText) = eventTimesInColumn(tt, event, week, day);
+  final sm = hm(startText);
+  final em = hm(endText);
   if (sm < 0 || em < 0) return const [];
   var first = -1;
   for (var s = 0; s <= 10; s++) {
@@ -264,7 +276,10 @@ List<Widget> buildEventBlocks({
           onTap: onTap,
           child: Opacity(
             opacity:
-                eventIsPast(event, colISO) && AppState.I.dimCompleted ? 0.55 : 1,
+                eventIsPastOn(event, colISO, start: startText, end: endText) &&
+                    AppState.I.dimCompleted
+                ? 0.55
+                : 1,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               clipBehavior: Clip.antiAlias,
@@ -279,8 +294,15 @@ List<Widget> buildEventBlocks({
               child: MediaQuery.withClampedTextScaling(
                 maxScaleFactor: 1.15,
                 child: LayoutBuilder(
-                  builder: (context, box) =>
-                      _eventCardBody(context, box, event, isExam, compact: true),
+                  builder: (context, box) => _eventCardBody(
+                    context,
+                    box,
+                    event,
+                    isExam,
+                    compact: true,
+                    startText: startText,
+                    endText: endText,
+                  ),
                 ),
               ),
             ),
@@ -308,7 +330,10 @@ List<Widget> buildEventBlocks({
         child: Opacity(
           // 时间过了的日程跟课一样压暗（0.55，与课程块 / 日视图卡片一致）
           opacity:
-              eventIsPast(event, colISO) && AppState.I.dimCompleted ? 0.55 : 1,
+              eventIsPastOn(event, colISO, start: startText, end: endText) &&
+                  AppState.I.dimCompleted
+              ? 0.55
+              : 1,
           child: Container(
             padding: const EdgeInsets.all(3),
             clipBehavior: Clip.antiAlias,
@@ -323,8 +348,14 @@ List<Widget> buildEventBlocks({
             child: MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.15,
               child: LayoutBuilder(
-                builder: (context, box) =>
-                    _eventCardBody(context, box, event, isExam),
+                builder: (context, box) => _eventCardBody(
+                  context,
+                  box,
+                  event,
+                  isExam,
+                  startText: startText,
+                  endText: endText,
+                ),
               ),
             ),
           ),
@@ -360,7 +391,12 @@ Widget _eventCardBody(
   TtEvent e,
   bool isExam, {
   bool compact = false,
+  String? startText,
+  String? endText,
 }) {
+  // 自定义重复的场次时刻来自命中的那一段，取不到就用日程自身时刻。
+  final st = startText ?? e.start;
+  final et = endText ?? e.end;
   final w = box.maxWidth;
   final avail = box.maxHeight - 1;
   final nameStyle = TextStyle(
@@ -380,19 +416,29 @@ Widget _eventCardBody(
   final seatStyle = TextStyle(fontSize: 9, color: SemColors.textSecondary);
   final (placePrefix, placeCode) = _splitPlace(e.place);
 
-  double nameAt(int lines) =>
-      measureTextHeight(context, e.name, nameStyle, maxWidth: w, maxLines: lines);
+  double nameAt(int lines) => measureTextHeight(
+    context,
+    e.name,
+    nameStyle,
+    maxWidth: w,
+    maxLines: lines,
+  );
   if (nameAt(1) > avail) return const SizedBox.shrink();
 
   // 时间先压成一行；窄列放不下完整区间就只留开始时刻，别折成两行把卡片撑爆。
-  var timeText = '${e.start}${e.end.isNotEmpty ? '~${e.end}' : ''}';
-  if (e.end.isNotEmpty && measureTextWidth(context, timeText, timeStyle) > w) {
-    timeText = e.start;
+  var timeText = '$st${et.isNotEmpty ? '~$et' : ''}';
+  if (et.isNotEmpty && measureTextWidth(context, timeText, timeStyle) > w) {
+    timeText = st;
   }
   final timeH = timeText.isEmpty
       ? 0.0
-      : measureTextHeight(context, timeText, timeStyle,
-          maxWidth: w, oneLine: true);
+      : measureTextHeight(
+          context,
+          timeText,
+          timeStyle,
+          maxWidth: w,
+          oneLine: true,
+        );
 
   // 课名尽量多留行；为了塞时间可以把 3 行降到 2 行，但不降到 1 行——课名比时间更重要。
   var nameLines = 1;
@@ -466,13 +512,15 @@ Widget _eventCardBody(
     showSeat = true;
     used += seatH;
   }
-  final pushDown = !compact &&
+  final pushDown =
+      !compact &&
       avail - used >= 6 &&
       (showCode || prefixLines > 0 || showSeat);
 
   return Column(
-    mainAxisAlignment:
-        compact ? MainAxisAlignment.center : MainAxisAlignment.start,
+    mainAxisAlignment: compact
+        ? MainAxisAlignment.center
+        : MainAxisAlignment.start,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       if (showTime)

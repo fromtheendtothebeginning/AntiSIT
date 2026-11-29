@@ -65,13 +65,45 @@ int? columnEffectiveDay(SemesterTt tt, int week, int dayIndex) {
 /// 走（调休 follow 按被借的星期出现，off 那天不出现）；每月重复锚在日期上，不看调休。
 /// 学期起点没设时判不出日期，只有重复日程还能按星期几显示。
 bool eventOccursInColumn(SemesterTt tt, TtEvent e, int week, int dayIndex) {
-  if (tt.startDate.isEmpty) return e.isRepeating && e.day == dayIndex;
+  // 没设学期起点时判不出日期：自定义重复按段里的星期挑，其余按 e.day。
+  if (tt.startDate.isEmpty) {
+    if (e.isCustomRepeat) {
+      return e.segments.any((s) => s.weekdays.contains(dayIndex));
+    }
+    return e.isRepeating && e.day == dayIndex;
+  }
   final date = TimetableStore.dateOfWeekDay(tt.startDate, week, dayIndex);
   return e.occursOnColumn(
     date,
     semesterStart: TimetableStore.semesterStartOf(tt) ?? date,
     weekdayOverride: columnEffectiveDay(tt, week, dayIndex),
   );
+}
+
+/// 这一天这条日程的起止时刻（HH:mm）：自定义重复取命中的那一段，其余用自身时刻。
+///
+/// 段的时刻各段自己带（「单周周一 9:00-10:00、双周周二 14:00-15:00」），
+/// 所以网格 / 日视图 / 今日卡 / 导出都必须按「具体哪一天」取时刻，不能只看 e.start。
+(String, String) eventTimesOn(SemesterTt tt, TtEvent e, DateTime date) {
+  if (!e.isCustomRepeat) return (e.start, e.end);
+  final start = TimetableStore.semesterStartOf(tt);
+  if (start == null) return (e.start, e.end);
+  final seg = e.segmentOn(date, semesterStart: start);
+  return seg == null ? (e.start, e.end) : (seg.start, seg.end);
+}
+
+/// 某列（某周某天）这一天，这条日程的起止时刻；判不出日期时退回自身时刻。
+(String, String) eventTimesInColumn(
+  SemesterTt tt,
+  TtEvent e,
+  int week,
+  int dayIndex,
+) {
+  if (!e.isCustomRepeat) return (e.start, e.end);
+  final iso = columnISO(tt, week, dayIndex);
+  final d = DateTime.tryParse(iso);
+  if (d == null) return (e.start, e.end);
+  return eventTimesOn(tt, e, d);
 }
 
 /// 分段次的公共判据：'HH:mm' → 一天中的分钟，格式不对返回 -1。
@@ -108,6 +140,19 @@ bool courseIsPast(TtCourse c, String colISO) => TimetableStore.lessonPassed(
   colISO,
   TimetableStore.slotEnds[c.slotEnd.clamp(0, 10)],
 );
+
+/// [eventIsPast] 的可指定时刻版本：自定义重复当天命中的是某一时段，
+/// 不能拿日程自身的 start/end 判（会有「9:00 那段其实已过、14:00 那段还没到」）。
+bool eventIsPastOn(TtEvent e, String colISO, {String? start, String? end}) {
+  final startMin = hm(start ?? e.start);
+  final endMin = hm(end ?? e.end);
+  final useEnd = endMin >= 0 ? endMin : startMin;
+  final iso = e.isRepeating ? colISO : e.date;
+  final d = DateTime.tryParse(iso);
+  if (d == null || useEnd < 0) return false;
+  final at = DateTime(d.year, d.month, d.day, useEnd ~/ 60, useEnd % 60);
+  return at.isBefore(DateTime.now());
+}
 
 /// 日程是否已结束：单次看它那一天，重复日程看这一列的日期；没写时刻不置灰。
 bool eventIsPast(TtEvent e, String colISO) {

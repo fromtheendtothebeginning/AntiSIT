@@ -51,10 +51,31 @@ class TimetableIcs {
         // 重复日程不走「逐列铺开」：它们与调休无关，见下面的单独一轮。
       }
     }
-    // 重复日程只导出一条（带 RRULE），其余场次交给日历客户端铺开。
+    // 自定义重复（每段星期 / 单双周 / 时刻都不一样）：展开成逐次发生。
+    // RRULE 只能描述单一频率 + 单一时刻，多段硬塞进去客户端会显示错。
+    for (final e in events) {
+      if (!e.isCustomRepeat) continue;
+      var day = DateTime(from.year, from.month, from.day);
+      while (!day.isAfter(to)) {
+        final seg = e.segmentOn(day, semesterStart: start);
+        if (seg != null) {
+          out.add(
+            _eventOccurrence(
+              e,
+              day,
+              semesterEnd: semesterEnd,
+              startText: seg.start,
+              endText: seg.end,
+            ),
+          );
+        }
+        day = day.add(const Duration(days: 1));
+      }
+    }
+    // 其余重复日程只导出一条（带 RRULE），场次交给日历客户端铺开。
     // 它不受调休影响：调休换的是「上哪天的课」，日历事件到日子就发生。
     for (final e in events) {
-      if (!e.isRepeating) continue;
+      if (!e.isRepeating || e.isCustomRepeat) continue;
       var day = DateTime(from.year, from.month, from.day);
       while (!day.isAfter(to)) {
         if (e.occursOn(day, semesterStart: start)) {
@@ -188,14 +209,19 @@ class TimetableIcs {
     TtEvent e,
     DateTime date, {
     DateTime? semesterEnd,
+    String? startText,
+    String? endText,
   }) {
-    final start = _minutes(e.start);
-    final end = _minutes(e.end);
+    final start = _minutes(startText ?? e.start);
+    final end = _minutes(endText ?? e.end);
     // 结束时界：repeatEnd 有就用到那天；没写就按学期末——不写 UNTIL 等于排到天荒地老。
     final until = DateTime.tryParse(e.repeatEnd) ?? semesterEnd;
     final desc = [
       if (e.kind == 'exam') '考试',
-      if (e.isRepeating) '重复：${e.repeatLabel}',
+      if (e.isCustomRepeat)
+        '重复：${e.segments.map((x) => '${x.label}（${x.rangeLabel}）').join('；')}'
+      else if (e.isRepeating)
+        '重复：${e.repeatLabel}',
       if (e.place.isNotEmpty) '地点：${e.place}',
       if (e.seat.isNotEmpty) '座位：${e.seat}',
       if (e.note.isNotEmpty) e.note,

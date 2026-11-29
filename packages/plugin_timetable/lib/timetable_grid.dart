@@ -16,13 +16,10 @@ Widget buildWeekGrid({
   required bool loading,
   required void Function(TtCourse course, int week) onCourseTap,
   required ValueChanged<TtEvent> onEventTap,
-
-  /// 页面级日程筛选（null = 全放行）；命中的才算这一列有日程。
-  bool Function(TtEvent)? eventFilter,
 }) {
   final dates = _datesOf(tt, week);
   final todayIdx = todayWeek == week ? DateTime.now().weekday - 1 : -1;
-  final shown = tt.events.where((e) => eventFilter?.call(e) ?? true).toList();
+  final shown = tt.events;
   final hasAny = allCourses.isNotEmpty || shown.isNotEmpty;
   if (!hasAny && loading) {
     return const Center(child: CircularProgressIndicator());
@@ -175,6 +172,7 @@ Widget buildWeekGrid({
                             // 按开始时刻排序：后开始的后画，真重叠时压在上层。
                             // 日程按自己的重复规则判「这一天有没有」；不看调休
                             // （调休换的是上哪天的课），再套上页面级的筛选条件。
+                            // 自定义重复的时刻各段自己带，按这一列的日期取。
                             final dayEvents =
                                 shown
                                     .where(
@@ -184,7 +182,23 @@ Widget buildWeekGrid({
                                     .toList()
                                   ..sort(
                                     (a, b) =>
-                                        hm(a.start).compareTo(hm(b.start)),
+                                        hm(
+                                          eventTimesInColumn(
+                                            tt,
+                                            a,
+                                            week,
+                                            di,
+                                          ).$1,
+                                        ).compareTo(
+                                          hm(
+                                            eventTimesInColumn(
+                                              tt,
+                                              b,
+                                              week,
+                                              di,
+                                            ).$1,
+                                          ),
+                                        ),
                                   );
                             return Expanded(
                               child: Container(
@@ -207,6 +221,9 @@ Widget buildWeekGrid({
                                       ),
                                     for (final e in dayEvents)
                                       ...buildEventBlocks(
+                                        tt: tt,
+                                        week: week,
+                                        day: di,
                                         event: e,
                                         colISO: columnISO(tt, week, di),
                                         // 真重叠的日程改用不透明底色，避免文字互相透上来

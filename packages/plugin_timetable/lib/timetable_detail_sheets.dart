@@ -237,23 +237,32 @@ void showEventDetailSheet(
   );
 }
 
-/// 日程详情里的「时间」一行：单次写日期，重复写「每周周X / 每月 N 号」+ 起止时刻。
+/// 日程详情里的「时间」一行：单次写日期；重复写多久一次（自定义重复列出每段）。
 String eventTimeText(TtEvent e) {
+  if (!e.isRepeating) {
+    final span = e.start.isEmpty
+        ? ''
+        : '${e.start}${e.end.isEmpty ? '' : '~${e.end}'}';
+    return [e.date, if (span.isNotEmpty) span].join(' ');
+  }
+  if (e.isCustomRepeat) return '看下面的「循环」';
   final wd = '周${'一二三四五六日'[e.day.clamp(0, 6)]}';
   final span = e.start.isEmpty
       ? ''
       : '${e.start}${e.end.isEmpty ? '' : '~${e.end}'}';
-  final when = !e.isRepeating
-      ? e.date
-      : switch (e.repeat) {
-          TtEvent.repeatMonthly => '每月 ${_eventMonthDay(e)} 号',
-          _ => '${e.repeatLabel} $wd',
-        };
+  final when = e.repeat == TtEvent.repeatMonthly
+      ? '每月 ${_eventMonthDay(e)} 号'
+      : '${e.repeatLabel} $wd';
   return [when, if (span.isNotEmpty) span].join(' ');
 }
 
 /// 日程详情里的「循环」一行：重复类型 + 起止日期（空串换成不限 / 学期末）。
+///
+/// 自定义重复把每一段逐行写出来（每段的星期 / 单双周 / 时段 / 范围都可能不同）。
 String eventRepeatText(TtEvent e) {
+  if (e.isCustomRepeat) {
+    return e.segments.map((s) => '${s.label}（${s.rangeLabel}）').join('\n');
+  }
   final label = e.repeatLabel;
   final from = e.repeatStart;
   final to = e.repeatEnd;

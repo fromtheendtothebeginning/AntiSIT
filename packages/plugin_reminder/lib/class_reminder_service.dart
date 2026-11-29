@@ -173,11 +173,19 @@ class ClassReminderService extends ChangeNotifier {
       );
       for (final e in tt.events) {
         if (e.name.trim().isEmpty) continue;
-        final sm = hhmm(e.start);
-        if (sm < 0) continue;
-        DateTime atOf(DateTime day) => day
-            .add(Duration(minutes: sm))
-            .subtract(Duration(minutes: leadMinutes));
+        DateTime atOf(DateTime day) {
+          // 自定义重复：当天命中哪一段，就按那一段的开始时刻提醒。
+          final startText = e.isCustomRepeat
+              ? (e.segmentOn(day, semesterStart: semester0)?.start ?? '')
+              : e.start;
+          final sm = hhmm(startText);
+          if (sm < 0) return DateTime.fromMicrosecondsSinceEpoch(0);
+          return day
+              .add(Duration(minutes: sm))
+              .subtract(Duration(minutes: leadMinutes));
+        }
+
+        if (!e.isRepeating && hhmm(e.start) < 0) continue;
         if (!e.isRepeating) {
           final d = DateTime.tryParse(e.date);
           if (d != null) {
@@ -204,6 +212,10 @@ class ClassReminderService extends ChangeNotifier {
         while (!day.isAfter(lastDay)) {
           if (e.occursOn(day, semesterStart: semester0)) {
             final at = atOf(day);
+            if (at.year <= 1970) {
+              day = day.add(const Duration(days: 1));
+              continue;
+            }
             if (!at.isBefore(from) && at.isBefore(until)) {
               if (seen.add('${e.name}|${e.place}|${at.toIso8601String()}')) {
                 out.add(
