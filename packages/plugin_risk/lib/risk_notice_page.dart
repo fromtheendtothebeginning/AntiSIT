@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'risk_text.dart';
 import 'risk_terms.dart';
 
 /// 「风险提醒」条款页（条 → 款 → 项，正文见 [RiskTerms]）。
@@ -67,7 +68,7 @@ class _RiskNoticePageState extends State<RiskNoticePage> {
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
           extendBody: hasBar && glassBottomBarEnabled,
-          appBar: glassAppBar(context, title: const Text(RiskTerms.title)),
+          appBar: glassAppBar(context, title: Text(RiskTerms.title)),
           body: GlassFadedBody(
             barHeight: topInset,
             child: ListView(
@@ -83,8 +84,7 @@ class _RiskNoticePageState extends State<RiskNoticePage> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    '用户拟停用本组件。依第三条第（四）项，停用后受拦截行为即行恢复；'
-                    '请于阅读本条款全文后作出决定。',
+                    '${rk('notice.lead')}${rk('notice.ask')}',
                     style: TextStyle(
                       fontSize: 12.5,
                       height: 1.6,
@@ -120,7 +120,7 @@ class _RiskNoticePageState extends State<RiskNoticePage> {
         children: [
           if (!_readToEnd) ...[
             Text(
-              '条款全文阅读完毕后，「已阅读并同意，停用本组件」按钮方为可用。',
+              rk('notice.gateHint'),
               style: TextStyle(fontSize: 10.5, color: SemColors.textMuted),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -142,7 +142,7 @@ class _RiskNoticePageState extends State<RiskNoticePage> {
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     onPressed: () => Navigator.pop(context, false),
-                    child: const Text('不同意', maxLines: 1),
+                    child: Text(rk('notice.disagree'), maxLines: 1),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -159,8 +159,8 @@ class _RiskNoticePageState extends State<RiskNoticePage> {
                     onPressed: _readToEnd
                         ? () => Navigator.pop(context, true)
                         : null,
-                    child: const Text(
-                      '已阅读并同意，停用本组件',
+                    child: Text(
+                      rk('notice.agree'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

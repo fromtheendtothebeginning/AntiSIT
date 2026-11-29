@@ -13,3 +13,8 @@ dependencies:
     sdk: flutter
   campus_core:
     path: ../campus_core
+
+# 文案随包走：assets/i18n/<语言>.json（含条款正文，PluginI18n 按 key 取）。
+flutter:
+  assets:
+    - assets/i18n/

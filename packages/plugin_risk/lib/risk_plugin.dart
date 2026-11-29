@@ -4,6 +4,7 @@ import 'package:campus_core/campus_core.dart';
 
 import 'risk_capability_impl.dart';
 import 'risk_notice_page.dart';
+import 'risk_text.dart';
 import 'risk_terms.dart';
 
 /// 风险提醒：受拦截行为（校园码付款码 / 宿舍电费充值）前的默认启用的一道闸，只做本机拦截。
@@ -17,9 +18,9 @@ class RiskPlugin extends FeaturePlugin {
   @override
   String get id => pluginId;
   @override
-  String get name => '风险提醒';
+  String get name => '风险提醒'; // 插件清单里的稳定名，不做 i18n
   @override
-  String get description => '默认启用：校园码付款码、宿舍电费充值等行为依《${RiskTerms.title}》不予执行';
+  String get description => rk('plugin.description');
 
   /// 默认启用；用户停用后由注册表记住该选择，不会自己再启用。
   @override
@@ -33,8 +34,8 @@ class RiskPlugin extends FeaturePlugin {
   List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) => [
         ListTile(
           leading: const Icon(Icons.shield_outlined),
-          title: const Text('风险提醒'),
-          subtitle: const Text('拦截规则与责任条款（全文）',
+          title: Text(rk('plugin.name')),
+          subtitle: Text(rk('plugin.termsLink'),
               style: TextStyle(fontSize: 12)),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context)
