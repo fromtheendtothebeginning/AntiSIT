@@ -4,10 +4,12 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver, AppLifecycleState;
+import 'package:flutter/widgets.dart'
+    show WidgetsBinding, WidgetsBindingObserver, AppLifecycleState;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import 'host_text.dart';
 import 'update_check.dart';
 
 /// 应用内下载安装：APK 流式拉到本机缓存 → 校验发布页的 `.apk.sha256`（缺失即拒绝，不跳过）
@@ -113,7 +115,8 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
       final dir = await cacheDir();
       await for (final e in dir.list(followLinks: false)) {
         if (e is! File) continue;
-        if (keep != null && e.path.replaceAll('\\', '/') == keep.replaceAll('\\', '/')) {
+        if (keep != null &&
+            e.path.replaceAll('\\', '/') == keep.replaceAll('\\', '/')) {
           continue;
         }
         try {
@@ -127,7 +130,9 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
     // 比较时统一分隔符：dir.list() 给的是反斜杠路径，readyPath 可能来自调用方手写，别漏判。
     String normal(String path) => path.replaceAll('\\', '/');
     final removed = removedReady.map(normal).toSet();
-    if (ready != null && removed.contains(normal(ready)) && !File(ready).existsSync()) {
+    if (ready != null &&
+        removed.contains(normal(ready)) &&
+        !File(ready).existsSync()) {
       readyPath = null;
       if (status == 'ready' || status == 'error') status = 'idle';
       notifyListeners();
@@ -148,7 +153,7 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
     if (apk == null || busy) return;
     await cancel(); // 清掉上一轮的状态与半截文件
     if (sha == null || sha.isEmpty) {
-      _fail('发布页缺少 .apk.sha256 校验文件，已拒绝自动安装；请用浏览器下载');
+      _fail(ht('update.noSha'));
       return;
     }
     final apkUri = Uri.tryParse(apk);
@@ -157,7 +162,7 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
         shaUri == null ||
         !isAllowedUpdateUrl(apkUri) ||
         !isAllowedUpdateUrl(shaUri)) {
-      _fail('更新地址不在允许的发布源内，已拒绝自动安装；请用浏览器打开发布页');
+      _fail(ht('update.badHost'));
       return;
     }
     status = 'downloading';
@@ -173,14 +178,19 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final dir = await cacheDir();
       // 版本号来自更新源 JSON，不能直接拼进文件名（防 `../` 越界）；正常版本号原样保留。
-      final safeVersion = info.version.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
+      final safeVersion = info.version.replaceAll(
+        RegExp(r'[^0-9A-Za-z._-]'),
+        '_',
+      );
       final file = File('${dir.path}/AntiSIT-$safeVersion.apk');
       _partial = file;
 
       final res = debugStream != null
           ? await debugStream!(Uri.parse(apk))
           : await _sendVerified(apk, client = _client = http.Client());
-      if (res.statusCode != 200) throw http.ClientException('HTTP ${res.statusCode}');
+      if (res.statusCode != 200) {
+        throw http.ClientException('HTTP ${res.statusCode}');
+      }
       total = res.contentLength ?? 0;
 
       // 30 秒收不到任何数据就当连接死了（大文件下载没法给整体设超时）
@@ -189,17 +199,19 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
       sink = _sink = file.openWrite();
       _sub = res.stream
           .timeout(const Duration(seconds: 30))
-          .listen((chunk) {
-            received += chunk.length;
-            sink!.add(chunk);
-            if (received - _notified >= notifyEveryBytes) {
-              _notified = received;
-              notifyListeners();
-            }
-          },
-              onDone: completer.complete,
-              onError: completer.completeError,
-              cancelOnError: true);
+          .listen(
+            (chunk) {
+              received += chunk.length;
+              sink!.add(chunk);
+              if (received - _notified >= notifyEveryBytes) {
+                _notified = received;
+                notifyListeners();
+              }
+            },
+            onDone: completer.complete,
+            onError: completer.completeError,
+            cancelOnError: true,
+          );
       await completer.future;
       await sink.flush();
       await sink.close();
@@ -208,8 +220,9 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
       status = 'verifying';
       notifyListeners();
       _verify(await _sha256Of(sha), await _digestOf(file));
-      final signatureProblem = await (debugVerifySignature?.call(file.path) ??
-          _verifyApkSignature(file.path));
+      final signatureProblem =
+          await (debugVerifySignature?.call(file.path) ??
+              _verifyApkSignature(file.path));
       if (signatureProblem != null) throw FormatException(signatureProblem);
       readyPath = file.path;
       _partial = null;
@@ -250,8 +263,9 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
     Object? r = 'error';
     try {
       // 参数必须是 Map：native 侧用 call.argument("path") 取，裸字符串会抛 ClassCastException。
-      r = await (debugInstall?.call(path) ??
-          _channel.invokeMethod('installApk', {'path': path}));
+      r =
+          await (debugInstall?.call(path) ??
+              _channel.invokeMethod('installApk', {'path': path}));
     } catch (e) {
       // 通道异常也带上原因（MissingPluginException / PlatformException 各有不同修法），只留第一行。
       r = 'error: ${'$e'.split('\n').first}';
@@ -262,11 +276,13 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
     installNote = switch (r) {
       // 状态事件可能比通道返回值先到：保留它写好的提示（pending / 失败原因）
       true => _nativeStatusSeen ? installNote : null,
-      'settings' => '已跳转授权页：请允许「安装未知应用」，回来自动继续安装',
-      'missing' => '安装包不见了，请重新下载',
-      String s when s.startsWith('error:') =>
-        '没能拉起安装器（${s.substring(6).trim()}）。可改用浏览器下载',
-      _ => '没能拉起安装器，可改用浏览器下载',
+      'settings' => ht('update.installSettings'),
+      'missing' => ht('update.installMissing'),
+      String s when s.startsWith('error:') => ht(
+        'update.installLaunchFailedWith',
+        [s.substring(6).trim()],
+      ),
+      _ => ht('update.installLaunchFailed'),
     };
     notifyListeners();
   }
@@ -283,10 +299,10 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
     _nativeStatusSeen = true;
     switch (state) {
       case 'pending':
-        installNote = '已调起系统安装确认，请按提示完成安装';
+        installNote = ht('update.installPending');
         break;
       case 'success':
-        installNote = '安装完成，打开新版本即可';
+        installNote = ht('update.installDone');
         // 装完就没用了：删失败也无所谓，启动时的 sweepCache 还会扫一遍。
         unawaited(purgeCache());
         break;
@@ -303,20 +319,25 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
 
   /// PackageInstaller 失败码 → 人话（常量见 android.content.pm.PackageInstaller）。
   String _installFailure(int? code, String raw) => switch (code) {
-        2 => '系统拦截了安装（手机管家 / 纯净模式或安全策略阻止），请在系统设置里放行后重试',
-        3 => '安装被取消',
-        4 => '安装包无效或已损坏，请重新下载',
-        5 => '安装冲突：已安装版本的签名不同或版本更高，需先卸载旧版',
-        6 => '存储空间不足',
-        7 => '安装包与当前系统不兼容',
-        8 => '安装超时，请重试',
-        _ => raw.isEmpty ? '安装失败，可改用浏览器下载' : '安装失败：$raw',
-      };
+    2 => ht('update.installBlocked'),
+    3 => ht('update.installCancelled'),
+    4 => ht('update.installInvalid'),
+    5 => ht('update.installConflict'),
+    6 => ht('update.installNoSpace'),
+    7 => ht('update.installIncompatible'),
+    8 => ht('update.installTimeout'),
+    _ =>
+      raw.isEmpty
+          ? ht('update.installFailed')
+          : ht('update.installFailedWith', [raw]),
+  };
 
   /// 从「安装未知应用」授权页回到 App：自动把上一次的安装续上（readyPath 还在）。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _awaitingSettings && readyPath != null) {
+    if (state == AppLifecycleState.resumed &&
+        _awaitingSettings &&
+        readyPath != null) {
       _awaitingSettings = false;
       install();
     }
@@ -370,22 +391,31 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
   /// `http.Client.send` 默认自动跟随 301/302 到任意 host，白名单只校验了初始 URL——
   /// 更新源被劫持时 APK 就能从任意服务器拉。sha256 文件与 APK 同源同通道，被同源
   /// 替换时哈希校验也一并失守，只剩 native 签名校验一道防线。这里每一跳都过白名单。
-  Future<http.StreamedResponse> _sendVerified(String url, http.Client client) async {
+  Future<http.StreamedResponse> _sendVerified(
+    String url,
+    http.Client client,
+  ) async {
     var uri = Uri.parse(url);
     for (var hop = 0; hop <= 5; hop++) {
       if (!isAllowedUpdateUrl(uri)) {
-        throw http.ClientException('下载重定向到非白名单地址：${uri.host}');
+        throw http.ClientException(ht('update.badRedirect', [uri.host]));
       }
       final req = http.Request('GET', uri)..followRedirects = false;
       final res = await client.send(req);
       final location = res.headers['location'] ?? '';
-      final isRedirect = const {301, 302, 303, 307, 308}.contains(res.statusCode);
+      final isRedirect = const {
+        301,
+        302,
+        303,
+        307,
+        308,
+      }.contains(res.statusCode);
       if (!isRedirect || location.isEmpty) return res;
       final next = uri.resolve(location);
       await res.stream.drain<void>().catchError((_) {});
       uri = next;
     }
-    throw http.ClientException('下载重定向次数过多');
+    throw http.ClientException(ht('update.tooManyRedirects'));
   }
 
   /// 取发布页挂的 `.apk.sha256`。调用方已保证 [sha256Url] 非空且在发布域白名单内。
@@ -402,21 +432,23 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
 
   void _verify(String want, String got) {
     final w = RegExp(r'[0-9a-fA-F]{64}').firstMatch(want)?.group(0);
-    if (w == null) throw const FormatException('校验文件里没有 sha256');
+    if (w == null) throw FormatException(ht('update.noShaInFile'));
     if (w.toLowerCase() != got.toLowerCase()) {
-      throw const FormatException('安装包校验不通过（可能下载坏了或被篡改）');
+      throw FormatException(ht('update.verifyFailed'));
     }
   }
 
   /// 原生校验：下载的 APK 必须与当前安装版本同包名、同签名（先在这里拦能给一句清楚的原因）。
   Future<String?> _verifyApkSignature(String path) async {
     try {
-      final r = await _channel.invokeMethod<Object?>('verifyApkSignature', {'path': path});
+      final r = await _channel.invokeMethod<Object?>('verifyApkSignature', {
+        'path': path,
+      });
       if (r == true) return null;
       if (r is String && r.isNotEmpty) return r;
-      return '安装包签名校验未通过（可能不是官方更新）';
+      return ht('update.signatureInvalid');
     } catch (e) {
-      return '无法校验安装包签名：${'$e'.split('\n').first}';
+      return ht('update.signatureCheckError', ['$e'.split('\n').first]);
     }
   }
 
@@ -437,11 +469,11 @@ class UpdateDownloader extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 失败原因 → 给用户看的短句（限流 / 链接失效最常见）。
   String _reason(Object e) {
-    if (e is TimeoutException) return '网络超时';
+    if (e is TimeoutException) return ht('update.reasonTimeout');
     final s = '$e';
-    if (s.contains('403')) return '下载被拒（403），过一会儿再试';
-    if (s.contains('404')) return '下载地址已失效（404）';
-    return '下载失败：$s';
+    if (s.contains('403')) return ht('update.download403');
+    if (s.contains('404')) return ht('update.download404');
+    return ht('update.downloadFailed', [s]);
   }
 }
 

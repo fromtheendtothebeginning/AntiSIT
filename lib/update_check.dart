@@ -13,6 +13,18 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'host_text.dart';
+
+/// 界面上的渠道叫法（「稳定版」/「内测版」）：文案 key 在宿主文案表里，
+/// 代码一律走这里，别在各页面自己写字面量。
+///
+/// 放在这里而不是 [version_rules.dart]：那个文件必须保持纯 Dart
+/// （`tool/check_version.dart` 要在没有 Flutter 的环境里跑），这里已经 import 了
+/// Flutter 侧的东西，宿主页面的 `import 'update_check.dart'` 也都看得见它。
+String channelLabel(UpdateChannel c) => ht(
+  c == UpdateChannel.stable ? 'update.channelStable' : 'update.channelDev',
+);
+
 /// GitHub 更新源仓库（Gitee 镜像的发行由 tool/release_gitee.sh 同步）。
 const String updateRepo = 'fromtheendtothebeginning/AntiSIT';
 
@@ -102,6 +114,7 @@ class UpdateInfo {
         isAllowedUpdateUrl(s);
   }
 }
+
 /// Release JSON（GitHub / Gitee / 自建镜像同构）→ [UpdateInfo]，没有 tag_name 返回 null。
 UpdateInfo? parseRelease(Map<String, dynamic> json) {
   final tag = '${json['tag_name'] ?? ''}'.trim();
@@ -277,7 +290,7 @@ class UpdateChecker extends ChangeNotifier {
     try {
       if (current.isEmpty) current = await _installedVersion();
       if (current.isEmpty) {
-        error = '读不到本机版本';
+        error = ht('update.reasonNoLocalVersion');
         return;
       }
       final releases = await _loadReleases();
@@ -446,11 +459,11 @@ class UpdateChecker extends ChangeNotifier {
 
   /// 失败原因 → 给用户看的短句（接口限流与网络不通最常见）。
   String _reason(Object e) {
-    if (e is TimeoutException) return '网络超时';
+    if (e is TimeoutException) return ht('update.reasonTimeout');
     final s = '$e';
-    if (s.contains('403')) return '更新源接口限流（403），过一会儿再试';
-    if (s.contains('404')) return '仓库里还没有发布过版本';
-    return '网络不可用（Gitee、GitHub 与镜像都访问不了）';
+    if (s.contains('403')) return ht('update.reasonRateLimited');
+    if (s.contains('404')) return ht('update.reasonNoRelease');
+    return ht('update.reasonOffline');
   }
 }
 

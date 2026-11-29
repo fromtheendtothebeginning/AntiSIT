@@ -227,6 +227,8 @@ flutter:
     - assets/sit-mark-green.png
     # 插件文件夹清单（tool/gen_plugins.dart 生成）：运行期只读，「一个插件 = 一个文件夹」
     - assets/plugin_folders.json
+    # 宿主自己的文案表（包名 campus_service，由 lib/host_text.dart 取用）
+    - assets/i18n/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

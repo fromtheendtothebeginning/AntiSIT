@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'changelog_seen.dart';
+import 'host_text.dart';
 
 /// 升级后第一次打开 → 弹更新日志。首次安装不弹（没有「更新」发生，只记下当前版本），
 /// 版本没变也不弹。返回是否展示了弹窗。
@@ -22,7 +23,7 @@ Future<bool> showChangelogIfUpdated(
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('更新日志'),
+      title: Text(ht('changelog.title')),
       content: SizedBox(
         width: double.maxFinite,
         child: SingleChildScrollView(
@@ -53,7 +54,7 @@ Future<bool> showChangelogIfUpdated(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('知道了'),
+          child: Text(ht('changelog.gotIt')),
         ),
       ],
     ),

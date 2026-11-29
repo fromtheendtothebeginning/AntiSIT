@@ -3,7 +3,6 @@
 /// 直接执行，import 到 Flutter 就编译不过。
 library;
 
-
 /// 更新渠道：稳定版只跟正式 tag，内测版跟带预发布段的开发 tag（`1.48.2-dev.1`）。
 enum UpdateChannel { stable, dev }
 
@@ -11,9 +10,10 @@ enum UpdateChannel { stable, dev }
 String channelKey(UpdateChannel c) =>
     c == UpdateChannel.stable ? 'stable' : 'dev';
 
-/// 界面上的叫法：「内测版」对用户比「开发版」更好懂，代码里仍叫 dev。
-String channelLabel(UpdateChannel c) =>
-    c == UpdateChannel.stable ? '稳定版' : '内测版';
+/// 界面上的叫法（「稳定版」/「内测版」）不在这里：这个文件必须保持纯 Dart
+/// （见文件头），取文案要 import Flutter。渠道名在宿主侧，见
+/// [update_check.dart] 的 `channelLabel`（文案表 key 是 update.channelStable /
+/// update.channelDev）。
 
 /// 版本号（或 tag）属于哪个渠道：带 `-dev.N` / `-rc2` 这类预发布段的是内测版。
 UpdateChannel channelOfVersion(String version) =>
@@ -49,7 +49,9 @@ int buildNumberOf(String version) {
 
 /// 补丁位加一：`1.48.1` → `1.48.2`（段数不足三位就补零）。
 String bumpPatch(String base) {
-  final nums = [for (final s in versionBase(base).split('.')) int.tryParse(s) ?? 0];
+  final nums = [
+    for (final s in versionBase(base).split('.')) int.tryParse(s) ?? 0,
+  ];
   while (nums.length < 3) {
     nums.add(0);
   }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 
+import '../host_text.dart';
 import '../update_download.dart';
 import 'boot_splash.dart';
 import 'home_page.dart';
@@ -30,7 +31,10 @@ class BootPage extends StatefulWidget {
 
 class _BootPageState extends State<BootPage> {
   /// 动画上那行「正在做什么」：每一步开始前更新，让等待有反馈。
-  String _stage = '正在启动…';
+  ///
+  /// 初始留空：文案表要等 [loadHostText] 读完才有，这里先写字面量的话，
+  /// 首帧会闪出一句写死的中文（还绕过了文案表）。
+  String _stage = '';
 
   /// 进主页的最早时刻：动画至少播这么久，避免一闪而过。
   final DateTime _startedAt = DateTime.now();
@@ -66,15 +70,19 @@ class _BootPageState extends State<BootPage> {
       }
     }
 
-    await step('正在读取设置…', () => AppState.I.load());
+    // 文案先行：宿主的启动早于任何插件，所以这张表由这里自己读（不靠插件的 init）。
+    // 读完之前启动页不显示任何阶段文案（_stage 初值是空串）。
+    await loadHostText();
+    _setStage(ht('boot.initial'));
+    await step(ht('boot.readSettings'), () => AppState.I.load());
     // 插件清单：读启停状态与当前主题，此后底栏、工具宫格、设置项都按启用集合组装
-    await step('正在加载插件…', () => PluginRegistry.I.load());
+    await step(ht('boot.loadPlugins'), () => PluginRegistry.I.load());
     // 插件文件夹清单（生成物）：文档 / 目录树按它展示「一个插件 = 一个文件夹」
-    await step('正在读取插件目录…', () => PluginFolderCatalog.I.load());
+    await step(ht('boot.readPluginDir'), () => PluginFolderCatalog.I.load());
 
     // 课表要在插件初始化前读出来：流体云 / 上课提醒 / 桌面卡片都靠它在启动时排期
-    await step('正在读取课表…', () => TimetableStore.instance.load());
-    await step('正在初始化功能…', () => PluginRegistry.I.initAll());
+    await step(ht('boot.readTimetable'), () => TimetableStore.instance.load());
+    await step(ht('boot.initFeatures'), () => PluginRegistry.I.initAll());
     // 上一次更新下载的安装包装完就没用了，启动时顺手清扫；不阻塞首屏
     unawaited(UpdateDownloader.I.sweepCache());
     // 动画至少播完一轮再进主页（剩下的初始化本来就已经异步跑完了）；

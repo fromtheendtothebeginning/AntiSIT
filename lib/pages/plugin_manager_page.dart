@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
+import '../host_text.dart';
 import 'plugin_manager_dialogs.dart';
 import 'plugin_manager_sections.dart';
 
@@ -45,17 +46,22 @@ class _PluginManagerPageState extends State<PluginManagerPage> {
       final deps = turned.where((x) => x != p.id).toList();
       _toast(
         deps.isEmpty
-            ? '已启用「${p.name}」'
-            : '已启用「${p.name}」，并连带启用依赖：${deps.map((id) => pluginDisplayName(_r, id)).join('、')}',
+            ? ht('pluginManager.enabledOne', [p.name])
+            : ht('pluginManager.enabledWithDeps', [
+                p.name,
+                deps.map((id) => pluginDisplayName(_r, id)).join('、'),
+              ]),
       );
       return;
     }
 
     final gone = _r.disableClosure(p.id);
     if (gone.isNotEmpty) {
-      final ok = await confirmCascadeDisable(context,
-          pluginName: p.name,
-          goneNames: gone.map((id) => pluginDisplayName(_r, id)).toList());
+      final ok = await confirmCascadeDisable(
+        context,
+        pluginName: p.name,
+        goneNames: gone.map((id) => pluginDisplayName(_r, id)).toList(),
+      );
       if (!ok || !mounted) return;
     }
     // 有些插件关闭前要用户先过条款（风险提醒：关闭即自担风险），取消就不关。
@@ -63,17 +69,28 @@ class _PluginManagerPageState extends State<PluginManagerPage> {
     if (guard != null && !await guard.confirmDisable(context)) return;
     final off = await _r.disable(p.id);
     if (!mounted || off.isEmpty) return;
-    _toast('已停用：${off.map((id) => pluginDisplayName(_r, id)).join('、')}');
+    _toast(
+      ht('pluginManager.disabled', [
+        off.map((id) => pluginDisplayName(_r, id)).join('、'),
+      ]),
+    );
   }
 
   Future<void> _setProviderEnabled(AiProviderPlugin p, bool on) async {
     if (!on && _ai?.providerId == p.id) {
-      final ok = await confirmDisableActiveProvider(context, providerLabel: p.label);
+      final ok = await confirmDisableActiveProvider(
+        context,
+        providerLabel: p.label,
+      );
       if (!ok || !mounted) return;
     }
     await _r.setProviderEnabled(p.id, on);
     if (!mounted) return;
-    _toast(on ? '已启用「${p.label}」' : '已停用「${p.label}」');
+    _toast(
+      on
+          ? ht('pluginManager.enabledOne', [p.label])
+          : ht('pluginManager.disabledProvider', [p.label]),
+    );
   }
 
   /// AI 能力（提供方是 AI 设置插件）：宿主只按 id 取接口，插件没装 / 停用时为 null。
@@ -91,66 +108,85 @@ class _PluginManagerPageState extends State<PluginManagerPage> {
         return Scaffold(
           // 顶栏是悬浮玻璃条：内容从它底下穿过去，渐变模糊才有东西可糊
           extendBodyBehindAppBar: glassTopBarEnabled,
-          appBar: glassAppBar(context, title: const Text('插件管理')),
+          appBar: glassAppBar(context, title: Text(ht('pluginManager.title'))),
           body: GlassFadedBody(
             barHeight: topInset,
             child: ListView(
-            // 顶部让出悬浮顶栏
-            padding: EdgeInsets.fromLTRB(12, 4 + topInset, 12, 24),
-            children: [
-              if (_r.problems.isNotEmpty) pluginProblemsCard(_r),
-              pluginGraphCard(
-                _r,
-                selected: _selected,
-                onSelected: (id) =>
-                    setState(() => _selected = _selected == id ? null : id),
-                onToggleFeature: _setEnabled,
-              ),
-              const SizedBox(height: 10),
-              pluginEffectCard(_r, previewTab: _previewTab),
-              const SizedBox(height: 10),
-              pluginSectionTitle(
-                '功能插件',
-                '${_r.enabled.length}/${_r.features.length} 已启用',
-              ),
-              AppCard(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  children: [for (final p in _r.features) pluginFeatureTile(_r, p, onToggle: _setEnabled)],
+              // 顶部让出悬浮顶栏
+              padding: EdgeInsets.fromLTRB(12, 4 + topInset, 12, 24),
+              children: [
+                if (_r.problems.isNotEmpty) pluginProblemsCard(_r),
+                pluginGraphCard(
+                  _r,
+                  selected: _selected,
+                  onSelected: (id) =>
+                      setState(() => _selected = _selected == id ? null : id),
+                  onToggleFeature: _setEnabled,
                 ),
-              ),
-              const SizedBox(height: 10),
-              pluginSectionTitle('主题插件', '当前「${_r.theme.name}」'),
-              AppCard(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: const ThemePickerList(),
-              ),
-              const SizedBox(height: 10),
-              pluginSectionTitle(
-                'AI 提供商',
-                '${_r.enabledProviders.length}/${_r.providers.length} 已启用 · '
-                    '当前「${_ai?.providerLabel ?? '未装 / 已停用'}」',
-              ),
-              AppCard(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  children: [for (final p in _r.providerList) pluginProviderTile(_r, _ai, p, onToggle: _setProviderEnabled)],
+                const SizedBox(height: 10),
+                pluginEffectCard(_r, previewTab: _previewTab),
+                const SizedBox(height: 10),
+                pluginSectionTitle(
+                  ht('pluginManager.sectionFeatures'),
+                  ht('pluginManager.featuresEnabled', [
+                    _r.enabled.length,
+                    _r.features.length,
+                  ]),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-                child: Text(
-                  '停用的提供商不会出现在「我的 → 设置 → AI 设置」的选择器里；'
-                  '要让一家从构建里彻底消失，才需要删掉它的包或 EXCLUDE_AI_XXX。',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: SemColors.textMuted,
-                    height: 1.5,
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    children: [
+                      for (final p in _r.features)
+                        pluginFeatureTile(_r, p, onToggle: _setEnabled),
+                    ],
                   ),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(height: 10),
+                pluginSectionTitle(
+                  ht('pluginManager.sectionThemes'),
+                  ht('pluginManager.currentTheme', [_r.theme.name]),
+                ),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: const ThemePickerList(),
+                ),
+                const SizedBox(height: 10),
+                pluginSectionTitle(
+                  ht('pluginManager.sectionProviders'),
+                  ht('pluginManager.providersEnabled', [
+                    _r.enabledProviders.length,
+                    _r.providers.length,
+                    _ai?.providerLabel ?? ht('pluginManager.providerNone'),
+                  ]),
+                ),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    children: [
+                      for (final p in _r.providerList)
+                        pluginProviderTile(
+                          _r,
+                          _ai,
+                          p,
+                          onToggle: _setProviderEnabled,
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                  child: Text(
+                    ht('pluginManager.providerNote'),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: SemColors.textMuted,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },

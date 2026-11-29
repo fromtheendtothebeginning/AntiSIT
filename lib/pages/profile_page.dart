@@ -4,6 +4,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:campus_core/campus_core.dart';
+import '../host_text.dart';
 import '../update_check.dart';
 import 'profile_dialogs.dart';
 import 'profile_sections.dart';
@@ -59,8 +60,8 @@ class _ProfilePageState extends State<ProfilePage> {
       await Clipboard.setData(const ClipboardData(text: url));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('已复制协议链接'),
+        SnackBar(
+          content: Text(ht('profile.copyLicenseLink')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -108,7 +109,7 @@ class _ProfilePageState extends State<ProfilePage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          direct ? '已清除直连会话，下次查询会重新登录学校系统' : '已断开 VPN 隧道，下次查询会自动重连',
+          direct ? ht('profile.disconnectDirect') : ht('profile.disconnectVpn'),
         ),
         behavior: SnackBarBehavior.floating,
       ),
@@ -142,8 +143,8 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('已退出登录'),
+      SnackBar(
+        content: Text(ht('profile.loggedOut')),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -178,13 +179,13 @@ class _ProfilePageState extends State<ProfilePage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('我的'),
+            title: Text(ht('profile.title')),
             actions: [
               if (loggedIn)
                 IconButton(
                   onPressed: _statusLoading ? null : _refreshAll,
                   icon: const Icon(Icons.refresh),
-                  tooltip: '刷新状态',
+                  tooltip: ht('profile.refreshStatus'),
                 ),
             ],
           ),

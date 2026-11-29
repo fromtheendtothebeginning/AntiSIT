@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../host_text.dart';
 import '../update_check.dart';
 import '../update_download.dart';
 
@@ -12,25 +13,38 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) {
   return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('发现新版本 ${info.version}'),
+      title: Text(ht('update.dialogTitle', [info.version])),
       content: ListenableBuilder(
         listenable: UpdateDownloader.I,
         builder: (ctx, _) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('当前 v${UpdateChecker.I.current} · 最新 v${info.version}',
-                style: TextStyle(fontSize: 12, color: SemColors.textMuted)),
+            Text(
+              ht('update.currentToLatest', [
+                UpdateChecker.I.current,
+                info.version,
+              ]),
+              style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+            ),
             const SizedBox(height: 6),
-            Text('下载 APK 覆盖安装即可（登录态与课表数据保留；装过其它签名版本的需先卸载）',
-                style: TextStyle(fontSize: 11.5, color: SemColors.textMuted, height: 1.5)),
+            Text(
+              ht('update.installHint'),
+              style: TextStyle(
+                fontSize: 11.5,
+                color: SemColors.textMuted,
+                height: 1.5,
+              ),
+            ),
             if (info.notes.isNotEmpty) ...[
               const SizedBox(height: 12),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 240),
                 child: SingleChildScrollView(
-                  child: Text(info.notes,
-                      style: const TextStyle(fontSize: 12.5, height: 1.7)),
+                  child: Text(
+                    info.notes,
+                    style: const TextStyle(fontSize: 12.5, height: 1.7),
+                  ),
                 ),
               ),
             ],
@@ -40,8 +54,10 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) {
               alignment: Alignment.centerRight,
               child: GestureDetector(
                 onTap: () => openExternalUrl(ctx, info.pageUrl),
-                child: Text('查看发布页',
-                    style: TextStyle(fontSize: 12, color: SemColors.accent)),
+                child: Text(
+                  ht('update.viewRelease'),
+                  style: TextStyle(fontSize: 12, color: SemColors.accent),
+                ),
               ),
             ),
           ],
@@ -55,7 +71,7 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) {
             UpdateChecker.I.skip(); // 记下这个版本，之后不再自动弹
             Navigator.pop(ctx);
           },
-          child: const Text('稍后'),
+          child: Text(ht('update.later')),
         ),
         _mainAction(ctx, info),
       ],
@@ -71,49 +87,68 @@ List<Widget> _downloadArea(BuildContext ctx, UpdateInfo info) {
     case 'downloading':
       return [
         const SizedBox(height: 12),
-        LinearProgressIndicator(value: d.total > 0 ? d.received / d.total : null),
+        LinearProgressIndicator(
+          value: d.total > 0 ? d.received / d.total : null,
+        ),
         const SizedBox(height: 4),
-        Text(_progressText(d),
-            style: TextStyle(fontSize: 11.5, color: SemColors.textMuted)),
+        Text(
+          _progressText(d),
+          style: TextStyle(fontSize: 11.5, color: SemColors.textMuted),
+        ),
       ];
     case 'verifying':
       return [
         const SizedBox(height: 12),
-        Row(children: [
-          const SizedBox(
-              width: 12, height: 12,
-              child: CircularProgressIndicator(strokeWidth: 2)),
-          const SizedBox(width: 8),
-          Text('校验安装包…', style: TextStyle(fontSize: 12, color: SemColors.textMuted)),
-        ]),
+        Row(
+          children: [
+            const SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              ht('update.verifyingPackage'),
+              style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+            ),
+          ],
+        ),
       ];
     case 'ready':
       // 安装包就绪：主按钮是「安装」，这里常驻一条浏览器下载的直接出路。
       return [
         if (d.installNote != null) ...[
           const SizedBox(height: 8),
-          Text(d.installNote!,
-              style: TextStyle(fontSize: 12, color: SemColors.accent)),
+          Text(
+            d.installNote!,
+            style: TextStyle(fontSize: 12, color: SemColors.accent),
+          ),
         ],
-        if (info.apkUrl != null)
-          const SizedBox(height: 12),
+        if (info.apkUrl != null) const SizedBox(height: 12),
         if (info.apkUrl != null)
           GestureDetector(
             onTap: () => openExternalUrl(ctx, info.apkUrl!),
-            child: Text('无法安装？用浏览器下载',
-                style: TextStyle(fontSize: 12, color: SemColors.accent)),
+            child: Text(
+              ht('update.browserFallback'),
+              style: TextStyle(fontSize: 12, color: SemColors.accent),
+            ),
           ),
       ];
     default:
       return [
         if (d.error != null) ...[
           const SizedBox(height: 8),
-          Text(d.error!, style: TextStyle(fontSize: 12, color: SemColors.danger)),
+          Text(
+            d.error!,
+            style: TextStyle(fontSize: 12, color: SemColors.danger),
+          ),
           const SizedBox(height: 2),
           GestureDetector(
             onTap: () => openExternalUrl(ctx, info.apkUrl!),
-            child: Text('用浏览器打开下载链接',
-                style: TextStyle(fontSize: 12, color: SemColors.accent)),
+            child: Text(
+              ht('update.browserOpenLink'),
+              style: TextStyle(fontSize: 12, color: SemColors.accent),
+            ),
           ),
         ],
         if (d.installNote != null) ...[
@@ -122,14 +157,20 @@ List<Widget> _downloadArea(BuildContext ctx, UpdateInfo info) {
           if (info.apkUrl != null)
             GestureDetector(
               onTap: () => openExternalUrl(ctx, info.apkUrl!),
-              child: Text(d.installNote!,
-                  style: TextStyle(
-                      fontSize: 12,
-                      color: SemColors.accent,
-                      decoration: TextDecoration.underline)),
+              child: Text(
+                d.installNote!,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: SemColors.accent,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
             )
           else
-            Text(d.installNote!, style: TextStyle(fontSize: 12, color: SemColors.accent)),
+            Text(
+              d.installNote!,
+              style: TextStyle(fontSize: 12, color: SemColors.accent),
+            ),
         ],
       ];
   }
@@ -137,7 +178,9 @@ List<Widget> _downloadArea(BuildContext ctx, UpdateInfo info) {
 
 String _progressText(UpdateDownloader d) {
   String mb(int bytes) => '${(bytes / 1048576).toStringAsFixed(1)} MB';
-  return d.total > 0 ? '${mb(d.received)} / ${mb(d.total)}' : '已下载 ${mb(d.received)}';
+  return d.total > 0
+      ? '${mb(d.received)} / ${mb(d.total)}'
+      : ht('update.downloaded', [mb(d.received)]);
 }
 
 /// 主按钮跟着下载状态走：去下载 → 下载中（不可点）→ 安装 / 重试。
@@ -147,7 +190,7 @@ Widget _mainAction(BuildContext ctx, UpdateInfo info) {
     return FilledButton.icon(
       onPressed: () => openExternalUrl(ctx, info.pageUrl),
       icon: const Icon(Icons.download_rounded, size: 18),
-      label: const Text('去下载'),
+      label: Text(ht('update.downloadBtn')),
     );
   }
   return ListenableBuilder(
@@ -159,15 +202,21 @@ Widget _mainAction(BuildContext ctx, UpdateInfo info) {
           return FilledButton.icon(
             onPressed: null,
             icon: const SizedBox(
-                width: 14, height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2)),
-            label: Text(d.status == 'downloading' ? '下载中' : '校验中'),
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            label: Text(
+              d.status == 'downloading'
+                  ? ht('update.downloadingBtn')
+                  : ht('update.verifyingBtn'),
+            ),
           );
         case 'ready':
           return FilledButton.icon(
             onPressed: () => d.install(),
             icon: const Icon(Icons.install_mobile_rounded, size: 18),
-            label: const Text('安装'),
+            label: Text(ht('update.installBtn')),
           );
         case 'error':
           // 安装失败但安装包还在：只重试安装，不必重新下载
@@ -175,15 +224,22 @@ Widget _mainAction(BuildContext ctx, UpdateInfo info) {
           return FilledButton.icon(
             onPressed: () => retryInstall ? d.install() : d.start(info),
             icon: Icon(
-                retryInstall ? Icons.install_mobile_rounded : Icons.refresh_rounded,
-                size: 18),
-            label: Text(retryInstall ? '重试安装' : '重试'),
+              retryInstall
+                  ? Icons.install_mobile_rounded
+                  : Icons.refresh_rounded,
+              size: 18,
+            ),
+            label: Text(
+              retryInstall
+                  ? ht('update.retryInstallBtn')
+                  : ht('update.retryBtn'),
+            ),
           );
         default:
           return FilledButton.icon(
             onPressed: () => d.start(info),
             icon: const Icon(Icons.download_rounded, size: 18),
-            label: const Text('去下载'),
+            label: Text(ht('update.downloadBtn')),
           );
       }
     },
@@ -197,8 +253,11 @@ Future<void> openExternalUrl(BuildContext context, String url) async {
   } catch (_) {
     await Clipboard.setData(ClipboardData(text: url));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Text('已复制下载链接，可粘贴到浏览器打开'),
-        behavior: SnackBarBehavior.floating));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ht('update.copiedLink')),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 }

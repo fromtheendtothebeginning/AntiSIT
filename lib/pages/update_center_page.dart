@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import '../host_text.dart';
 import '../update_check.dart';
 import '../widgets/update_dialog.dart';
 
@@ -49,7 +50,11 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
     if (!mounted) return;
     final uc = UpdateChecker.I;
     if (uc.error != null) {
-      showErr(context, '检查更新失败：${uc.error}', title: '检查更新失败');
+      showErr(
+        context,
+        ht('update.checkFailedBody', [uc.error]),
+        title: ht('update.checkFailedTitle'),
+      );
       return;
     }
     if (uc.available != null) {
@@ -57,7 +62,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('已是${channelLabel(uc.channel)}的最新版本'),
+          content: Text(ht('update.alreadyLatest', [channelLabel(uc.channel)])),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -84,7 +89,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
             context,
-            title: const Text('检查更新'),
+            title: Text(ht('update.title')),
             actions: [
               if (uc.checking)
                 const Padding(
@@ -101,7 +106,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
                 IconButton(
                   onPressed: _manualCheck,
                   icon: const Icon(Icons.refresh_rounded),
-                  tooltip: '立即检查',
+                  tooltip: ht('update.checkNow'),
                 ),
             ],
           ),
@@ -118,21 +123,21 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: SwitchListTile(
                     secondary: const Icon(Icons.notifications_active_outlined),
-                    title: const Text('新版本弹窗提醒'),
-                    subtitle: const Text(
-                      '查到的版本比你装的新时弹窗提示；关掉后只在打开本页时显示',
-                      style: TextStyle(fontSize: 12),
+                    title: Text(ht('update.promptSwitch')),
+                    subtitle: Text(
+                      ht('update.promptSwitchDesc'),
+                      style: const TextStyle(fontSize: 12),
                     ),
                     value: uc.promptEnabled,
                     onChanged: (v) => UpdateChecker.I.setPromptEnabled(v),
                   ),
                 ),
                 const SizedBox(height: 10),
-                const PageNotes(
+                PageNotes(
                   lines: [
-                    '稳定版只跟随正式发布；内测版会收到开发中的版本，可能不稳定。',
-                    '换渠道不换安装包：内测版装过的版本可以直接用稳定版同版本号覆盖，不需要卸载。',
-                    '应用内更新会先校验 .sha256 再核对包名与签名，装完自动删除安装包。',
+                    ht('update.noteChannels'),
+                    ht('update.noteReinstall'),
+                    ht('update.noteVerify'),
                   ],
                 ),
               ],
@@ -152,13 +157,16 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
         children: [
           ListTile(
             leading: const Icon(Icons.phone_android_rounded),
-            title: const Text('当前版本'),
+            title: Text(ht('update.currentVersion')),
             subtitle: Text(
               error != null
-                  ? '检查更新失败：$error'
+                  ? ht('update.checkFailedBody', [error])
                   : (uc.lastCheck == null
-                        ? '正在检查…'
-                        : '$version · ${channelLabel(uc.channel)}'),
+                        ? ht('update.checking')
+                        : ht('update.versionChannel', [
+                            version,
+                            channelLabel(uc.channel),
+                          ])),
               style: TextStyle(
                 fontSize: 12,
                 color: error != null ? SemColors.danger : null,
@@ -175,7 +183,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '上次检查：${_hm(uc.lastCheck!)}',
+                  ht('update.lastCheck', [_hm(uc.lastCheck!)]),
                   style: TextStyle(fontSize: 11, color: SemColors.textMuted),
                 ),
               ),
@@ -216,15 +224,19 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
     final shared = c == UpdateChannel.dev && uc.devSharesStable;
     final status = update != null
         ? (shared
-              ? '有新版本 v${update.version}（与稳定版相同）'
-              : '有新版本 v${update.version}')
+              ? ht('update.hasUpdateShared', [update.version])
+              : ht('update.hasUpdate', [update.version]))
         : (latest != null
               ? (shared
-                    ? '与稳定版同一版本'
+                    ? ht('update.sameAsStable')
                     : (c == UpdateChannel.dev && uc.stableLatest != null
-                          ? '最新 v${latest.version}'
-                          : '已是最新'))
-              : (waiting ? '检查中…' : (uc.error == null ? '暂无版本信息' : '检查失败')));
+                          ? ht('update.latest', [latest.version])
+                          : ht('update.upToDate')))
+              : (waiting
+                    ? ht('update.checkingShort')
+                    : (uc.error == null
+                          ? ht('update.noVersionInfo')
+                          : ht('update.checkFailedShort'))));
     return Column(
       children: [
         ListTile(
@@ -270,7 +282,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
           trailing: update != null
               ? TextButton(
                   onPressed: () => _updateTo(update),
-                  child: const Text('更新'),
+                  child: Text(ht('update.update')),
                 )
               : (selected
                     ? Icon(
@@ -280,7 +292,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
                       )
                     : TextButton(
                         onPressed: () => _switchTo(c),
-                        child: const Text('切换'),
+                        child: Text(ht('update.switch')),
                       )),
           // 点整行也能切渠道：切过去之后自动提示那条渠道的新版本
           onTap: selected ? null : () => _switchTo(c),
@@ -293,8 +305,8 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
   String _hm(DateTime t) {
     final now = DateTime.now();
     final diff = now.difference(t);
-    if (diff.inMinutes < 1) return '刚刚';
-    if (diff.inHours < 1) return '${diff.inMinutes} 分钟前';
+    if (diff.inMinutes < 1) return ht('update.justNow');
+    if (diff.inHours < 1) return ht('update.minutesAgo', [diff.inMinutes]);
     return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   }
 }

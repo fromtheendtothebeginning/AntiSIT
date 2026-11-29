@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
+import '../host_text.dart';
 import '../widgets/plugin_graph.dart';
 
 /// 插件 id → 显示名（取不到时回落到 id 本身）。
@@ -10,21 +11,33 @@ String pluginDisplayName(PluginRegistry r, String id) => r.byId(id)?.name ?? id;
 /// 依赖说明行：核心不可停用 / 依赖 / 可选依赖 / 挂载工具中心 / 被谁依赖。
 String pluginDepLine(PluginRegistry r, FeaturePlugin p) {
   final parts = <String>[];
-  if (!p.removable) parts.add('核心插件，不可停用');
+  if (!p.removable) parts.add(ht('pluginManager.depCore'));
   if (p.dependencies.isNotEmpty) {
-    parts.add('依赖 ${p.dependencies.map((id) => pluginDisplayName(r, id)).join('、')}');
+    parts.add(
+      ht('pluginManager.depRequires', [
+        p.dependencies.map((id) => pluginDisplayName(r, id)).join('、'),
+      ]),
+    );
   }
   if (p.optionalDependencies.isNotEmpty) {
-    parts.add('可选 ${p.optionalDependencies.map((id) => pluginDisplayName(r, id)).join('、')}');
+    parts.add(
+      ht('pluginManager.depOptional', [
+        p.optionalDependencies.map((id) => pluginDisplayName(r, id)).join('、'),
+      ]),
+    );
   }
   if (p.id != PluginIds.tools &&
       p.tools(r).isNotEmpty &&
       r.byId(PluginIds.tools) != null) {
-    parts.add('卡片挂在工具中心');
+    parts.add(ht('pluginManager.depTools'));
   }
   final dependents = r.dependentsOf(p.id);
   if (dependents.isNotEmpty) {
-    parts.add('被 ${dependents.map((id) => pluginDisplayName(r, id)).join('、')} 依赖');
+    parts.add(
+      ht('pluginManager.depDependents', [
+        dependents.map((id) => pluginDisplayName(r, id)).join('、'),
+      ]),
+    );
   }
   return parts.join(' · ');
 }
@@ -55,13 +68,16 @@ Widget pluginProviderTile(
         if (cur) ...[
           const SizedBox(width: 6),
           Capsule(
-            '当前',
+            ht('pluginManager.currentChip'),
             color: on ? SemColors.accent : const Color(0xFF8A8F98),
           ),
         ],
         if (!on) ...[
           const SizedBox(width: 6),
-          const Capsule('已停用', color: Color(0xFF8A8F98)),
+          Capsule(
+            ht('pluginManager.disabledChip'),
+            color: const Color(0xFF8A8F98),
+          ),
         ],
       ],
     ),
@@ -72,7 +88,10 @@ Widget pluginProviderTile(
 }
 
 /// 启停效果卡：底栏与工具宫格长什么样，改开关就能立刻看见。
-Widget pluginEffectCard(PluginRegistry r, {required ValueListenable<int> previewTab}) {
+Widget pluginEffectCard(
+  PluginRegistry r, {
+  required ValueListenable<int> previewTab,
+}) {
   final navLabels = [
     for (final (_, item) in r.navPages(previewTab)) item.label,
   ];
@@ -83,28 +102,33 @@ Widget pluginEffectCard(PluginRegistry r, {required ValueListenable<int> preview
       children: [
         Row(
           children: [
-            const Text(
-              '实时效果',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+            Text(
+              ht('pluginManager.effectTitle'),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
             const Spacer(),
             Text(
-              '当前主题「${r.theme.name}」',
+              ht('pluginManager.effectTheme', [r.theme.name]),
               style: TextStyle(fontSize: 11, color: SemColors.textMuted),
             ),
           ],
         ),
         const SizedBox(height: 8),
         _effectLine(
-          '底栏',
-          navLabels.isEmpty ? '（没有页面了）' : navLabels.join(' · '),
+          ht('pluginManager.effectNav'),
+          navLabels.isEmpty
+              ? ht('pluginManager.effectNoNav')
+              : navLabels.join(' · '),
         ),
         const SizedBox(height: 6),
         _effectLine(
-          '工具宫格',
+          ht('pluginManager.effectTools'),
           tools.isEmpty
-              ? '（没有启用的工具）'
-              : '${tools.length} 个：${tools.map((t) => t.title).join(' · ')}',
+              ? ht('pluginManager.effectNoTools')
+              : ht('pluginManager.effectToolsCount', [
+                  tools.length,
+                  tools.map((t) => t.title).join(' · '),
+                ]),
         ),
       ],
     ),
@@ -168,7 +192,7 @@ Widget pluginProblemsCard(PluginRegistry r) => Container(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
-        '插件清单有问题',
+        ht('pluginManager.problemsTitle'),
         style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.bold,
@@ -179,11 +203,7 @@ Widget pluginProblemsCard(PluginRegistry r) => Container(
       for (final p in r.problems)
         Text(
           '· $p',
-          style: TextStyle(
-            fontSize: 12,
-            color: SemColors.danger,
-            height: 1.6,
-          ),
+          style: TextStyle(fontSize: 12, color: SemColors.danger, height: 1.6),
         ),
     ],
   ),
@@ -206,15 +226,13 @@ Widget pluginGraphCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          '依赖关系',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+        Text(
+          ht('pluginManager.graphTitle'),
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
         ),
         const SizedBox(height: 4),
         Text(
-          '一列 = 一层依赖，基础插件在右、组合功能在左；箭头指向被依赖的一方。'
-          '实线 = 启停联动，长虚线 = 可选依赖，短虚线 = 工具卡片挂在工具中心。'
-          '点节点看详情，再点一次取消；双指放大看细节。',
+          ht('pluginManager.graphDesc'),
           style: TextStyle(
             fontSize: 11.5,
             color: SemColors.textMuted,
@@ -237,7 +255,8 @@ Widget pluginGraphCard(
           ),
         ),
         const SizedBox(height: 8),
-        pluginSelectedPanel(r,
+        pluginSelectedPanel(
+          r,
           selected: selected,
           onToggleFeature: onToggleFeature,
         ),
@@ -255,27 +274,24 @@ Widget pluginSelectedPanel(
   final id = selected;
   if (id == null) {
     return Text(
-      '点关系图里的任意节点，这里显示它的依赖详情。',
+      ht('pluginManager.graphHint'),
       style: TextStyle(fontSize: 12, color: SemColors.textMuted),
     );
   }
   final feature = r.byId(id);
   if (feature == null) {
-    final theme = r.themes.firstWhere(
-      (t) => t.id == id,
-      orElse: () => r.theme,
-    );
+    final theme = r.themes.firstWhere((t) => t.id == id, orElse: () => r.theme);
     final active = r.theme.id == theme.id;
     return _panelBox(
       icon: Icons.palette_outlined,
       title: theme.name,
       description: theme.description,
-      extra: '主题插件没有依赖关系',
+      extra: ht('pluginManager.themeNoDeps'),
       action: active
           ? null
           : TextButton(
               onPressed: () => r.setTheme(theme.id),
-              child: const Text('用这个主题'),
+              child: Text(ht('pluginManager.useThisTheme')),
             ),
     );
   }
@@ -315,10 +331,7 @@ Widget _panelBox({
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
             ),
           ),
           if (action != null) action,
@@ -376,7 +389,10 @@ Widget pluginFeatureTile(
         ),
         if (!on) ...[
           const SizedBox(width: 6),
-          const Capsule('已停用', color: Color(0xFF8A8F98)),
+          Capsule(
+            ht('pluginManager.disabledChip'),
+            color: const Color(0xFF8A8F98),
+          ),
         ],
       ],
     ),
