@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_text.dart';
+
 /// 底部周切换悬浮条：上一周 / 「第 N 周」/ 下一周；标题点击由宿主处理（双击回今天）。
 Widget buildWeekNav({
   required int shownWeek,
@@ -34,7 +36,7 @@ Widget buildWeekNav({
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(
-                '第 $shownWeek 周',
+                tts('week.count', [shownWeek]),
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -87,7 +89,10 @@ Widget buildDayNav({
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(
-                '周${'一二三四五六日'[shownDay]} · 第 $shownWeek 周',
+                tts('week.dayCount', [
+                  tts('week.dayNames')[shownDay],
+                  shownWeek,
+                ]),
                 style: const TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
@@ -141,7 +146,7 @@ List<Widget> buildTimetableActions({
             ? Icons.calendar_view_week_rounded
             : Icons.calendar_view_day_rounded,
       ),
-      tooltip: dayView ? '周视图' : '日视图',
+      tooltip: tts(dayView ? 'view.week' : 'view.day'),
     ),
     // 上课提醒由插件提供：能力取不到时整颗按钮都不出现
     if (reminder case final r?)
@@ -156,85 +161,85 @@ List<Widget> buildTimetableActions({
                   : Icons.notifications_off_outlined,
             ),
             tooltip: r.enabled
-                ? '上课提醒已开启（课前 ${r.leadMinutes} 分钟）'
-                : '开启上课提醒（课前 ${r.leadMinutes} 分钟）',
+                ? tts('reminder.on', [r.leadMinutes])
+                : tts('reminder.off', [r.leadMinutes]),
           ),
         ),
       ),
     glassTopBarAction(
       PopupMenuButton<String>(
-        tooltip: '更多',
+        tooltip: tts('menu.more'),
         onSelected: onMenuSelected,
         itemBuilder: (ctx) => [
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'addCourse',
             child: ListTile(
               leading: Icon(Icons.add),
-              title: Text('添加课程'),
+              title: Text(tts('menu.addCourse')),
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),
           ),
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'addEvent',
             child: ListTile(
               leading: Icon(Icons.schedule_rounded),
-              title: Text('添加日程'),
+              title: Text(tts('menu.addEvent')),
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),
           ),
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'import',
             child: ListTile(
               leading: Icon(Icons.cloud_download_outlined),
-              title: Text('教务导入课表'),
+              title: Text(tts('menu.import')),
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),
           ),
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'exams',
             child: ListTile(
               leading: Icon(Icons.event_note_outlined),
-              title: Text('导入考试安排'),
+              title: Text(tts('menu.exams')),
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),
           ),
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'ical',
             child: ListTile(
               leading: Icon(Icons.ios_share_rounded),
-              title: Text('导出 / 导入日历'),
+              title: Text(tts('menu.ical')),
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),
           ),
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'settings',
             child: ListTile(
               leading: Icon(Icons.settings_outlined),
-              title: Text('课程表设置'),
+              title: Text(tts('menu.settings')),
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),
           ),
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'switch',
             child: ListTile(
               leading: Icon(Icons.calendar_month_outlined),
-              title: Text('切换学期'),
+              title: Text(tts('menu.switch')),
               contentPadding: EdgeInsets.zero,
               dense: true,
             ),
           ),
           if (loggedIn)
-            const PopupMenuItem(
+            PopupMenuItem(
               value: 'refresh',
               child: ListTile(
                 leading: Icon(Icons.refresh),
-                title: Text('刷新本周'),
+                title: Text(tts('menu.refresh')),
                 contentPadding: EdgeInsets.zero,
                 dense: true,
               ),

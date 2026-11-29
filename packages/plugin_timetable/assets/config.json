@@ -1,0 +1,16 @@
+{
+  "//": "课程表插件的排版 / 上限参数。改这里不用动源码；缺项或读取失败会退回代码里的默认值（TtConfig.defaults）。",
+  "axisWidth": 30,
+  "slotHeight": 56,
+  "bandHeight": 20,
+  "noonHeight": 12,
+  "gapHeight": 48,
+  "headerHeight": 44,
+  "gridMaxWidth": 520,
+  "minBlockHeight": 26,
+  "formHeightRatio": 0.86,
+  "maxSemesterWeeks": 40,
+  "repeatSwitcherHeight": 30,
+  "defaultEventStartHour": 19,
+  "defaultEventEndHour": 20
+}

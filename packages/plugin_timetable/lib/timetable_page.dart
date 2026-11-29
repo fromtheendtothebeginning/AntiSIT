@@ -6,6 +6,8 @@ import 'package:flutter/scheduler.dart' show SchedulerPhase;
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_text.dart';
+
 import 'timetable_background.dart';
 import 'timetable_cards.dart';
 import 'timetable_detail_sheets.dart';
@@ -104,7 +106,7 @@ class _TimetablePageState extends State<TimetablePage> {
   double _dayPagerH = 0;
   final List<GlobalKey> _dayProbeKeys = List.generate(7, (_) => GlobalKey());
 
-  static const _maxZs = kMaxSemesterWeeks;
+  int get _maxZs => kMaxSemesterWeeks;
 
   // 课程 / 日程的 slotStart/slotEnd = 小节序号（0 起，0-10），不是「大节」；
   // 各节上下课时刻见 TimetableStore.slotStarts / slotEnds（导出日历经同一份表）。
@@ -459,7 +461,7 @@ class _TimetablePageState extends State<TimetablePage> {
       tip = await reminder.enable();
     } else {
       await reminder.disable();
-      tip = '已关闭上课提醒';
+      tip = tts('reminder.closed');
     }
     if (!mounted) return;
     if (tip != null) {
@@ -486,7 +488,9 @@ class _TimetablePageState extends State<TimetablePage> {
         final topInset = glassTopInset(context);
         return buildTimetableScaffold(
           context: context,
-          title: TimetableStore.instance.semesterLabel('$xnm-$xqm') ?? '课程表',
+          title:
+              TimetableStore.instance.semesterLabel('$xnm-$xqm') ??
+              tts('plugin.title'),
           onTitleTap: _pickSemester,
           actions: buildTimetableActions(
             dayView: _dayView,

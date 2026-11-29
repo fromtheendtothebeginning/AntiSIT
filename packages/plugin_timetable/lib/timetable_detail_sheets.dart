@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_text.dart';
+
 import 'timetable_geometry.dart';
 
 /// 课程详情弹层：时间 / 地点 / 教师 / 代码 / 教学班，带编辑与删除入口。
@@ -30,19 +32,34 @@ void showCourseDetailSheet(
                     style: Theme.of(ctx).textTheme.titleLarge,
                   ),
                 ),
-                if (imported) Capsule('教务课程', color: SemColors.info),
+                if (imported)
+                  Capsule(tts('course.imported'), color: SemColors.info),
               ],
             ),
             const SizedBox(height: 12),
             _detailRow(
-              '时间',
-              '周${'一二三四五六日'[course.day]} 第${course.slotStart + 1}-${course.slotEnd + 1}节 · '
-                  '${weekTypeLabel(course.weekType)} ${course.weekStart}-${course.weekEnd} 周',
+              tts('course.time'),
+              tts('course.whenLine', [
+                tts('week.dayNames')[course.day],
+                course.slotStart + 1,
+                course.slotEnd + 1,
+                weekTypeLabel(course.weekType),
+                course.weekStart,
+                course.weekEnd,
+              ]),
             ),
-            _detailRow('地点', course.place.isEmpty ? '-' : course.place),
-            _detailRow('教师', course.teachers.isEmpty ? '-' : course.teachers),
-            if (course.code.isNotEmpty) _detailRow('课程代码', course.code),
-            if (course.clazz.isNotEmpty) _detailRow('教学班', course.clazz),
+            _detailRow(
+              tts('course.place'),
+              course.place.isEmpty ? '-' : course.place,
+            ),
+            _detailRow(
+              tts('course.teachers'),
+              course.teachers.isEmpty ? '-' : course.teachers,
+            ),
+            if (course.code.isNotEmpty)
+              _detailRow(tts('course.code'), course.code),
+            if (course.clazz.isNotEmpty)
+              _detailRow(tts('course.class'), course.clazz),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -52,7 +69,9 @@ void showCourseDetailSheet(
                     onEdit();
                   },
                   icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: Text(imported ? '编辑（转手动）' : '编辑'),
+                  label: Text(
+                    imported ? tts('course.editImported') : tts('course.edit'),
+                  ),
                 ),
                 const Spacer(),
                 TextButton.icon(
@@ -65,7 +84,10 @@ void showCourseDetailSheet(
                     size: 18,
                     color: SemColors.danger,
                   ),
-                  label: Text('删除', style: TextStyle(color: SemColors.danger)),
+                  label: Text(
+                    tts('course.delete'),
+                    style: TextStyle(color: SemColors.danger),
+                  ),
                 ),
               ],
             ),
@@ -91,19 +113,27 @@ Future<void> deleteCourse(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text('删除方式', style: TextStyle(fontWeight: FontWeight.bold)),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              tts('course.deleteMode'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
           ListTile(
-            title: Text('仅第 $week 周这一次'),
+            title: Text(tts('week.only', [week])),
             subtitle: imported
                 ? null
-                : const Text('自动拆分周次，其余周保留', style: TextStyle(fontSize: 12)),
+                : Text(
+                    tts('course.splitHint'),
+                    style: const TextStyle(fontSize: 12),
+                  ),
             onTap: () => Navigator.pop(ctx, 'week'),
           ),
           ListTile(
-            title: Text(imported ? '所有周的该课程' : '全部场次（同名课程）'),
+            title: Text(
+              imported ? tts('course.thisWeek') : tts('course.allSessions'),
+            ),
             onTap: () => Navigator.pop(ctx, 'all'),
           ),
         ],
@@ -193,17 +223,21 @@ void showEventDetailSheet(
                   ),
                 ),
                 if (event.kind == 'exam')
-                  Capsule('考试', color: SemColors.danger),
+                  Capsule(tts('course.exam'), color: SemColors.danger),
                 if (event.isRepeating)
                   Capsule(event.repeatLabel, color: SemColors.info),
               ],
             ),
             const SizedBox(height: 12),
-            _detailRow('时间', eventTimeText(event)),
-            if (event.isRepeating) _detailRow('循环', eventRepeatText(event)),
-            if (event.place.isNotEmpty) _detailRow('地点', event.place),
-            if (event.seat.isNotEmpty) _detailRow('座位', event.seat),
-            if (event.note.isNotEmpty) _detailRow('备注', event.note),
+            _detailRow(tts('course.time'), eventTimeText(event)),
+            if (event.isRepeating)
+              _detailRow(tts('event.repeat'), eventRepeatText(event)),
+            if (event.place.isNotEmpty)
+              _detailRow(tts('course.place'), event.place),
+            if (event.seat.isNotEmpty)
+              _detailRow(tts('course.seat'), event.seat),
+            if (event.note.isNotEmpty)
+              _detailRow(tts('event.note'), event.note),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -213,7 +247,7 @@ void showEventDetailSheet(
                     onEdit();
                   },
                   icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('编辑'),
+                  label: Text(tts('course.edit')),
                 ),
                 const Spacer(),
                 TextButton.icon(
@@ -226,7 +260,10 @@ void showEventDetailSheet(
                     size: 18,
                     color: SemColors.danger,
                   ),
-                  label: Text('删除', style: TextStyle(color: SemColors.danger)),
+                  label: Text(
+                    tts('course.delete'),
+                    style: TextStyle(color: SemColors.danger),
+                  ),
                 ),
               ],
             ),
@@ -245,13 +282,13 @@ String eventTimeText(TtEvent e) {
         : '${e.start}${e.end.isEmpty ? '' : '~${e.end}'}';
     return [e.date, if (span.isNotEmpty) span].join(' ');
   }
-  if (e.isCustomRepeat) return '看下面的「循环」';
-  final wd = '周${'一二三四五六日'[e.day.clamp(0, 6)]}';
+  if (e.isCustomRepeat) return tts('event.seeRepeat');
+  final wd = tts('week.dayName', [tts('week.dayNames')[e.day.clamp(0, 6)]]);
   final span = e.start.isEmpty
       ? ''
       : '${e.start}${e.end.isEmpty ? '' : '~${e.end}'}';
   final when = e.repeat == TtEvent.repeatMonthly
-      ? '每月 ${_eventMonthDay(e)} 号'
+      ? tts('event.monthly', [_eventMonthDay(e)])
       : '${e.repeatLabel} $wd';
   return [when, if (span.isNotEmpty) span].join(' ');
 }
@@ -266,8 +303,12 @@ String eventRepeatText(TtEvent e) {
   final label = e.repeatLabel;
   final from = e.repeatStart;
   final to = e.repeatEnd;
-  if (from.isEmpty && to.isEmpty) return '$label · 不限起止';
-  return '$label · ${from.isEmpty ? '不限' : from} ~ ${to.isEmpty ? '学期末' : to}';
+  if (from.isEmpty && to.isEmpty) return tts('event.noRange', [label]);
+  return tts('event.range', [
+    label,
+    from.isEmpty ? tts('form.any') : from,
+    to.isEmpty ? tts('segment.endDateHint') : to,
+  ]);
 }
 
 /// 每月重复的「几号」：取 repeatStart 的日；没有起点时按每月 1 号（默认）。

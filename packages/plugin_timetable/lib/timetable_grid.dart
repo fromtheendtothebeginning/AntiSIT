@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_config.dart';
+import 'timetable_text.dart';
+
 import 'timetable_blocks.dart';
 import 'timetable_geometry.dart';
 
@@ -35,12 +38,10 @@ Widget buildWeekGrid({
             color: SemColors.textMuted,
           ),
           const SizedBox(height: 8),
-          Text('还没有课程', style: TextStyle(color: SemColors.textMuted)),
+          Text(tts('grid.empty'), style: TextStyle(color: SemColors.textMuted)),
           const SizedBox(height: 4),
           Text(
-            directMode
-                ? '点右上角 + 手动添加，或在连接设置填好凭据后从教务导入'
-                : '点右上角 + 手动添加，或登录后从教务导入',
+            tts(directMode ? 'grid.emptyDirect' : 'grid.emptyServer'),
             style: TextStyle(fontSize: 12, color: SemColors.textMuted),
           ),
           const SizedBox(height: 60),
@@ -51,7 +52,7 @@ Widget buildWeekGrid({
 
   return Center(
     child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520),
+      constraints: BoxConstraints(maxWidth: TtConfig.value.gridMaxWidth),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 4, 10, 0),
         child: Container(
@@ -242,8 +243,11 @@ Widget buildWeekGrid({
                         ),
                       ),
                       // 时段色带最后绘制：盖在天分隔竖线上方，且不进入左侧时间列
-                      _band(0, '上午'),
-                      _band(kBandH + 4 * kSlotH + kNoonH, '下午'),
+                      _band(0, tts('grid.morning')),
+                      _band(
+                        kBandH + 4 * kSlotH + kNoonH,
+                        tts('grid.afternoon'),
+                      ),
                       _band(
                         kBandH +
                             4 * kSlotH +
@@ -251,7 +255,7 @@ Widget buildWeekGrid({
                             kBandH +
                             4 * kSlotH +
                             kGapH,
-                        '晚上',
+                        tts('grid.evening'),
                       ),
                     ],
                   ),
@@ -278,7 +282,7 @@ List<String> _datesOf(SemesterTt tt, int week) {
 Widget _dayHeaders(SemesterTt tt, int week, List<String> dates, int todayIdx) {
   final monthLabel = dates.isEmpty || dates.first.isEmpty
       ? ''
-      : '${int.tryParse(dates.first.split('/')[0]) ?? ''}月';
+      : tts('date.month', [int.tryParse(dates.first.split('/')[0]) ?? '']);
   return SizedBox(
     height: kHeaderH,
     child: Row(
@@ -313,7 +317,7 @@ Widget _dayHeaders(SemesterTt tt, int week, List<String> dates, int todayIdx) {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '周${'一二三四五六日'[i]}',
+                          tts('week.dayName', [tts('week.dayNames')[i]]),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,

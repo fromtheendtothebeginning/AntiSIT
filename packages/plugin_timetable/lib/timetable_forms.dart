@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'timetable_geometry.dart';
+import 'timetable_config.dart';
+import 'timetable_text.dart';
 import 'timetable_segment_editor.dart';
 import 'timetable_semester_sheets.dart';
 
@@ -49,10 +51,10 @@ Future<bool> showCourseForm(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 imported
-                    ? '编辑教务课程（保存后转为手动）'
+                    ? tts('form.editImportedCourse')
                     : existing == null
-                    ? '添加课程'
-                    : '编辑课程',
+                    ? tts('form.addCourse')
+                    : tts('form.editCourse'),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
@@ -61,8 +63,8 @@ Future<bool> showCourseForm(
             ),
             TextField(
               controller: nameC,
-              decoration: const InputDecoration(
-                labelText: '课程名 *',
+              decoration: InputDecoration(
+                labelText: tts('form.courseName'),
                 isDense: true,
               ),
             ),
@@ -72,8 +74,8 @@ Future<bool> showCourseForm(
                 Expanded(
                   child: TextField(
                     controller: placeC,
-                    decoration: const InputDecoration(
-                      labelText: '地点',
+                    decoration: InputDecoration(
+                      labelText: tts('form.place'),
                       isDense: true,
                     ),
                   ),
@@ -82,8 +84,8 @@ Future<bool> showCourseForm(
                 Expanded(
                   child: TextField(
                     controller: teachersC,
-                    decoration: const InputDecoration(
-                      labelText: '教师',
+                    decoration: InputDecoration(
+                      labelText: tts('form.teachers'),
                       isDense: true,
                     ),
                   ),
@@ -96,19 +98,19 @@ Future<bool> showCourseForm(
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                _dropdown<int>('星期', day, [
-                  for (var i = 0; i < 7; i++) (i, '周${'一二三四五六日'[i]}'),
+                _dropdown<int>(tts('form.dayOfWeek'), day, [
+                  for (var i = 0; i < 7; i++)
+                    (i, tts('week.dayName', [tts('week.dayNames')[i]])),
                 ], (v) => setS(() => day = v)),
-                _dropdown<int>('开始', slotStart, [
-                  for (var i = 0; i < 11; i++) (i, '第${i + 1}节'),
+                _dropdown<int>(tts('form.slotStart'), slotStart, [
+                  for (var i = 0; i < 11; i++) (i, tts('week.slot', [i + 1])),
                 ], (v) => setS(() => slotStart = v)),
-                _dropdown<int>('结束', slotEnd, [
-                  for (var i = 0; i < 11; i++) (i, '第${i + 1}节'),
+                _dropdown<int>(tts('form.slotEnd'), slotEnd, [
+                  for (var i = 0; i < 11; i++) (i, tts('week.slot', [i + 1])),
                 ], (v) => setS(() => slotEnd = v)),
-                _dropdown<String>('周次', weekType, const [
-                  ('all', '每周'),
-                  ('odd', '单周'),
-                  ('even', '双周'),
+                _dropdown<String>(tts('form.weekType'), weekType, [
+                  for (final t in const ['all', 'odd', 'even'])
+                    (t, tts('weekTypeLabel.$t')),
                 ], (v) => setS(() => weekType = v)),
               ],
             ),
@@ -119,8 +121,8 @@ Future<bool> showCourseForm(
                   child: TextField(
                     controller: wsC,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '开始周',
+                    decoration: InputDecoration(
+                      labelText: tts('form.weekStart'),
                       isDense: true,
                     ),
                   ),
@@ -131,7 +133,7 @@ Future<bool> showCourseForm(
                     controller: weC,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                      labelText: '结束周（共 $weekCount 周）',
+                      labelText: tts('form.weekEnd', [weekCount]),
                       isDense: true,
                     ),
                   ),
@@ -172,10 +174,10 @@ Future<bool> showCourseForm(
                       we > weekCount) {
                     setS(
                       () => error = name.isEmpty
-                          ? '请填写课程名'
+                          ? tts('form.nameRequired')
                           : slotStart > slotEnd
-                          ? '开始节次不能晚于结束节次'
-                          : '周次范围需在 1~$weekCount 周之间',
+                          ? tts('form.slotOrderError')
+                          : tts('form.weekRangeError', [weekCount]),
                     );
                     return;
                   }
@@ -204,7 +206,7 @@ Future<bool> showCourseForm(
                   TimetableStore.instance.save();
                   Navigator.pop(ctx, true);
                 },
-                child: const Text('保存'),
+                child: Text(tts('form.save')),
               ),
             ),
           ],
@@ -265,8 +267,11 @@ Future<bool> showEventForm(
       DateTime.tryParse(tt.startDate);
   DateTime? repeatEnd = DateTime.tryParse(existing?.repeatEnd ?? '');
   TimeOfDay start =
-      _toTOD(existing?.start) ?? const TimeOfDay(hour: 19, minute: 0);
-  TimeOfDay end = _toTOD(existing?.end) ?? const TimeOfDay(hour: 20, minute: 0);
+      _toTOD(existing?.start) ??
+      TimeOfDay(hour: TtConfig.value.defaultEventStartHour, minute: 0);
+  TimeOfDay end =
+      _toTOD(existing?.end) ??
+      TimeOfDay(hour: TtConfig.value.defaultEventEndHour, minute: 0);
   if (segments.isEmpty && existing != null && existing.isCustomRepeat) {
     segments = [...existing.segments];
   }
@@ -286,7 +291,8 @@ Future<bool> showEventForm(
       child: StatefulBuilder(
         builder: (ctx, setS) {
           // 面板固定高：内容多少都不改变外框高度，选择条也就不会挪位置。
-          final sheetH = MediaQuery.sizeOf(ctx).height * 0.86;
+          final sheetH =
+              MediaQuery.sizeOf(ctx).height * TtConfig.value.formHeightRatio;
 
           void pickSegmentTime(int index, bool isEnd) async {
             final seg = segments[index];
@@ -295,7 +301,7 @@ Future<bool> showEventForm(
             final picked = await showGlassTimePicker(
               ctx,
               initialTime: cur,
-              title: isEnd ? '这段几点结束' : '这段几点开始',
+              title: isEnd ? tts('segment.endTime') : tts('segment.startTime'),
             );
             if (picked == null) return;
             setS(() {
@@ -316,7 +322,9 @@ Future<bool> showEventForm(
               initialDate: cur ?? DateTime.tryParse(tt.startDate) ?? now,
               firstDate: DateTime(now.year - 1),
               lastDate: DateTime(now.year + 2),
-              title: isEnd ? '这段到哪一天为止' : '这段从哪一天开始',
+              title: isEnd
+                  ? tts('segment.endDateTitle')
+                  : tts('segment.startDateTitle'),
             );
             if (picked == null) return;
             setS(() {
@@ -348,7 +356,12 @@ Future<bool> showEventForm(
             ];
           }
 
-          final repeatLabels = const ['每周', '每两周', '每月', '自定义'];
+          final repeatLabels = [
+            tts('repeatKind.weekly'),
+            tts('repeatKind.biweekly'),
+            tts('repeatKind.monthly'),
+            tts('repeatKind.custom'),
+          ];
           final repeatIndex = switch (repeat) {
             TtEvent.repeatBiweekly => 1,
             TtEvent.repeatMonthly => 2,
@@ -381,7 +394,9 @@ Future<bool> showEventForm(
                   children: [
                     Expanded(
                       child: Text(
-                        existing == null ? '添加日程' : '编辑日程',
+                        existing == null
+                            ? tts('form.addEvent')
+                            : tts('form.editEvent'),
                         style: const TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 16,
@@ -390,7 +405,7 @@ Future<bool> showEventForm(
                     ),
                     TextButton(
                       onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('取消'),
+                      child: Text(tts('form.cancel')),
                     ),
                   ],
                 ),
@@ -400,19 +415,19 @@ Future<bool> showEventForm(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         GlassField(
-                          label: '名称',
+                          label: tts('form.name'),
                           controller: nameC,
-                          hintText: '例如：组会 / 实验课',
+                          hintText: tts('form.nameHint'),
                         ),
                         const SizedBox(height: 10),
                         GlassField(
-                          label: '地点',
+                          label: tts('form.place'),
                           controller: placeC,
-                          hintText: '可留空，例如：一教 A201',
+                          hintText: tts('form.placeHint'),
                         ),
                         const SizedBox(height: 12),
                         GlassTabs(
-                          labels: const ['单次', '重复'],
+                          labels: [tts('form.single'), tts('form.repeat')],
                           index: repeating ? 1 : 0,
                           onChanged: (i) => setS(() {
                             repeating = i == 1;
@@ -455,11 +470,11 @@ Future<bool> showEventForm(
                           height: 70,
                           child: !repeating
                               ? GlassPicker(
-                                  label: '日期',
+                                  label: tts('form.date'),
                                   value: date == null
                                       ? ''
                                       : TimetableStore.iso(date!),
-                                  hint: '选哪一天',
+                                  hint: tts('form.dateHint'),
                                   onTap: () async {
                                     final now = DateTime.now();
                                     final picked = await showGlassDatePicker(
@@ -467,7 +482,7 @@ Future<bool> showEventForm(
                                       initialDate: date ?? now,
                                       firstDate: DateTime(now.year - 1),
                                       lastDate: DateTime(now.year + 2),
-                                      title: '日程日期',
+                                      title: tts('form.dateTitle'),
                                     );
                                     if (picked != null) {
                                       setS(() {
@@ -483,7 +498,7 @@ Future<bool> showEventForm(
                                     ? Padding(
                                         padding: const EdgeInsets.only(top: 6),
                                         child: Text(
-                                          '下面每段各选星期与时段',
+                                          tts('form.customHint'),
                                           style: TextStyle(
                                             fontSize: 12.5,
                                             color: SemColors.textMuted,
@@ -492,14 +507,18 @@ Future<bool> showEventForm(
                                       )
                                     : GlassPicker(
                                         label: repeat == TtEvent.repeatMonthly
-                                            ? '每月几号（由开始日期定）'
-                                            : '星期',
+                                            ? tts('form.monthDayByStart')
+                                            : tts('form.dayOfWeek'),
                                         value: repeat == TtEvent.repeatMonthly
                                             ? (repeatStart == null
                                                   ? ''
-                                                  : '每月 ${repeatStart!.day} 号')
-                                            : '周${'一二三四五六日'[day]}',
-                                        hint: '不限',
+                                                  : tts('event.monthly', [
+                                                      repeatStart!.day,
+                                                    ]))
+                                            : tts('week.dayName', [
+                                                tts('week.dayNames')[day],
+                                              ]),
+                                        hint: tts('form.any'),
                                         onTap: () async {
                                           if (repeat == TtEvent.repeatMonthly) {
                                             final picked =
@@ -519,11 +538,13 @@ Future<bool> showEventForm(
                                           final picked =
                                               await showGlassChoiceSheet(
                                                 ctx,
-                                                title: '每周几',
+                                                title: tts('form.whichDay'),
                                                 selected: day,
                                                 options: [
                                                   for (var i = 0; i < 7; i++)
-                                                    '周${'一二三四五六日'[i]}',
+                                                    tts('week.dayName', [
+                                                      tts('week.dayNames')[i],
+                                                    ]),
                                                 ],
                                               );
                                           if (picked != null) {
@@ -545,11 +566,11 @@ Future<bool> showEventForm(
                         ] else if (repeating) ...[
                           const SizedBox(height: 10),
                           GlassPicker(
-                            label: '循环开始',
+                            label: tts('form.repeatStart'),
                             value: repeatStart == null
                                 ? ''
                                 : TimetableStore.iso(repeatStart!),
-                            hint: '不限',
+                            hint: tts('form.any'),
                             onTap: () async {
                               final picked = await _pickRepeatStartValue(
                                 ctx,
@@ -568,11 +589,11 @@ Future<bool> showEventForm(
                           ),
                           const SizedBox(height: 10),
                           GlassPicker(
-                            label: '循环结束',
+                            label: tts('form.repeatEnd'),
                             value: repeatEnd == null
                                 ? ''
                                 : TimetableStore.iso(repeatEnd!),
-                            hint: '不限（排到学期末）',
+                            hint: tts('form.repeatEndHint'),
                             onTap: () async {
                               final now = DateTime.now();
                               final picked = await showGlassDatePicker(
@@ -580,7 +601,7 @@ Future<bool> showEventForm(
                                 initialDate: repeatEnd ?? repeatStart ?? now,
                                 firstDate: DateTime(now.year - 1),
                                 lastDate: DateTime(now.year + 2),
-                                title: '循环到这一天为止',
+                                title: tts('form.repeatEndTitle'),
                               );
                               if (picked != null) {
                                 setS(() => repeatEnd = picked);
@@ -592,7 +613,7 @@ Future<bool> showEventForm(
                               alignment: Alignment.centerRight,
                               child: TextButton(
                                 onPressed: () => setS(() => repeatEnd = null),
-                                child: const Text('清空结束日期'),
+                                child: Text(tts('form.clearRepeatEnd')),
                               ),
                             ),
                         ],
@@ -602,13 +623,13 @@ Future<bool> showEventForm(
                             children: [
                               Expanded(
                                 child: GlassPicker(
-                                  label: '开始时间',
+                                  label: tts('form.startTime'),
                                   value: hhmm(start),
                                   onTap: () async {
                                     final t = await showGlassTimePicker(
                                       ctx,
                                       initialTime: start,
-                                      title: '开始时间',
+                                      title: tts('form.startTime'),
                                     );
                                     if (t != null) setS(() => start = t);
                                   },
@@ -617,13 +638,13 @@ Future<bool> showEventForm(
                               const SizedBox(width: 10),
                               Expanded(
                                 child: GlassPicker(
-                                  label: '结束时间',
+                                  label: tts('form.endTime'),
                                   value: hhmm(end),
                                   onTap: () async {
                                     final t = await showGlassTimePicker(
                                       ctx,
                                       initialTime: end,
-                                      title: '结束时间',
+                                      title: tts('form.endTime'),
                                     );
                                     if (t != null) setS(() => end = t);
                                   },
@@ -634,9 +655,9 @@ Future<bool> showEventForm(
                         ],
                         const SizedBox(height: 10),
                         GlassField(
-                          label: '备注',
+                          label: tts('form.note'),
                           controller: noteC,
-                          hintText: '可留空',
+                          hintText: tts('form.noteHint'),
                         ),
                         if (error != null) ...[
                           const SizedBox(height: 10),
@@ -659,22 +680,24 @@ Future<bool> showEventForm(
                         ],
                         const SizedBox(height: 14),
                         glassPrimaryButton(
-                          label: '保存',
+                          label: tts('form.save'),
                           onPressed: () {
                             final name = nameC.text.trim();
                             final custom =
                                 repeating && repeat == TtEvent.repeatCustom;
                             if (name.isEmpty) {
-                              setS(() => error = '请填写日程名称');
+                              setS(() => error = tts('form.eventNameRequired'));
                               return;
                             }
                             if (!repeating && date == null) {
-                              setS(() => error = '单次日程需要选择日期');
+                              setS(
+                                () => error = tts('form.singleDateRequired'),
+                              );
                               return;
                             }
                             if (custom) {
                               if (segments.isEmpty) {
-                                setS(() => error = '自定义重复至少要有一段');
+                                setS(() => error = tts('form.customEmpty'));
                                 return;
                               }
                               for (final seg in segments) {
@@ -682,8 +705,9 @@ Future<bool> showEventForm(
                                 final em = hm(seg.end);
                                 if (sm >= 0 && em >= 0 && em < sm) {
                                   setS(
-                                    () => error =
-                                        '「${seg.weekdaysLabel}」这段的结束时刻早于开始',
+                                    () => error = tts('form.segmentTimeError', [
+                                      seg.weekdaysLabel,
+                                    ]),
                                   );
                                   return;
                                 }
@@ -693,8 +717,9 @@ Future<bool> showEventForm(
                                       seg.to,
                                     ).isBefore(DateTime.parse(seg.from))) {
                                   setS(
-                                    () => error =
-                                        '「${seg.weekdaysLabel}」这段的结束日期早于开始',
+                                    () => error = tts('form.segmentDateError', [
+                                      seg.weekdaysLabel,
+                                    ]),
                                   );
                                   return;
                                 }
@@ -703,7 +728,9 @@ Future<bool> showEventForm(
                             if (repeating &&
                                 repeat == TtEvent.repeatMonthly &&
                                 repeatStart == null) {
-                              setS(() => error = '每月重复需要选一个开始日期（决定每月几号）');
+                              setS(
+                                () => error = tts('form.monthlyStartRequired'),
+                              );
                               return;
                             }
                             if (repeating &&
@@ -711,7 +738,9 @@ Future<bool> showEventForm(
                                 repeatStart != null &&
                                 repeatEnd != null &&
                                 repeatEnd!.isBefore(repeatStart!)) {
-                              setS(() => error = '循环结束日期不能早于开始日期');
+                              setS(
+                                () => error = tts('form.repeatEndOrderError'),
+                              );
                               return;
                             }
                             final first = segments.isEmpty
@@ -789,7 +818,7 @@ Future<DateTime?> _pickRepeatStartValue(
     initialDate: base,
     firstDate: DateTime(now.year - 2),
     lastDate: DateTime(now.year + 2),
-    title: '循环从这一天开始',
+    title: tts('form.repeatStartTitle'),
   );
 }
 

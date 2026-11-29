@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_text.dart';
+
 import 'timetable_ics_service.dart';
 
 /// 「导出 / 导入日历」页：把课表（与日程）导出成 iCalendar（`.ics`，RFC 5545），
@@ -89,7 +91,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
     slotStarts: TimetableStore.slotStarts,
     slotEnds: TimetableStore.slotEnds,
     calendarName: [
-      'AntiSIT 课表',
+      tts('icsExport.calendarName'),
       if (tt.name.isNotEmpty) tt.name,
       _scope.label,
     ].join(' · '),
@@ -102,7 +104,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
   Future<void> _export() async {
     final items = _preview;
     if (items.isEmpty) {
-      _toast('这个范围里没有可导出的内容，换一个范围或勾上课程 / 日程');
+      _toast(tts('icsExport.empty'));
       return;
     }
     setState(() => _busy = true);
@@ -110,12 +112,12 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
     try {
       final share = TimetableIcsPage.shareOverride ?? shareIcsFile;
       await share(text, _fileName);
-      _toast('已生成 ${items.length} 条日程（$_fileName）');
+      _toast(tts('icsExport.done', [items.length, _fileName]));
     } catch (e) {
       if (await copyTextToClipboard(text)) {
-        _toast('分享不可用（$e）：日历内容已复制，粘进文本编辑器另存为 .ics 即可');
+        _toast(tts('icsExport.shareFailed', [e]));
       } else {
-        if (mounted) showErr(context, e, title: '导出失败');
+        if (mounted) showErr(context, e, title: tts('icsExport.failed'));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -124,27 +126,36 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
 
   Future<void> _copy(String text) async {
     if (await copyTextToClipboard(text)) {
-      _toast('已复制日历内容（${text.split('\n').length} 行），可粘进文本编辑器另存为 .ics');
+      _toast(tts('icsExport.copiedLines', [text.split('\n').length]));
     } else {
-      _toast('复制失败，试试「导出并分享」');
+      _toast(tts('icsExport.copyFailed'));
     }
   }
 
   /// 选一个 .ics，解析后先给出预览，确认后把日程写入本地。
   Future<void> _import() async {
     if (!_hasStart) {
-      _toast('请先在「课程表设置 → 学期设置」里填学期起点，导入才知道该收哪段时间');
+      _toast(tts('icsExport.needStart'));
       return;
     }
     XFile? picked;
     try {
       picked = await openFile(
         acceptedTypeGroups: [
-          const XTypeGroup(label: '日历文件', extensions: ['ics', 'ical']),
+          XTypeGroup(
+            label: tts('icsExport.calendarFile'),
+            extensions: const ['ics', 'ical'],
+          ),
         ],
       );
     } catch (e) {
-      if (mounted) showErr(context, '打开文件选择器失败：$e', title: '导入失败');
+      if (mounted) {
+        showErr(
+          context,
+          tts('icsExport.pickerFailed', [e]),
+          title: tts('icsExport.importFailed'),
+        );
+      }
       return;
     }
     if (picked == null) return;
@@ -155,12 +166,18 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
         utf8.decode(await picked.readAsBytes(), allowMalformed: true),
       );
     } catch (e) {
-      if (mounted) showErr(context, '这个文件读不出来：$e', title: '导入失败');
+      if (mounted) {
+        showErr(
+          context,
+          tts('icsExport.readFailed', [e]),
+          title: tts('icsExport.importFailed'),
+        );
+      }
       return;
     }
     if (!mounted) return;
     if (parsed.isEmpty) {
-      _toast('这个文件里没有可导入的事件（只认 VEVENT）');
+      _toast(tts('icsExport.noEvents'));
       return;
     }
 
@@ -168,7 +185,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('导入日历'),
+        title: Text(tts('icsExport.importTitle')),
         content: Text(
           plan.summary,
           style: const TextStyle(fontSize: 13, height: 1.7),
@@ -176,13 +193,13 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
+            child: Text(tts('form.cancel')),
           ),
           FilledButton(
             onPressed: plan.items.isEmpty
                 ? null
                 : () => Navigator.pop(ctx, true),
-            child: const Text('导入'),
+            child: Text(tts('icsExport.import')),
           ),
         ],
       ),
@@ -192,7 +209,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
     await TimetableStore.instance.save();
     if (!mounted) return;
     setState(() {});
-    _toast('已导入 ${plan.items.length} 条日程');
+    _toast(tts('icsExport.imported', [plan.items.length]));
   }
 
   @override
@@ -206,7 +223,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
         return Scaffold(
           // 顶栏是悬浮玻璃条：内容从它底下穿过去，渐变模糊才有东西可糊
           extendBodyBehindAppBar: glassTopBarEnabled,
-          appBar: glassAppBar(context, title: const Text('导出 / 导入日历')),
+          appBar: glassAppBar(context, title: Text(tts('icsExport.title'))),
           body: GlassFadedBody(
             barHeight: topInset,
             child: ListView(
@@ -217,18 +234,16 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        '导出为日历文件（.ics）',
-                        style: TextStyle(
+                      Text(
+                        tts('icsExport.titleExport'),
+                        style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'iCalendar（RFC 5545）是系统日历与各课表 App 通用的格式，导出的文件'
-                        '可以直接导入手机日历。单双周、周次、调休会展开成一次次具体的课，'
-                        '到哪个客户端都一样；一周里同一门课的每次课是一条独立日程。',
+                        tts('icsExport.about'),
                         style: TextStyle(
                           fontSize: 12,
                           height: 1.7,
@@ -238,7 +253,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                       if (!_hasStart) ...[
                         const SizedBox(height: 8),
                         Text(
-                          '尚未设置学期起点：到「课程表设置 → 学期设置」填好第 1 周周一再来。',
+                          tts('icsExport.noSemester'),
                           style: TextStyle(
                             fontSize: 12,
                             color: SemColors.danger,
@@ -262,9 +277,9 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        '范围：${_scope.label} · 将导出 ${items.length} 条（'
-                        '${items.where((i) => !i.isEvent).length} 节课 / '
-                        '${items.where((i) => i.isEvent).length} 条日程）',
+                        '${tts('icsExport.range', [_scope.label, items.length])}'
+                        '${tts('icsExport.rangeCourses', [items.where((i) => !i.isEvent).length])}'
+                        '${tts('icsExport.rangeEvents', [items.where((i) => i.isEvent).length])}',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: SemColors.textSecondary,
@@ -282,7 +297,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                                 Icons.ios_share_rounded,
                                 size: 18,
                               ),
-                              label: const Text('导出并分享'),
+                              label: Text(tts('icsExport.share')),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -290,7 +305,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                             onPressed: items.isEmpty
                                 ? null
                                 : () => _copy(_buildIcs()),
-                            child: const Text('复制内容'),
+                            child: Text(tts('icsExport.copy')),
                           ),
                         ],
                       ),
@@ -299,8 +314,11 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                 ),
                 const SizedBox(height: 10),
                 _pickCard(
-                  title: '课程（${_pickedCourses.length}/${_courses.length}）',
-                  empty: '这个学期还没有课程',
+                  title: tts('icsExport.courses', [
+                    _pickedCourses.length,
+                    _courses.length,
+                  ]),
+                  empty: tts('icsExport.noCourses'),
                   entries: [
                     for (final c in _courses)
                       (
@@ -314,8 +332,11 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                 ),
                 const SizedBox(height: 10),
                 _pickCard(
-                  title: '日程（${_pickedEvents.length}/${tt.events.length}）',
-                  empty: '还没有日程（考试、临时事项）。不要日程就把上面全取消勾选。',
+                  title: tts('icsExport.events', [
+                    _pickedEvents.length,
+                    tt.events.length,
+                  ]),
+                  empty: tts('icsExport.noEventsHint'),
                   entries: [
                     for (final e in tt.events)
                       (
@@ -332,19 +353,16 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        '从日历文件导入',
-                        style: TextStyle(
+                      Text(
+                        tts('icsExport.importAbout'),
+                        style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        '选一个 .ics（iCalendar）文件，把里面的日程导进课表：只收本学期范围内的'
-                        '事件，与已有日程重复的会自动跳过；导入的是日程（考试 / 临时事项），'
-                        '不会改动课程。每周 / 每两周 / 每月的重复规则会保留成重复日程，'
-                        '其它频率只取首次发生。',
+                        tts('icsExport.importHelp'),
                         style: TextStyle(
                           fontSize: 12,
                           height: 1.7,
@@ -355,7 +373,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                       OutlinedButton.icon(
                         onPressed: _busy ? null : _import,
                         icon: const Icon(Icons.file_open_outlined, size: 18),
-                        label: const Text('选择 .ics 文件'),
+                        label: Text(tts('icsExport.pickFile')),
                       ),
                     ],
                   ),
@@ -402,7 +420,9 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                     if (allOn) off.addAll(entries.map((e) => e.id));
                   }),
                   child: Text(
-                    allOn ? '全不选' : '全选',
+                    allOn
+                        ? tts('icsExport.selectNone')
+                        : tts('icsExport.selectAll'),
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
@@ -449,21 +469,26 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
 
   String _courseSubtitle(TtCourse c) {
     final type = switch (c.weekType) {
-      'odd' => '单周',
-      'even' => '双周',
-      _ => '每周',
+      'odd' => tts('weekTypeLabel.odd'),
+      'even' => tts('weekTypeLabel.even'),
+      _ => tts('weekTypeLabel.all'),
     };
     return [
-      '周${'一二三四五六日'[c.day.clamp(0, 6)]} '
-          '第 ${c.slotStart + 1}-${c.slotEnd + 1} 节 '
-          '$type 第 ${c.weekStart}-${c.weekEnd} 周',
+      tts('icsExport.courseLine', [
+        tts('week.dayNames')[c.day.clamp(0, 6)],
+        c.slotStart + 1,
+        c.slotEnd + 1,
+        type,
+        c.weekStart,
+        c.weekEnd,
+      ]),
       if (c.place.isNotEmpty) c.place,
       if (c.teachers.isNotEmpty) c.teachers,
     ].join(' · ');
   }
 
   String _eventSubtitle(TtEvent e) {
-    final wd = '周${'一二三四五六日'[e.day.clamp(0, 6)]}';
+    final wd = tts('week.dayName', [tts('week.dayNames')[e.day.clamp(0, 6)]]);
     // 自定义重复每段各有星期 / 时段，逐段列出来才说得清。
     final when = !e.isRepeating
         ? '${e.date} $wd'
@@ -472,13 +497,14 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
         : [
             '${e.repeatLabel}$wd',
             if (e.repeatStart.isNotEmpty || e.repeatEnd.isNotEmpty)
-              '${_shortDate(e.repeatStart, '不限')} ~ ${_shortDate(e.repeatEnd, '学期末')}',
+              '${_shortDate(e.repeatStart, tts('form.any'))} ~ '
+                  '${_shortDate(e.repeatEnd, tts('segment.endDateHint'))}',
           ].join(' · ');
     return [
       when,
       if (!e.isCustomRepeat && e.start.isNotEmpty) '${e.start}-${e.end}',
       if (e.place.isNotEmpty) e.place,
-      if (e.kind == 'exam') '考试',
+      if (e.kind == 'exam') tts('course.exam'),
     ].join(' · ');
   }
 }

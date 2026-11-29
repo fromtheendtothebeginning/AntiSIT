@@ -2,15 +2,19 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_config.dart';
+import 'timetable_text.dart';
+
 /// 周视图网格的固定尺寸：节次轴宽、单节高、时段色带高、午休、晚饭空档、表头。
-const double kAxisW = 30.0;
-const double kSlotH = 56.0;
-const double kBandH = 20.0;
-const double kNoonH = 12.0;
+/// 具体数值在 `assets/config.json`（见 [TtConfig]）：改排版不用动代码。
+double get kAxisW => TtConfig.value.axisWidth;
+double get kSlotH => TtConfig.value.slotHeight;
+double get kBandH => TtConfig.value.bandHeight;
+double get kNoonH => TtConfig.value.noonHeight;
 
 /// 16:30–18:00 没有节次（晚饭空档）：留一行给该时段的日程，否则保存了也看不见。
-const double kGapH = 48.0;
-const double kHeaderH = 44.0;
+double get kGapH => TtConfig.value.gapHeight;
+double get kHeaderH => TtConfig.value.headerHeight;
 
 /// 第 [row] 节（0-10）在网格里的 y 坐标（含午休与晚饭空档）。
 double weekRowY(int row) {
@@ -115,9 +119,9 @@ int hm(String s) {
 
 /// 周次类型（all / odd / even）的中文名。
 String weekTypeLabel(String t) => switch (t) {
-  'odd' => '单周',
-  'even' => '双周',
-  _ => '每周',
+  'odd' => tts('weekTypeLabel.odd'),
+  'even' => tts('weekTypeLabel.even'),
+  _ => tts('weekTypeLabel.all'),
 };
 
 /// 与网站一致：课名哈希 → 5 色相（蓝紫/青绿/橙/绿/粉）。

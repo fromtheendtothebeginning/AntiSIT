@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_text.dart';
+
 import 'timetable_semester_sheets.dart';
 
 /// 需要登录的功能先过这一关：未登录时给一句提示并返回 false。
@@ -13,7 +15,7 @@ bool ensureLoggedIn(BuildContext context) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        AppState.I.direct ? '该功能需要先在「连接设置 → 直连模式」填写校园凭据' : '该功能需要先登录服务器账号',
+        AppState.I.direct ? tts('import.needCreds') : tts('import.needLogin'),
       ),
       behavior: SnackBarBehavior.floating,
     ),
@@ -46,10 +48,10 @@ Future<void> ensureSemesterWeek(
     storeSemesterWeek(tt, week, resp);
   } on ApiError catch (e) {
     if (!e.message.contains('没有课表') && context.mounted) {
-      showErr(context, e, title: '课表加载失败');
+      showErr(context, e, title: tts('import.loadFailed'));
     }
   } catch (e) {
-    if (context.mounted) showErr(context, e, title: '课表加载失败');
+    if (context.mounted) showErr(context, e, title: tts('import.loadFailed'));
   } finally {
     loadingWeeks.remove(week);
     onChanged();
@@ -108,18 +110,21 @@ Future<int> importSemesterCourses(
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('从教务导入课表'),
+      title: Text(tts('import.title')),
       content: Text(
-        '将逐周拉取当前学期（$xnm 学年${xqm == '3' ? '第一' : '第二'}学期）的全部课表，覆盖本机教务数据。\n手动课程与调休规则会保留。',
+        tts('import.confirm', [
+          xnm,
+          tts(xqm == '3' ? 'import.termFirst' : 'import.termSecond'),
+        ]),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('取消'),
+          child: Text(tts('form.cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('开始导入'),
+          child: Text(tts('import.start')),
         ),
       ],
     ),
@@ -127,7 +132,7 @@ Future<int> importSemesterCourses(
   if (confirmed != true || !context.mounted) return 0;
 
   tt.jwxtWeeks.clear();
-  final progress = ValueNotifier('正在连接教务…');
+  final progress = ValueNotifier(tts('import.connecting'));
   final popper = ValueNotifier(false);
   unawaited(
     showDialog<void>(
@@ -138,7 +143,7 @@ Future<int> importSemesterCourses(
         child: ValueListenableBuilder(
           valueListenable: popper,
           builder: (ctx, done, _) => AlertDialog(
-            title: Text(done ? '导入完成' : '正在导入'),
+            title: Text(done ? tts('import.done') : tts('import.running')),
             content: ValueListenableBuilder(
               valueListenable: progress,
               builder: (ctx, msg, _) => Row(
@@ -160,7 +165,7 @@ Future<int> importSemesterCourses(
               if (done)
                 FilledButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('好的'),
+                  child: Text(tts('import.ok')),
                 ),
             ],
           ),
@@ -173,7 +178,7 @@ Future<int> importSemesterCourses(
   var lastWeek = 0;
   String? error;
   while (w <= maxWeeks) {
-    progress.value = '正在导入 第 $w 周…';
+    progress.value = tts('import.progress', [w]);
     try {
       final resp = await ApiClient.I.timetableWeek(xnm, xqm, w);
       storeSemesterWeek(tt, w, resp);
@@ -194,8 +199,10 @@ Future<int> importSemesterCourses(
   onChanged();
   popper.value = true;
   progress.value = lastWeek > 0
-      ? (error == null ? '共导入 $lastWeek 周课表' : '导入到第 $lastWeek 周后中断：$error')
-      : '导入失败：$error';
+      ? (error == null
+            ? tts('import.doneWeeks', [lastWeek])
+            : tts('import.interrupted', [lastWeek, error]))
+      : tts('import.failed', [error]);
   return lastWeek;
 }
 
@@ -210,8 +217,8 @@ Future<void> importExamEvents(
   if (!ensureLoggedIn(context)) return;
   try {
     final r = await ApiClient.I.exams(xnm, xqm);
-    final exams =
-        ((r['exams'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final exams = ((r['exams'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>();
     final added = TimetableStore.addExamEvents(tt, exams);
     await TimetableStore.instance.save();
     if (!context.mounted) return;
@@ -220,14 +227,14 @@ Future<void> importExamEvents(
       SnackBar(
         content: Text(
           added > 0
-              ? '已导入 $added 场考试（跳过 ${exams.length - added} 场）'
-              : '没有新的考试可导入',
+              ? tts('import.examsDone', [added, exams.length - added])
+              : tts('import.examsNone'),
         ),
         behavior: SnackBarBehavior.floating,
       ),
     );
   } catch (e) {
-    if (context.mounted) showErr(context, e, title: '考试导入失败');
+    if (context.mounted) showErr(context, e, title: tts('import.examsFailed'));
   }
 }
 
@@ -258,26 +265,30 @@ Future<({String xnm, String xqm, bool isNew})?> showSemesterPicker(
       xn,
       xq,
       label ??
-          '$xn-${int.tryParse(xn) != null ? int.parse(xn) + 1 : '?'}学年 ${xq == '3' ? '第一' : xq == '12' ? '第二' : '短'}学期',
+          tts('import.termLabel', [
+            xn,
+            int.tryParse(xn) != null ? int.parse(xn) + 1 : '?',
+            tts(
+              xq == '3'
+                  ? 'import.termFirst'
+                  : xq == '12'
+                  ? 'import.termSecond'
+                  : 'import.termShort',
+            ),
+          ]),
     ));
   }
 
   final inferred = AppState.inferSemester(DateTime.now());
   addOpt(inferred.$1, inferred.$2);
   for (final t in known ?? const <Map<String, dynamic>>[]) {
-    addOpt(
-      '${t['xnm']}',
-      '${t['xqm']}',
-      label: '${t['xnmmc']} ${t['xqmmc']}',
-    );
+    addOpt('${t['xnm']}', '${t['xqm']}', label: '${t['xnmmc']} ${t['xqmmc']}');
   }
   for (final k in TimetableStore.instance.semesters.keys) {
     final p = k.split('-');
     if (p.length == 2) addOpt(p[0], p[1]);
   }
-  opts.sort(
-    (a, b) => '${b.$1}-${b.$2}'.compareTo('${a.$1}-${a.$2}'),
-  ); // 新 → 旧
+  opts.sort((a, b) => '${b.$1}-${b.$2}'.compareTo('${a.$1}-${a.$2}')); // 新 → 旧
 
   if (!context.mounted) return null;
   final t = await showModalBottomSheet<Object?>(
@@ -288,15 +299,14 @@ Future<({String xnm, String xqm, bool isNew})?> showSemesterPicker(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
-              padding: EdgeInsets.all(8),
+            Padding(
+              padding: const EdgeInsets.all(8),
               child: Text(
-                '选择学期',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                tts('import.chooseSemester'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ),
-            if (opts.isEmpty)
-              _genericSemesterPicker(ctx, xnm: xnm, xqm: xqm),
+            if (opts.isEmpty) _genericSemesterPicker(ctx, xnm: xnm, xqm: xqm),
             for (final o in opts)
               ListTile(
                 title: Text(o.$3),
@@ -307,14 +317,14 @@ Future<({String xnm, String xqm, bool isNew})?> showSemesterPicker(
               ),
             const Divider(height: 1),
             ListTile(
-              leading: Icon(
-                Icons.add_circle_outline,
-                color: SemColors.accent,
+              leading: Icon(Icons.add_circle_outline, color: SemColors.accent),
+              title: Text(
+                tts('import.newSemester'),
+                style: TextStyle(color: SemColors.accent),
               ),
-              title: Text('新建学期', style: TextStyle(color: SemColors.accent)),
-              subtitle: const Text(
-                '建一个空学期，手动排课或稍后从教务导入',
-                style: TextStyle(fontSize: 12),
+              subtitle: Text(
+                tts('import.newSemesterHint'),
+                style: const TextStyle(fontSize: 12),
               ),
               onTap: () => Navigator.pop(ctx, const {'new': true}),
             ),
@@ -351,18 +361,18 @@ Future<({String xnm, String xqm})?> showNewSemesterPicker(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Padding(
-            padding: EdgeInsets.all(8),
+          Padding(
+            padding: const EdgeInsets.all(8),
             child: Text(
-              '新建学期',
-              style: TextStyle(fontWeight: FontWeight.bold),
+              tts('import.newSemester'),
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
           _genericSemesterPicker(
             ctx,
             xnm: xnm,
             xqm: xqm,
-            confirmLabel: '创建',
+            confirmLabel: tts('import.create'),
           ),
         ],
       ),
@@ -378,7 +388,7 @@ Widget _genericSemesterPicker(
   BuildContext ctx, {
   required String xnm,
   required String xqm,
-  String confirmLabel = '确定',
+  String? confirmLabel,
 }) {
   final now = DateTime.now().year;
   final years = [for (var y = now - 3; y <= now; y++) '$y'];
@@ -394,15 +404,17 @@ Widget _genericSemesterPicker(
               Expanded(
                 child: DropdownButtonFormField<String>(
                   initialValue: year,
-                  decoration: const InputDecoration(
-                    labelText: '学年（起始年）',
+                  decoration: InputDecoration(
+                    labelText: tts('import.year'),
                     isDense: true,
                   ),
                   items: [
                     for (final y in years)
                       DropdownMenuItem(
                         value: y,
-                        child: Text('$y-${int.parse(y) + 1}学年'),
+                        child: Text(
+                          tts('import.yearLabel', [y, int.parse(y) + 1]),
+                        ),
                       ),
                   ],
                   onChanged: (v) => setS(() => year = v!),
@@ -412,13 +424,19 @@ Widget _genericSemesterPicker(
               Expanded(
                 child: DropdownButtonFormField<String>(
                   initialValue: xq,
-                  decoration: const InputDecoration(
-                    labelText: '学期',
+                  decoration: InputDecoration(
+                    labelText: tts('import.term'),
                     isDense: true,
                   ),
-                  items: const [
-                    DropdownMenuItem(value: '3', child: Text('第一学期')),
-                    DropdownMenuItem(value: '12', child: Text('第二学期')),
+                  items: [
+                    DropdownMenuItem(
+                      value: '3',
+                      child: Text(tts('import.term1')),
+                    ),
+                    DropdownMenuItem(
+                      value: '12',
+                      child: Text(tts('import.term2')),
+                    ),
                   ],
                   onChanged: (v) => setS(() => xq = v!),
                 ),
@@ -430,7 +448,7 @@ Widget _genericSemesterPicker(
           alignment: Alignment.centerRight,
           child: TextButton(
             onPressed: () => Navigator.pop(ctx, [year, xq]),
-            child: Text(confirmLabel),
+            child: Text(confirmLabel ?? tts('import.confirmText')),
           ),
         ),
       ],

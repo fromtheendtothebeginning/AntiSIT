@@ -6,6 +6,7 @@ import 'package:campus_core/campus_core.dart';
 
 import 'timetable_background.dart';
 import 'timetable_geometry.dart';
+import 'timetable_text.dart';
 
 /// 课表页骨架：悬浮玻璃顶栏（学期标题 + 操作按钮）与 body 插槽。
 Widget buildTimetableScaffold({
@@ -138,9 +139,7 @@ Widget buildGuestBanner(bool directMode) => Container(
     border: Border.all(color: SemColors.info.withValues(alpha: 0.3)),
   ),
   child: Text(
-    directMode
-        ? '未填写校园凭据：手动编辑 / 调休等本地功能可正常使用，填写后可从教务导入课表与考试（需校园网）。'
-        : '未登录：手动编辑 / 调休等本地功能可正常使用，登录后可从教务导入课表与考试。',
+    tts(directMode ? 'shell.hint.direct' : 'shell.hint.server'),
     style: TextStyle(fontSize: 12, color: SemColors.info, height: 1.5),
   ),
 );

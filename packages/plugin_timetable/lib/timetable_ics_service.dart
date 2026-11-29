@@ -7,6 +7,8 @@ import 'package:share_plus/share_plus.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_text.dart';
+
 /// 一天中的分钟 → 'HH:mm'。
 String icsHhmm(int minutes) =>
     '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
@@ -35,7 +37,9 @@ String icsHhmm(int minutes) =>
     final date = d == null ? '' : TimetableStore.iso(d);
     final start2 = icsHhmm(e.startMin);
     final end2 = icsHhmm(e.endMin);
-    final name = e.summary.trim().isEmpty ? '（未命名日程）' : e.summary.trim();
+    final name = e.summary.trim().isEmpty
+        ? tts('icsImport.unnamed')
+        : e.summary.trim();
     final ev = TtEvent(
       id: TimetableStore.genId(),
       name: name,
@@ -45,7 +49,7 @@ String icsHhmm(int minutes) =>
       start: start2,
       end: end2,
       note: [
-        if (e.allDay) '全天',
+        if (e.allDay) tts('icsImport.allDay'),
         if (e.description.isNotEmpty) e.description,
       ].join('\n'),
       // 重复日程：保留原文件的重复规则与起止，落成课表里的重复日程。
@@ -60,20 +64,20 @@ String icsHhmm(int minutes) =>
     items.add(ev);
   }
   final extras = [
-    if (outside > 0) '$outside 条不在本学期范围内',
-    if (dup > 0) '$dup 条与已有日程重复',
-    if (simplified > 0) '$simplified 条重复规则较复杂，只取了首次',
+    if (outside > 0) tts('icsImport.outside', [outside]),
+    if (dup > 0) tts('icsImport.dup', [dup]),
+    if (simplified > 0) tts('icsImport.simplified', [simplified]),
   ];
   return (
     items: items,
     summary: [
-      '文件里共 ${parsed.length} 条事件。',
+      tts('icsImport.total', [parsed.length]),
       if (items.isNotEmpty)
-        '将导入 ${items.length} 条到「日程」（不导入课程）。'
+        tts('icsImport.willImport', [items.length])
       else
-        '没有可导入的日程。',
-      if (extras.isNotEmpty) '跳过：${extras.join('；')}。',
-      '导入的日程按每周 / 每两周 / 每月重复或具体日期显示在课表上，可在课表里再编辑 / 删除。',
+        tts('icsImport.nothing'),
+      if (extras.isNotEmpty) tts('icsImport.skipped', [extras.join('；')]),
+      tts('icsImport.note'),
     ].join('\n'),
   );
 }
@@ -86,7 +90,7 @@ Future<void> shareIcsFile(String text, String fileName) async {
   await SharePlus.instance.share(
     ShareParams(
       files: [XFile(file.path, mimeType: 'text/calendar')],
-      subject: 'AntiSIT 课表',
+      subject: tts('icsExport.calendarName'),
     ),
   );
 }

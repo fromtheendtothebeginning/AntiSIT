@@ -3,6 +3,9 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_config.dart';
+import 'timetable_text.dart';
+
 import 'timetable_background.dart';
 
 /// 上课时间：11 节的上下课时刻都能改（默认见 [TimetableStore.defaultSlotStarts]）。
@@ -37,9 +40,13 @@ Future<void> showSlotTimesSheet(
     int index, {
     required bool start,
   }) async {
-    final picked = await showGlassTimePicker(context,
+    final picked = await showGlassTimePicker(
+      context,
       initialTime: parse(start ? starts[index] : ends[index]),
-      title: '第 ${index + 1} 节${start ? '上课' : '下课'}时间',
+      title: tts('display.slotTime', [
+        index + 1,
+        tts(start ? 'display.slotStart' : 'display.slotEnd'),
+      ]),
     );
     if (picked == null) return;
     setS(() {
@@ -67,7 +74,8 @@ Future<void> showSlotTimesSheet(
         // 11 节 + 标题 + 按钮在矮屏 / 大字体下可能超过一屏：整体可滚动，保存键才点得到
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(ctx).height * 0.86,
+            maxHeight:
+                MediaQuery.sizeOf(ctx).height * TtConfig.value.formHeightRatio,
           ),
           child: SingleChildScrollView(
             child: StatefulBuilder(
@@ -75,18 +83,18 @@ Future<void> showSlotTimesSheet(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      '上课时间',
-                      style: TextStyle(
+                      tts('display.slotTimes'),
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),
                     ),
                   ),
                   Text(
-                    '点时间就能改；课表轴、导出日历与上课提醒都用这份作息。',
+                    tts('display.hint'),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: SemColors.textMuted,
@@ -105,7 +113,7 @@ Future<void> showSlotTimesSheet(
                             SizedBox(
                               width: 52,
                               child: Text(
-                                '第${i + 1}节',
+                                tts('week.slot', [i + 1]),
                                 style: const TextStyle(fontSize: 13),
                               ),
                             ),
@@ -151,14 +159,18 @@ Future<void> showSlotTimesSheet(
                           if (ctx.mounted) Navigator.pop(ctx);
                           onSaved?.call();
                         },
-                        child: const Text('恢复默认'),
+                        child: Text(tts('display.reset')),
                       ),
                       const Spacer(),
                       FilledButton(
                         onPressed: () async {
                           for (var i = 0; i < starts.length; i++) {
                             if (minutesOf(ends[i]) <= minutesOf(starts[i])) {
-                              setS(() => error = '第 ${i + 1} 节的下课时间要晚于上课时间');
+                              setS(
+                                () => error = tts('week.slotEndTooEarly', [
+                                  i + 1,
+                                ]),
+                              );
                               return;
                             }
                           }
@@ -169,7 +181,7 @@ Future<void> showSlotTimesSheet(
                           if (ctx.mounted) Navigator.pop(ctx);
                           onSaved?.call();
                         },
-                        child: const Text('保存'),
+                        child: Text(tts('form.save')),
                       ),
                     ],
                   ),
@@ -185,18 +197,18 @@ Future<void> showSlotTimesSheet(
 
 /// 一枚可点的时间胶囊（上课时间面板用）。
 Widget _timeChip(String text, VoidCallback onTap) => InkWell(
+  borderRadius: BorderRadius.circular(8),
+  onTap: onTap,
+  child: Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: SemColors.inputFill,
+      border: Border.all(color: SemColors.border),
       borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: SemColors.inputFill,
-          border: Border.all(color: SemColors.border),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(text, style: const TextStyle(fontSize: 13.5)),
-      ),
-    );
+    ),
+    child: Text(text, style: const TextStyle(fontSize: 13.5)),
+  ),
+);
 
 /// 课表背景设置（选图 / 淡显程度 / 恢复默认）。
 /// 保存后背景立即在课表页生效（[TtBackground] 变更通知带动重建）。
@@ -219,11 +231,14 @@ Future<void> showBackgroundSettingsSheet(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  '课表背景',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  tts('display.bgTitle'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
               ),
               StatefulBuilder(
@@ -233,9 +248,13 @@ Future<void> showBackgroundSettingsSheet(
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.image_outlined),
-                      title: const Text('选择图片'),
+                      title: Text(tts('display.pickImage')),
                       subtitle: Text(
-                        TtBackground.I.path == null ? '从相册选一张图垫在课表底下' : '点按更换',
+                        tts(
+                          TtBackground.I.path == null
+                              ? 'display.bgEmpty'
+                              : 'display.bgChange',
+                        ),
                         style: const TextStyle(fontSize: 12),
                       ),
                       onTap: () async {
@@ -247,7 +266,9 @@ Future<void> showBackgroundSettingsSheet(
                           picked.path,
                         );
                         if (saved == null) {
-                          if (ctx.mounted) setS(() => error = '图片保存失败，请换一张再试');
+                          if (ctx.mounted) {
+                            setS(() => error = tts('display.bgSaveFailed'));
+                          }
                           return;
                         }
                         if (ctx.mounted) setS(() => error = null);
@@ -277,7 +298,10 @@ Future<void> showBackgroundSettingsSheet(
               ),
               Row(
                 children: [
-                  const Text('淡显程度', style: TextStyle(fontSize: 13.5)),
+                  Text(
+                    tts('display.bgOpacity'),
+                    style: const TextStyle(fontSize: 13.5),
+                  ),
                   Expanded(
                     child: Slider(
                       value: TtBackground.I.opacity,
@@ -301,7 +325,7 @@ Future<void> showBackgroundSettingsSheet(
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.restart_alt),
-                title: const Text('恢复默认'),
+                title: Text(tts('display.reset')),
                 enabled: TtBackground.I.path != null,
                 onTap: () async {
                   await TtBackground.I.set(null);

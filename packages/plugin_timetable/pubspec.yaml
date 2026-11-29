@@ -22,3 +22,10 @@ dependencies:
   share_plus: ^12.0.2
   # 导入日历：选一个 .ics 文件
   file_selector: ^1.0.3
+
+# 文案与参数随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）、
+# assets/config.json（排版尺寸 / 上限，TtConfig 读）。
+flutter:
+  assets:
+    - assets/i18n/
+    - assets/config.json

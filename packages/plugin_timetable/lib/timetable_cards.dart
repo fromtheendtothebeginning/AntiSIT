@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_text.dart';
+
 import 'timetable_geometry.dart';
 
 /// 顶部「今天」卡：今天第几周、调休说明与最近一节课。
@@ -67,10 +69,10 @@ Widget buildTodayCard({
               const SizedBox(width: 6),
               Text(
                 noStart
-                    ? '未设置学期起点'
+                    ? tts('today.noStart')
                     : tw == null
-                    ? '假期中（学期外）'
-                    : '今天 · 第$tw周',
+                    ? tts('today.holiday')
+                    : tts('today.title', [tw]),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
@@ -81,21 +83,25 @@ Widget buildTodayCard({
                 GestureDetector(
                   onTap: onOpenSemesterSettings,
                   child: Text(
-                    '去设置',
+                    tts('today.goSet'),
                     style: TextStyle(fontSize: 12, color: SemColors.accent),
                   ),
                 )
               else
                 Text(
                   adj?.type == 'off'
-                      ? '放假（调休）'
+                      ? tts('today.offAdjusted')
                       : (adj?.type == 'follow'
-                            ? '按周${'一二三四五六日'[adj!.day]}上课'
+                            ? tts('today.followDay', [
+                                tts('week.dayNames')[adj!.day],
+                              ])
                             : (courses.isEmpty
-                                  ? '今天没有课'
+                                  ? tts('today.noClass')
                                   : (next == null
-                                        ? '今天的课都上完了'
-                                        : '还剩 ${upcoming.length} 节'))),
+                                        ? tts('today.allDone')
+                                        : tts('today.left', [
+                                            upcoming.length,
+                                          ])))),
                   style: TextStyle(
                     fontSize: 12,
                     color: adj?.type == 'off'
@@ -262,7 +268,7 @@ Widget _nextClassRow(TtCourse c, DateTime now, SemesterTt tt, int todayWeek) {
                         ),
                       ),
                       child: Text(
-                        '正在上课',
+                        tts('today.inClass'),
                         style: TextStyle(
                           fontSize: 9.5,
                           color: SemColors.accent.withValues(alpha: 0.85),
@@ -273,7 +279,7 @@ Widget _nextClassRow(TtCourse c, DateTime now, SemesterTt tt, int todayWeek) {
                 ],
               ),
               Text(
-                '第${c.slotStart + 1}-${c.slotEnd + 1}节'
+                '${tts('week.slotRange', [c.slotStart + 1, c.slotEnd + 1])}'
                 '${c.place.isEmpty ? '' : ' · ${c.place}'}'
                 '${c.teachers.isEmpty ? '' : ' · ${c.teachers}'}',
                 style: TextStyle(fontSize: 11, color: SemColors.textSecondary),
@@ -319,13 +325,13 @@ Widget buildExamStrip({required SemesterTt tt}) {
                 color: SemColors.danger,
               ),
               const SizedBox(width: 6),
-              const Text(
-                '近期日程',
+              Text(
+                tts('upcoming.title'),
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
               const Spacer(),
               Text(
-                '${upcoming.length} 项',
+                tts('upcoming.count', [upcoming.length]),
                 style: TextStyle(fontSize: 12, color: SemColors.textMuted),
               ),
             ],
@@ -358,11 +364,11 @@ Widget buildExamStrip({required SemesterTt tt}) {
                     ),
                     child: Text(
                       '${e.name} ${TimetableStore.iso(at).substring(5)} '
-                      '${diff == 0
-                          ? '今天'
-                          : diff == 1
-                          ? '明天'
-                          : '还有$diff天'}',
+                      '${switch (diff) {
+                        0 => tts('upcoming.today'),
+                        1 => tts('upcoming.tomorrow'),
+                        _ => tts('upcoming.days', [diff]),
+                      }}',
                       style: TextStyle(fontSize: 12, color: SemColors.danger),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -409,8 +415,11 @@ Widget buildDayBody({
 
   final isToday = todayWeek == week && day == DateTime.now().weekday - 1;
   final dateText = colISO.isEmpty
-      ? '第 $week 周'
-      : '${int.tryParse(colISO.substring(5, 7)) ?? ''}月${int.tryParse(colISO.substring(8)) ?? ''}日';
+      ? tts('week.count', [week])
+      : tts('date.monthDay', [
+          int.tryParse(colISO.substring(5, 7)) ?? '',
+          int.tryParse(colISO.substring(8)) ?? '',
+        ]);
 
   final items = <(int, Widget)>[
     for (final c in courses)
@@ -442,11 +451,12 @@ Widget buildDayBody({
         Row(
           children: [
             Text(
-              '$dateText 周${'一二三四五六日'[day]}',
+              tts('date.heading', [dateText, tts('week.dayNames')[day]]),
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
             const SizedBox(width: 8),
-            if (isToday) Capsule('今天', color: SemColors.accent),
+            if (isToday)
+              Capsule(tts('upcoming.today'), color: SemColors.accent),
           ],
         ),
         if (adj != null) ...[
@@ -462,8 +472,8 @@ Widget buildDayBody({
             ),
             child: Text(
               adj.type == 'off'
-                  ? '放假（调休规则：当天无课）'
-                  : '按周${'一二三四五六日'[adj.day]}的课表上课（调休规则）',
+                  ? tts('day.adjustedOff')
+                  : tts('day.adjustedFollow', [tts('week.dayNames')[adj.day]]),
               style: TextStyle(
                 fontSize: 12.5,
                 color: adj.type == 'off' ? SemColors.danger : SemColors.info,
@@ -484,7 +494,7 @@ Widget buildDayBody({
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  adj?.type == 'off' ? '放假中，当天无课' : '当天没有安排',
+                  adj?.type == 'off' ? tts('day.noCourse') : tts('day.noPlans'),
                   style: TextStyle(color: SemColors.textMuted),
                 ),
               ],
@@ -556,7 +566,13 @@ Widget _dayCourseCard(
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '第${c.slotStart + 1}-${c.slotEnd + 1}节 · ${c.weekStart}-${c.weekEnd}周${weekTypeLabel(c.weekType)}',
+                    tts('course.slotLine', [
+                      c.slotStart + 1,
+                      c.slotEnd + 1,
+                      c.weekStart,
+                      c.weekEnd,
+                      weekTypeLabel(c.weekType),
+                    ]),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: SemColors.textMuted,

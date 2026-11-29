@@ -48,6 +48,7 @@ export 'plugins/capability.dart';
 export 'plugins/course_cloud_capability.dart';
 export 'plugins/fluid_cloud_capability.dart';
 export 'plugins/home_widget_capability.dart';
+export 'plugin_i18n.dart';
 export 'plugins/plugin.dart';
 export 'plugins/plugin_folder.dart';
 export 'plugins/json_theme.dart';

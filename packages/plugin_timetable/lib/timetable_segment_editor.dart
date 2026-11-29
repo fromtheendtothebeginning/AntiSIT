@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_config.dart';
+import 'timetable_text.dart';
+
 /// 表单里的固定高度：切「单次 / 重复」时，下面那一排「每周 / 每两周 / 每月」
 /// 的位置不许挪（见 [RepeatSwitcherSlot]）。
-const double kRepeatSwitcherHeight = 30;
+double get kRepeatSwitcherHeight => TtConfig.value.repeatSwitcherHeight;
 
 /// 一条固定高度的空位：让「单次 / 重复」切换时下方那一排不跳到别处。
 ///
@@ -94,7 +97,7 @@ class SegmentEditor extends StatelessWidget {
               ]);
             },
             icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('再加一段'),
+            label: Text(tts('segment.add')),
           ),
         ),
       ],
@@ -123,7 +126,9 @@ class SegmentEditor extends StatelessWidget {
           Row(
             children: [
               Text(
-                segments.length == 1 ? '每周哪几天' : '第 ${i + 1} 段：每周哪几天',
+                segments.length == 1
+                    ? tts('segment.weekdays')
+                    : tts('segment.weekdaysN', [i + 1]),
                 style: TextStyle(fontSize: 11.5, color: SemColors.textMuted),
               ),
               const Spacer(),
@@ -134,7 +139,7 @@ class SegmentEditor extends StatelessWidget {
                     onChanged(list);
                   },
                   icon: Icon(Icons.close, size: 16, color: SemColors.textMuted),
-                  tooltip: '删掉这一段',
+                  tooltip: tts('segment.remove'),
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(
@@ -150,7 +155,7 @@ class SegmentEditor extends StatelessWidget {
             children: [
               for (var w = 0; w < 7; w++)
                 _pickChip(
-                  label: '周${'一二三四五六日'[w]}',
+                  label: tts('week.dayName', [tts('week.dayNames')[w]]),
                   selected: seg.weekdays.contains(w),
                   onTap: () {
                     final next = {...seg.weekdays};
@@ -182,18 +187,18 @@ class SegmentEditor extends StatelessWidget {
             children: [
               Expanded(
                 child: GlassPicker(
-                  label: '这段几点开始',
+                  label: tts('segment.startTime'),
                   value: seg.start,
-                  hint: '整天',
+                  hint: tts('segment.allDay'),
                   onTap: () => onPickTime(i, false),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: GlassPicker(
-                  label: '几点结束',
+                  label: tts('segment.endTime'),
                   value: seg.end,
-                  hint: '整天',
+                  hint: tts('segment.allDay'),
                   onTap: () => onPickTime(i, true),
                 ),
               ),
@@ -204,18 +209,18 @@ class SegmentEditor extends StatelessWidget {
             children: [
               Expanded(
                 child: GlassPicker(
-                  label: '从',
+                  label: tts('segment.startDate'),
                   value: seg.from,
-                  hint: '学期初',
+                  hint: tts('segment.startDateHint'),
                   onTap: () => onPickDate(i, false),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: GlassPicker(
-                  label: '到',
+                  label: tts('segment.endDate'),
                   value: seg.to,
-                  hint: '学期末',
+                  hint: tts('segment.endDateHint'),
                   onTap: () => onPickDate(i, true),
                 ),
               ),

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_text.dart';
+
 import 'timetable_background.dart';
 import 'timetable_display_sheets.dart';
 import 'timetable_semester_sheets.dart';
@@ -51,7 +53,7 @@ class _TimetableSettingsPageState extends State<TimetableSettingsPage> {
     return Scaffold(
       // 顶栏是悬浮玻璃条：内容从它底下穿过去，渐变模糊才有东西可糊
       extendBodyBehindAppBar: glassTopBarEnabled,
-      appBar: glassAppBar(context, title: const Text('课程表设置')),
+      appBar: glassAppBar(context, title: Text(tts('settings.title'))),
       body: GlassFadedBody(
         barHeight: topInset,
         child: ListView(
@@ -64,9 +66,11 @@ class _TimetableSettingsPageState extends State<TimetableSettingsPage> {
                 children: [
                   ListTile(
                     leading: const Icon(Icons.event_outlined),
-                    title: const Text('学期设置'),
+                    title: Text(tts('settings.semester')),
                     subtitle: Text(
-                      '$label · ${tt.startDate.isEmpty ? '未设置学期起点' : '起点 ${tt.startDate} · 共 ${tt.weekCount} 周'}',
+                      tt.startDate.isEmpty
+                          ? '$label · ${tts('today.noStart')}'
+                          : '$label · ${tts('settings.startLabel', [tt.startDate, tt.weekCount])}',
                       style: const TextStyle(fontSize: 12),
                     ),
                     trailing: const Icon(Icons.chevron_right),
@@ -79,11 +83,13 @@ class _TimetableSettingsPageState extends State<TimetableSettingsPage> {
                   ),
                   ListTile(
                     leading: const Icon(Icons.swap_horiz_rounded),
-                    title: const Text('调休设置'),
+                    title: Text(tts('settings.adjust')),
                     subtitle: Text(
                       tt.adjustments.isEmpty
-                          ? '未设置放假 / 调课规则'
-                          : '${tt.adjustments.length} 条调休规则',
+                          ? tts('semester.noneCount')
+                          : tts('semester.adjustCount', [
+                              tt.adjustments.length,
+                            ]),
                       style: const TextStyle(fontSize: 12),
                     ),
                     trailing: const Icon(Icons.chevron_right),
@@ -96,10 +102,14 @@ class _TimetableSettingsPageState extends State<TimetableSettingsPage> {
                   ),
                   ListTile(
                     leading: const Icon(Icons.schedule_outlined),
-                    title: const Text('上课时间'),
+                    title: Text(tts('settings.slotTimes')),
                     subtitle: Text(
-                      '${TimetableStore.slotTimesCustomized ? '自定义' : '默认'}作息 · '
-                      '第 1 节 ${TimetableStore.slotStarts.first} 起',
+                      tts(
+                        TimetableStore.slotTimesCustomized
+                            ? 'settings.slotCustom'
+                            : 'settings.slotDefault',
+                        [TimetableStore.slotStarts.first],
+                      ),
                       style: const TextStyle(fontSize: 12),
                     ),
                     trailing: const Icon(Icons.chevron_right),
@@ -110,11 +120,13 @@ class _TimetableSettingsPageState extends State<TimetableSettingsPage> {
                   ),
                   ListTile(
                     leading: const Icon(Icons.wallpaper_outlined),
-                    title: const Text('课表背景'),
+                    title: Text(tts('settings.background')),
                     subtitle: Text(
                       TtBackground.I.path == null
-                          ? '默认（跟随主题底色）'
-                          : '自定义图片 · 淡显 ${(TtBackground.I.opacity * 100).round()}%',
+                          ? tts('settings.bgDefault')
+                          : tts('settings.bgCustom', [
+                              (TtBackground.I.opacity * 100).round(),
+                            ]),
                       style: const TextStyle(fontSize: 12),
                     ),
                     trailing: const Icon(Icons.chevron_right),

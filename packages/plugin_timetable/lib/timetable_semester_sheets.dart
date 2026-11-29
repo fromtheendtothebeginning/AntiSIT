@@ -3,8 +3,11 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_config.dart';
+import 'timetable_text.dart';
+
 /// 学期周数上限：学期设置的滑块与课表网格的周数都用它。
-const int kMaxSemesterWeeks = 40;
+int get kMaxSemesterWeeks => TtConfig.value.maxSemesterWeeks;
 
 /// 学期设置（起点 / 周数）：课表页与「课程表设置」二级页共用同一个弹窗。
 /// [onSaved] 保存后回调，宿主页面拿它刷新自己的摘要。
@@ -34,22 +37,28 @@ Future<void> showSemesterSettingsSheet(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  '学期设置',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  tts('semester.settings'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.event_outlined),
-                title: const Text('学期起点（第 1 周周一）'),
-                subtitle: Text(startDate.isEmpty ? '未设置' : startDate),
+                title: Text(tts('semester.start')),
+                subtitle: Text(
+                  startDate.isEmpty ? tts('semester.unset') : startDate,
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {
                   final init = DateTime.tryParse(startDate) ?? DateTime.now();
-                  final picked = await showGlassDatePicker(ctx,
+                  final picked = await showGlassDatePicker(
+                    ctx,
                     initialDate: init,
                     firstDate: DateTime(init.year - 1),
                     lastDate: DateTime(init.year + 1),
@@ -61,7 +70,7 @@ Future<void> showSemesterSettingsSheet(
               ),
               Row(
                 children: [
-                  const Text('学期周数'),
+                  Text(tts('semester.weeks')),
                   Expanded(
                     child: Slider(
                       value: weekCount.toDouble(),
@@ -74,7 +83,10 @@ Future<void> showSemesterSettingsSheet(
                   ),
                   SizedBox(
                     width: 40,
-                    child: Text('$weekCount 周', textAlign: TextAlign.end),
+                    child: Text(
+                      tts('week.total', [weekCount]),
+                      textAlign: TextAlign.end,
+                    ),
                   ),
                 ],
               ),
@@ -88,7 +100,7 @@ Future<void> showSemesterSettingsSheet(
                     Navigator.pop(ctx);
                     onSaved?.call();
                   },
-                  child: const Text('保存'),
+                  child: Text(tts('form.save')),
                 ),
               ),
             ],
@@ -130,23 +142,27 @@ Future<void> showAdjustSettingsSheet(
         ),
         child: StatefulBuilder(
           builder: (ctx, setS) {
-            String desc(TtAdjust a) =>
-                a.type == 'off' ? '放假（当天无课）' : '按周${'一二三四五六日'[a.day]}的课表上课';
+            String desc(TtAdjust a) => a.type == 'off'
+                ? tts('semester.off')
+                : tts('semester.follow', [tts('week.dayNames')[a.day]]);
 
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    '调休设置',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    tts('semester.adjust'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
                 if (tt.startDate.isEmpty)
                   Text(
-                    '请先在「学期设置」里设定学期起点，调休规则才能对应到周次。',
+                    tts('semester.needStart'),
                     style: TextStyle(fontSize: 12, color: SemColors.warning),
                   ),
                 const SizedBox(height: 4),
@@ -159,7 +175,7 @@ Future<void> showAdjustSettingsSheet(
                         Padding(
                           padding: EdgeInsets.symmetric(vertical: 16),
                           child: Text(
-                            '暂无调休规则',
+                            tts('semester.none'),
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 13,
@@ -228,7 +244,7 @@ Future<void> showAdjustSettingsSheet(
                                 );
                                 if (rules.isEmpty) {
                                   setS(() {
-                                    aiMsg = '没能从图片里识别出调休安排，换个更清晰的校历截图试试';
+                                    aiMsg = tts('semester.aiFailed');
                                     aiOk = false;
                                   });
                                   return;
@@ -243,13 +259,15 @@ Future<void> showAdjustSettingsSheet(
                                 ];
                                 tt.adjustments =
                                     TimetableStore.mergeAdjustments(
-                                  tt.adjustments,
-                                  entries,
-                                );
+                                      tt.adjustments,
+                                      entries,
+                                    );
                                 TimetableStore.instance.save();
                                 onSaved?.call();
                                 setS(() {
-                                  aiMsg = '已识别 ${rules.length} 条并写入规则';
+                                  aiMsg = tts('semester.aiDone', [
+                                    rules.length,
+                                  ]);
                                   aiOk = true;
                                 });
                               } catch (e) {
@@ -268,13 +286,17 @@ Future<void> showAdjustSettingsSheet(
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.image_search_outlined, size: 18),
-                      label: Text(aiBusy ? '识别中…' : '从校历图片识别'),
+                      label: Text(
+                        aiBusy
+                            ? tts('semester.aiBusy')
+                            : tts('semester.aiFromImage'),
+                      ),
                     ),
                     const SizedBox(width: 8),
                     if (!(ai?.available ?? false))
                       Flexible(
                         child: Text(
-                          '未配置 AI：到「我的 → AI 设置」填识图模型后可用',
+                          tts('semester.aiNoConfig'),
                           style: TextStyle(
                             fontSize: 11,
                             color: SemColors.textMuted,
@@ -289,8 +311,9 @@ Future<void> showAdjustSettingsSheet(
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color:
-                          aiOk ? SemColors.successSoft : SemColors.dangerSoft,
+                      color: aiOk
+                          ? SemColors.successSoft
+                          : SemColors.dangerSoft,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -312,7 +335,8 @@ Future<void> showAdjustSettingsSheet(
                     OutlinedButton(
                       onPressed: () async {
                         final now = DateTime.now();
-                        final picked = await showGlassDatePicker(ctx,
+                        final picked = await showGlassDatePicker(
+                          ctx,
                           initialDate: date ?? now,
                           firstDate: DateTime(now.year - 1),
                           lastDate: DateTime(now.year + 1),
@@ -320,13 +344,16 @@ Future<void> showAdjustSettingsSheet(
                         if (picked != null) setS(() => date = picked);
                       },
                       child: Text(
-                        date == null ? '选择日期' : TimetableStore.iso(date!),
+                        date == null
+                            ? tts('semester.pickDate')
+                            : TimetableStore.iso(date!),
                       ),
                     ),
                     OutlinedButton(
                       onPressed: () async {
                         final now = DateTime.now();
-                        final picked = await showGlassDatePicker(ctx,
+                        final picked = await showGlassDatePicker(
+                          ctx,
                           initialDate: endDate ?? date ?? now,
                           firstDate: DateTime(now.year - 1),
                           lastDate: DateTime(now.year + 1),
@@ -335,12 +362,15 @@ Future<void> showAdjustSettingsSheet(
                       },
                       child: Text(
                         endDate == null
-                            ? '结束日期（可选）'
+                            ? tts('semester.endDateOptional')
                             : '~ ${TimetableStore.iso(endDate!)}',
                       ),
                     ),
                     GlassTabs(
-                      labels: const ['放假', '调课'],
+                      labels: [
+                        tts('semester.offShort'),
+                        tts('semester.followShort'),
+                      ],
                       index: type == 'follow' ? 1 : 0,
                       onChanged: (i) =>
                           setS(() => type = i == 1 ? 'follow' : 'off'),
@@ -352,7 +382,9 @@ Future<void> showAdjustSettingsSheet(
                           for (var i = 0; i < 7; i++)
                             DropdownMenuItem(
                               value: i,
-                              child: Text('周${'一二三四五六日'[i]}'),
+                              child: Text(
+                                tts('week.dayName', [tts('week.dayNames')[i]]),
+                              ),
                             ),
                         ],
                         onChanged: (v) => setS(() => day = v!),
@@ -361,18 +393,19 @@ Future<void> showAdjustSettingsSheet(
                       onPressed: date == null
                           ? null
                           : () {
-                              final entries = TimetableStore.expandDateRange(
-                                TimetableStore.iso(date!),
-                                endDate == null
-                                    ? null
-                                    : TimetableStore.iso(endDate!),
-                              ).map(
-                                (d) => TtAdjust(
-                                  date: TimetableStore.iso(d),
-                                  type: type,
-                                  day: day,
-                                ),
-                              );
+                              final entries =
+                                  TimetableStore.expandDateRange(
+                                    TimetableStore.iso(date!),
+                                    endDate == null
+                                        ? null
+                                        : TimetableStore.iso(endDate!),
+                                  ).map(
+                                    (d) => TtAdjust(
+                                      date: TimetableStore.iso(d),
+                                      type: type,
+                                      day: day,
+                                    ),
+                                  );
                               tt.adjustments = TimetableStore.mergeAdjustments(
                                 tt.adjustments,
                                 entries.toList(),
@@ -384,13 +417,13 @@ Future<void> showAdjustSettingsSheet(
                                 endDate = null;
                               });
                             },
-                      child: const Text('添加规则'),
+                      child: Text(tts('semester.addRule')),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '规则在渲染时生效：同一天只会命中一条；「调课」当天的课在原星期列照常显示。',
+                  tts('semester.renderNote'),
                   style: TextStyle(fontSize: 11, color: SemColors.textMuted),
                 ),
               ],

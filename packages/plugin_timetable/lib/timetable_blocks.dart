@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_text.dart';
+
+import 'timetable_config.dart';
 import 'timetable_geometry.dart';
 
 /// 周视图里的一节课块：按小节序号（0-10）定位，点击看详情。
@@ -318,7 +321,8 @@ List<Widget> buildEventBlocks({
   final top = _yOfMinute(from);
   var bottom = _yOfMinute(to);
   // 太短的日程给一个能放下一行字的可见高度（不吸附回整节，避免又和邻居叠上）
-  if (bottom - top < 26) bottom = math.min(top + 26, weekGridHeight);
+  final minH = TtConfig.value.minBlockHeight;
+  if (bottom - top < minH) bottom = math.min(top + minH, weekGridHeight);
   return [
     Positioned(
       top: top + 2,
@@ -501,7 +505,7 @@ Widget _eventCardBody(
       ? 0.0
       : measureTextHeight(
           context,
-          '座位 ${e.seat}',
+          tts('course.seatWith', [e.seat]),
           seatStyle,
           maxWidth: w,
           maxLines: 1,
@@ -555,7 +559,7 @@ Widget _eventCardBody(
         ),
       if (showSeat)
         Text(
-          '座位 ${e.seat}',
+          tts('course.seatWith', [e.seat]),
           maxLines: 1,
           softWrap: false,
           overflow: TextOverflow.ellipsis,

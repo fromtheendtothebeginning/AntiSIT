@@ -1,0 +1,49 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:campus_core/campus_core.dart';
+
+/// 全部测试的统一前置：把每个插件自带的文案表（assets/i18n/zh.json）装进来。
+///
+/// 为什么要它：插件文案已经挪到 `packages/<包>/assets/i18n/zh.json`，界面按 key 取。
+/// 测试里没有启动流程（`PluginRegistry.initAll()` 不会跑），不预加载的话
+/// 每个用例看到的都是 key 本身，断言全挂——那是测试环境的问题，不是产品坏了。
+///
+/// **直接从源码目录读文件，不走 rootBundle**：一旦在测试里初始化
+/// `TestWidgetsFlutterBinding`，所有 HTTP 请求都会被拦成 400
+/// （flutter_test 的沙箱行为），纯网络的用例（如 Cookie 会话）就全挂了。
+/// 读盘 + [PluginI18n.install] 不需要 binding，行为跟 App 里一致。
+///
+/// Flutter 会自动识别 test/ 下的这个文件，每个测试文件执行一次
+/// `testExecutable(main)`。
+Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  final packages = Directory('packages')
+      .listSync()
+      .whereType<Directory>()
+      .map((d) => d.path.split(Platform.pathSeparator).last)
+      .where((p) => File('packages/$p/assets/i18n/zh.json').existsSync());
+  for (final p in packages) {
+    final raw = jsonDecode(
+      File('packages/$p/assets/i18n/zh.json').readAsStringSync(),
+    );
+    PluginI18n.install(p, _flatten(raw, ''));
+  }
+  await testMain();
+}
+
+/// 与 [PluginI18n] 内部一样：分层的 JSON 拍平成 `form.save` 这种 key。
+Map<String, String> _flatten(Object? raw, String prefix) {
+  final out = <String, String>{};
+  if (raw is! Map) return out;
+  for (final e in raw.entries) {
+    final k = '$prefix${e.key}';
+    final v = e.value;
+    if (v is Map) {
+      out.addAll(_flatten(v, '$k.'));
+    } else if (v != null) {
+      out[k] = '$v';
+    }
+  }
+  return out;
+}
