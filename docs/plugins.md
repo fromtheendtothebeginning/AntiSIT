@@ -98,6 +98,7 @@ packages/plugin_timetable/
 | | 干什么 | 用法 |
 |---|---|---|
 | `PluginI18n` | 读 `packages/<包>/assets/i18n/<语言>.json`，按 key 取文案 | `PluginI18n.load('plugin_x')` 一次，之后 `PluginI18n.t('plugin_x', 'form.save')` |
+| | **宿主例外**：根工程不是 `packages/` 下的包，它的表在 `assets/i18n/` | `PluginI18n.load('campus_service', assetPath: 'assets/i18n/zh.json')`；写错路径装机后整屏露 key（`PluginI18n.loadedPath()` 可断言实际读的路径） |
 | `PluginConfig` | 读 `packages/<包>/assets/config.json`，按 key 取有类型的值 | `PluginConfig.intOf('plugin_x', 'limit', 20)` |
 
 **三个必须知道的约定**：
