@@ -15,5 +15,10 @@ const String kHostTextId = 'campus_service';
 String ht(String key, [List<Object?> args = const []]) =>
     PluginI18n.t(kHostTextId, key, args);
 
+/// 宿主文案表在工程里的位置：根工程的 `assets/i18n/`，不是插件那种
+/// `packages/<包名>/assets/i18n/`。不显式传路径就会整屏露出 key。
+const String kHostTextAsset = 'assets/i18n/zh.json';
+
 /// 读宿主自己的文案表：启动流程最前面调一次（重复调用不重复读盘）。
-Future<void> loadHostText() => PluginI18n.load(kHostTextId);
+Future<void> loadHostText() =>
+    PluginI18n.load(kHostTextId, assetPath: kHostTextAsset);

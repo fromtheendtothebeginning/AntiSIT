@@ -27,36 +27,58 @@ class PluginI18n {
   /// 正在加载的：同一张表并发调用只读一次盘。
   static final Map<String, Future<void>> _loading = {};
 
+  /// 「包名/语言」→ 实际读的那个资产路径（诊断与测试用）。
+  ///
+  /// 存在的理由：宿主的表不在插件那套 `packages/<包名>/` 下，路径写错就会整屏
+  /// 露出 key；测试环境偏偏两条路径都能读通，光看「有没有读到」抓不住。
+  /// 有了它就能断言「真的是从约定的那个文件读的」。
+  static final Map<String, String> _paths = {};
+
   /// 默认语言：目前只有中文，以后加英文就是多读一份 en.json。
   static const String defaultLocale = 'zh';
 
-  static String _asset(String package, String locale) =>
-      'packages/$package/assets/i18n/$locale.json';
+  /// 文案表在工程里的路径。
+  ///
+  /// 默认是「插件包」的约定：`packages/<包名>/assets/i18n/<语言>.json`。
+  /// 宿主（根工程）不是 packages/ 下的包，它的表在 `assets/i18n/`，所以调用方
+  /// 必须把 [assetPath] 传进来——用默认路径读宿主会读不到，界面会整屏露出
+  /// `profile.title` 这种 key（曾经真的这样发出去过一次内测版）。
+  static String assetFor(
+    String package, {
+    String locale = defaultLocale,
+    String? assetPath,
+  }) => assetPath ?? 'packages/$package/assets/i18n/$locale.json';
 
   /// 读一个插件的文案表（重复调用不重复读盘）。[locale] 缺省 = 中文。
   ///
   /// [quiet] = true 时读失败不打印（启动期批量预加载用：没带文案表的包本来就会
   /// 落到这条分支，逐个 print 只是噪声）。
+  /// [assetPath] 只有宿主用（见 [assetFor]）。
   static Future<void> load(
     String package, {
     String locale = defaultLocale,
     bool quiet = false,
+    String? assetPath,
   }) {
+    final path = assetFor(package, locale: locale, assetPath: assetPath);
+    // 同一份表可能被两种写法加载（显式路径 / 默认路径），按「包名/语言」去重。
     final id = '$package/$locale';
     final running = _loading[id];
     if (running != null) return running;
-    return _loading[id] = _loadOnce(id, package, locale, quiet);
+    return _loading[id] = _loadOnce(id, path, package, locale, quiet);
   }
 
   static Future<void> _loadOnce(
     String id,
+    String path,
     String package,
     String locale,
     bool quiet,
   ) async {
     try {
-      final text = await rootBundle.loadString(_asset(package, locale));
+      final text = await rootBundle.loadString(path);
       _tables[id] = _flatten(jsonDecode(text), '');
+      _paths[id] = path;
     } catch (e) {
       // 插件没带文案表 / 表坏了：留空，t() 回落成 key，界面不至于崩。
       if (!quiet) debugPrint('[i18n] $package/$locale 读取失败：$e');
@@ -80,6 +102,13 @@ class PluginI18n {
     }
     return out;
   }
+
+  /// 这张表实际是从哪个资产路径读进来的（没读过返回 null）。
+  ///
+  /// 断言「路径没写错」用它：只判断 loaded() 不够——测试环境里几条错误路径
+  /// 也读得通（真实安装包读不到），结果就是测试全绿、装机整屏露 key。
+  static String? loadedPath(String package, {String locale = defaultLocale}) =>
+      _paths['$package/$locale'];
 
   /// 是否已经加载过（页面可以先判断，避免一帧显示出 key）。
   static bool loaded(String package, {String locale = defaultLocale}) =>
@@ -115,6 +144,7 @@ class PluginI18n {
   @visibleForTesting
   static void reset() {
     _tables.clear();
+    _paths.clear();
     _loading.clear();
   }
 }
