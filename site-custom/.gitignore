@@ -1,0 +1,4 @@
+studio/history/*
+studio/uploads/*
+studio/*.log
+studio/state.json.bak

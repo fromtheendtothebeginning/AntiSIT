@@ -1,0 +1,9 @@
+/* ============================================================
+   AntiSIT · 设计工作台导出的视觉覆盖层
+   生成时间：2026/11/28 11:32:05
+   修改内容：设计令牌 / 元素样式 / 隐藏元素
+   想撤销：删除本文件，并去掉 index.html 里的 custom.css 引用
+   ============================================================ */
+html[data-page="about"] #root > div:nth-of-type(2) > div:nth-of-type(2) > section:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1) { display: none !important; }
+html[data-page="about"] #root > div:nth-of-type(2) > div:nth-of-type(2) > section:nth-of-type(3) > div:nth-of-type(1) > div:nth-of-type(1) > p:nth-of-type(1) { display: none !important; }
+html[data-page="license"] #root > div:nth-of-type(2) > div:nth-of-type(2) > header:nth-of-type(1) > p:nth-of-type(2) > strong:nth-of-type(1) { display: none !important; }

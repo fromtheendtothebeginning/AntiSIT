@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AntiSIT 设计工作台</title>
+  <link rel="stylesheet" href="./editor.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="brand">
+        <span class="logo">◈</span>
+        <div>
+          <strong>AntiSIT 设计工作台</strong>
+          <small>点选页面元素，直接改</small>
+        </div>
+      </div>
+
+      <div class="seg" id="pages"></div>
+      <div class="spacer"></div>
+
+      <div class="seg" id="devices">
+        <button data-device="desktop" class="on" title="桌面">桌面</button>
+        <button data-device="tablet" title="平板 834px">平板</button>
+        <button data-device="phone" title="手机 390px">手机</button>
+      </div>
+
+      <div class="seg" id="themeSeg">
+        <button data-theme="dark" class="on" title="深色主题">深色</button>
+        <button data-theme="light" title="浅色主题">浅色</button>
+      </div>
+
+      <div class="tools">
+        <button id="undo" class="iconbtn" title="撤销 Ctrl+Z" disabled>↶</button>
+        <button id="redo" class="iconbtn" title="重做 Ctrl+Shift+Z" disabled>↷</button>
+        <span id="saveState" class="save">已保存</span>
+        <button id="exportBtn" class="primary">生成成品</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="stage">
+        <div id="stageBar">
+          <div class="crumbs" id="crumbs"><span style="color:#4a5b73">点页面上的任意元素开始修改</span></div>
+          <label class="switch" title="开启后可以直接点页面里的按钮、切标签，不会选中元素">
+            <input type="checkbox" id="interact" /> 预览模式
+          </label>
+        </div>
+        <div id="frameWrap" data-device="desktop">
+          <iframe id="preview" src="/" title="站点预览"></iframe>
+        </div>
+      </section>
+
+      <aside id="panel">
+        <div id="selHead">
+          <div class="selTitle" id="selTitle"><span class="empty">未选中元素</span></div>
+          <div class="selPath" id="selPath">在左侧页面里点一下要改的地方</div>
+        </div>
+        <nav id="tabs">
+          <button data-tab="content" class="on">内容</button>
+          <button data-tab="style">样式</button>
+          <button data-tab="global">全局</button>
+          <button data-tab="history">修改</button>
+        </nav>
+        <div id="tabBody"></div>
+      </aside>
+    </main>
+
+    <footer id="statusbar">
+      <span class="hints">单击选中 · <b>双击改文字</b> · Alt+单击选父级 · Esc 取消</span>
+      <span class="right">
+        <span id="editCount">0 处修改</span>
+        <span id="pageHint">首页</span>
+      </span>
+    </footer>
+  </div>
+
+  <div id="toast"></div>
+  <div id="modal"><div class="modal-card" id="modalCard"></div></div>
+
+  <script src="./app.js" type="module"></script>
+</body>
+</html>
