@@ -191,5 +191,161 @@ void main() {
       expect(find.textContaining('后端版本较旧'), findsOneWidget);
       expect(find.textContaining('92'), findsWidgets);
     });
+
+    testWidgets('第二次点开同一门课：走缓存，不再请求学校', (tester) async {
+      // 这条锁的就是「只查一次」：第一次拿完分项要落盘，再点开直接读缓存。
+      var calls = 0;
+      final grade = <String, dynamic>{
+        'kcmc': '高等数学(上)',
+        'cj': '92',
+        'jxb_id': 'j-cache',
+        'xh_id': 'xh-cache',
+        'xnm': '2026',
+        'xqm': '3',
+      };
+
+      Future<void> pumpSheet() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: GradeDetailSheet(
+                grade: grade,
+                loadDetail: (_) async {
+                  calls++;
+                  return {
+                    'ok': true,
+                    'data': {
+                      'items': [
+                        {'name': '平时', 'ratio': 30.0, 'score': '88'},
+                        {'name': '期末', 'ratio': 70.0, 'score': '94'},
+                      ],
+                      'total': '92',
+                    },
+                  };
+                },
+              ),
+            ),
+          ),
+        );
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          if (find.text('平时').evaluate().isNotEmpty) break;
+        }
+      }
+
+      SharedPreferences.setMockInitialValues({});
+      AppState.I.demo = false;
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+
+      await pumpSheet();
+      expect(calls, 1, reason: '第一次必须真查');
+      expect(find.text('平时'), findsOneWidget);
+
+      // 换掉整个 widget（模拟关掉弹层再点开）：应该直接命中缓存
+      await tester.pumpWidget(const SizedBox());
+      await pumpSheet();
+      expect(calls, 1, reason: '第二次不该再请求学校');
+      expect(find.text('平时'), findsOneWidget, reason: '缓存里也有一模一样的分项');
+      expect(find.textContaining('分项已缓存'), findsOneWidget, reason: '要说明这是缓存');
+    });
+
+    testWidgets('总评变了（学校改了分）：缓存自动失效，重新查一次', (tester) async {
+      var calls = 0;
+      Future<int> openWithCj(String cj) async {
+        final g = <String, dynamic>{
+          'kcmc': '大学物理',
+          'cj': cj,
+          'jxb_id': 'j-cj',
+          'xh_id': 'xh-cj',
+          'xnm': '2026',
+          'xqm': '3',
+        };
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: GradeDetailSheet(
+                grade: g,
+                loadDetail: (_) async {
+                  calls++;
+                  return {
+                    'ok': true,
+                    'data': {
+                      'items': [
+                        {'name': '期末', 'ratio': 100.0, 'score': cj},
+                      ],
+                      'total': cj,
+                    },
+                  };
+                },
+              ),
+            ),
+          ),
+        );
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          if (find.text('期末').evaluate().isNotEmpty) break;
+        }
+        return calls;
+      }
+
+      SharedPreferences.setMockInitialValues({});
+      AppState.I.demo = false;
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+
+      expect(await openWithCj('88'), 1);
+      await tester.pumpWidget(const SizedBox());
+      expect(await openWithCj('88'), 1, reason: '分数没变：命缓存');
+      await tester.pumpWidget(const SizedBox());
+      // 总评变了 = 这门课出新数据了，旧缓存必须绕过
+      expect(await openWithCj('92'), 2, reason: '总评变了就得重新查');
+    });
+
+    testWidgets('没拿到分项（学校只给总评）：不写缓存，下次还会再问一次', (tester) async {
+      var calls = 0;
+      final g = <String, dynamic>{
+        'kcmc': '体育(三)',
+        'cj': '合格',
+        'jxb_id': 'j-empty',
+        'xh_id': 'xh-empty',
+        'xnm': '2026',
+        'xqm': '3',
+      };
+      Future<void> pumpSheet() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: GradeDetailSheet(
+                grade: g,
+                loadDetail: (_) async {
+                  calls++;
+                  return {
+                    'ok': true,
+                    'data': {'items': <dynamic>[], 'total': '合格'},
+                  };
+                },
+              ),
+            ),
+          ),
+        );
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          if (find.textContaining('没有公开').evaluate().isNotEmpty) break;
+        }
+      }
+
+      SharedPreferences.setMockInitialValues({});
+      AppState.I.demo = false;
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await pumpSheet();
+      await tester.pumpWidget(const SizedBox());
+      await pumpSheet();
+      expect(calls, 2, reason: '空分项不缓存：学校可能之后补公开，别把「没有」当成结论存下来');
+    });
   });
 }

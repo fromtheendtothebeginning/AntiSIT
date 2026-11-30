@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.2-dev.5',
+    date: '2026-11-30',
+    notes: [
+      '成绩分项会缓存：同一门课只在学校那边查一次，之后点开直接用本机结果（总评变了会自动重查）',
+      '缓存的分项会在弹层底部说明「已缓存」，想立刻要最新可点「查询最新」或下拉刷新成绩单',
+      '学校只给总评的课不写缓存：等它之后补公开分项时，你会第一时间看到',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.2-dev.4',
     date: '2026-11-30',
     notes: [

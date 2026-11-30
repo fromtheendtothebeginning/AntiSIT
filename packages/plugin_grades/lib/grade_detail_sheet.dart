@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'grade_detail_cache.dart';
 import 'grades_page.dart';
 import 'grades_text.dart';
 
@@ -45,6 +46,9 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
 
   /// 总评：先用成绩单行上的 `cj` 占住，拿到详情页的「总评」行再覆盖。
   late String _total = '${widget.grade['cj'] ?? ''}';
+
+  /// 这次展示的是本机缓存（分项不会每次都去学校问）。
+  bool _fromCache = false;
   bool? _forcedFinal;
 
   @override
@@ -53,10 +57,13 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
     _load();
   }
 
-  Future<void> _load() async {
+  /// [force] = 用户主动要最新数据，跳过缓存直接查学校（下拉 / 点「查询最新」）。
+  Future<void> _load({bool force = false}) async {
     setState(() {
       _loading = true;
       _err = null;
+      _notDeployed = false;
+      _fromCache = false;
     });
     // 没有内部编号就不发请求：正方详情页必须带 jxb_id / xh_id，
     // 缺了根本查不了。演示模式虽然能造出假分项，但那会让人误以为
@@ -74,6 +81,23 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
       });
       return;
     }
+    // 先看本机缓存：分项只在成绩变了才变，反复点开不该每次都跑一趟隧道。
+    // 失效判据在 key 里（总评变了就换 key），所以「数据改动」会自然绕过缓存。
+    // 演示模式不缓存：那是假数据，别混进真成绩的缓存里。
+    if (!force && !AppState.I.demo) {
+      final hit = await GradeDetailCache.read(widget.grade);
+      if (!mounted) return;
+      if (hit != null) {
+        setState(() {
+          _items = (hit['items'] as List).cast<Map<String, dynamic>>();
+          _total = '${hit['total'] ?? widget.grade['cj'] ?? ''}';
+          _forcedFinal = hit['forcedFinal'] as bool?;
+          _fromCache = true;
+          _loading = false;
+        });
+        return;
+      }
+    }
     try {
       final load = widget.loadDetail;
       final r = load == null
@@ -88,6 +112,8 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
         _forcedFinal = data['forcedFinal'] as bool?;
         _noIds = false;
       });
+      // 只缓存真的拿到分项的结果（空分项不存，见 GradeDetailCache.write）。
+      await GradeDetailCache.write(widget.grade, data);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -197,6 +223,29 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
               Text(
                 gr('detail.forcedFinal'),
                 style: TextStyle(fontSize: 11, color: SemColors.warning),
+              ),
+            ],
+            // 缓存命中：说明这是本机留存的上次结果，并给一个「真要最新」的入口。
+            // 下拉刷新成绩单（总评变了）也会让缓存自然失效，所以这里只是备选。
+            if (_fromCache && _items.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      gr('detail.cachedHint'),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: SemColors.textMuted,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _load(force: true),
+                    child: Text(gr('detail.refreshNow')),
+                  ),
+                ],
               ),
             ],
           ],
