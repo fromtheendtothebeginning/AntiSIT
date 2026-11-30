@@ -196,6 +196,10 @@ packages/plugin_timetable/
   数据来自正方成绩详情页 `cjcx_cxCjxqGjh.html` 的 `#subtab`（见 `docs/jwxt-grade-detail-api.md`）：
   列表接口只给总评，所以分项是按点击现拉的，不预热全部课程。直连与服务器模式各有一条同名接口
   （`JwxtClient.gradeDetail` / `/api/campus-open/grades/detail`）。
+  **三种空状态必须分开说**：成绩行缺内部编号（服务器后端版本旧）→「后端版本较旧」；
+  详情接口 404（服务器没跟上这条接口）→「服务器还没更新到支持分项成绩的版本」；
+  学校没公开分项 →「学校没有公开这门课的分项成绩」。一律不许笼统说「加载失败」，
+  总评在任何一种下都要照常显示。
 - `evaluate` 的工具卡片是原生界面（不内嵌 WebView）：一键给全部老师同分，再逐条确认提交。
 - `reminder` 的「上课提醒」开关带一行自检摘要，详情与引导在二级页 `ReminderGuidePage`
   （通知权限 / 精确闹钟 / 省电策略，一键跳系统设置），启动时还负责排期。

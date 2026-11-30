@@ -12,10 +12,18 @@ import 'grades_text.dart';
 /// 所以这页是按点击现拉的，不在成绩单页把所有课的分项一次性都拉下来
 /// （一个学期几十门就是几十次请求，学校那边也会限流）。
 class GradeDetailSheet extends StatefulWidget {
-  const GradeDetailSheet({super.key, required this.grade});
+  const GradeDetailSheet({super.key, required this.grade, this.loadDetail});
 
   /// 成绩单上的一行（[parseJwxtGradeRows] 的产物，已带 jxb_id / xh_id / xnm / xqm）。
   final Map<String, dynamic> grade;
+
+  /// 取分项数据的方式；null = 走 [ApiClient.gradeDetail]。
+  ///
+  /// 只有测试会传它：真实 HTTP 在 widget 测试里被框架拦成 400，
+  /// 「后端还没部署（404）」这类分支否则没法覆盖。
+  @visibleForTesting
+  final Future<Map<String, dynamic>> Function(Map<String, dynamic> grade)?
+  loadDetail;
 
   @override
   State<GradeDetailSheet> createState() => _GradeDetailSheetState();
@@ -28,7 +36,15 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
 
   /// 列表页没给内部编号：分项无从查起，属于「学校没公开」而不是「加载失败」。
   bool _noIds = false;
-  String _total = '';
+
+  /// 服务器模式的后端还没有这条详情接口（404）：分项暂时拿不到，总评仍然可看。
+  bool _notDeployed = false;
+
+  /// 服务器模式且成绩行缺内部编号：后端版本旧，不是这门课的锅。
+  bool _legacyServerRow = false;
+
+  /// 总评：先用成绩单行上的 `cj` 占住，拿到详情页的「总评」行再覆盖。
+  late String _total = '${widget.grade['cj'] ?? ''}';
   bool? _forcedFinal;
 
   @override
@@ -49,14 +65,20 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
     if (!hasIds) {
       setState(() {
         _items = const [];
+        // 服务器模式下缺编号 = 后端版本旧（列表接口还没带上 jxb_id / xh_id）；
+        // 直连模式下缺编号 = 这门课本身查不了分项。两种说法不一样。
         _noIds = true;
+        _legacyServerRow = AppState.I.mode == AppMode.server;
         _total = '${widget.grade['cj'] ?? ''}';
         _loading = false;
       });
       return;
     }
     try {
-      final r = await ApiClient.I.gradeDetail(widget.grade);
+      final load = widget.loadDetail;
+      final r = load == null
+          ? await ApiClient.I.gradeDetail(widget.grade)
+          : await load(widget.grade);
       final data = (r['data'] as Map?)?.cast<String, dynamic>() ?? const {};
       if (!mounted) return;
       setState(() {
@@ -68,7 +90,12 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _err = e is ApiError ? e.message : e.toString());
+      setState(() {
+        _err = e is ApiError ? e.message : e.toString();
+        // 服务器模式且后端还没跟上这条接口时是 404：这不是「学校没给分项」，
+        // 也不能只说「加载失败」——要告诉用户总评还在，以及为什么没有分项。
+        _notDeployed = e is ApiError && e.code == 404;
+      });
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -131,6 +158,18 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
                 padding: EdgeInsets.symmetric(vertical: 28),
                 child: Center(child: CircularProgressIndicator()),
               )
+            else if (_notDeployed)
+              // 后端还没部署这条接口：不是学校没给分项，也不是网络坏了。
+              // 说清楚「总评还在、分项暂时看不到」，并留一个重试。
+              _hintBox(
+                icon: Icons.cloud_off_outlined,
+                color: SemColors.warning,
+                text: gr('detail.serverNotReady', [_total]),
+                action: TextButton(
+                  onPressed: _load,
+                  child: Text(gr('detail.retry')),
+                ),
+              )
             else if (_err != null)
               _hintBox(
                 icon: Icons.error_outline,
@@ -146,7 +185,9 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
                 icon: Icons.info_outline,
                 color: SemColors.textMuted,
                 text: _noIds
-                    ? gr('detail.noIds', [_total])
+                    ? (_legacyServerRow
+                          ? gr('detail.serverLegacyRow', [_total])
+                          : gr('detail.noIds', [_total]))
                     : gr('detail.noItems', [_total]),
               )
             else

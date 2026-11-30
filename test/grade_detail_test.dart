@@ -69,7 +69,9 @@ void main() {
 
     test('单元格里的 &nbsp; 与嵌套标签不影响取值', () {
       final d = parseJwxtGradeDetail(
-        page('<tr><td><font>平时</font>&nbsp;</td><td>30%</td><td>&nbsp;95</td></tr>'),
+        page(
+          '<tr><td><font>平时</font>&nbsp;</td><td>30%</td><td>&nbsp;95</td></tr>',
+        ),
       );
       expect(d!.items.single['name'], '平时');
       expect(d.items.single['score'], '95');
@@ -85,7 +87,9 @@ void main() {
       AppState.I.demo = true;
       addTearDown(() => AppState.I.demo = false);
       await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: GradeDetailSheet(grade: grade))),
+        MaterialApp(
+          home: Scaffold(body: GradeDetailSheet(grade: grade)),
+        ),
       );
       await tester.pumpAndSettle();
     }
@@ -122,6 +126,70 @@ void main() {
       });
       expect(find.textContaining('只能看总评'), findsOneWidget);
       expect(find.text('成绩详情加载失败'), findsNothing);
+    });
+
+    testWidgets('服务器模式：后端还没这条接口（404）→ 说明只能看总评，不是加载失败', (tester) async {
+      // 真 HTTP 在 widget 测试里会被框架拦成 400，所以这里注入 loader：
+      // 只验证「404 这条分支」的界面表现（是不是说人话、有没有退回总评）。
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      // 不调 AppState.I.load()：同文件第二个用例再读一次会卡在 SecureStore，
+      // 这里只需要 mode / demo 两个字段。
+      AppState.I.demo = false;
+      AppState.I.mode = AppMode.server;
+      addTearDown(() => AppState.I.mode = AppMode.server);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GradeDetailSheet(
+              grade: {
+                'kcmc': '高等数学(上)',
+                'cj': '92',
+                'jxb_id': 'j-1',
+                'xh_id': 'xh-1',
+              },
+              loadDetail: (_) async => throw ApiError('Not Found', 404),
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find.textContaining('服务器还没更新').evaluate().isNotEmpty) break;
+      }
+
+      // 不许说「加载失败」——那是网络/学校的问题；这里是后端版本没跟上。
+      expect(find.text('成绩详情加载失败'), findsNothing);
+      expect(find.textContaining('服务器还没更新'), findsOneWidget);
+      expect(find.textContaining('92'), findsWidgets, reason: '总评仍然要能看到');
+    });
+
+    testWidgets('服务器模式：成绩行没有内部编号 → 说「后端版本旧」，不说「这门课没有编号」', (tester) async {
+      AppState.I.demo = false;
+      AppState.I.mode = AppMode.server;
+      addTearDown(() => AppState.I.mode = AppMode.server);
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: GradeDetailSheet(
+              grade: {'kcmc': '高等数学(上)', 'cj': '92'},
+              loadDetail: (_) async => throw StateError('不该走到取分项'),
+            ),
+          ),
+        ),
+      );
+      // 别用 pumpAndSettle：加载态里有 CircularProgressIndicator（无限动画），
+      // 一旦这一帧没被替换掉，settle 永远等不到「静止」。
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find.textContaining('后端版本较旧').evaluate().isNotEmpty) break;
+      }
+      expect(find.textContaining('后端版本较旧'), findsOneWidget);
+      expect(find.textContaining('92'), findsWidgets);
     });
   });
 }

@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.2-dev.4',
+    date: '2026-11-30',
+    notes: [
+      '服务器模式也能看成绩分项了：点成绩单上的课会走服务器的分项接口（要后端一起更新到这个版本）',
+      '服务器后端还是旧版时，分数详情会直接说「只能看总评 / 服务器还没更新」，而不是笼统的「加载失败」',
+      '服务器模式的成绩单现在带回课程内部编号，点开课程不用再查一次列表',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.2-dev.3',
     date: '2026-11-29',
     notes: [

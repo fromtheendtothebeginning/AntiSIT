@@ -396,6 +396,9 @@ class ApiClient {
   ///
   /// 直连模式走正方成绩详情页（列表页只有总评）；服务器模式走同名开放接口。
   /// 分项属于「锦上添花」：拿不到不该挡住看总评，所以失败交给页面降级显示。
+  ///
+  /// **服务器 404 单独标出来**：那是「后端版本还没跟上这条接口」，
+  /// 与「学校没公开分项」「网络坏了」是三种不同的空状态，页面要分别说清楚。
   Future<Map<String, dynamic>> gradeDetail(Map<String, dynamic> grade) =>
       _useDirect
       ? CampusDirect.I.gradeDetail(grade)
