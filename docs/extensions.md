@@ -190,6 +190,7 @@ export default {
 | | `kit` / `confirm(opts)` / `sheet(opts)` | 统一组件（同全局 `AntiUI`）/ 确认框 / 底部弹层 |
 | | `theme` | 当前配色的完整令牌：`isDark` / `themeId` / `bg` / `card` / `menuBg` / `inputFill` / `overlay` / `gold` / `radiusCard` / `wells` …（见「主题与夜间模式」） |
 | | `onThemeChange(fn)` | 订阅主题 / 夜间模式切换（返回取消订阅函数）；AntiUI 自己会跟 CSS 变量走，不用手动重画 |
+| | `qr(text, {margin?})` | 按文本生成内联 SVG 二维码，返回 `{svg, modules, dataUrl}`；不需要额外权限 |
 | `ctx.storage` | `get(key)` / `set(key, value)` / `remove(key)` | 按拓展 id 隔离的本地存储，返回 Promise |
 | `ctx.secrets` | `get(key)` / `set(key, value)` / `remove(key)` | 加密凭据（Keystore / Keychain），按拓展隔离；需 `secrets` 权限 |
 | `ctx.net` | `request({method?, url, headers?, body?, bodyBase64?})` | 原生 HTTPS 代理，不受 CORS 限制、可带 Cookie；需 `network` 权限 |
@@ -209,6 +210,11 @@ export default {
 | | `cancel(key)` / `cancelAll()` | 撤销一条 / 撤销这条拓展排过的全部通知（不影响上课提醒） |
 | `ctx.permissions` | `request({name, host?})` / `status({name, host?})` | 显式申请 / 查询运行时授权（`notification.popup` / `clipboard.read` / `background.keepalive` / `net.host` / `login.open`）；返回 `{name, granted}` |
 | `ctx.app` | `id` / `name` / `version` / `permissions` / `close()` | 当前拓展信息 |
+| | `openExternal(url)` | 交给系统打开链接 / Deep Link（外部应用）；需 `open` 权限 |
+| | `openMiniProgram({scheme})` / `openMiniProgram({appid, path, query?, envVersion?, urlLink?})` | 打开微信小程序；需 `open` 权限 |
+| `ctx.scan` | `open()` | 打开原生扫一扫页（相机取景 + 相册识码），识到第一枚码就关页返回 `{text}`；用户取消返回 `null`；需 `camera` 权限 |
+| `ctx.timetable` | `get({semester?})` | 只读课表快照：当前学期课程 / 日程 / 作息 / 当前周；需 `timetable` 权限 |
+| `ctx.couple` | `status()` / `invite()` / `join(code)` / `sync(data?)` / `leave()` | 情侣课表配对：站内账号接口，只同步课表快照；需 `couple` 权限 |
 | `ctx.workshop` | `list` / `create` / `deleteDraft` / `files` / `read` / `write` / `remove` / `validate` / `install` / `preview` / `publish` | **只给内置「拓展工坊」**，其他拓展调用会被拒。`read` 返回 `{content, version}`；`write` / `remove` 要带 `expectedVersion`（读后写）；`publish` 打开原生发布页 |
 | | `listConversations` / `createConversation` / `deleteConversation` / `loadSession` / `saveSession` | 一个草稿多段对话；`saveSession` 带 `conversationId` |
 | | `listSkills` / `readSkill` / `installSkill` / `deleteSkill` | Agent 技能库（可复用指令文档，全局共享） |
@@ -414,7 +420,9 @@ const full = await ctx.ai.chatToolsStream({
 > 明明没点过拒绝却显示「已拒绝」，升级后重启 App 就会恢复成「未申请」。
 
 `ctx.ui.push` / `ctx.notify` 是 **1.34.0** 起的新接口；`ctx.files` 与 AntiUI 是
-**1.40.2** 起的新接口（主题 / 夜间模式实时同步是 **1.40.3** 起）。要发到市场的拓展请把 `ext.json` 的 `minAppVersion` 设为
+**1.40.2** 起的新接口（主题 / 夜间模式实时同步是 **1.40.3** 起）。`ctx.scan` /
+`ctx.timetable` / `ctx.couple` / `ctx.ui.qr` / `ctx.app.openExternal` /
+`openMiniProgram` 是 **1.48.3** 起的新接口。要发到市场的拓展请把 `ext.json` 的 `minAppVersion` 设为
 用到的最高版本，旧版 App 会提示升级而不是运行到一半报「未知接口」。
 
 ## 权限
@@ -434,15 +442,21 @@ const full = await ctx.ai.chatToolsStream({
 | `login` | 打开可见登录页并读取拓展声明域名的 Cookie；打开前会再弹一次确认 |
 | `background` | 在后台保持运行（前台服务 + 常驻通知）；开启前会再弹一次确认 |
 | `voice` | 语音输入（`ctx.voice.*`）：用户点麦克风时申请录音权限，识别结果只回填输入框，录音不落盘 |
+| `camera` | 调用摄像头扫码（`ctx.scan.open`）：打开原生扫一扫页，识到的码值交给拓展 |
+| `timetable` | 读取你的课表（`ctx.timetable.get`）：当前学期课程名 / 时间 / 地点 / 老师，不含成绩与学籍 |
+| `couple` | 情侣课表配对（`ctx.couple.*`）：把你的课表快照上传到 AntiSIT 服务器，并与配对的人互相读取 |
+| `open` | 跳转到外部应用 / 微信小程序 / 浏览器（`ctx.app.openExternal` / `openMiniProgram`） |
 
 用户自己填网址 / 自己导入的压缩包不受这条限制——来源是他自己选的。
-权限门是**防误用**，不是沙箱；App 的用户数据（学号、课表、成绩、凭据）不在接口里。
+权限门是**防误用**，不是沙箱；学号、成绩、校园凭据仍然不在接口里。课表只有声明 `timetable`
+后才只读放开；`couple` 只上传**课表快照**（课程名 / 时间 / 地点 / 老师），不碰成绩、学籍、凭据，
+也不返回学号。
 
 没声明的调用不会「少一半功能」而是**整次 reject**：网页侧收到的是
 `Invalid argument(s): 这条拓展没有声明「在后台保持运行…」权限（background），接口已拒`，
 插件要自己 `catch` 掉并提示，否则用户只会看到一句看不懂的英文。打包前用
 `dart run tool/market_tool.dart check` 自检能提前撞上这一类；拓展工坊里保存草稿时
-「自检」也会查同一张表（`ctx.storage / secrets / notify / clipboard / login / background / ai`）。
+「自检」也会查同一张表（`ctx.storage / secrets / notify / clipboard / login / background / ai / scan / timetable / couple`，以及 `ctx.app.openExternal` / `openMiniProgram` 的 `open` 权限）。
 
 ### 凭据与原生 HTTPS 代理
 
@@ -594,6 +608,98 @@ const { cookieHeader } = await ctx.login.open({
 * 仅 Android。
 * 这是**前台**能力：页面打开时才能发请求。App 不提供"插件在后台自己跑"的轮询；
   到点提醒请用 `ctx.notify.schedule`（本地通知，App 没开也能弹）。
+
+## 跳转外部应用与微信小程序
+
+拓展页不是浏览器，普通 `<a href="https://…">` 或 `location.href` 不会离开 App。要跳出去，
+用这两个接口（都需要 `open` 权限）：
+
+```js
+// 系统浏览器 / 已安装应用（https、http 或应用自己的 scheme）
+await ctx.app.openExternal('https://example.com/path');
+await ctx.app.openExternal('alipays://platformapi/startapp?appId=xxx');
+await ctx.app.openExternal('weixin://');
+
+// 微信小程序：直接给完整 URL Scheme（服务端生成的加密 scheme 也可以）
+await ctx.app.openMiniProgram({ scheme: 'weixin://dl/business/?t=xxxx' });
+
+// 或者：本地拼「明文 URL Scheme」
+await ctx.app.openMiniProgram({
+  appid: 'wx1234567890abcdef',
+  path: 'pages/index/index',
+  query: 'from=antisit',
+  envVersion: 'release', // release / trial / develop，缺省 release
+  urlLink: 'https://wxaurl.cn/xxxx', // 可选兜底
+});
+```
+
+* `openExternal` 只放行 `http` / `https` 与应用 scheme；`file:` / `content:` /
+  `javascript:` / `data:` / `blob:` / `about:` / `chrome:` / `intent:` / `ws:` /
+  `wss:` / `ftp:` 一律拒绝（`intent:` 能带 extras 启动任意组件，等于绕开「只跳链接」）。
+* `openMiniProgram` 只接受 `weixin://dl/business/…`。用 `appid + path` 拼明文 scheme 时，
+  需要小程序管理员在「MP 平台 → 账号设置 → 基本设置 → 隐私与安全 → 明文 Scheme 拉起此小程序」
+  里打开开关；`appid` 是 `wx` 开头 + 16 位字母数字，`path` 不要前导 `/`，`query` ≤ 512 字符。
+* 微信官方说明：**iOS 可以直接识别 URL Scheme，Android 不一定**。scheme 拉不起来时，
+  如果传了 `urlLink`（`https://wxaurl.cn/…`），会改用系统浏览器打开它，由微信落地页完成跳转；
+  两者都失败会 reject，拓展要自己提示「确认已安装微信」。
+* 跳出去之后由系统 / 微信接管；App 不再知道用户点了什么，也拿不到返回结果。
+* 市场拓展请把 `minAppVersion` 设为 `1.48.3` 或更高。
+
+## 课表接口与情侣课表
+
+声明 `timetable` 权限后，`ctx.timetable.get()` 返回当前学期的一份**只读快照**（不含成绩、
+学籍与校园凭据）：
+
+```js
+const tt = await ctx.timetable.get();
+// {
+//   semester: { key, name, startDate, weekCount, week },   // week 从 1 起，0 = 不在学期内
+//   semesters: [{ key, name, startDate, weekCount }],
+//   slots: { starts: ['08:20', …], ends: ['09:05', …] },   // 11 节
+//   courses: [{ name, place, teachers, day, slotStart, slotEnd,
+//               weekType, weekStart, weekEnd }],            // day 0 = 周一
+//   events: [{ name, date, day, start, end, place, repeat, … }],
+//   today: 'YYYY-MM-DD',
+//   updatedAt: 1700000000000,
+// }
+```
+
+课程已经按单双周展开成 `weekStart` / `weekEnd` 段（与课表页、桌面卡片同一算法），拓展不用
+理解教务原始周数据；`slotStart` / `slotEnd` 是 11 节里的下标（0 起，含两端）。
+
+内置情侣课表的配对接口（`couple` 权限）：
+
+```js
+const me = await ctx.couple.invite();
+// { code: 'K7M2QP', expires_at, expires_in: 600, deep_link: 'antisit://couple?code=K7M2QP' }
+
+// 把 deep_link 画成二维码给 TA 扫
+const { svg } = await ctx.ui.qr(me.deep_link);
+box.innerHTML = svg;
+
+// TA 那边：扫码（原生相机）或手输 6 位码
+const scanned = await ctx.scan.open();
+const status = await ctx.couple.join('K7M2QP');
+
+// 配对后：上传自己的课表快照，再读对方上传的那份
+await ctx.couple.sync();
+const st = await ctx.couple.status();
+// { paired, partner: { nickname }, pairedAt, invite,
+//   partner_timetable: { updated_at, data: <与 timetable.get 同结构> } }
+
+await ctx.couple.leave(); // 解除配对，同时清掉双方的课表快照
+```
+
+* 配对走 AntiSIT 站内账号接口：需要先登录（服务器模式）。直连模式如果本机还留着登录令牌
+  也能用；没有令牌时会 reject「需要先登录 AntiSIT 账号」。
+* 配对码由服务端生成，6 位大写字母 / 数字（去掉了 0/O/1/I），10 分钟有效；
+  重复点「生成」返回同一个码，不会让已经展示出去的二维码失效。
+* **只同步课表快照**：课程名 / 时间 / 地点 / 老师，不碰成绩、学籍、校园凭据，也不返回学号；
+  解除配对时服务端会把双方快照一起删掉。
+* `ctx.scan.open()` 打开的是 App 原生扫一扫页（相机取景 + 相册识码），识到第一枚码就关页返回
+  原文；用户取消返回 `null`。需要 `camera` 权限。
+* 内置拓展 **「情侣课表」**（`builtin.couple-timetable`）就是这套接口的完整示例：配对页、
+  二维码 / 6 位码两种配对、周切换、我 / TA / 合并三视图与共同空闲时间。
 
 ## 插件市场
 
@@ -789,4 +895,7 @@ subagent、compaction 和 provider 中间件。单轮最多 40 step，日志超�
 * 拓展工坊的写文件 / 删除 / 安装全部经过 App 原生确认，模型不能静默改你的拓展；
   写已有文件必须先读，Dart 层再用 sha256 版本校验拦截「拿旧内容覆盖」；
 * 工坊会话日志在草稿的隐藏目录 `.workshop/`，模型不能访问，也不会被安装进正式拓展；
+* 课表是**只读**接口（`timetable`）：不能改课表，也拿不到成绩、学籍、校园凭据；
+  配对（`couple`）只上传课表快照，解除配对时服务端会删掉双方快照；
+* 跳转外部应用只传 URI 给系统，拓展拿不到包名 / 组件名，也不能用 `intent:` 带 extras 启动组件；
 * 网页本身仍跑在 WebView 里，权限门防的是误用，不是完整沙箱。

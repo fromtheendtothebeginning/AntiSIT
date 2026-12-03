@@ -6,7 +6,7 @@ import 'ext_text.dart';
 
 /// 一条拓展：名字 + 打开内容（远程网址，或导入压缩包的本地入口）。
 ///
-/// App 端不内置拓展（默认清单 [kBuiltinExtensions] 为空），其余靠用户自己加或从市场装。
+/// 内置拓展随包发布（见 [kBuiltinExtensions]），其余靠用户自己加或从市场装。
 class ExtensionItem {
   const ExtensionItem({
     required this.id,

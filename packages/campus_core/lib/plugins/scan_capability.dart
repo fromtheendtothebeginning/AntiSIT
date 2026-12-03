@@ -9,6 +9,9 @@ enum ScanMode {
 
   /// 给「拓展」页加东西：把结果交回调用方（扫码插件不碰拓展逻辑）。
   addExtension,
+
+  /// 拓展自己要用码里的原文（如情侣课表扫配对码）：识到第一枚就关页返回。
+  capture,
 }
 
 /// 拓展模式下的扫码结果。
@@ -46,6 +49,11 @@ class ScanBundleOutcome extends ScanOutcome {
   final String? id;
 }
 
+/// 拓展自己要用码里的原文（[ScanMode.capture]）：不解析码型，识到即返回。
+class ScanTextOutcome extends ScanOutcome {
+  const ScanTextOutcome({required String raw}) : super(raw);
+}
+
 /// 第三方插件源安装码：
 /// `{"antisit":"source","repo":"owner/repo","fingerprint":"XXXX-XXXX-XXXX"}`。
 class ScanSourceOutcome extends ScanOutcome {
@@ -73,6 +81,10 @@ abstract class ScanCapability extends PluginCapability {
   /// 整页推入扫一扫。
   ///
   /// [mode] 为 [ScanMode.addExtension] 时，扫到网址或拓展安装码会确认后关页并返回
-  /// [ScanOutcome]，其它码走普通结果面板并返回 null；[ScanMode.generic] 下恒返回 null。
-  Future<ScanOutcome?> open(BuildContext context, {ScanMode mode = ScanMode.generic});
+  /// [ScanOutcome]，其它码走普通结果面板并返回 null；[ScanMode.capture] 识到第一枚就
+  /// 关页返回 [ScanTextOutcome]；[ScanMode.generic] 下恒返回 null。
+  Future<ScanOutcome?> open(
+    BuildContext context, {
+    ScanMode mode = ScanMode.generic,
+  });
 }

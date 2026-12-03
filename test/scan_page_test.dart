@@ -77,6 +77,37 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('capture 模式：识到第一枚码就关页，把原文交回调用方', (tester) async {
+    ScanOutcome? outcome;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (ctx) => TextButton(
+          onPressed: () async {
+            outcome = await Navigator.of(ctx).push<ScanOutcome>(
+              MaterialPageRoute(
+                builder: (_) => const ScanPage(mode: ScanMode.capture),
+              ),
+            );
+          },
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final state = tester.state(find.byType(ScanPage));
+    // 相机流可能在 pop 之前连回调两次：只能弹一次，否则会把下面的调用页也弹掉。
+    unawaited(
+      (state as dynamic).debugDetect('  antisit://couple?code=ABC234  '),
+    );
+    unawaited((state as dynamic).debugDetect('第二枚码'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ScanPage), findsNothing);
+    expect(find.text('open'), findsOneWidget, reason: '调用页还在，没被第二次 pop 弹掉');
+    expect(outcome, isA<ScanTextOutcome>());
+    expect(outcome!.raw, 'antisit://couple?code=ABC234');
+  });
+
   group('扫码结果面板', () {
     testWidgets('内容可复制；不是网址不给「打开链接」；继续扫回到取景', (tester) async {
       await pumpScanPage(tester);

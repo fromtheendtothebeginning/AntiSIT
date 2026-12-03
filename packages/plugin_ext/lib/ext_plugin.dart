@@ -11,7 +11,7 @@ import 'ext_text.dart';
 /// 拓展：网页形态的小功能，用户自己填网址 / 导入 JSON 添加，点开就是对应网页。
 ///
 /// 默认开启、依赖 WebView 内核（启用本插件会连带启用 `webview`，停内核则一起停）；
-/// 初始没有任何内置拓展，清单从空开始。
+/// 内置拓展（拓展工坊 / 情侣课表）随包发布，其余靠用户自己加或从市场装。
 class ExtPlugin extends FeaturePlugin {
   const ExtPlugin();
 

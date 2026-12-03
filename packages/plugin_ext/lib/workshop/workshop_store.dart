@@ -365,6 +365,13 @@ class WorkshopStore {
           etx('ext.workshop.draft.needPermission', [entry.key, entry.value]),
         );
       }
+      // ctx.app 本身是基础信息（id / name / version），只有跳外部应用才要 open 权限。
+      if (!draft.manifest.permissions.contains('open') &&
+          RegExp(
+            r'\bctx\.app\.(?:openExternal|openMiniProgram)\b',
+          ).hasMatch(code)) {
+        out.add(etx('ext.workshop.draft.needPermission', ['app', 'open']));
+      }
       if (RegExp(
         r"""<script[^>]+src\s*=\s*["']https?://""",
         caseSensitive: false,

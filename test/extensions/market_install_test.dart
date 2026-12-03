@@ -95,19 +95,20 @@ void main() {
       await store.load();
 
       final installer = MarketInstaller();
-      installer.downloadOverride = (entry) async {
-        return makeZip({
-          'ext.json': jsonEncode({
-            'id': 'sit.lib-core',
-            'name': '核心库',
-            'version': '1.2.0',
-            'main': 'main.js',
-            'role': 'dependency',
-            'api': ['core.format', 'core.time'],
-          }),
-          'main.js': 'export default { name: "core", apply() {} };',
-        });
-      };
+      // 同一份字节要复用：zip 头部带时间戳，两次现造会得到不同 sha256，
+      // 安装时的校验就会把「内容没变」误判成被改过（测试曾因此偶发失败）。
+      final zipped = makeZip({
+        'ext.json': jsonEncode({
+          'id': 'sit.lib-core',
+          'name': '核心库',
+          'version': '1.2.0',
+          'main': 'main.js',
+          'role': 'dependency',
+          'api': ['core.format', 'core.time'],
+        }),
+        'main.js': 'export default { name: "core", apply() {} };',
+      });
+      installer.downloadOverride = (entry) async => zipped;
       const entry = MarketEntry(
         id: 'sit.lib-core',
         name: '核心库',

@@ -7,17 +7,21 @@ import 'package:flutter/services.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'cordis_bundle.dart';
+import 'ext_app_launch.dart';
 import 'ext_bridge_ai.dart';
 import 'ext_bridge_args.dart';
 import 'ext_bridge_consent.dart';
 import 'ext_bridge_notifications.dart';
 import 'ext_bridge_theme.dart';
 import 'ext_bridge_workshop.dart';
+import 'ext_couple.dart';
 import 'ext_files.dart';
 import 'ext_icon.dart';
 import 'ext_net.dart';
 import 'ext_permissions.dart';
+import 'ext_qr.dart';
 import 'ext_secrets.dart';
+import 'ext_timetable.dart';
 import 'ext_voice.dart';
 import 'extension_item.dart';
 import 'extension_store.dart';
@@ -27,7 +31,8 @@ import 'ext_text.dart';
 /// 拓展网页能用的接口（方法表见 `docs/extensions.md`，网页侧统一 `antiSIT.call(...)`）。
 ///
 /// 每个拓展一个实例：绑定自己的 [extId]（数据互相隔离）与打开网页那个 [context]。
-/// 未知方法一律报错回网页；用户数据（学号、课表、成绩）**不在**这套接口里。
+/// 未知方法一律报错回网页；学号 / 成绩 / 校园凭据**不在**这套接口里；课表只有
+/// 声明 `timetable` 权限后才以只读快照暴露（`timetable.get`）。
 class ExtBridge extends WebBridge {
   ExtBridge({
     required this.extId,
@@ -80,6 +85,7 @@ class ExtBridge extends WebBridge {
     workshop: workshop,
     context: context,
   );
+  late final ExtCoupleChannel _couple = ExtCoupleChannel();
 
   @override
   void attachEventSink(WebBridgeEventSink? sink) {
@@ -147,6 +153,27 @@ class ExtBridge extends WebBridge {
         return _setCard(args, field: 'icon');
       case 'ui.backDepth':
         return _backDepth(args);
+      // 拓展页里画二维码（配对码 / 分享链接）：只返回内联 SVG，不联网
+      case 'ui.qr':
+        return ExtQr.render(args);
+      // 跳到外部应用 / 微信小程序：系统解析 URI，拓展拿不到包名与组件
+      case 'app.openExternal':
+        return ExtAppLaunch.openExternal(args);
+      case 'app.openMiniProgram':
+        return ExtAppLaunch.openMiniProgram(args);
+      // 调起原生相机扫码页，把二维码原文交给拓展（情侣课表配对等）
+      case 'scan.open':
+        return _openScan();
+      // 课表接口：只读当前学期课程 / 日程 / 作息
+      case 'timetable.get':
+        return ExtTimetable.snapshot(args);
+      // 情侣课表配对：站内账号接口，只同步课表快照
+      case 'couple.status':
+      case 'couple.invite':
+      case 'couple.join':
+      case 'couple.sync':
+      case 'couple.leave':
+        return _couple.call(method, args);
       case 'notify.show':
         return _notify.show(args);
       case 'notify.schedule':
@@ -295,6 +322,16 @@ class ExtBridge extends WebBridge {
     item: item,
     capability: capability,
   );
+
+  /// 打开原生扫一扫页（相机 / 相册识码），识到第一枚就关页把原文带回。
+  /// 扫码插件没装或被停用时按「不可用」报错，不让页面停在无反馈的等待里。
+  Future<Object?> _openScan() async {
+    final scan = PluginRegistry.I.capability<ScanCapability>(PluginIds.scan);
+    if (scan == null) throw ArgumentError(etx('ext.bridge.scanUnavailable'));
+    final outcome = await scan.open(context, mode: ScanMode.capture);
+    if (outcome is ScanTextOutcome) return {'text': outcome.raw};
+    return null;
+  }
 
   /// 页面栈深度同步：网页执行 `ctx.ui.push` / `pop` 后告诉我们还剩几层。
   Object? _backDepth(Object? args) {

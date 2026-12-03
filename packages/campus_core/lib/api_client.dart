@@ -597,6 +597,29 @@ class ApiClient {
     if (_useDirect) return;
     await _call('PUT', '/api/timetable', body: {'data': data});
   }
+
+  // ── 情侣课表配对（站内接口，需要 AntiSIT 账号登录）──
+  //
+  // 配对只共享「课表快照」这一份数据：双方各自上传，配对后互读；
+  // 不碰成绩 / 学籍 / 凭据，也不暴露学号。
+
+  /// 当前配对状态：对方昵称、未过期的邀请码、对方上传的课表快照。
+  Future<Map<String, dynamic>> coupleStatus() => _call('GET', '/api/couple');
+
+  /// 生成 / 复用 6 位配对码（10 分钟有效；重复调用返回同一个）。
+  Future<Map<String, dynamic>> coupleInvite() =>
+      _call('POST', '/api/couple/invite');
+
+  /// 输入对方的配对码完成配对。
+  Future<Map<String, dynamic>> coupleJoin(String code) =>
+      _call('POST', '/api/couple/join', body: {'code': code});
+
+  /// 上传自己的课表快照（配对后对方可读）。
+  Future<Map<String, dynamic>> couplePushTimetable(Map<String, dynamic> data) =>
+      _call('PUT', '/api/couple/timetable', body: {'data': data});
+
+  /// 解除配对并清掉双方共享的课表快照。
+  Future<Map<String, dynamic>> coupleLeave() => _call('DELETE', '/api/couple');
 }
 
 /// 内嵌教务网页的会话材料（见 [ApiClient.jwxtWebSession]）。

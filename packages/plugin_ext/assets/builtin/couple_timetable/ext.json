@@ -1,0 +1,9 @@
+{
+  "id": "builtin.couple-timetable",
+  "name": "情侣课表",
+  "desc": "和 TA 配对后互看课表，找出共同空闲时间",
+  "version": "1.0.0",
+  "main": "main.js",
+  "style": "style.css",
+  "permissions": ["storage", "timetable", "couple", "camera"]
+}

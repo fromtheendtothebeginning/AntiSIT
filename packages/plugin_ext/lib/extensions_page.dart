@@ -223,6 +223,9 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
         await _installScannedBundle(bundle);
       case ScanSourceOutcome source:
         await addScannedSource(context, source, onMessage: _toast);
+      case ScanTextOutcome():
+        // addExtension 模式不会产出原文码；capture 模式的调用方在拓展桥里。
+        break;
     }
   }
 

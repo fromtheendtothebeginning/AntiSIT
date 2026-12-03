@@ -211,6 +211,15 @@ String buildCordisBootstrap({
         }
         toast(text) { return call('toast', { text: String(text) }); }
         close() { return call('close'); }
+        /** 画二维码：原生按文本生成内联 SVG，返回 {svg, modules, dataUrl}。 */
+        qr(text, options) {
+          options = options || {};
+          return call('ui.qr', {
+            text: String(text),
+            margin: options.margin,
+            scale: options.scale
+          });
+        }
         confirm(options) { return window.AntiUI ? window.AntiUI.confirm(options) : Promise.resolve(false); }
         sheet(options) { return window.AntiUI ? window.AntiUI.sheet(options) : null; }
         // 订阅主题变化；返回取消订阅函数。AntiUI 自己会跟 CSS 变量走，不用手动重画。
@@ -355,6 +364,32 @@ String buildCordisBootstrap({
           this.permissions = META.permissions || [];
         }
         close() { return call('close'); }
+        /** 交给系统打开链接 / Deep Link（外部应用）。 */
+        openExternal(url) {
+          return call('app.openExternal', { url: String(url) });
+        }
+        /** 打开微信小程序：{scheme} 或 {appid, path, query?, envVersion?}；可带 urlLink 兜底。 */
+        openMiniProgram(options) {
+          return call('app.openMiniProgram', options || {});
+        }
+      }
+      class Scan extends Service {
+        constructor(c) { super(c, 'scan'); }
+        /** 打开原生扫码页；取消返回 null，成功返回 {text}。 */
+        open() { return call('scan.open', {}); }
+      }
+      class Timetable extends Service {
+        constructor(c) { super(c, 'timetable'); }
+        /** 只读课表快照：课程 / 日程 / 作息 / 当前周。 */
+        get(options) { return call('timetable.get', options || {}); }
+      }
+      class Couple extends Service {
+        constructor(c) { super(c, 'couple'); }
+        status() { return call('couple.status', {}); }
+        invite() { return call('couple.invite', {}); }
+        join(code) { return call('couple.join', { code: String(code) }); }
+        sync(data) { return call('couple.sync', data ? { data: data } : {}); }
+        leave() { return call('couple.leave', {}); }
       }
       class Workshop extends Service {
         constructor(c) { super(c, 'workshop'); }
@@ -443,6 +478,9 @@ String buildCordisBootstrap({
       await ctx.plugin(Voice);
       await ctx.plugin(Permissions);
       await ctx.plugin(App);
+      await ctx.plugin(Scan);
+      await ctx.plugin(Timetable);
+      await ctx.plugin(Couple);
       await ctx.plugin(Workshop);
 
       var css = decodeB64(CSS_B64);

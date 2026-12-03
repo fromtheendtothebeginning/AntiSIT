@@ -21,6 +21,14 @@ const Set<String> kSensitivePermissions = {
   'files',
   // 语音输入：系统识别器要录音权限（用户点麦克风时才申请，识别结果只回填输入框）
   'voice',
+  // 相机扫码：打开原生扫一扫页（取景 / 相册识码），码值交给拓展
+  'camera',
+  // 课表：只读当前学期课程名 / 时间 / 地点 / 老师，不含成绩与学籍
+  'timetable',
+  // 情侣课表配对：把课表快照上传到站内服务器，并与配对的人互相读取
+  'couple',
+  // 跳转到外部应用 / 微信小程序 / 系统浏览器
+  'open',
 };
 
 /// 权限的中文说明（与市场仓库 `market_manifest.dart` 的文案保持一致）。
@@ -38,6 +46,10 @@ Map<String, String> get kPermissionLabels => {
   'background': etx('ext.perm.background'),
   'files': etx('ext.perm.files'),
   'voice': etx('ext.perm.voice'),
+  'camera': etx('ext.perm.camera'),
+  'timetable': etx('ext.perm.timetable'),
+  'couple': etx('ext.perm.couple'),
+  'open': etx('ext.perm.open'),
   'theme': etx('ext.perm.theme'),
   'toast': etx('ext.perm.toast'),
   'close': etx('ext.perm.close'),
@@ -76,6 +88,15 @@ const Map<String, String> kMethodPermissions = {
   'voice.stop': 'voice',
   'voice.cancel': 'voice',
   'voice.available': 'voice',
+  'scan.open': 'camera',
+  'timetable.get': 'timetable',
+  'couple.status': 'couple',
+  'couple.invite': 'couple',
+  'couple.join': 'couple',
+  'couple.sync': 'couple',
+  'couple.leave': 'couple',
+  'app.openExternal': 'open',
+  'app.openMiniProgram': 'open',
 };
 
 /// 服务名 → 需要的权限：给「源码体检」用（拓展工坊自检、市场 `check` 共用）。
@@ -90,6 +111,9 @@ const Map<String, String> kServicePermissions = {
   'background': 'background',
   'ai': 'ai',
   'voice': 'voice',
+  'scan': 'camera',
+  'timetable': 'timetable',
+  'couple': 'couple',
 };
 
 /// 敏感权限的中文说明列表（市场页 / 安装弹窗 / 详情页共用）。

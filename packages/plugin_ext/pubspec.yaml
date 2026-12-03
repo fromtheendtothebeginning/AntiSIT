@@ -36,6 +36,10 @@ dependencies:
   webview_flutter: ^4.10.0
   # 发布结果里的「直装二维码」
   qr_flutter: ^4.1.0
+  # 拓展页里的 ctx.ui.qr：直接按文本生成 SVG（不经过 Widget）
+  qr: ^3.0.2
+  # 拓展跳转外部应用 / 微信小程序（ctx.app.openExternal / openMiniProgram）
+  url_launcher: ^6.3.2
 
 flutter:
   assets:
@@ -46,6 +50,8 @@ flutter:
     - assets/anti_ui.js
     # 内置「拓展工坊」：ext.json + main.js + style.css
     - assets/builtin/workshop/
+    # 内置「情侣课表」：ext.json + main.js + style.css
+    - assets/builtin/couple_timetable/
     # 界面文案（PluginI18n 按 key 取）与可调参数（PluginConfig 读）
     - assets/i18n/
     - assets/config.json

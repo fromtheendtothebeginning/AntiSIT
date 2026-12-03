@@ -104,6 +104,14 @@ class _ScanPageState extends State<ScanPage> {
   /// 按码型分流：拓展安装码 / 签到码 / 活动详情码 / 普通文本。
   Future<void> _onCode(String code) async {
     if (_pausedValue != null) return;
+    // 拓展自己要用码里的原文（配对码等）：识到第一枚就关页交回去，不做码型分流。
+    // 相机流在 pop 之前可能连续回调好几次，_pausedValue 保证只 pop 一次——
+    // 否则第二下会把下面那层（拓展页）也弹掉。
+    if (widget.mode == ScanMode.capture) {
+      setState(() => _pausedValue = code);
+      Navigator.of(context).pop(ScanTextOutcome(raw: code.trim()));
+      return;
+    }
     // 从「拓展」页进来的：只判拓展安装码 / 普通网址，确认后关页把结果带回去
     if (widget.mode == ScanMode.addExtension) {
       final outcome = ScanPage.extensionOutcome(code);
