@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.3-dev.4',
+    date: '2026-12-03',
+    notes: [
+      '市场目录不再使用自建镜像，改回 jsDelivr + GitHub raw 两个公开源',
+      '修「刷新源」点了不刷新：现在会同时强制重拉官方目录和所有第三方源；没有第三方源时按钮也显示，并带上 no-cache 与时间戳绕开旧缓存',
+      '已下架「众家联智能」「上房校管家」两个微信小程序快捷入口；已装的卡片需要到拓展页手动卸载',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.3-dev.3',
     date: '2026-12-03',
     notes: [
