@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.3-dev.2',
+    date: '2026-12-03',
+    notes: [
+      '情侣课表改为从「拓展 → 市场」安装，不再随 App 内置；装好后在拓展页打开',
+      '配对改成同一 Wi-Fi / 热点下的设备直连：扫码或输入 6 位码都能配，课表只在两台手机之间传输，不经过服务器',
+      '拓展版本比较支持 dev 预发布段：市场插件要求 1.48.3 时，1.48.3-dev.2 不会被误判成太旧',
+      '保留：拓展跳转微信小程序 / 外部应用、课表只读接口、相机扫码与二维码接口',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.3-dev.1',
     date: '2026-12-03',
     notes: [
