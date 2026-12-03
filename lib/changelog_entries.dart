@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.3-dev.1',
+    date: '2026-12-03',
+    notes: [
+      '拓展可以跳转外部应用了：微信小程序、支付宝、浏览器等都能从拓展里拉起；微信小程序支持 URL Scheme，Android 拉不起来时可用 URL Link 兜底',
+      '新增内置「情侣课表」：生成 6 位配对码或二维码让 TA 扫，配对后互看课表，并自动列出双方共同空闲时段',
+      '情侣课表需要先登录 AntiSIT 账号；服务器还没更新到这一版时会直接提示，而不是笼统报错',
+      '拓展新增课表 / 扫码 / 二维码接口：可以只读当前学期课表、打开相机扫配对码、在页面里直接画二维码',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.2',
     date: '2026-11-30',
     notes: [
