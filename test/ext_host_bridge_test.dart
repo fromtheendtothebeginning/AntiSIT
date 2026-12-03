@@ -201,6 +201,19 @@ void main() {
     expect(compareVersions('1.48.3', '1.48.2'), greaterThan(0));
   });
 
+  test('minAppVersion：dev.2 与正式 1.48.3 都满足，dev.1 不满足', () {
+    const item = ExtensionItem(
+      id: 'sit.couple-timetable',
+      name: '情侣课表',
+      url: 'https://example.com',
+      minAppVersion: '1.48.3-dev.2',
+    );
+    expect(item.needsNewerApp('1.48.3-dev.2'), isFalse);
+    expect(item.needsNewerApp('1.48.3'), isFalse);
+    expect(item.needsNewerApp('1.48.3-dev.1'), isTrue);
+    expect(item.needsNewerApp('1.48.2'), isTrue);
+  });
+
   test('新权限：接口映射与中文说明齐全', () {
     expect(
       kSensitivePermissions,
