@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.3-dev.3',
+    date: '2026-12-03',
+    notes: [
+      '修：拓展市场刷新后仍看不到新上架条目。原因是上次成功拉目录的镜像被记住，jsDelivr 的长缓存继续返回旧目录；现在固定先拉自建镜像（anticraft.top/market）',
+      '市场新上架「众家联智能」「上房校管家」两个微信小程序快捷入口（v1.0.1）：复制小程序码并拉起微信，粘贴到聊天即可打开',
+      '快捷入口兼容 1.48.2 及以上：旧版本不能拉起微信时会只复制并提示手动打开',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.3-dev.2',
     date: '2026-12-03',
     notes: [
