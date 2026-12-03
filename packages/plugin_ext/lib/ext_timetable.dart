@@ -112,5 +112,19 @@ class ExtTimetable {
     'repeat': e.repeat,
     'repeatStart': e.repeatStart,
     'repeatEnd': e.repeatEnd,
+    // 自定义重复的每一段（星期 / 单双周 / 各段时间与日期范围）：
+    // 情侣课表用它判「TA 的这条日程今天几点到几点」，缺省时按每周日程退化。
+    if (e.segments.isNotEmpty)
+      'segments': [
+        for (final s in e.segments)
+          {
+            'weekdays': s.weekdays,
+            'start': s.start,
+            'end': s.end,
+            'parity': s.parity,
+            'from': s.from,
+            'to': s.to,
+          },
+      ],
   };
 }
