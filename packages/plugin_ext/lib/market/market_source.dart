@@ -72,9 +72,6 @@ class MarketSource extends ChangeNotifier {
   static const String _kSig = 'plugin.ext.market.sig';
   static const String _kAt = 'plugin.ext.market.at';
 
-  /// 上次成功的镜像（跨会话记住，下次先试它，别每次都从头试错）。
-  static const String _kMirror = 'plugin.ext.market.mirror';
-
   /// 目录体积上限（官方那份不到 2 KB；拦的是一反代就吐几十兆的情况）。
   static int get maxCatalogBytes => PluginConfig.intOf(
     'plugin_ext',
@@ -269,7 +266,7 @@ class MarketSource extends ChangeNotifier {
     entries = list;
     activeBase = base;
     fromCache = cached;
-    if (base.isNotEmpty) unawaited(_rememberMirror(base));
+
     fetchedAt = at;
     status = MarketStatus.ready;
     notifyListeners();
@@ -282,21 +279,12 @@ class MarketSource extends ChangeNotifier {
     await sp.setInt(_kAt, DateTime.now().millisecondsSinceEpoch);
   }
 
-  /// 镜像尝试顺序：上次成功的那个排第一，其余按内置顺序。
-  Future<List<String>> _mirrorOrder() async {
-    final sp = await SharedPreferences.getInstance();
-    final remembered = sp.getString(_kMirror);
-    if (remembered == null || !kMarketMirrors.contains(remembered)) {
-      return kMarketMirrors;
-    }
-    return [remembered, ...kMarketMirrors.where((b) => b != remembered)];
-  }
-
-  Future<void> _rememberMirror(String base) async {
-    if (!kMarketMirrors.contains(base)) return;
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(_kMirror, base);
-  }
+  /// 镜像尝试顺序：**固定按内置顺序**，自建镜像永远第一。
+  ///
+  /// 曾经把「上次成功的镜像」排第一；但 jsDelivr 对 `@main` 有很长缓存，
+  /// 一旦上次落在它上面，新发的条目会在几十小时里一直是旧目录（即使主镜像已更新）。
+  /// 目录要的是「发完就能看到」，所以这里不再做这个优化；下载仍优先用本次目录的镜像。
+  Future<List<String>> _mirrorOrder() async => kMarketMirrors;
 
   /// 下载一个拓展包（`market.json` 里的相对路径）：先走当前镜像，再依次试别的。
   /// **不校验哈希**——校验交给装的人（[MarketInstaller]），它才有目录里那个值。
