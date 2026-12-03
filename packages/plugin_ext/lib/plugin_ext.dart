@@ -5,6 +5,7 @@ export 'builtin_extensions.dart';
 export 'bundle_import.dart';
 export 'cordis_bundle.dart';
 export 'cordis_runtime.dart';
+export 'couple_p2p.dart';
 export 'ext_app_launch.dart';
 export 'ext_bridge.dart';
 export 'ext_background.dart';

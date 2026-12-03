@@ -1,14 +1,15 @@
-import 'package:campus_core/campus_core.dart';
-
+import 'couple_p2p.dart';
 import 'ext_text.dart';
-import 'ext_timetable.dart';
 
-/// 情侣课表配对（ctx.couple）：走 AntiSIT 站内接口，需要账号登录。
+/// 情侣课表配对（ctx.couple）：局域网设备直连，不经过 AntiSIT 服务器。
 ///
-/// 只同步「课表快照」：双方各自上传自己的，配对后互相读取；不涉及成绩、
-/// 学籍、校园凭据。配对码 / 邀请由服务端生成与校验，拓展页只负责展示与输入。
+/// 配对码 / 二维码只是「怎么找到对方」的线索；课表在两台设备之间直接 HTTP 传输，
+/// 数据不离开局域网。配对记录存在本机（按拓展 id 隔离），卸载拓展后一起清掉。
 class ExtCoupleChannel {
-  ExtCoupleChannel();
+  ExtCoupleChannel({required this.extId});
+
+  final String extId;
+  late final CoupleP2PService _service = CoupleP2PService(extId: extId);
 
   static final RegExp codePattern = RegExp(r'^[23456789A-HJ-NP-Z]{6}$');
 
@@ -39,78 +40,25 @@ class ExtCoupleChannel {
   Future<Object?> call(String method, Object? args) async {
     switch (method) {
       case 'couple.status':
-        return _statusJson(await _guard(ApiClient.I.coupleStatus));
+        return _service.status();
       case 'couple.invite':
-        final r = await _guard(ApiClient.I.coupleInvite);
-        return _inviteJson(r);
+        return _service.invite(
+          name: args is Map ? '${args['name'] ?? ''}' : '',
+        );
       case 'couple.join':
-        final code = normalizeCode(args is Map ? '${args['code'] ?? ''}' : '');
-        if (!codePattern.hasMatch(code)) {
+        final raw = args is Map ? '${args['code'] ?? ''}' : '${args ?? ''}';
+        if (raw.trim().isEmpty) {
           throw ArgumentError(etx('ext.bridge.coupleCodeBad'));
         }
-        final r = await _guard(() => ApiClient.I.coupleJoin(code));
-        return _statusJson(r);
+        return _service.join(raw);
       case 'couple.sync':
-        final raw = args is Map ? args['data'] : null;
-        final data = raw is Map
-            ? Map<String, dynamic>.from(raw)
-            : Map<String, dynamic>.from(await ExtTimetable.snapshot(null));
-        return _guard(() => ApiClient.I.couplePushTimetable(data));
+        return _service.sync(args);
       case 'couple.leave':
-        return _guard(ApiClient.I.coupleLeave);
+        return _service.leave();
       default:
         throw ArgumentError(etx('ext.bridge.unknownMethod', [method]));
     }
   }
 
-  Future<Map<String, dynamic>> _guard(
-    Future<Map<String, dynamic>> Function() run,
-  ) async {
-    if (AppState.I.token == null || AppState.I.serverUrl.isEmpty) {
-      throw ArgumentError(etx('ext.bridge.loginRequired'));
-    }
-    try {
-      return await run();
-    } on ApiError catch (e) {
-      if (e.code == 401) {
-        throw ArgumentError(etx('ext.bridge.loginRequired'));
-      }
-      if (e.code == 404) {
-        throw ArgumentError(etx('ext.bridge.coupleServerOld'));
-      }
-      throw ArgumentError(e.message);
-    }
-  }
-
-  static Map<String, Object?> _statusJson(Map<String, dynamic> r) {
-    final partner = r['partner'];
-    final invite = r['invite'];
-    final partnerTimetable = r['partner_timetable'];
-    return {
-      'paired': r['paired'] == true,
-      'partner': partner is Map
-          ? {'nickname': '${partner['nickname'] ?? '对方'}'}
-          : null,
-      'pairedAt': r['paired_at'],
-      'invite': invite is Map
-          ? _inviteJson(Map<String, dynamic>.from(invite))
-          : null,
-      'partner_timetable': partnerTimetable is Map
-          ? {
-              'updated_at': partnerTimetable['updated_at'],
-              'data': partnerTimetable['data'],
-            }
-          : null,
-    };
-  }
-
-  static Map<String, Object?> _inviteJson(Map<String, dynamic> r) {
-    final code = '${r['code'] ?? ''}';
-    return {
-      'code': code,
-      'expires_at': r['expires_at'],
-      'expires_in': r['expires_in'],
-      'deep_link': '${r['deep_link'] ?? 'antisit://couple?code=$code'}',
-    };
-  }
+  void dispose() => _service.dispose();
 }

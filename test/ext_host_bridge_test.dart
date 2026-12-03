@@ -193,6 +193,14 @@ void main() {
     });
   });
 
+  test('版本比较：dev.2 < 1.48.3，且 dev.2 > dev.1', () {
+    expect(compareVersions('1.48.3-dev.2', '1.48.3'), lessThan(0));
+    expect(compareVersions('1.48.3', '1.48.3-dev.2'), greaterThan(0));
+    expect(compareVersions('1.48.3-dev.2', '1.48.3-dev.1'), greaterThan(0));
+    expect(compareVersions('1.48.3-dev.2', '1.48.3-dev.2'), 0);
+    expect(compareVersions('1.48.3', '1.48.2'), greaterThan(0));
+  });
+
   test('新权限：接口映射与中文说明齐全', () {
     expect(
       kSensitivePermissions,

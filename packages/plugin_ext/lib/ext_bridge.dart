@@ -85,7 +85,7 @@ class ExtBridge extends WebBridge {
     workshop: workshop,
     context: context,
   );
-  late final ExtCoupleChannel _couple = ExtCoupleChannel();
+  late final ExtCoupleChannel _couple = ExtCoupleChannel(extId: extId);
 
   @override
   void attachEventSink(WebBridgeEventSink? sink) {
@@ -94,6 +94,8 @@ class ExtBridge extends WebBridge {
     if (sink == null) {
       // 页面关掉：把 MCP 的 HTTP 连接也关掉，别让 socket 挂在那儿
       _workshop.closeClients();
+      // 情侣课表的局域网服务 / UDP 发现口也一起收掉
+      _couple.dispose();
       return;
     }
     // 页面启动时自己会取一次 theme；这里只记下基准，避免立刻重复推一遍
@@ -167,7 +169,7 @@ class ExtBridge extends WebBridge {
       // 课表接口：只读当前学期课程 / 日程 / 作息
       case 'timetable.get':
         return ExtTimetable.snapshot(args);
-      // 情侣课表配对：站内账号接口，只同步课表快照
+      // 情侣课表配对：同一 Wi-Fi / 热点下设备直连，只传课表快照
       case 'couple.status':
       case 'couple.invite':
       case 'couple.join':

@@ -14,16 +14,12 @@
       "voice": "语音输入（点麦克风时录音识别，结果只填进输入框，录音不保存）",
       "camera": "调用摄像头扫码（打开扫一扫页取景 / 相册识码，码值交给拓展）",
       "timetable": "读取你的课表（当前学期课程名、时间、地点、老师；不含成绩与学籍）",
-      "couple": "情侣课表配对（把你的课表快照上传到 AntiSIT 服务器，并与配对的人互相读取）",
+      "couple": "情侣课表配对（在同一 Wi-Fi / 热点下把课表直接传给对方，不经过服务器）",
       "open": "跳转到其他应用或网页（微信小程序 / 支付宝 / 浏览器等）",
       "theme": "读取 App 配色（只读）",
       "toast": "弹一条 App 风格的提示",
       "close": "关闭自己的页面",
       "card": "改自己在列表里那张卡片的名字 / 简介 / 图标"
-    },
-    "couple": {
-      "name": "情侣课表",
-      "desc": "和 TA 配对后互看课表，找出共同空闲时间"
     },
     "workshop": {
       "name": "拓展工坊",
@@ -180,9 +176,11 @@
       "miniProgramQueryTooLong": "小程序 query 最多 512 个字符",
       "badMiniProgramEnv": "envVersion 只能是 release / trial / develop",
       "scanUnavailable": "扫一扫插件没启用，无法调用摄像头",
-      "loginRequired": "情侣课表配对需要先登录 AntiSIT 账号（服务器模式）",
-      "coupleServerOld": "服务器还没更新到支持情侣课表配对的版本",
-      "coupleCodeBad": "配对码格式不对（6 位大写字母 / 数字）"
+      "coupleCodeBad": "配对码格式不对（6 位大写字母 / 数字）",
+      "coupleNoLan": "没找到可用的局域网地址：两台手机要先连同一个 Wi-Fi 或热点",
+      "coupleNotFound": "没找到这个配对码：确认两台手机在同一个 Wi-Fi / 热点下，且路由器没有开启设备隔离",
+      "coupleConnectFailed": "连不上对方：确认两台手机在同一个 Wi-Fi / 热点下，并允许 App 访问局域网",
+      "coupleLanFailed": "局域网服务启动失败：{0}"
     },
     "ai": {
       "chatArgs": "ai.chat 要带 {prompt}",

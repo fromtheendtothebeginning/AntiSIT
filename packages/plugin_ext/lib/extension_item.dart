@@ -259,18 +259,58 @@ class ExtensionItem {
   }
 }
 
-/// `x.y.z` 比大小，[minAppVersion] 判定用（App 层 `update_check` 里另有一份，两处各自维护）；
-/// 位数不等按 0 补，非数字段当 0（不抛异常，脏数据不该把页面搞崩）。
+/// `x.y.z[-pre]` 比大小，[minAppVersion] / 拓展依赖版本判定用。
+///
+/// 规则与 semver 对齐：先比 x.y.z（位数不等按 0 补、非数字段当 0）；
+/// base 相同时，预发布版 **低于** 正式版（1.48.3-dev.2 < 1.48.3），
+/// 预发布段之间按「数字段比数字、数字低于字母、前缀相同时短的更低」比较。
+/// 不抛异常：脏数据（x.y / 空串）按 0 处理，页面不能因为一条坏清单崩掉。
 int compareVersions(String a, String b) {
-  List<int> parts(String v) => [
+  String clean(String v) {
+    final s = v.trim();
+    final plus = s.indexOf('+');
+    return plus >= 0 ? s.substring(0, plus) : s;
+  }
+
+  final left = clean(a);
+  final right = clean(b);
+  final leftDash = left.indexOf('-');
+  final rightDash = right.indexOf('-');
+  final leftBase = leftDash >= 0 ? left.substring(0, leftDash) : left;
+  final rightBase = rightDash >= 0 ? right.substring(0, rightDash) : right;
+  final leftPre = leftDash >= 0 ? left.substring(leftDash + 1) : '';
+  final rightPre = rightDash >= 0 ? right.substring(rightDash + 1) : '';
+
+  List<int> baseParts(String v) => [
     for (final s in v.split('.'))
       int.tryParse(RegExp(r'^\d+').stringMatch(s) ?? '') ?? 0,
   ];
-  final x = parts(a), y = parts(b);
+  final x = baseParts(leftBase);
+  final y = baseParts(rightBase);
   for (var i = 0; i < (x.length > y.length ? x.length : y.length); i++) {
     final xi = i < x.length ? x[i] : 0;
     final yi = i < y.length ? y[i] : 0;
     if (xi != yi) return xi < yi ? -1 : 1;
+  }
+  if (leftPre.isEmpty && rightPre.isEmpty) return 0;
+  if (leftPre.isEmpty) return 1; // 正式版高于预发布
+  if (rightPre.isEmpty) return -1;
+
+  final lp = leftPre.split('.');
+  final rp = rightPre.split('.');
+  for (var i = 0; i < (lp.length > rp.length ? lp.length : rp.length); i++) {
+    if (i >= lp.length) return -1; // 前缀相同，短的更低
+    if (i >= rp.length) return 1;
+    final li = int.tryParse(lp[i]);
+    final ri = int.tryParse(rp[i]);
+    if (li != null && ri != null) {
+      if (li != ri) return li < ri ? -1 : 1;
+      continue;
+    }
+    if (li != null) return -1; // 数字段低于字母段
+    if (ri != null) return 1;
+    final cmp = lp[i].compareTo(rp[i]);
+    if (cmp != 0) return cmp < 0 ? -1 : 1;
   }
   return 0;
 }

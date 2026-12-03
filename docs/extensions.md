@@ -214,7 +214,7 @@ export default {
 | | `openMiniProgram({scheme})` / `openMiniProgram({appid, path, query?, envVersion?, urlLink?})` | 打开微信小程序；需 `open` 权限 |
 | `ctx.scan` | `open()` | 打开原生扫一扫页（相机取景 + 相册识码），识到第一枚码就关页返回 `{text}`；用户取消返回 `null`；需 `camera` 权限 |
 | `ctx.timetable` | `get({semester?})` | 只读课表快照：当前学期课程 / 日程 / 作息 / 当前周；需 `timetable` 权限 |
-| `ctx.couple` | `status()` / `invite()` / `join(code)` / `sync(data?)` / `leave()` | 情侣课表配对：站内账号接口，只同步课表快照；需 `couple` 权限 |
+| `ctx.couple` | `status()` / `invite()` / `join(code)` / `sync(data?)` / `leave()` | 情侣课表配对：同一 Wi-Fi / 热点下设备直连，只传课表快照；需 `couple` 权限 |
 | `ctx.workshop` | `list` / `create` / `deleteDraft` / `files` / `read` / `write` / `remove` / `validate` / `install` / `preview` / `publish` | **只给内置「拓展工坊」**，其他拓展调用会被拒。`read` 返回 `{content, version}`；`write` / `remove` 要带 `expectedVersion`（读后写）；`publish` 打开原生发布页 |
 | | `listConversations` / `createConversation` / `deleteConversation` / `loadSession` / `saveSession` | 一个草稿多段对话；`saveSession` 带 `conversationId` |
 | | `listSkills` / `readSkill` / `installSkill` / `deleteSkill` | Agent 技能库（可复用指令文档，全局共享） |
@@ -444,7 +444,7 @@ const full = await ctx.ai.chatToolsStream({
 | `voice` | 语音输入（`ctx.voice.*`）：用户点麦克风时申请录音权限，识别结果只回填输入框，录音不落盘 |
 | `camera` | 调用摄像头扫码（`ctx.scan.open`）：打开原生扫一扫页，识到的码值交给拓展 |
 | `timetable` | 读取你的课表（`ctx.timetable.get`）：当前学期课程名 / 时间 / 地点 / 老师，不含成绩与学籍 |
-| `couple` | 情侣课表配对（`ctx.couple.*`）：把你的课表快照上传到 AntiSIT 服务器，并与配对的人互相读取 |
+| `couple` | 情侣课表配对（`ctx.couple.*`）：在同一 Wi-Fi / 热点下把你的课表直接传给对方，不经过服务器 |
 | `open` | 跳转到外部应用 / 微信小程序 / 浏览器（`ctx.app.openExternal` / `openMiniProgram`） |
 
 用户自己填网址 / 自己导入的压缩包不受这条限制——来源是他自己选的。
@@ -667,38 +667,44 @@ const tt = await ctx.timetable.get();
 课程已经按单双周展开成 `weekStart` / `weekEnd` 段（与课表页、桌面卡片同一算法），拓展不用
 理解教务原始周数据；`slotStart` / `slotEnd` 是 11 节里的下标（0 起，含两端）。
 
-内置情侣课表的配对接口（`couple` 权限）：
+情侣课表的配对接口（`couple` 权限，**同一 Wi-Fi / 热点下设备直连**）：
 
 ```js
 const me = await ctx.couple.invite();
-// { code: 'K7M2QP', expires_at, expires_in: 600, deep_link: 'antisit://couple?code=K7M2QP' }
+// { code: 'K7M2QP', expires_at, expires_in: 600,
+//   deep_link: 'antisit-couple://pair?code=K7M2QP&hosts=192.168.1.5%3A45678' }
 
 // 把 deep_link 画成二维码给 TA 扫
 const { svg } = await ctx.ui.qr(me.deep_link);
 box.innerHTML = svg;
 
-// TA 那边：扫码（原生相机）或手输 6 位码
+// TA 那边：扫码（原生相机，直接带主机地址）或手输 6 位码（UDP 广播找主机）
 const scanned = await ctx.scan.open();
-const status = await ctx.couple.join('K7M2QP');
+const status = await ctx.couple.join(scanned.text); // 也接受纯 6 位码
 
 // 配对后：上传自己的课表快照，再读对方上传的那份
 await ctx.couple.sync();
 const st = await ctx.couple.status();
 // { paired, partner: { nickname }, pairedAt, invite,
-//   partner_timetable: { updated_at, data: <与 timetable.get 同结构> } }
+//   partner_timetable: { updated_at, data: <与 timetable.get 同结构> },
+//   transport: 'lan' }
 
-await ctx.couple.leave(); // 解除配对，同时清掉双方的课表快照
+await ctx.couple.leave(); // 解除配对，并尽力通知对方清掉共享快照
 ```
 
-* 配对走 AntiSIT 站内账号接口：需要先登录（服务器模式）。直连模式如果本机还留着登录令牌
-  也能用；没有令牌时会 reject「需要先登录 AntiSIT 账号」。
-* 配对码由服务端生成，6 位大写字母 / 数字（去掉了 0/O/1/I），10 分钟有效；
-  重复点「生成」返回同一个码，不会让已经展示出去的二维码失效。
-* **只同步课表快照**：课程名 / 时间 / 地点 / 老师，不碰成绩、学籍、校园凭据，也不返回学号；
-  解除配对时服务端会把双方快照一起删掉。
+* **完全设备直连，不经过服务器**：发起方在局域网里开一个临时 HTTP 服务 + UDP 发现口，
+  另一方扫码 / 手输配对码后直接 POST 课表快照。没有账号要求，直连模式也能用。
+* 两台手机必须**连同一个 Wi-Fi / 热点**；如果路由器开了「设备隔离 / AP 隔离」，设备之间
+  连不通，只能用二维码（二维码里带候选 IP，仍然需要网络互通）。移动数据下不可用。
+* 配对码在本地生成，6 位大写字母 / 数字（去掉 0/O/1/I），10 分钟有效；
+  重复点「生成」返回同一个码。手输码时 App 会向局域网广播查找；扫码则直接用码里的
+  候选地址，不依赖广播。
+* 只传**课表快照**（课程名 / 时间 / 地点 / 老师），不碰成绩、学籍、校园凭据。配对记录和
+  对方课表只存在本机；解除配对会清本机记录，并尽力通知对方。
+* 生命周期：局域网服务只在拓展页打开时运行；关页后已配对的数据仍在，但不会再实时互推。
 * `ctx.scan.open()` 打开的是 App 原生扫一扫页（相机取景 + 相册识码），识到第一枚码就关页返回
   原文；用户取消返回 `null`。需要 `camera` 权限。
-* 内置拓展 **「情侣课表」**（`builtin.couple-timetable`）就是这套接口的完整示例：配对页、
+* 市场拓展 **「情侣课表」**（`sit.couple-timetable`）就是这套接口的完整示例：配对页、
   二维码 / 6 位码两种配对、周切换、我 / TA / 合并三视图与共同空闲时间。
 
 ## 插件市场
@@ -896,6 +902,6 @@ subagent、compaction 和 provider 中间件。单轮最多 40 step，日志超�
   写已有文件必须先读，Dart 层再用 sha256 版本校验拦截「拿旧内容覆盖」；
 * 工坊会话日志在草稿的隐藏目录 `.workshop/`，模型不能访问，也不会被安装进正式拓展；
 * 课表是**只读**接口（`timetable`）：不能改课表，也拿不到成绩、学籍、校园凭据；
-  配对（`couple`）只上传课表快照，解除配对时服务端会删掉双方快照；
+  配对（`couple`）只在本机与同一局域网内的对方之间直传课表快照，不经过服务器；解除配对会清本机快照；
 * 跳转外部应用只传 URI 给系统，拓展拿不到包名 / 组件名，也不能用 `intent:` 带 extras 启动组件；
 * 网页本身仍跑在 WebView 里，权限门防的是误用，不是完整沙箱。
