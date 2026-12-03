@@ -48,6 +48,9 @@ class _MarketViewState extends State<MarketView> {
   bool _busy = false;
   bool _focusApplied = false;
 
+  /// 「刷新源」正在同时重拉官方目录 + 第三方源。
+  bool _refreshingAll = false;
+
   MarketSource get _source => MarketSource.I;
 
   /// 用户添加的第三方源（作者自己发的那种，见 market_sources.dart）。
@@ -73,6 +76,20 @@ class _MarketViewState extends State<MarketView> {
 
   void _onChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// 统一刷新：官方目录强制重拉 + 所有第三方源重拉。
+  ///
+  /// 以前这个按钮只调 `_sources.refresh()`，没有第三方源时甚至不显示，
+  /// 官方目录的旧缓存就永远刷不掉；现在两者一起刷，按钮也始终可见。
+  Future<void> _refreshAll() async {
+    if (_refreshingAll) return;
+    setState(() => _refreshingAll = true);
+    try {
+      await Future.wait<void>([_source.load(force: true), _sources.refresh()]);
+    } finally {
+      if (mounted) setState(() => _refreshingAll = false);
+    }
   }
 
   /// 定位只做一次：目录里找到目标后把搜索框设为它的名字，用户可随时清掉过滤。
@@ -372,7 +389,7 @@ class _MarketViewState extends State<MarketView> {
         RefreshIndicator(
           // 刷新圈落在悬浮切换器下面，别贴着屏幕最上沿（issue #14）
           edgeOffset: widget.topPadding,
-          onRefresh: () => _source.load(force: true),
+          onRefresh: _refreshAll,
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -492,16 +509,20 @@ class _MarketViewState extends State<MarketView> {
               ),
             ),
             Spacer(),
-            if (_sources.sources.isNotEmpty)
-              TextButton(
-                onPressed: _sources.refreshing
-                    ? null
-                    : () => unawaited(_sources.refresh()),
-                child: Text(
-                  etx('ext.market.view.refreshSource'),
-                  style: TextStyle(fontSize: 12),
-                ),
+            TextButton(
+              onPressed:
+                  (_refreshingAll ||
+                      _source.status == MarketStatus.loading ||
+                      _sources.refreshing)
+                  ? null
+                  : () => unawaited(_refreshAll()),
+              child: Text(
+                _refreshingAll || _source.status == MarketStatus.loading
+                    ? etx('ext.market.view.refreshing')
+                    : etx('ext.market.view.refreshSource'),
+                style: TextStyle(fontSize: 12),
               ),
+            ),
           ],
         ),
         for (final src in _sources.sources)

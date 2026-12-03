@@ -2,12 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_ext/plugin_ext.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 市场目录必须固定先走自建镜像：以前记住 jsDelivr 后，新发的条目会长时间不可见。
+/// 市场目录固定按公开源顺序拉，不记住上次成功的镜像。
 void main() {
-  test('即使上次记的是 jsDelivr，也先拉 anticraft 主镜像', () async {
+  test('即使上次记的是 raw，也先拉 jsDelivr；不再出现自建镜像', () async {
     SharedPreferences.setMockInitialValues({
       'plugin.ext.market.mirror':
-          'https://cdn.jsdelivr.net/gh/fromtheendtothebeginning/AntiSIT-market@main/',
+          'https://raw.githubusercontent.com/fromtheendtothebeginning/AntiSIT-market/main/',
     });
     final oldFetcher = MarketSource.fetcher;
     final urls = <String>[];
@@ -19,6 +19,7 @@ void main() {
     MarketSource.I = MarketSource();
     await MarketSource.I.load(force: true);
     expect(urls, isNotEmpty);
-    expect(urls.first, startsWith('https://anticraft.top/market/market.json'));
+    expect(urls.first, startsWith('https://cdn.jsdelivr.net/'));
+    expect(urls.any((u) => u.contains('anticraft.top')), isFalse);
   });
 }

@@ -216,10 +216,10 @@ void main() {
       expect(MarketSource.I.status, MarketStatus.failed);
     });
 
-    test('自建镜像排第一：CDN 的长缓存 + 目录与签名分开缓存会把新版本挡住', () {
-      // jsDelivr 对分支路径缓存 12h，且目录与签名是两个独立缓存条目：发版后可能给出「新目录 + 旧签名」，验签必然失败。
-      expect(kMarketMirrors.first, 'https://anticraft.top/market/');
-      expect(kMarketMirrors, contains(contains('cdn.jsdelivr.net')));
+    test('只使用公开源：jsDelivr 第一、GitHub raw 兜底，不再依赖自建镜像', () {
+      expect(kMarketMirrors.first, contains('cdn.jsdelivr.net'));
+      expect(kMarketMirrors, contains(contains('raw.githubusercontent.com')));
+      expect(kMarketMirrors, isNot(contains(contains('anticraft.top'))));
     });
 
     test('每次拉目录都带缓存戳（否则边缘缓存会把新版本藏 12 小时）', () async {
@@ -435,6 +435,26 @@ void main() {
       ));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('刷新源：没有第三方源也能强制重拉官方目录', (tester) async {
+      final signer = await newSigner();
+      MarketSource.publicKeys = {'k-test': signer['pub']!};
+      final (catalog, sig, zip) = await makeCatalog(signer: signer);
+      serveMirror(catalog: catalog, sig: sig, files: {'dist/sit.demo-counter/1.0.0.zip': zip});
+      var fetches = 0;
+      final baseFetcher = MarketSource.fetcher;
+      MarketSource.fetcher = (url) async {
+        fetches++;
+        return baseFetcher(url);
+      };
+
+      await pumpMarket(tester);
+      final before = fetches;
+      await tester.tap(find.text('刷新源'));
+      await tester.pumpAndSettle();
+      expect(fetches, greaterThan(before),
+          reason: '「刷新源」必须同时强制重拉官方目录，而不只是第三方源');
+    });
 
     testWidgets('列出来源与版本，装之前把要用的接口摊给用户看', (tester) async {
       final signer = await newSigner();

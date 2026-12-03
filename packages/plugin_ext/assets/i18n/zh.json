@@ -531,6 +531,7 @@
         "sourceOfficialOnly": "插件源：只有官方目录",
         "sourceWithThirdParty": "插件源：官方 + {0} 个第三方",
         "refreshSource": "刷新源",
+          "refreshing": "刷新中…",
         "offlineCache": "网络没通，用的是上次缓存的目录（{0}）",
         "cannotInstall": "装不了"
       },

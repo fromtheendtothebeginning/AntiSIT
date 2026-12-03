@@ -19,11 +19,11 @@ const Map<String, String> kMarketPublicKeys = {
 
 /// 目录的镜像（依次尝试，谁先给出**验签通过**的目录就用谁）。
 ///
-/// 自建镜像排第一：jsDelivr / raw 对分支路径有长缓存，且 `market.json` 与 `.sig`
-/// 缓存回收不一致时会给出「新目录 + 旧签名」，验签必然失败。
+/// 只用公开源，不再依赖自建镜像：
+/// * jsDelivr 国内可达性好，但对 `@main` 分支路径有长缓存；
+/// * raw.githubusercontent 作为兜底，分支缓存较短。
+/// 「刷新源」会带 `?t=<毫秒>` 与 `Cache-Control: no-cache` 强制重拉。
 const List<String> kMarketMirrors = [
-  'https://anticraft.top/market/',
-  // 国内可达性好，缓存也快
   'https://cdn.jsdelivr.net/gh/fromtheendtothebeginning/AntiSIT-market@main/',
   'https://raw.githubusercontent.com/fromtheendtothebeginning/AntiSIT-market/main/',
 ];
@@ -33,7 +33,15 @@ typedef MarketFetcher = Future<List<int>> Function(Uri url);
 
 Future<List<int>> httpFetcher(Uri url) async {
   final res = await http
-      .get(url, headers: {'Accept': 'application/json,*/*'})
+      .get(
+        url,
+        headers: {
+          'Accept': 'application/json,*/*',
+          // 强制源站/边缘缓存重新校验（「刷新源」必须能看到刚发的目录）
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+        },
+      )
       .timeout(Duration(seconds: 12));
   if (res.statusCode != 200) {
     throw StateError('HTTP ${res.statusCode}');
@@ -279,11 +287,10 @@ class MarketSource extends ChangeNotifier {
     await sp.setInt(_kAt, DateTime.now().millisecondsSinceEpoch);
   }
 
-  /// 镜像尝试顺序：**固定按内置顺序**，自建镜像永远第一。
+  /// 镜像尝试顺序：**固定按内置顺序**（jsDelivr → raw），不记住上次成功的那个。
   ///
-  /// 曾经把「上次成功的镜像」排第一；但 jsDelivr 对 `@main` 有很长缓存，
-  /// 一旦上次落在它上面，新发的条目会在几十小时里一直是旧目录（即使主镜像已更新）。
-  /// 目录要的是「发完就能看到」，所以这里不再做这个优化；下载仍优先用本次目录的镜像。
+  /// 记住上次镜像会让一次 CDN 长缓存长期生效，新发的条目在刷新后仍可能看不到；
+  /// 目录加载每次按固定顺序重试，下载仍优先用本次目录的镜像。
   Future<List<String>> _mirrorOrder() async => kMarketMirrors;
 
   /// 下载一个拓展包（`market.json` 里的相对路径）：先走当前镜像，再依次试别的。
