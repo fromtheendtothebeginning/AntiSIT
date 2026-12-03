@@ -197,6 +197,36 @@
 
 `POST /api/campus-open/disconnect`（Bearer）→ `{"ok": true}`：断开当前账号 VPN 会话并丢弃登录客户端；下次数据调用自动重连。基础设施不可用时也返回 ok（无操作）。
 
+### 3.1.1 轮询快照（App 默认读这里）
+
+服务端在**北京时间 08:00–20:00 每小时**为每个可无人值守的账号串行查一次校园数据，写入快照；App 优先读快照，某类没有缓存（或快照超过 24 小时）才回退到下面的实时接口。
+
+`GET /api/campus-open/snapshot`（Bearer，不占 VPN）
+
+```json
+{
+  "ok": true,
+  "fetched_at": "2026-12-03T10:05:00+08:00",
+  "items": {
+    "score":     { "payload": { "ok": true, "data": { } }, "fetched_at": "…" },
+    "credits":   { "payload": { "ok": true, "records": [ ] }, "fetched_at": "…" },
+    "grades":    { "payload": { "ok": true, "data": { } }, "fetched_at": "…" },
+    "academic":  { "payload": { "ok": true, "data": { } }, "fetched_at": "…" },
+    "activities":{ "payload": { "ok": true, "data": [ ] }, "fetched_at": "…" },
+    "signed":    { "payload": { "ok": true, "activities": [ ] }, "fetched_at": "…" },
+    "timetable": { "payload": { "ok": true, "xnm": "2025", "xqm": "3", "weeks": { "1": { } } }, "fetched_at": "…" },
+    "exams":     { "payload": { "ok": true, "xnm": "2025", "xqm": "3", "exams": [ ] }, "fetched_at": "…" },
+    "electricity": { "payload": { "ok": true, "data": { } }, "fetched_at": "…" }
+  }
+}
+```
+
+- `items` 只包含最后一次成功的结果；没有缓存时为空。`timetable.weeks` 的键是周次字符串，值为原 `/timetable/week` 响应。
+- 校园码（55 秒过期）、成绩分项、活动详情和写操作不进快照，仍走实时接口。
+- 快照缺失或超过 24 小时时，客户端应回退实时接口。
+
+---
+
 ### 3.2 第二课堂达标分数
 
 `GET /api/campus-open/score`（Bearer，隧道类，学工）

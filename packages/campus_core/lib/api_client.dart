@@ -26,6 +26,16 @@ class ApiClient {
   Future<void> _queue = Future.value();
   Future<bool>? _recoverInFlight; // 并发 401 时共享同一次 refresh/重登，防止登录请求风暴触发 429
 
+  // ── 服务器每小时轮询快照 ──
+  // 服务端 08:00-20:00 每小时查一次，App 先读这份缓存；某类没缓存（或缓存接口 404，
+  // 旧版服务器）才回退原来的实时接口。10 分钟内不重复拉快照。
+  Map<String, dynamic>? _snapshotItems;
+  DateTime? _snapshotAt;
+  Future<void>? _snapshotLoad;
+  String? _snapshotToken;
+  bool _snapshotUnsupported = false;
+  static const Duration _snapshotTtl = Duration(minutes: 10);
+
   /// 正卡在「202 = 服务器在建校园网隧道」等待里的请求数（>0 = 建隧道中）。
   /// 计数而不是布尔：并发请求可能同时在等，页面据此显示「正在建立校园网隧道…」。
   static final ValueNotifier<int> tunnelWarmup = ValueNotifier<int>(0);
@@ -356,9 +366,76 @@ class ApiClient {
     } catch (_) {}
   }
 
-  Future<Map<String, dynamic>> score() => _useDirect
-      ? CampusDirect.I.score()
-      : _call('GET', '/api/campus-open/score', tunnel: true);
+  /// 服务端轮询快照里取一类数据；没有缓存 / 旧服务器 / 已过期返回 null。
+  Future<Map<String, dynamic>?> _cached(String kind) async {
+    if (_useDirect || AppState.I.demo || _snapshotUnsupported) return null;
+    final token = AppState.I.token;
+    if (token == null || token.isEmpty) return null;
+    if (_snapshotToken != token) {
+      _snapshotItems = null;
+      _snapshotAt = null;
+      _snapshotToken = token;
+    }
+    final fresh =
+        _snapshotAt != null &&
+        DateTime.now().difference(_snapshotAt!) < _snapshotTtl;
+    if (!fresh) {
+      _snapshotLoad ??= _loadSnapshot();
+      try {
+        await _snapshotLoad;
+      } catch (_) {
+        // 快照拿不到就回退实时接口；不要因为缓存失败挡住数据页
+      }
+      _snapshotLoad = null;
+    }
+    final item = _snapshotItems?[kind];
+    if (item is Map) {
+      // 快照太旧（服务端轮询停了）就别再拿它当“最新数据”，回退实时接口
+      final stamp = item['fetched_at'];
+      if (stamp is String) {
+        final at = DateTime.tryParse(stamp);
+        if (at != null &&
+            DateTime.now().difference(at) > const Duration(hours: 24)) {
+          return null;
+        }
+      }
+      final payload = item['payload'];
+      if (payload is Map<String, dynamic>) return payload;
+      if (payload is Map) return Map<String, dynamic>.from(payload);
+    }
+    return null;
+  }
+
+  Future<void> _loadSnapshot() async {
+    try {
+      final r = await _call('GET', '/api/campus-open/snapshot');
+      final items = r['items'];
+      _snapshotItems = items is Map
+          ? Map<String, dynamic>.from(items)
+          : <String, dynamic>{};
+      _snapshotAt = DateTime.now();
+    } on ApiError catch (e) {
+      // 失败也记个时间：10 分钟内别再每个页面都打一次快照接口
+      _snapshotAt = DateTime.now();
+      // 老服务器没有这条接口：本进程内不再尝试
+      if (e.code == 404) _snapshotUnsupported = true;
+      rethrow;
+    }
+  }
+
+  /// 写操作（报名 / 签到 / 充值）或切换账号后清掉内存快照。
+  void invalidateSnapshot() {
+    _snapshotItems = null;
+    _snapshotAt = null;
+    _snapshotToken = null;
+  }
+
+  Future<Map<String, dynamic>> score() async {
+    if (_useDirect) return CampusDirect.I.score();
+    final cached = await _cached('score');
+    if (cached != null) return cached;
+    return _call('GET', '/api/campus-open/score', tunnel: true);
+  }
 
   /// 内嵌教务网页（评教助手）需要的会话材料。
   ///
@@ -380,17 +457,24 @@ class ApiClient {
   }
 
   /// xnm/xqm 均不传时返回全部学期成绩 + terms 列表。
-  Future<Map<String, dynamic>> grades({String? xnm, String? xqm}) => _useDirect
-      ? CampusDirect.I.grades(xnm: xnm, xqm: xqm)
-      : _call(
-          'GET',
-          '/api/campus-open/grades',
-          query: {
-            if (xnm != null && xnm.isNotEmpty) 'xnm': xnm,
-            if (xqm != null && xqm.isNotEmpty) 'xqm': xqm,
-          },
-          tunnel: true,
-        );
+  Future<Map<String, dynamic>> grades({String? xnm, String? xqm}) async {
+    if (_useDirect) return CampusDirect.I.grades(xnm: xnm, xqm: xqm);
+    final allTerms =
+        (xnm == null || xnm.isEmpty) && (xqm == null || xqm.isEmpty);
+    if (allTerms) {
+      final cached = await _cached('grades');
+      if (cached != null) return cached;
+    }
+    return _call(
+      'GET',
+      '/api/campus-open/grades',
+      query: {
+        if (xnm != null && xnm.isNotEmpty) 'xnm': xnm,
+        if (xqm != null && xqm.isNotEmpty) 'xqm': xqm,
+      },
+      tunnel: true,
+    );
+  }
 
   /// 一门课的成绩分项（平时 / 期中 / 期末各自的权重与得分）。
   ///
@@ -415,19 +499,28 @@ class ApiClient {
           tunnel: true,
         );
 
-  Future<Map<String, dynamic>> activities() => _useDirect
-      ? CampusDirect.I.activities()
-      : _call('GET', '/api/campus-open/activities', tunnel: true);
+  Future<Map<String, dynamic>> activities() async {
+    if (_useDirect) return CampusDirect.I.activities();
+    final cached = await _cached('activities');
+    if (cached != null) return cached;
+    return _call('GET', '/api/campus-open/activities', tunnel: true);
+  }
 
   /// 已报名的第二课堂活动（我的报名）。
-  Future<Map<String, dynamic>> signedActivities() => _useDirect
-      ? CampusDirect.I.signedActivities()
-      : _call('GET', '/api/campus-open/activities/signed', tunnel: true);
+  Future<Map<String, dynamic>> signedActivities() async {
+    if (_useDirect) return CampusDirect.I.signedActivities();
+    final cached = await _cached('signed');
+    if (cached != null) return cached;
+    return _call('GET', '/api/campus-open/activities/signed', tunnel: true);
+  }
 
   /// 第二课堂加分明细（每次活动参与记录 + 学分）。
-  Future<Map<String, dynamic>> creditRecords() => _useDirect
-      ? CampusDirect.I.creditRecords()
-      : _call('GET', '/api/campus-open/score/credits', tunnel: true);
+  Future<Map<String, dynamic>> creditRecords() async {
+    if (_useDirect) return CampusDirect.I.creditRecords();
+    final cached = await _cached('credits');
+    if (cached != null) return cached;
+    return _call('GET', '/api/campus-open/score/credits', tunnel: true);
+  }
 
   Future<Map<String, dynamic>> activityDetail(String aid) => _useDirect
       ? CampusDirect.I.activityDetail(aid)
@@ -435,64 +528,100 @@ class ApiClient {
 
   /// 活动报名（写操作）：超时 / 网络错误后**绝不自动重发**，先引导用户到学工系统确认。
   /// 202 / 401 / need_captcha 的重试安全（请求还没到达学校），走 [_call] 默认循环。
-  Future<Map<String, dynamic>> activitySignup(String aid) => _useDirect
-      ? CampusDirect.I.activitySignup(aid)
-      : _call(
-          'POST',
-          '/api/campus-open/activities/$aid/signup',
-          body: const {},
-          tunnel: true,
-        );
+  Future<Map<String, dynamic>> activitySignup(String aid) async {
+    if (_useDirect) return CampusDirect.I.activitySignup(aid);
+    final r = await _call(
+      'POST',
+      '/api/campus-open/activities/$aid/signup',
+      body: const {},
+      tunnel: true,
+    );
+    invalidateSnapshot();
+    return r;
+  }
 
   /// 扫码签到 / 签退（学校按场次判定方向，返回判定原文）。写操作：只提交一次、绝不重试。
   Future<Map<String, dynamic>> activitySignInOrSignOut(
     String hdId,
     String hdActId,
-  ) => _useDirect
-      ? CampusDirect.I.activitySignInOrSignOut(hdId, hdActId)
-      : _call(
-          'POST',
-          '/api/campus-open/activities/sign',
-          body: {'hdId': hdId, 'hdActId': hdActId},
-          tunnel: true,
-        );
+  ) async {
+    if (_useDirect) {
+      return CampusDirect.I.activitySignInOrSignOut(hdId, hdActId);
+    }
+    final r = await _call(
+      'POST',
+      '/api/campus-open/activities/sign',
+      body: {'hdId': hdId, 'hdActId': hdActId},
+      tunnel: true,
+    );
+    invalidateSnapshot();
+    return r;
+  }
 
   /// 报名（培训）二维码的扫码签到。写操作：只提交一次、绝不重试。
   Future<Map<String, dynamic>> activityTrainingSignIn(
     String hdId,
     String pxId,
-  ) => _useDirect
-      ? CampusDirect.I.activityTrainingSignIn(hdId, pxId)
-      : _call(
-          'POST',
-          '/api/campus-open/activities/train-sign',
-          body: {'hdId': hdId, 'pxId': pxId},
-          tunnel: true,
-        );
+  ) async {
+    if (_useDirect) return CampusDirect.I.activityTrainingSignIn(hdId, pxId);
+    final r = await _call(
+      'POST',
+      '/api/campus-open/activities/train-sign',
+      body: {'hdId': hdId, 'pxId': pxId},
+      tunnel: true,
+    );
+    invalidateSnapshot();
+    return r;
+  }
 
-  Future<Map<String, dynamic>> timetableWeek(String xnm, String xqm, int zs) =>
-      _useDirect
-      ? CampusDirect.I.timetableWeek(xnm, xqm, zs)
-      : _call(
-          'POST',
-          '/api/campus-open/timetable/week',
-          body: {'xnm': xnm, 'xqm': xqm, 'zs': zs},
-          tunnel: true,
-        );
+  Future<Map<String, dynamic>> timetableWeek(
+    String xnm,
+    String xqm,
+    int zs,
+  ) async {
+    if (_useDirect) return CampusDirect.I.timetableWeek(xnm, xqm, zs);
+    final cached = await _cached('timetable');
+    if (cached != null &&
+        '${cached['xnm']}' == xnm &&
+        '${cached['xqm']}' == xqm) {
+      final weeks = cached['weeks'];
+      if (weeks is Map) {
+        final week = weeks['$zs'];
+        if (week is Map<String, dynamic>) return week;
+        if (week is Map) return Map<String, dynamic>.from(week);
+      }
+    }
+    return _call(
+      'POST',
+      '/api/campus-open/timetable/week',
+      body: {'xnm': xnm, 'xqm': xqm, 'zs': zs},
+      tunnel: true,
+    );
+  }
 
-  Future<Map<String, dynamic>> exams(String xnm, String xqm) => _useDirect
-      ? CampusDirect.I.exams(xnm, xqm)
-      : _call(
-          'POST',
-          '/api/campus-open/timetable/exams',
-          body: {'xnm': xnm, 'xqm': xqm},
-          tunnel: true,
-        );
+  Future<Map<String, dynamic>> exams(String xnm, String xqm) async {
+    if (_useDirect) return CampusDirect.I.exams(xnm, xqm);
+    final cached = await _cached('exams');
+    if (cached != null &&
+        '${cached['xnm']}' == xnm &&
+        '${cached['xqm']}' == xqm) {
+      return cached;
+    }
+    return _call(
+      'POST',
+      '/api/campus-open/timetable/exams',
+      body: {'xnm': xnm, 'xqm': xqm},
+      tunnel: true,
+    );
+  }
 
   /// 学业情况（N105515）：整体统计 + 培养方案类别学分要求与类别课程明细。
-  Future<Map<String, dynamic>> academicStatus() => _useDirect
-      ? CampusDirect.I.academicStatus()
-      : _call('GET', '/api/campus-open/academic', tunnel: true);
+  Future<Map<String, dynamic>> academicStatus() async {
+    if (_useDirect) return CampusDirect.I.academicStatus();
+    final cached = await _cached('academic');
+    if (cached != null) return cached;
+    return _call('GET', '/api/campus-open/academic', tunnel: true);
+  }
 
   // ── 抢课（正方 9.0 选课）：暂只实现直连模式，开放接口还没有对应端点 ──
 
@@ -564,9 +693,12 @@ class ApiClient {
       ? CampusDirect.I.ecard()
       : _call('GET', '/api/campus-open/ecard');
 
-  Future<Map<String, dynamic>> electricityQuery() => _useDirect
-      ? CampusDirect.I.electricityQuery()
-      : _call('POST', '/api/campus-open/electricity/query');
+  Future<Map<String, dynamic>> electricityQuery() async {
+    if (_useDirect) return CampusDirect.I.electricityQuery();
+    final cached = await _cached('electricity');
+    if (cached != null) return cached;
+    return _call('POST', '/api/campus-open/electricity/query');
+  }
 
   /// 电费历史：服务器模式取站内记录，直连模式取本机记录（均升序，recharge>0 = 当天有充值）。
   Future<Map<String, dynamic>> electricityHistory({int days = 90}) => _useDirect
@@ -578,14 +710,17 @@ class ApiClient {
         );
 
   /// ⚠️ 扣款接口：单次调用绝不重试；超时后请先查余额确认。
-  Future<Map<String, dynamic>> electricityRecharge(num amount) => _useDirect
-      ? CampusDirect.I.electricityRecharge(amount)
-      : _call(
-          'POST',
-          '/api/campus-open/electricity/recharge',
-          body: {'amount': amount},
-          once: true,
-        );
+  Future<Map<String, dynamic>> electricityRecharge(num amount) async {
+    if (_useDirect) return CampusDirect.I.electricityRecharge(amount);
+    final r = await _call(
+      'POST',
+      '/api/campus-open/electricity/recharge',
+      body: {'amount': amount},
+      once: true,
+    );
+    invalidateSnapshot();
+    return r;
+  }
 
   /// 课程表云端存储（站内接口，与网站共用同一份数据）；直连模式静默降级为本地。
   Future<Map<String, dynamic>> timetableCloudGet() async {
