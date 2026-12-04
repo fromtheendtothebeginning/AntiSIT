@@ -32,18 +32,18 @@ public/img/           图标与截图
 
 ## 展示图（截图跟着源码与配色走）
 
-首页展示图**不是存档图片**，由仓库源码现场生成，保证「最新的界面 + 与网站一致的配色」：
+首页展示图**不是存档图片**，也不是离线渲染，由在线设备截图现场生成，保证「最新界面 + 与网站一致的配色」：
 
 ```bash
-# 1) 生成截图（390×844 @3x，深色 / 浅色各一套，只渲染单页、没有演示横幅）
-set SITE_SHOTS=1 && flutter test test/site_shots_test.dart
-
-# 2) 导出成站点用的 900 宽 JPEG
-python tool/site_shots.py
+flutter emulators --launch Pixel_9   # 或插真机
+tool/site_shots.sh                   # 构建 → 安装 → 逐页截图 → 导出 jpg
 ```
 
-- 生成器：`test/site_shots_test.dart`（默认跳过，CI 不跑；配色取 `GlassPalette.dark` / `light`）
-- 导出：`tool/site_shots.py`（裁空白 → 900 宽 → JPEG 82）
+- 入口：`tool/site_shots/harness.dart` —— 跑在真机/模拟器上，用**设备真实的字体与 GPU 渲染**，
+  逐页按 390×844 @3x 抓 PNG。之前用 `flutter test` 离线渲染，测试字体缺字、没有真机光栅化，出来的图像是糊的。
+- 编排：`tool/site_shots.sh`（debug APK → 安装启动 → 等日志 `SITE_SHOTS_DONE` → `adb pull` 回 `build/site_shots/`）
+- 配色：深色 = `GlassPalette.dark`（夜航玻璃），浅色 = `GlassPalette.light`（晨光玻璃）
+- 导出：`tool/site_shots.py`（900 宽 → JPEG 82）
 - 站点按访客主题二选一（`src/lib/shots.js`），所以切到浅色时截图也是浅色的
 
 ## 开发与构建

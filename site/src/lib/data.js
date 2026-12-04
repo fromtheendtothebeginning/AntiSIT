@@ -103,7 +103,7 @@ export const STATS = [
   { value: "GPL-3.0", label: "开源协议，可自建服务器" }
 ];
 
-// 首页展示区：截图来自当前源码（test/site_shots_test.dart 生成），每页两套配色。
+// 首页展示区：截图由 tool/site_shots.sh 在真机/模拟器上截取当前源码，每页两套配色。
 // 文件名规则见 lib/shots.js —— 站点按访客主题自动选 dark / light，不用手工换图。
 export const SHOWCASE = [
   {

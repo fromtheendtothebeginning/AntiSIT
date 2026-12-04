@@ -82,6 +82,7 @@ dart run tool/gen_plugins.dart       # 改了插件集合 / 依赖后重新生�
 flutter analyze                      # CI 同款（--fatal-infos）
 flutter test                         # 全部测试
 dart format <改过的文件>             # 只格式化自己改过的文件
+tool/site_shots.sh                   # 官网展示图：真机/模拟器截图 → site/public/img/shots
 ```
 
 ## 发版
