@@ -421,6 +421,11 @@ class _HarnessAppState extends State<_HarnessApp> {
             ? (id == 'dark' ? '${shot.name}-dark' : shot.name)
             : '${shot.name}-$id';
         AppState.I.demo = shot.demo;
+        // 深/浅两套要连 App 的 themeMode 一起切：只改 SemColors 时，
+        // 页面里按主题取色的文字会保持上一套配色（浅底白字，看不清）。
+        await AppState.I.setThemeMode(
+          palette.isDark ? ThemeMode.dark : ThemeMode.light,
+        );
         SemColors.p = palette;
         setState(() {
           _palette = palette;
