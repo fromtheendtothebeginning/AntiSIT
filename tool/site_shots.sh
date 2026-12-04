@@ -1,22 +1,29 @@
 #!/usr/bin/env bash
 # 官网展示图 · 真机 / 模拟器截图工作流
 #
-#   tool/site_shots.sh            用当前唯一在线设备
+#   tool/site_shots.sh                  站内展示图（8 页 × 深/浅）
+#   SET=extra tool/site_shots.sh        分镜补拍（插件管理 / 市场 / 外观 / AI / 电费 / 工坊…）
 #   DEVICE=emulator-5554 tool/site_shots.sh
 #
 # 流程：构建截图专用 debug APK（入口 tool/site_shots/harness.dart）
 #   → 装到设备并启动 → 应用自己逐页渲染、按 3x 抓 PNG 写到应用外部目录
-#   → 脚本拉回 build/site_shots/ → python tool/site_shots.py 导出 900 宽 JPEG。
+#   → 脚本拉回 build/site_shots/。
 #
-# 为什么这么做：flutter test 里没有真实字体和 GPU 光栅化，抓出来文字是糊的；
-# 只有跑在设备上截，才是用户真正看到的画面。
+# WebView 这类平台视图不在 Flutter 图层里：应用打印 SITE_SCREENCAP <name> 后等宿主，
+# 宿主 adb screencap 抓整屏 → 写 ack 文件 → 应用继续。为此 extra 模式会把屏幕
+# 临时设成 1170×2532 / 480dpi（= 390×844 dp @3x），并隐藏系统栏，截出来正好是画布尺寸。
+#
+# 为什么这么做：flutter test 里没有真实字体和 GPU 光栅化，抓出来文字是糊的。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+SET="${SET:-site}"
+ONLY="${ONLY:-}"
 PKG="top.anticraft.campus_service"
 APK="build/app/outputs/flutter-apk/app-debug.apk"
 OUT="build/site_shots"
 REMOTE="/sdcard/Android/data/$PKG/files/site_shots"
+LOG="build/site_shots_logcat.txt"
 
 if [ -n "${DEVICE:-}" ]; then
   ADB="adb -s $DEVICE"
@@ -28,25 +35,68 @@ else
   exit 1
 fi
 
-echo "▸ 目标设备：$($ADB shell getprop ro.product.model | tr -d '\r') ($ADB)"
-flutter build apk --debug -t tool/site_shots/harness.dart
+echo "▸ 目标设备：$($ADB shell getprop ro.product.model | tr -d '\r') ($ADB)，集合：$SET"
+
+restore_screen() {
+  if [ "$SET" = "extra" ]; then
+    $ADB shell wm size reset >/dev/null 2>&1 || true
+    $ADB shell wm density reset >/dev/null 2>&1 || true
+  fi
+}
+trap restore_screen EXIT
+
+if [ "$SET" = "extra" ]; then
+  # 平台视图只走 screencap：先把屏幕调成画布尺寸，截出来就是 1170×2532
+  $ADB shell wm size 1170x2532 >/dev/null
+  $ADB shell wm density 480 >/dev/null
+  # 全屏模式第一次会弹「Viewing full screen」系统提示，会糊在截图正中：直接标记为已知
+  $ADB shell settings put secure immersive_mode_confirmations confirmed >/dev/null 2>&1 || true
+fi
+
+flutter build apk --debug -t tool/site_shots/harness.dart --dart-define=SITE_SHOT_SET="$SET" --dart-define=SITE_SHOT_ONLY="$ONLY"
 $ADB install -r "$APK" >/dev/null
 $ADB shell am force-stop "$PKG"
+mkdir -p "$OUT"
+# 旧的 ack 文件会让应用误以为宿主已经抓过，先清掉
+$ADB shell "rm -f $REMOTE/ack-*" >/dev/null 2>&1 || true
 $ADB logcat -c
+: >"$LOG"
+( $ADB logcat -s flutter:V >"$LOG" 2>&1 & echo $! >/tmp/site_shots_logcat.pid ) 
 $ADB shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
 
-echo "▸ 等应用逐页截图（每张约 1.5s）…"
-deadline=$((SECONDS + 300))
-until $ADB logcat -d -s flutter:V 2>/dev/null | grep -q "SITE_SHOTS_DONE"; do
+echo "▸ 等应用逐页截图…（平台视图会请求宿主抓屏）"
+deadline=$((SECONDS + 420))
+declare -A handled
+while :; do
+  while read -r name; do
+    [ -z "$name" ] && continue
+    [ "${handled[$name]:-}" = "1" ] && continue
+    handled[$name]=1
+    echo "  screencap → $name"
+    $ADB shell screencap -p /sdcard/_site_shot.png
+    $ADB pull /sdcard/_site_shot.png "$OUT/$name.png" >/dev/null
+    $ADB shell "touch $REMOTE/ack-$name"
+  done < <(grep -o "SITE_SCREENCAP [a-zA-Z0-9_-]*" "$LOG" 2>/dev/null | awk '{print $2}' | sort -u)
+
+  if grep -q "SITE_SHOTS_DONE" "$LOG" 2>/dev/null; then
+    break
+  fi
   if [ "$SECONDS" -ge "$deadline" ]; then
     echo "✗ 超时：没等到 SITE_SHOTS_DONE" >&2
-    $ADB logcat -d -s flutter:V | tail -30 >&2
-    exit 1
+    grep -o "SITE_SHOT[^ ]* [a-zA-Z0-9_-]*" "$LOG" | tail -20 >&2
+    break
   fi
-  sleep 2
+  sleep 1
 done
-$ADB logcat -d -s flutter:V | grep -o "SITE_SHOT [^ ]*" || true
 
-rm -rf "$OUT"
-$ADB pull "$REMOTE" "$OUT" >/dev/null
-python tool/site_shots.py
+kill "$(cat /tmp/site_shots_logcat.pid)" 2>/dev/null || true
+grep -o "SITE_SHOT [^ ]*" "$LOG" | sort -u || true
+
+rm -rf /tmp/site_shots_pull
+$ADB pull "$REMOTE" /tmp/site_shots_pull >/dev/null 2>&1 || true
+if [ -d /tmp/site_shots_pull ]; then
+  cp -f /tmp/site_shots_pull/*.png "$OUT"/ 2>/dev/null || true
+fi
+
+echo "▸ $OUT："
+ls -1 "$OUT"/*.png | sed 's#.*/##'

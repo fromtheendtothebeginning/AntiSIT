@@ -42,6 +42,9 @@ tool/site_shots.sh                   # 构建 → 安装 → 逐页截图 → �
 - 入口：`tool/site_shots/harness.dart` —— 跑在真机/模拟器上，用**设备真实的字体与 GPU 渲染**，
   逐页按 390×844 @3x 抓 PNG。之前用 `flutter test` 离线渲染，测试字体缺字、没有真机光栅化，出来的图像是糊的。
 - 编排：`tool/site_shots.sh`（debug APK → 安装启动 → 等日志 `SITE_SHOTS_DONE` → `adb pull` 回 `build/site_shots/`）
+- 分镜补拍：`SET=extra tool/site_shots.sh`（插件管理 / 市场 / 安装确认 / 外观 / 三套主题 / AI / 电费 / 工坊），
+  `ONLY=<关键词>` 只跑其中几张。工坊是 WebView 平台视图，`toImage` 抓不到，脚本临时把屏幕设成
+  1170×2532 / 480dpi 并隐藏系统栏，改用 `adb screencap`。
 - 配色：深色 = `GlassPalette.dark`（夜航玻璃），浅色 = `GlassPalette.light`（晨光玻璃）
 - 导出：`tool/site_shots.py`（900 宽 → JPEG 82）
 - 站点按访客主题二选一（`src/lib/shots.js`），所以切到浅色时截图也是浅色的
