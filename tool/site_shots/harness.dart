@@ -16,6 +16,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:campus_core/campus_core.dart';
+import 'package:campus_service/host_text.dart';
 import 'package:campus_service/main.dart';
 import 'package:campus_service/pages/update_center_page.dart';
 import 'package:campus_service/plugins/bootstrap.dart';
@@ -85,6 +86,8 @@ class _HarnessAppState extends State<_HarnessApp> {
   }
 
   Future<void> _boot() async {
+    // 宿主文案最先读（boot_page 的第一步）：漏了它「检查更新」页整屏都是 update.* key
+    await loadHostText();
     await AppState.I.load();
     AppState.I.demo = true;
     PluginRegistry.I = buildAppRegistry();
