@@ -53,6 +53,17 @@ const _setName = String.fromEnvironment('SITE_SHOT_SET', defaultValue: 'site');
 /// 只跑名字里含这个片段的补拍项（空 = 全跑），单张调参时省时间。
 const _only = String.fromEnvironment('SITE_SHOT_ONLY', defaultValue: '');
 
+/// 工坊流式截图用的模型 Key：由 `--dart-define=AI_KEY=…` 传入，仓库里不落盘。
+const _aiKey = String.fromEnvironment('AI_KEY', defaultValue: '');
+const _aiProvider = String.fromEnvironment(
+  'AI_PROVIDER',
+  defaultValue: 'deepseek',
+);
+const _aiModel = String.fromEnvironment(
+  'AI_MODEL',
+  defaultValue: 'deepseek-flash',
+);
+
 class _Shot {
   const _Shot(this.name, this.page, {this.demo = true, this.extraMs = 0});
   final String name;
@@ -73,6 +84,7 @@ class _Extra {
     this.afterInteractMs = 300,
     this.burstMs = const <int>[],
     this.screencap = false,
+    this.hostPrep = false,
   });
 
   final String name;
@@ -92,6 +104,9 @@ class _Extra {
 
   /// 平台视图（WebView）：Flutter 图层抓不到，交给宿主 adb screencap。
   final bool screencap;
+
+  /// 抓屏前先让宿主操作（在 WebView 里输入并发送），完成后宿主再截图。
+  final bool hostPrep;
 }
 
 /// 页面清单（站内展示用，与旧 test/site_shots_test.dart 一一对应）。
@@ -164,6 +179,15 @@ final _extras = <_Extra>[
     palettes: const ['dark', 'light'],
     demo: true,
     extraMs: 2200,
+  ),
+  // 8b) 工坊对话流式输出：宿主代为输入并发送，抓流式中途的一帧
+  _Extra(
+    'workshop-streaming',
+    () => const ExtensionsPage(),
+    extraMs: 2500,
+    interact: _openWorkshop,
+    screencap: true,
+    hostPrep: true,
   ),
   // 8) 拓展工坊（内置拓展，WebView 平台视图）
   _Extra(
@@ -331,6 +355,17 @@ class _HarnessAppState extends State<_HarnessApp> {
     // 真机启动时这一步由 boot 流程做：读回启停状态 + 预加载全部插件文案表。
     await PluginRegistry.I.load();
     AppState.I.demo = true;
+    if (_aiKey.isNotEmpty) {
+      final c = AiVision.I.config.copy()
+        ..enabled = true
+        ..providerId = _aiProvider
+        ..model = _aiModel;
+      c.setApiKey(_aiKey);
+      await AiVision.I.save(c);
+      debugPrint(
+        'SITE_AI_CONFIG ${c.providerId} / ${c.model} ready=${c.ready}',
+      );
+    }
     final base =
         await getExternalStorageDirectory() ??
         await getApplicationDocumentsDirectory();
@@ -449,6 +484,9 @@ class _HarnessAppState extends State<_HarnessApp> {
           await _waitFrames(300);
         }
         if (shot.screencap) {
+          if (shot.hostPrep) {
+            await _awaitHost('SITE_STREAM_PREP $name', '$name-prep');
+          }
           await _requestScreencap(name);
         } else {
           await _capture(name, name);
@@ -496,20 +534,23 @@ class _HarnessAppState extends State<_HarnessApp> {
     debugPrint('SITE_SHOT $label ${file.path}');
   }
 
-  /// 平台视图截图握手：打印标记等宿主抓屏，宿主写完 ack 文件再继续。
-  Future<void> _requestScreencap(String label) async {
-    final ack = File('${_outDir!.path}/ack-$label');
+  /// 与宿主的握手：打印标记，等宿主写完 ack 文件再往下走。
+  Future<void> _awaitHost(String marker, String ackName) async {
+    final ack = File('${_outDir!.path}/ack-$ackName');
     if (ack.existsSync()) ack.deleteSync();
-    debugPrint('SITE_SCREENCAP $label');
-    final deadline = DateTime.now().add(const Duration(seconds: 45));
+    debugPrint(marker);
+    final deadline = DateTime.now().add(const Duration(seconds: 60));
     while (DateTime.now().isBefore(deadline)) {
       await Future<void>.delayed(const Duration(milliseconds: 250));
-      if (ack.existsSync()) {
-        debugPrint('SITE_SHOT $label screencap');
-        return;
-      }
+      if (ack.existsSync()) return;
     }
-    debugPrint('SITE_SHOT_FAILED $label');
+    debugPrint('SITE_TIMEOUT $ackName');
+  }
+
+  /// 平台视图截图握手：打印标记等宿主抓屏，宿主写完 ack 文件再继续。
+  Future<void> _requestScreencap(String label) async {
+    await _awaitHost('SITE_SCREENCAP $label', label);
+    debugPrint('SITE_SHOT $label screencap');
   }
 
   @override

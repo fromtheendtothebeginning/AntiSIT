@@ -19,6 +19,10 @@ cd "$(dirname "$0")/.."
 
 SET="${SET:-site}"
 ONLY="${ONLY:-}"
+# 工坊流式截图用的模型 Key（只在本机环境变量里，不写进仓库）
+AI_KEY="${AI_KEY:-}"
+AI_PROVIDER="${AI_PROVIDER:-deepseek}"
+AI_MODEL="${AI_MODEL:-deepseek-flash}"
 PKG="top.anticraft.campus_service"
 APK="build/app/outputs/flutter-apk/app-debug.apk"
 OUT="build/site_shots"
@@ -53,7 +57,8 @@ if [ "$SET" = "extra" ]; then
   $ADB shell settings put secure immersive_mode_confirmations confirmed >/dev/null 2>&1 || true
 fi
 
-flutter build apk --debug -t tool/site_shots/harness.dart --dart-define=SITE_SHOT_SET="$SET" --dart-define=SITE_SHOT_ONLY="$ONLY"
+flutter build apk --debug -t tool/site_shots/harness.dart --dart-define=SITE_SHOT_SET="$SET" --dart-define=SITE_SHOT_ONLY="$ONLY" \
+  --dart-define=AI_KEY="$AI_KEY" --dart-define=AI_PROVIDER="$AI_PROVIDER" --dart-define=AI_MODEL="$AI_MODEL"
 $ADB install -r "$APK" >/dev/null
 $ADB shell am force-stop "$PKG"
 mkdir -p "$OUT"
@@ -67,7 +72,32 @@ $ADB shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null
 echo "▸ 等应用逐页截图…（平台视图会请求宿主抓屏）"
 deadline=$((SECONDS + 420))
 declare -A handled
+declare -A prepped
 while :; do
+  # ① 工坊流式：宿主代为输入 prompt 并发送，等模型开始出字后抓一帧
+  while read -r name; do
+    [ -z "$name" ] && continue
+    [ "${prepped[$name]:-}" = "1" ] && continue
+    prepped[$name]=1
+    echo "  stream-prep → $name（输入 prompt 并发送）"
+    # 坐标是画布 1170×2532 的物理像素：输入框 (300,2250)、发送键 (1048,2315)
+    $ADB shell input tap 300 2250
+    sleep 2
+    $ADB shell input text "make%sa%spomodoro%stimer"
+    sleep 1
+    # 先收起输入法（否则截图上半个屏幕是键盘），再点发送
+    $ADB shell input keyevent 4
+    sleep 1
+    $ADB shell input tap 1048 2315
+    # 6 秒：工具调用之后，正文开始往外吐
+    sleep 6
+    $ADB shell screencap -p /sdcard/_site_shot.png
+    $ADB pull /sdcard/_site_shot.png "$OUT/$name.png" >/dev/null
+    handled[$name]=1
+    $ADB shell "touch $REMOTE/ack-$name-prep; touch $REMOTE/ack-$name"
+  done < <(grep -o "SITE_STREAM_PREP [a-zA-Z0-9_-]*" "$LOG" 2>/dev/null | awk '{print $2}' | sort -u)
+
+  # ② 纯平台视图：直接抓屏
   while read -r name; do
     [ -z "$name" ] && continue
     [ "${handled[$name]:-}" = "1" ] && continue

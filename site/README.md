@@ -45,6 +45,8 @@ tool/site_shots.sh                   # 构建 → 安装 → 逐页截图 → �
 - 分镜补拍：`SET=extra tool/site_shots.sh`（插件管理 / 市场 / 安装确认 / 外观 / 三套主题 / AI / 电费 / 工坊），
   `ONLY=<关键词>` 只跑其中几张。工坊是 WebView 平台视图，`toImage` 抓不到，脚本临时把屏幕设成
   1170×2532 / 480dpi 并隐藏系统栏，改用 `adb screencap`。
+- 工坊对话截图要真模型出字：`AI_KEY=sk-… AI_MODEL=deepseek-flash SET=extra ONLY=workshop-streaming tool/site_shots.sh`。
+  Key 只走环境变量与 `--dart-define`，不落仓库。
 - 配色：深色 = `GlassPalette.dark`（夜航玻璃），浅色 = `GlassPalette.light`（晨光玻璃）
 - 导出：`tool/site_shots.py`（900 宽 → JPEG 82）
 - 站点按访客主题二选一（`src/lib/shots.js`），所以切到浅色时截图也是浅色的
