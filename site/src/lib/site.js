@@ -39,31 +39,28 @@ export const SITE = {
   tech: ["Flutter 3 / Dart 3", "Material 3", "pub 工作区", "Cordis 拓展运行时"]
 };
 
+// path 都带结尾斜杠：页面是目录里的 index.html，nginx 直接按目录出
 export const NAV = [
   { id: "home", label: "主页", path: "" },
-  { id: "about", label: "介绍", path: "about" },
-  { id: "docs", label: "开发文档", path: "docs" },
-  { id: "license", label: "开源协议", path: "license" }
+  { id: "about", label: "介绍", path: "about/" },
+  { id: "docs", label: "开发文档", path: "docs/" },
+  { id: "license", label: "开源协议", path: "license/" }
 ];
 
-// 路由：hash 路由（本站是纯静态目录，nginx 只做 $uri 直出，不能依赖 SPA 回退）。
-// path 形如 "/"、"/about"、"/docs/xxx" —— 支持二级锚点型路径但不做深链重写。
-export function parseRoute(hash) {
-  const raw = (hash || "").replace(/^#/, "").replace(/^\/+/, "");
-  const clean = raw.split("?")[0];
-  const segs = clean.split("/").filter(Boolean);
-  return {
-    page: segs[0] || "home",
-    sub: segs[1] || "",
-    anchor: segs[2] || "",
-    query: raw.includes("?") ? raw.slice(raw.indexOf("?") + 1) : ""
-  };
-}
+const BASE = import.meta.env.BASE_URL; // "/antiSIT/"
 
-export function routeHash(page, sub, anchor) {
-  const parts = [];
-  if (page && page !== "home") parts.push(page);
-  if (sub) parts.push(sub);
-  if (anchor) parts.push(anchor);
-  return "#/" + parts.join("/");
+// 站内链接：真实路径（可被搜索引擎抓取、可直接分享），不带 hash
+export const href = (path = "") => BASE + path;
+
+// public/ 下的静态资源（图标、截图）
+export const asset = (path) => BASE + path;
+
+// 绝对地址：canonical / og / sitemap 用
+export const absoluteUrl = (path = "") => SITE.baseUrl + SITE.sitePath + path;
+
+// 从 pathname 解析文档章节 id：/antiSIT/docs/what/ → what
+export function docIdFromPath(pathname) {
+  const rel = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname.replace(/^\/+/, "");
+  const m = rel.match(/^docs\/([\w-]+)/);
+  return m ? m[1] : "";
 }

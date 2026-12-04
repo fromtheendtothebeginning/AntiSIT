@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+// 服务端渲染没有布局可量：用 useEffect 顶上，避免 useLayoutEffect 的 SSR 警告
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 // 液态选项卡：滑块跟随激活项（位置由真实 DOM 计算，字体差异也不会偏）。
 export default function GlassTabs({ items, value, onChange, className = "" }) {
   const trackRef = useRef(null);
@@ -17,7 +20,7 @@ export default function GlassTabs({ items, value, onChange, className = "" }) {
     });
   };
 
-  useLayoutEffect(() => {
+  useIsoLayoutEffect(() => {
     measure();
   }, [value, items.length]);
 

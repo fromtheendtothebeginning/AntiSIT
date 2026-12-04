@@ -1,27 +1,26 @@
-import { SITE } from "../lib/site.js";
+import { NAV, SITE, asset, href } from "../lib/site.js";
 import Icon from "./Icon.jsx";
 
-export default function Footer({ onNavigate }) {
+export default function Footer() {
   return (
     <footer className="footer">
       <div className="footer-inner">
-        <div style={{ display: "grid", gap: 10 }}>
+        <div className="footer-about">
           <div className="footer-brand">
-            <img src="./img/sit-mark-512.png" alt="" />
+            <img src={asset("img/sit-mark-96.png")} alt="" width="26" height="26" />
             <span>
               {SITE.name} · {SITE.cnName} — 校园服务客户端，源码以 {SITE.license.spdx} 开源
             </span>
           </div>
-          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+          <p className="footer-note">
             学生自己做的非官方项目 · 跟学校系统只做数据对接 · 这个页面不收集任何信息
-          </span>
+          </p>
         </div>
-        <div style={{ display: "grid", gap: 10 }}>
+        <div className="footer-nav">
           <div className="footer-links">
-            <button type="button" onClick={() => onNavigate("home")} style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", font: "inherit" }}>主页</button>
-            <button type="button" onClick={() => onNavigate("about")} style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", font: "inherit" }}>介绍</button>
-            <button type="button" onClick={() => onNavigate("docs")} style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", font: "inherit" }}>开发文档</button>
-            <button type="button" onClick={() => onNavigate("license")} style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", font: "inherit" }}>开源协议</button>
+            {NAV.map((n) => (
+              <a key={n.id} href={href(n.path)}>{n.label}</a>
+            ))}
           </div>
           <div className="footer-links">
             <a href={SITE.repos.github.url} target="_blank" rel="noreferrer">GitHub <Icon name="external" size={12} /></a>

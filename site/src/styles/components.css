@@ -1,6 +1,9 @@
 /* ==========================================================================
-   组件层：面板 / 按钮 / 选项卡 / 徽章 / 代码块 / 卡片 / 步骤条 / 时间线
+   组件层：面板 / 按钮 / 选项卡 / 代码块 / 卡片 / 步骤条
    每个组件只读设计令牌，不写死颜色 —— 换肤不需要动这里。
+
+   面板与卡片都不做 backdrop-filter：它们背后只有静态渐变，模糊没有可见效果，
+   却让每个面板都变成独立的合成层，滚动时是掉帧主因。实时模糊只留给吸顶栏。
    ========================================================================== */
 
 /* ---------- 面板 ---------- */
@@ -11,16 +14,12 @@
   border-radius: 18px;
   padding: 26px 28px;
   box-shadow: var(--shadow-md);
-  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
 }
 
 .panel.flat {
   background: transparent;
   background-image: none;
   box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   border-style: dashed;
 }
 
@@ -59,8 +58,8 @@
   background: var(--cta-bg);
   color: var(--cta-text);
   box-shadow: 0 4px 20px rgba(228, 184, 99, 0.15), inset 0 1px 0 rgba(243, 220, 168, 0.35);
-  transition: background-color 0.5s var(--ease-spring), border-color 0.5s var(--ease-spring),
-    color 0.5s var(--ease-spring), box-shadow 0.5s var(--ease-spring), transform 0.5s var(--ease-spring);
+  transition: background-color 0.25s var(--ease-spring), border-color 0.25s var(--ease-spring),
+    color 0.25s var(--ease-spring), box-shadow 0.25s var(--ease-spring), transform 0.25s var(--ease-spring);
   white-space: nowrap;
 }
 
@@ -73,7 +72,7 @@
 
 .btn:active:not(:disabled) {
   transform: scale(0.97);
-  transition-duration: 0.15s;
+  transition-duration: 0.1s;
 }
 
 .btn.ghost {
@@ -91,43 +90,10 @@
 }
 
 .btn.small {
-  height: 34px;
+  height: 36px;
   padding: 0 15px;
   font-size: 12.5px;
   border-radius: 12px;
-}
-
-/* ---------- 徽章 / 胶囊 ---------- */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 11px;
-  border-radius: 100px;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  background: var(--accent-1-soft);
-  border: 1px solid var(--accent-1-border);
-  color: var(--accent-1);
-}
-
-.badge.gold {
-  background: var(--accent-2-soft);
-  border-color: var(--accent-2-border);
-  color: var(--accent-2);
-}
-
-.badge.green {
-  background: var(--brand-green-soft);
-  border-color: var(--brand-green-border);
-  color: var(--brand-green);
-}
-
-.badge.muted {
-  background: var(--neutral-soft);
-  border-color: var(--border-color);
-  color: var(--text-secondary);
 }
 
 /* ---------- 代码块 ---------- */
@@ -161,6 +127,18 @@
   color: var(--text-muted);
 }
 
+.code-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.code-copy {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+
 .code pre {
   margin: 0;
   padding: 14px 16px;
@@ -185,7 +163,7 @@
 
 /* 行号式注释（在代码里以 # 开头）不做染色，保持可拷贝 */
 
-/* ---------- 液态选项卡（GlassTabs 变体：滑块跟随） ---------- */
+/* ---------- 液态选项卡（GlassTabs：滑块跟随） ---------- */
 .glass-tabs {
   display: flex;
   align-items: center;
@@ -195,8 +173,6 @@
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
   width: fit-content;
   position: relative;
   overflow-x: auto;
@@ -208,6 +184,7 @@
 .gtab {
   position: relative;
   z-index: 1;
+  min-height: 36px;
   padding: 8px 16px;
   font-size: 13px;
   font-weight: 600;
@@ -217,7 +194,7 @@
   border-radius: 12px;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.4s var(--ease-spring);
+  transition: color 0.25s var(--ease-spring);
 }
 
 .gtab:hover { color: var(--text-primary); }
@@ -235,7 +212,7 @@
   border-radius: 12px;
   background: linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(196, 214, 236, 0.78));
   box-shadow: 0 4px 14px rgba(3, 7, 18, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.8);
-  transition: left 0.5s var(--ease-spring), width 0.5s var(--ease-spring), opacity 0.3s;
+  transition: left 0.4s var(--ease-spring), width 0.4s var(--ease-spring), opacity 0.3s;
 }
 
 :root[data-theme="light"] .slide-thumb {
@@ -254,53 +231,60 @@
   background: var(--bg-card);
   background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.09), transparent 55%);
   box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  transition: transform 0.5s var(--ease-spring), border-color 0.5s var(--ease-spring),
-    box-shadow 0.5s var(--ease-spring), background-color 0.5s var(--ease-spring);
+  transition: transform 0.25s var(--ease-spring), border-color 0.25s var(--ease-spring),
+    box-shadow 0.25s var(--ease-spring);
 }
 
 .card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-2px);
   border-color: var(--border-strong);
   box-shadow: var(--shadow-md);
 }
 
-.card-icon {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: 13px;
-  background: var(--accent-1-soft);
-  border: 1px solid var(--accent-1-border);
-  color: var(--accent-1);
-}
-
 .card h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   font-size: 15.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
+  line-height: 1.4;
+}
+
+.card h3 svg {
+  flex: none;
+  color: var(--accent-1);
 }
 
 .card p {
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--text-secondary);
-  line-height: 1.72;
+  line-height: 1.75;
 }
 
-.card-foot {
+/* 包名清单：等宽小字，不是胶囊 */
+.pkg-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: auto;
-  padding-top: 6px;
+  gap: 6px 8px;
+  margin-top: 2px;
+  list-style: none;
+}
+
+.pkg-list li {
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--neutral-soft);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
 }
 
 /* ---------- 步骤条 ---------- */
 .steps {
   display: grid;
   gap: 14px;
+  list-style: none;
 }
 
 .step {
@@ -325,9 +309,19 @@
 }
 
 .step-body h4 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
   font-size: 14px;
   font-weight: 600;
   margin-bottom: 2px;
+}
+
+.step-when {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 .step-body p {

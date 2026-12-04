@@ -274,17 +274,16 @@ function What() {
     <Chapter title="拓展是什么" icon="puzzle" kicker="先弄明白它是什么">
       <p>
         拓展就是你自己写的一段小程序，装进 App 里就能用，跟装浏览器插件差不多。
-        它不是把网页塞进壳里：App 把存储、联网、通知这些能力打包成 <span className="mono">ctx</span>，
-        你的代码只跟它打交道，碰不到别人的课表和成绩。
+        它不是把网页塞进壳里：App 把存储、联网、通知这些能力打包成 <span className="mono">ctx</span>，用户的代码只跟它打交道
       </p>
       <div className="grid cols-3" style={{ marginTop: 14, alignItems: "stretch" }}>
-        <div className="card"><h3>只有两个文件</h3><p>一份 <span className="mono">ext.json</span> 写清自己是谁，一份 <span className="mono">main.js</span> 放全部代码。</p></div>
-        <div className="card"><h3>界面现成的</h3><p>不用自己写样式，App 提供了一套跟本体长得一样的组件，直接用。</p></div>
-        <div className="card"><h3>用之前先说</h3><p>要存东西、要联网、要发通知，都得先在清单里写明白，装的时候会列给使用者看。</p></div>
+        <div className="card"><h3>只有两个文件</h3><p>一份 <span className="mono">ext.json</span> 写清自己是谁，一份 <span className="mono">main.js</span> 放全部代码</p></div>
+        <div className="card"><h3>界面现成的</h3><p>不用自己写样式，App 提供了一套跟本体长得一样的组件，用户直接用</p></div>
+        <div className="card"><h3>用之前先说</h3><p>要存东西、要联网、要发通知，都得先在清单里写明白，装的时候会列给使用者看</p></div>
       </div>
       <Note title="和改 App 本体不是一回事">
         Dart 插件是编译进 App 的，改完要发新版本；拓展是运行时装进去的，改完不用发版。
-        只有想让功能成为 App 的一部分，才需要去写 Dart 插件，见附录「写 Dart 功能插件」。
+        只有想让功能成为 App 的一部分，才需要去写 Dart 插件，见附录「写 Dart 功能插件」
       </Note>
     </Chapter>
   );
@@ -293,30 +292,30 @@ function What() {
 function First() {
   return (
     <Chapter title="第一个拓展（10 分钟）" icon="code" kicker="跟着做一遍">
-      <p>做一个「记一笔」：点一下数字加一，关掉再打开还在。这是最小的完整例子。</p>
+      <p>做一个「记一笔」：点一下数字加一，关掉再打开还在，这是最小的完整例子。</p>
       <h3>1. 写 ext.json</h3>
       <Code title="ext.json" badge="清单" text={CODE.EXT_JSON}>{CODE.EXT_JSON}</Code>
-      <KV k="id">拓展的唯一名字，只能用小写字母、数字和 <span className="mono">. _ -</span>，3 到 64 个字符。不同拓展不能重名。</KV>
-      <KV k="name / desc">名字和一句话简介，分别不超过 20 字和 60 字。</KV>
-      <KV k="version">版本号。改了内容就要升，别人靠它判断有没有更新。</KV>
-      <KV k="main">代码文件名，必须是 <span className="mono">.js</span>。</KV>
-      <KV k="permissions">要用到哪些能力，写在这里。漏写了调用会直接失败，见「权限声明与授权」。</KV>
+      <KV k="id">拓展的唯一名字，只能用小写字母、数字和 <span className="mono">. _ -</span>，3 到 64 个字符。不同拓展不能重名</KV>
+      <KV k="name / desc">名字和一句话简介，分别不超过 20 字和 60 字</KV>
+      <KV k="version">版本号。改了内容就要升，别人靠它判断有没有更新</KV>
+      <KV k="main">代码文件名，必须是 <span className="mono">.js</span></KV>
+      <KV k="permissions">要用到哪些能力，写在这里。漏写了调用会直接失败，见「权限声明与授权」</KV>
       <h3>2. 写 main.js</h3>
       <Code title="main.js" badge="Cordis" text={CODE.EXT_JS}>{CODE.EXT_JS}</Code>
       <p>记住这三点就够了：</p>
       <ul>
-        <li><span className="mono">export default</span> 一个对象（或函数），带 <span className="mono">apply(ctx)</span>。</li>
-        <li><span className="mono">inject</span> 里的服务没就绪时会等，服务被卸载时插件跟着停。</li>
-        <li>界面直接往 <span className="mono">ctx.ui.root</span> 里画；<span className="mono">AntiUI</span> 是自动注入的全局对象。</li>
+        <li><span className="mono">export default</span> 一个对象（或函数），带 <span className="mono">apply(ctx)</span></li>
+        <li><span className="mono">inject</span> 里的服务没就绪时会等，服务被卸载时插件跟着停</li>
+        <li>界面直接往 <span className="mono">ctx.ui.root</span> 里画；<span className="mono">AntiUI</span> 是自动注入的全局对象</li>
       </ul>
       <h3>3. 装进来看效果</h3>
-      <p>打包成 zip → 「拓展」页 → 添加拓展 → 导入压缩包；或者直接在「拓展工坊」里让 Agent 写。</p>
+      <p>打包成 zip → 「拓展」页 → 添加拓展 → 导入压缩包；或者直接在「拓展工坊」里让 Agent 写</p>
       <Code title="bash" badge="打包">{CODE.PACK}</Code>
       <Note kind="warn" title="几个常见坑">
         <ul>
-          <li><span className="mono">localStorage</span> / <span className="mono">document.cookie</span> 在拓展页会直接抛错（opaque origin），用 <span className="mono">ctx.storage</span>。</li>
-          <li>单文件限制：不能用 <span className="mono">import</span> 引别的本地 js，多文件请在打包前自己合并。</li>
-          <li>忘了在清单声明权限 → 调用整次 reject，而不是「少一半功能」。</li>
+          <li><span className="mono">localStorage</span> / <span className="mono">document.cookie</span> 在拓展页会直接抛错（opaque origin），用 <span className="mono">ctx.storage</span></li>
+          <li>单文件限制：不能用 <span className="mono">import</span> 引别的本地 js，多文件请在打包前自己合并</li>
+          <li>忘了在清单声明权限 → 调用整次 reject，而不是「少一半功能」</li>
         </ul>
       </Note>
     </Chapter>
@@ -332,12 +331,12 @@ function Life() {
         它会帮你记住怎么撤销，页面一关自动清理。
       </p>
       <Code title="main.js" badge="effect" text={CODE.EFFECT}>{CODE.EFFECT}</Code>
-      <KV k="返回值">一个「怎么收尾」的函数。没什么要收的就别返回。</KV>
+      <KV k="返回值">一个「怎么收尾」的函数。没什么要收的就别返回</KV>
       <KV k="顺序">按注册的倒序清理。</KV>
       <KV k="async">apply 可以写成 async。就算 await 到一半页面被关掉，已经注册的也会被清掉。</KV>
       <Note title="为什么要这么麻烦">
         手机上拓展会被反复开关。漏掉一个定时器，它就一直挂在后台耗电。
-        把「开」和「关」写在相邻两行，最省心。
+        把「开」和「关」写在相邻两行，最省心
       </Note>
     </Chapter>
   );
@@ -371,8 +370,8 @@ function ThemeKit() {
   return (
     <Chapter title="主题与夜间模式" icon="palette" kicker="深浅色自动跟随">
       <p>
-        深浅色不用你操心。App 把当前配色写成一组 CSS 变量，组件直接读它们。
-        用户切到夜间模式，你的页面立刻跟着变，不用重画、不用刷新。
+        深浅色不用用户操心。App 把当前配色写成一组 CSS 变量，组件直接读它们。
+        用户切到夜间模式，页面立刻跟着变
       </p>
       <div className="kv"><div className="kv-k">--antisit-bg</div><div className="kv-v">页面底色（SemColors.bg）</div></div>
       <div className="kv"><div className="kv-k">--antisit-card / -card-elevated / -card-solid</div><div className="kv-v">玻璃卡面 / 次级玻璃面 / 需要实底的控件</div></div>
@@ -386,9 +385,8 @@ function ThemeKit() {
       <h3>要在代码里读颜色</h3>
       <Code title="main.js" badge="theme" text={CODE.THEME}>{CODE.THEME}</Code>
       <KV k="theme.wells">{'场景光斑数组（{x, y, radius, color}，x/y 为 -1..1 的对齐坐标）；只有自绘 canvas 背景时才需要'}</KV>
-      <Note title="别忘了取消">
-        <span className="mono">onThemeChange</span> 返回的是「取消订阅」函数，记得放进 <span className="mono">ctx.effect</span>，
-        不然页面关了回调还在跑。
+      <Note title="记得取消">
+        <span className="mono">onThemeChange</span> 返回的是「取消订阅」函数，记得放进 <span className="mono">ctx.effect</span>，不然页面关了回调还在跑
       </Note>
     </Chapter>
   );
@@ -399,7 +397,7 @@ function Nav() {
     <Chapter title="页面栈与返回" icon="arrow" kicker="多页怎么翻">
       <p>
         一个拓展可以有多个页面：<span className="mono">ctx.ui.push({'{onPop}'})</span> 叠一层全屏子页，返回
-        <span className="mono">{'{root, close}'}</span>。系统返回键 / 左上角箭头先退一层，栈空了才关闭整个拓展。
+        <span className="mono">{'{root, close}'}</span>。系统返回键 / 左上角箭头先退一层，栈空了才关闭整个拓展
       </p>
       <Code title="main.js" badge="push" text={CODE.PUSH}>{CODE.PUSH}</Code>
       <KV k="onPop">这一层被退出时触发，适合在这儿收尾、存数据。</KV>
@@ -414,7 +412,7 @@ function Storage() {
     <Chapter title="存储与凭据" icon="shield" kicker="存东西">
       <p>
         存数据用 <span className="mono">ctx.storage</span>，每个拓展各存各的，互不干扰。
-        存密码、Cookie 这类敏感东西用 <span className="mono">ctx.secrets</span>，它会走系统加密。
+        存密码、Cookie 这类敏感东西用 <span className="mono">ctx.secrets</span>，app会走系统加密
       </p>
       <Code title="main.js" badge="storage" text={CODE.STORAGE}>{CODE.STORAGE}</Code>
       <div className="kv"><div className="kv-k">storage</div><div className="kv-v">明文键值，适合设置、历史、缓存；需 storage 权限</div></div>
@@ -432,7 +430,7 @@ function Net() {
     <Chapter title="联网：https 与校内 http" icon="link" kicker="怎么联网">
       <p>
         网页里直接 <span className="mono">fetch</span> 会被跨域拦、也带不上 Cookie。
-        所以 App 给了两条原生通道，一条走公网 https，一条走校内 http。
+        所以 App 给了两条原生通道，一条走公网 https，一条走校内 http
       </p>
       <Code title="main.js" badge="net" text={CODE.NET}>{CODE.NET}</Code>
       <div className="kv"><div className="kv-k">net.request</div><div className="kv-v">走公网 https。访问不到本机和内网地址；一次响应最多 2 MB、30 秒超时。需要 network 权限</div></div>
@@ -448,10 +446,10 @@ function Ai() {
     <Chapter title="调用 AI" icon="spark" kicker="不用自己申请 Key">
       <p>
         想让拓展用上 AI？不用自己申请 Key。<span className="mono">ctx.ai</span> 走的是用户在「AI 设置」里配好的模型，
-        Key 一直在 App 里，你的代码拿不到。
+        Key 一直在 App 里
       </p>
       <p>三种用法：一问一答最省事；要让 AI 自己调工具用 <span className="mono">chatTools</span>；
-        想一个字一个字往外蹦用流式版本。</p>
+        想一个字一个字往外蹦用流式版本</p>
       <Code title="main.js" badge="ai" text={CODE.AI}>{CODE.AI}</Code>
       <KV k="流式">{'ctx.ai.chatToolsStream({streamId, messages, tools})，增量从 antiSIT.on("ai.stream", cb) 推过来，返回值还是完整回复'}</KV>
       <KV k="费用">调用会产生费用，所以要 ai 权限。没配好 AI 或没写权限，调用会直接失败，不会悄悄返回空字符串。</KV>
@@ -464,7 +462,7 @@ function Notify() {
     <Chapter title="通知" icon="notifications" kicker="发提醒">
       <p>
         通知走 App 自己的渠道，不依赖「上课提醒」那个插件。
-        定时通知交给系统闹钟，<strong>App 没打开也会准时弹</strong>。
+        定时通知交给系统闹钟，<strong>App 没打开也会准时弹</strong>
       </p>
       <Code title="main.js" badge="notify" text={CODE.NOTIFY}>{CODE.NOTIFY}</Code>
       <div className="kv"><div className="kv-k">show</div><div className="kv-v">立刻发一条。同一个 key 会覆盖上一条。第一次用会申请通知权限</div></div>
@@ -498,7 +496,7 @@ function Perm() {
     <Chapter title="权限声明与授权" icon="shield" kicker="先说清楚再用">
       <p>
         要用到敏感能力，得先在 <span className="mono">ext.json</span> 里写清楚。
-        安装时 App 会翻成人话列给使用者看，由他决定装不装。
+        安装时 App 会翻成能听懂的话列给使用者看，由用户决定装不装
       </p>
       <Code title="ext.json" badge="permissions" text={CODE.PERM}>{CODE.PERM}</Code>
       <div className="kv"><div className="kv-k">storage</div><div className="kv-v">在本机存数据。不写就用不了 ctx.storage</div></div>
@@ -521,7 +519,7 @@ function Pack() {
     <Chapter title="打包、自检、安装" icon="download" kicker="打包给别人">
       <p>
         把两个文件打个 zip 就行。如果所有文件都在同一个文件夹里，解压时会自动去掉那一层。
-        根目录必须有 <span className="mono">ext.json</span>。
+        根目录必须有 <span className="mono">ext.json</span>
       </p>
       <Code title="bash" badge="package" text={CODE.PACK}>{CODE.PACK}</Code>
       <div className="kv"><div className="kv-k">体积</div><div className="kv-v">最多 200 个文件，解压后不超过 8 MB</div></div>
@@ -545,11 +543,11 @@ function Market() {
   return (
     <Chapter title="发布到市场 / 第三方源" icon="external" kicker="让别人也能装上">
       <p>
-        想让别人也装上？两条路：投稿到官方市场，或者自己发。
+        想让别人也装上？两条路：投稿到官方市场，或者自己发
       </p>
       <p>
         <strong>不投稿也能发。</strong>你在自己仓库里签名打包，别人在「添加第三方源」里填上仓库名、
-        核对一下指纹就能装。第三方条目会标注「未审核」，同一个拓展只能由一个源来管。
+        核对一下指纹就能装。第三方条目会标注「未审核」，同一个拓展只能由一个源来管
       </p>
       <Code title="bash" badge="market" text={CODE.MARKET}>{CODE.MARKET}</Code>
       <div className="kv"><div className="kv-k">仓库里放什么</div><div className="kv-v">源码、打包好的 zip、目录文件和它的签名</div></div>
@@ -570,7 +568,7 @@ function Migrate() {
         <li>老式的 html 包不再运行，列表里会标成「旧版网页拓展（需迁移）」；</li>
         <li>怎么迁：把页面逻辑改写到 <span className="mono">main.js</span> 里，<span className="mono">ext.json</span> 填好 id 和权限，重新打包导入；</li>
         <li>懒得改：在「拓展工坊」里让 Agent 帮你重写一遍；</li>
-        <li>老拓展存的数据还在，只要 id 不变，迁完照样能读。</li>
+        <li>老拓展存的数据还在，只要 id 不变，迁完照样能读</li>
       </ul>
       <Note kind="warn" title="市场里的包也改了">
         现在市场里的拓展必须标明是新版格式，包里必须是 <span className="mono">ext.json</span> +
@@ -588,7 +586,7 @@ function Safety() {
         <li>市场装的拓展默认不能联网，声明了 network 才放开；</li>
         <li>文件只能读用户自己选中的，拿不到路径、翻不了目录；</li>
         <li>不能引外部脚本——审过的代码就是手机上跑的那份；</li>
-        <li>学号、课表、成绩、凭据这些不在接口里。权限这道门防的是误用，不是完整沙箱。</li>
+        <li>学号、课表、成绩、凭据这些不在接口里。权限这道门防的是误用，不是完整沙箱</li>
       </ul>
     </Chapter>
   );
@@ -599,7 +597,7 @@ function AppDev() {
     <Chapter title="附录：写 Dart 功能插件" icon="code" kicker="拓展做不了时才写">
       <p>
         拓展做不到的（要加底栏页、要加新配色、要接新的 AI 厂商）才需要改 App 本体：
-        一个插件就是一个 Dart 包，加进工作区，写清楚它贡献什么就行。
+        一个插件就是一个 Dart 包，加进工作区，写清楚它贡献什么功能就行
       </p>
       <Code title="dart" badge="plugin" text={CODE.APPDEV}>{CODE.APPDEV}</Code>
       <KV k="加一个插件">新建包 → 在根 pubspec 的列表里加一行 → 跑生成器 → 跑 analyze</KV>
@@ -616,7 +614,7 @@ function ApiSpec() {
   return (
     <Chapter title="附录：开放接口规约" icon="link" kicker="自己搭服务器">
       <p>
-        服务器模式下，地址可以填你自己搭的服务器。只要接口形式对得上，用什么语言写都行。
+        服务器模式下，地址可以填你自己搭的服务器。只要接口形式对得上，用什么语言写都可以
       </p>
       <Code title="http" badge="login" text={CODE.API}>{CODE.API}</Code>
       <div className="kv"><div className="kv-k">怎么带令牌</div><div className="kv-v">请求头里加 Authorization: Bearer &lt;令牌&gt;</div></div>
