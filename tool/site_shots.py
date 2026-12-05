@@ -1,8 +1,8 @@
 """官网展示图导出：build/site_shots/*.png → site/public/img/shots/*.jpg
 
-用法：python tool/site_shots.py
-截图由 test/site_shots_test.dart 生成（SITE_SHOTS=1 flutter test test/site_shots_test.dart），
-这里只做裁掉底部空白 + 缩到 900 宽 + 转 JPEG，控制官网首屏体积。
+用法：tool/site_shots.sh（它会自动调用本脚本）
+截图由 tool/site_shots/harness.dart 在真机/模拟器上抓取（3x，390×844），
+这里只做缩到 900 宽 + 转 JPEG，控制官网首屏体积。
 """
 import os
 
