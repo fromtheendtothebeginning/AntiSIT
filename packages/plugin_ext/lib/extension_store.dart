@@ -211,7 +211,7 @@ class ExtensionStore extends ChangeNotifier {
     name: etx('ext.store.demoName'),
     url: 'demo://demo-note/main.js',
     desc: etx('ext.store.demoDesc'),
-    icon: '📒',
+    icon: AppState.siteDemo ? 'line:book' : '📒',
     bundled: true,
     runtime: ExtensionItem.runtimeCordis,
     version: '1.0.0',

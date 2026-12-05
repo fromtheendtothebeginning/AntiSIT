@@ -138,7 +138,8 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                 etx('ext.page.addZipSubtitle'),
                 style: TextStyle(fontSize: 12),
               ),
-              onTap: () => Navigator.pop(ctx, 'zip'),
+              enabled: !AppState.siteDemo,
+              onTap: AppState.siteDemo ? null : () => Navigator.pop(ctx, 'zip'),
             ),
             ListTile(
               leading: Icon(Icons.data_object_rounded),
@@ -477,7 +478,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
                     child: Text(etx('ext.page.addUrlTitle')),
                   ),
                   OutlinedButton(
-                    onPressed: _importBundle,
+                    onPressed: AppState.siteDemo ? null : _importBundle,
                     child: Text(etx('ext.page.emptyImportZip')),
                   ),
                   OutlinedButton(

@@ -56,6 +56,7 @@ class AiConfig {
 
   /// 是否已配好（能发起请求）。
   bool get ready =>
+      !AppState.siteDemo &&
       enabled &&
       providerUsable &&
       effectiveApiKey.isNotEmpty &&

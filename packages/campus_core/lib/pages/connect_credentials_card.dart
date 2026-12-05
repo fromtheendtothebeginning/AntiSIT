@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_state.dart';
 import '../core_text.dart';
 import '../direct/campus_direct.dart';
 import '../widgets/common.dart';
@@ -60,12 +61,14 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
           const SizedBox(height: 12),
           GlassField(
             label: coreT('connect.creds.studentId'),
+            enabled: !AppState.siteDemo,
             controller: widget.sid,
             prefixIcon: const Icon(Icons.badge_outlined),
           ),
           const SizedBox(height: 10),
           GlassField(
             label: coreT('connect.creds.password'),
+            enabled: !AppState.siteDemo,
             controller: widget.pwd,
             obscureText: _hidePwd,
             prefixIcon: const Icon(Icons.lock_outline),
@@ -81,6 +84,7 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
           const SizedBox(height: 10),
           GlassField(
             label: coreT('connect.creds.payPassword'),
+            enabled: !AppState.siteDemo,
             controller: widget.payPwd,
             obscureText: _hidePayPwd,
             prefixIcon: const Icon(Icons.credit_card_outlined),
@@ -101,6 +105,7 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
               Expanded(
                 child: GlassField(
                   label: coreT('connect.creds.dormBuilding'),
+                  enabled: !AppState.siteDemo,
                   controller: widget.dormBuilding,
                   prefixIcon: const Icon(Icons.apartment_outlined),
                 ),
@@ -109,6 +114,7 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
               Expanded(
                 child: GlassField(
                   label: coreT('connect.creds.dormRoom'),
+                  enabled: !AppState.siteDemo,
                   controller: widget.dormRoom,
                   prefixIcon: const Icon(Icons.house_outlined),
                 ),
@@ -118,12 +124,14 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
           const SizedBox(height: 10),
           GlassField(
             label: coreT('connect.creds.realName'),
+            enabled: !AppState.siteDemo,
             controller: widget.realName,
             prefixIcon: const Icon(Icons.person_outline),
           ),
           const SizedBox(height: 10),
           GlassField(
             label: coreT('connect.creds.grade'),
+            enabled: !AppState.siteDemo,
             controller: widget.grade,
             prefixIcon: const Icon(Icons.school_outlined),
           ),

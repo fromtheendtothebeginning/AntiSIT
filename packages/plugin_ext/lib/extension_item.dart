@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'ext_text.dart';
 
@@ -106,7 +107,7 @@ class ExtensionItem {
 
   static Future<String> _readPackageVersion() async {
     // 单测（flutter_tester）里平台通道没人应答，PackageInfo 会永远等下去
-    if (Platform.environment.containsKey('FLUTTER_TEST')) return '';
+    if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) return '';
     try {
       return (await PackageInfo.fromPlatform()).version;
     } catch (_) {

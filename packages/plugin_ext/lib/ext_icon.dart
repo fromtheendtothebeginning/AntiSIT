@@ -97,6 +97,7 @@ class ExtIcon extends StatelessWidget {
     }
     // 自己填的图片网址
     if (item.iconIsImage) {
+      if (AppState.siteDemo) return box(letter);
       return box(Image.network(item.icon,
           width: size, height: size, fit: BoxFit.contain, errorBuilder: (_, __, ___) => letter));
     }
@@ -106,7 +107,7 @@ class ExtIcon extends StatelessWidget {
     }
     // 本地压缩包没有站点 / 网址不合法：直接用首字
     final bool httpUrl = item.url.startsWith('http://') || item.url.startsWith('https://');
-    if (!httpUrl) return box(letter);
+    if (!httpUrl || AppState.siteDemo) return box(letter);
     // 网站图标：抓到之前 / 抓不到都先显示首字（拿到后自动换成图标）
     return box(FutureBuilder<Uint8List?>(
       future: SiteIcon.loader(item.url),

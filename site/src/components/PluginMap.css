@@ -1,0 +1,328 @@
+/* 插件依赖树（思维导图） */
+/* 左边是画布，右边是图例 + 详情；窄屏叠成上下 */
+.pmap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.pmap-side {
+  position: sticky;
+  top: calc(var(--nav-h) + 16px);
+  display: grid;
+  gap: 12px;
+}
+
+.pmap-stage {
+  position: relative;
+  height: 760px;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--line);
+  background: radial-gradient(900px circle at 50% 50%, var(--surface-2), transparent 70%), var(--surface);
+  box-shadow: var(--shadow-md);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.pmap-stage.dragging { cursor: grabbing; }
+
+.pmap-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+  transition: transform 0.5s var(--ease);
+}
+
+.pmap-stage.dragging .pmap-canvas { transition: none; }
+
+.pmap-svg {
+  position: absolute;
+  left: -1200px;
+  top: -900px;
+  width: 2400px;
+  height: 1800px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.pmap-link {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1.3;
+  transition: opacity 0.4s;
+}
+
+.pmap-link.main { stroke-width: 1.8; }
+
+.pmap-edge {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  animation: pmap-in 0.45s var(--ease) both;
+}
+
+.pmap-edge.hard { stroke: var(--gold); }
+.pmap-edge.soft { stroke: var(--sky); stroke-dasharray: 6 6; }
+.pmap-arrow.hard { fill: var(--gold); }
+.pmap-arrow.soft { fill: var(--sky); }
+
+@keyframes pmap-in {
+  from { opacity: 0; }
+}
+
+/* 圆心：宿主 */
+.pmap-root {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  width: 112px;
+  height: 112px;
+  margin: -56px 0 0 -56px;
+  border-radius: 50%;
+  background: var(--surface-solid);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-md), 0 0 44px -10px var(--glow-sky);
+}
+
+.pmap-root img { width: 40px; height: 40px; }
+.pmap-root b { font-size: 15px; letter-spacing: -0.01em; }
+.pmap-root i { font-style: normal; font-size: 11px; color: var(--text-3); }
+
+/* 节点：位置写进 --x / --y，变化时滑过去 */
+.pmap-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  cursor: pointer;
+  color: var(--text);
+  background: var(--surface-solid);
+  border: 1px solid var(--line);
+  transition: transform 0.6s var(--ease), opacity 0.35s, border-color 0.3s, box-shadow 0.3s, color 0.3s;
+}
+
+.pmap-node.right { transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) translate(0, -50%); }
+.pmap-node.left { transform: translate(calc(var(--x) * 1px), calc(var(--y) * 1px)) translate(-100%, -50%); }
+
+.pmap-node.group {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 650;
+  border-color: var(--line-2);
+  box-shadow: var(--shadow-sm);
+}
+
+.pmap-node.group em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-3);
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.pmap-node.group svg { color: var(--text-3); transition: transform 0.4s var(--ease); }
+.pmap-node.group.open svg { transform: rotate(90deg); }
+
+.pmap-node.leaf {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.pmap-node:hover { border-color: var(--line-2); }
+
+.pmap-node.leaf.on {
+  color: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 0 22px -6px var(--glow-gold);
+}
+
+.pmap-node.dim { opacity: 0.32; }
+
+.pmap-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sky);
+}
+
+.pmap-dot[data-kind="core"],
+.pmap-dot[data-group="core"] { background: var(--gold); }
+.pmap-dot[data-kind="contract"],
+.pmap-dot[data-group="contract"] { background: var(--text-3); }
+.pmap-dot[data-kind="theme"],
+.pmap-dot[data-group="theme"] { background: var(--mint); }
+.pmap-dot[data-kind="provider"],
+.pmap-dot[data-group="ai"] { background: var(--violet); }
+
+/* 工具与图例 */
+.pmap-tools {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: flex;
+  gap: 8px;
+}
+
+.pmap-zoom-out { transform: rotate(180deg); }
+
+.pmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-solid);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.pmap-legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+.pmap-line { width: 18px; height: 0; border-top: 2px solid var(--gold); }
+.pmap-line.soft { border-top: 2px dashed var(--sky); }
+
+/* 详情 */
+.pmap-detail {
+  display: grid;
+  gap: 16px;
+  min-height: 150px;
+  padding: 20px 22px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.pmap-kind {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+}
+
+.pmap-detail h3 {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.pmap-pkg {
+  margin-top: 2px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.pmap-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  list-style: none;
+}
+
+.pmap-parts li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.pmap-parts code { font-family: var(--mono); color: var(--text-2); }
+
+.pmap-deps {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.pmap-deps h4 {
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.pmap-deps em { font-style: normal; font-size: 12.5px; color: var(--text-3); }
+
+.pmap-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.pmap-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.pmap-chip:hover { color: var(--gold); border-color: var(--accent-2-border, var(--gold)); }
+
+/* 图片位：留空，后续补截图 */
+.pmap-shot {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 132px;
+  border-radius: var(--r-md);
+  border: 1px dashed var(--line-2);
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.pmap-empty {
+  grid-column: 1 / -1;
+  align-self: center;
+  font-size: 14px;
+  color: var(--text-3);
+}
+
+@media (max-width: 1024px) {
+  .pmap { grid-template-columns: minmax(0, 1fr); }
+  .pmap-side { position: static; }
+  .pmap-deps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pmap-detail { grid-template-columns: minmax(0, 1fr) 220px; align-items: stretch; }
+  .pmap-empty { grid-column: 1 / -1; }
+}
+
+@media (max-width: 768px) {
+  /* 单指上下滑交给页面滚动（否则手指落在树上就滚不动页面），横向拖动平移、双指缩放平移 */
+  .pmap-stage { height: 520px; touch-action: pan-y; }
+  .pmap-detail { grid-template-columns: minmax(0, 1fr); }
+  .pmap-deps { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pmap-node, .pmap-edge { transition: none; animation: none; }
+}

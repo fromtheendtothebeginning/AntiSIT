@@ -40,7 +40,7 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
     super.initState();
     // 插件启停会改变底栏格数，当前下标可能越界
     PluginRegistry.I.addListener(_clampTab);
-    _checkUpdateOnStart();
+    if (!AppState.siteDemo) _checkUpdateOnStart();
     // 桌面卡片 / 长按图标的快捷方式：切到对应底栏页
     _launchSub = AppLaunch.I.actions.listen(_openLaunch);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -55,6 +55,7 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
     final pluginId = switch (action) {
       'ecard' => PluginIds.ecard,
       'timetable' => PluginIds.timetable,
+      'tools' => PluginIds.tools,
       _ => null,
     };
     if (pluginId == null) return;
@@ -274,7 +275,7 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (demo)
+                        if (demo && !AppState.siteDemo)
                           Material(
                             color: Theme.of(
                               context,
