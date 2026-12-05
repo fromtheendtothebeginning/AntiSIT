@@ -8,6 +8,7 @@ export 'version_rules.dart';
 
 import 'version_rules.dart';
 
+import 'package:campus_core/campus_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
@@ -389,6 +390,15 @@ class UpdateChecker extends ChangeNotifier {
     if (debugFetch != null) {
       final raw = await debugFetch!();
       return _asReleaseList(raw);
+    }
+    if (AppState.siteDemo) {
+      final version = RegExp(r'^(\d+)\.(\d+)\.(\d+)').firstMatch(current);
+      final prefix = version == null ? '1.0' : '${version[1]}.${version[2]}';
+      final patch = int.tryParse(version?[3] ?? '') ?? 0;
+      return [
+        {'tag_name': 'v$prefix.${patch + 1}'},
+        {'tag_name': 'v$prefix.${patch + 2}-dev.1'},
+      ];
     }
     final errors = <Object>[];
     // 按源的下标收集：谁先返回不能影响合并顺序。

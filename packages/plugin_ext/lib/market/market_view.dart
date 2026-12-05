@@ -62,7 +62,7 @@ class _MarketViewState extends State<MarketView> {
     _source.addListener(_onChanged);
     _sources.addListener(_onChanged);
     if (_source.status == MarketStatus.idle) unawaited(_source.load());
-    if (!_sources.loaded) unawaited(_sources.load());
+    if (!AppState.siteDemo && !_sources.loaded) unawaited(_sources.load());
     unawaited(_readAppVersion());
   }
 
@@ -86,7 +86,10 @@ class _MarketViewState extends State<MarketView> {
     if (_refreshingAll) return;
     setState(() => _refreshingAll = true);
     try {
-      await Future.wait<void>([_source.load(force: true), _sources.refresh()]);
+      await Future.wait<void>([
+        _source.load(force: true),
+        if (!AppState.siteDemo) _sources.refresh(),
+      ]);
     } finally {
       if (mounted) setState(() => _refreshingAll = false);
     }
@@ -497,7 +500,9 @@ class _MarketViewState extends State<MarketView> {
         Row(
           children: [
             TextButton.icon(
-              onPressed: () => showSourceSheet(context, onMessage: _say),
+              onPressed: AppState.siteDemo
+                  ? null
+                  : () => showSourceSheet(context, onMessage: _say),
               icon: Icon(Icons.dns_outlined, size: 16),
               label: Text(
                 _sources.sources.isEmpty

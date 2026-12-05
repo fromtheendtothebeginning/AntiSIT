@@ -54,7 +54,7 @@ class _AiSettingsTileState extends State<_AiSettingsTile> {
       leading: const Icon(Icons.auto_awesome_outlined),
       title: Text(ait('page.title')),
       subtitle: Text(
-        vision.available
+        (AppState.siteDemo ? vision.config.enabled : vision.available)
             ? ait('plugin.summaryOn', [vision.config.summary])
             : ait('plugin.summaryOff'),
         style: const TextStyle(fontSize: 12),

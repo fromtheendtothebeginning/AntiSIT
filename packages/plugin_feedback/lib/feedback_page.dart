@@ -14,6 +14,24 @@ class FeedbackPage extends StatelessWidget {
 
   /// 打开链接；打不开（无浏览器 / 网络受限）时复制到剪贴板兜底。
   Future<void> _open(String url, BuildContext context) async {
+    if (AppState.siteDemo) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(fb('page.title')),
+          content: SelectableText(url),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(
+                MaterialLocalizations.of(dialogContext).closeButtonLabel,
+              ),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     try {
       await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
     } catch (_) {

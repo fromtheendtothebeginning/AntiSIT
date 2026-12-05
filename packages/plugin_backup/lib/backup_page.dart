@@ -33,7 +33,14 @@ class _BackupPageState extends State<BackupPage> {
     try {
       final json = await BackupService.buildJson();
       final name = BackupService.fileName();
-      if (Platform.isAndroid || Platform.isIOS) {
+      if (AppState.siteDemo) {
+        await XFile.fromData(
+          utf8.encode(json),
+          name: name,
+          mimeType: 'application/json',
+        ).saveTo(name);
+        if (mounted) setState(() => _note = bk('page.exportedNote', [name]));
+      } else if (Platform.isAndroid || Platform.isIOS) {
         // 移动端没有通用的「另存为」：写临时文件后交给系统分享面板。
         final dir = await getTemporaryDirectory();
         final file = File('${dir.path}/$name');
@@ -73,7 +80,11 @@ class _BackupPageState extends State<BackupPage> {
     try {
       picked = await openFile(
         acceptedTypeGroups: [
-          XTypeGroup(label: bk('page.typeGroup'), extensions: ['json']),
+          XTypeGroup(
+            label: bk('page.typeGroup'),
+            extensions: ['json'],
+            mimeTypes: ['application/json'],
+          ),
         ],
       );
     } catch (e) {

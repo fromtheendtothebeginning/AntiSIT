@@ -1,3 +1,4 @@
+import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 
 import '../host_text.dart';
@@ -9,7 +10,9 @@ Future<bool> confirmLogout(BuildContext context, {required bool direct}) async {
     builder: (ctx) => AlertDialog(
       title: Text(ht('profile.logoutTitle')),
       content: Text(
-        direct
+        AppState.siteDemo
+            ? ht('profile.siteDemoLogout')
+            : direct
             ? ht('profile.logoutBodyDirect')
             : ht('profile.logoutBodyServer'),
       ),

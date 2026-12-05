@@ -144,6 +144,7 @@ class AiVision {
   Future<List<String>> listModels({AiConfig? cfg}) async {
     await load();
     final c = cfg ?? _config;
+    if (AppState.siteDemo) return c.provider.models;
     if (c.effectiveApiKey.isEmpty) {
       throw ApiError(ait('error.noKey'));
     }
