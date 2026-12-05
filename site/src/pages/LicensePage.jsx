@@ -21,7 +21,7 @@ function renderZh(text) {
   return lines.map((line, i) => {
     const t = line.trim();
     if (!t) return null;
-    if (ZH_HEADER.test(t)) return <div key={i} className="lp-h" style={{ color: "var(--accent-2)" }}>{t}</div>;
+    if (ZH_HEADER.test(t)) return <div key={i} className="lp-h" style={{ color: "var(--gold)" }}>{t}</div>;
     if (ZH_SECTION.test(t) && t.length <= 22) return <div key={i} className="lp-h">{t}</div>;
     return <p key={i} className="lp-para">{t}</p>;
   });
@@ -52,29 +52,24 @@ export default function LicensePage() {
   }, [lang]);
 
   return (
-    <div className="main">
+    <main className="main" id="main" tabIndex={-1}>
       <header className="page-hero">
-        <div className="hero-tags" style={{ marginBottom: 14 }}>
-          <span className="badge gold"><Icon name="shield" size={13} /> {SITE.license.spdx}</span>
-          <span className="badge">可商用 · 可修改 · 可再分发</span>
-        </div>
+        <p className="page-kicker">{SITE.license.spdx} · 可商用 · 可修改 · 可再分发</p>
         <h1>开源协议</h1>
         <p className="lead">
-          {SITE.name} 用的是 GPL-3.0，也就是 GNU 通用公共许可协议第三版。
-          简单说：你可以免费用、随便改、拿去卖也行，但改完的版本也要同样开源。
+          {SITE.name} 用的是 GPL-3.0，也就是 GNU 通用公共许可协议第三版。简单说：可以免费用、随便改、拿去卖也行，但改完的版本也要同样开源。
         </p>
-        <p className="lead" style={{ marginTop: 10 }}>
-          下面是两个代码仓库的地址，以及协议的中文译本和英文原文。
-          中文只是帮你理解，<strong style={{ color: "var(--text-primary)" }}>真要较真，以英文原文为准</strong>。
+        <p className="lead lead-gap">
+          下面是两个代码仓库的地址，以及协议的中文译本和英文原文。中文只是帮你理解，真要较真，以英文原文为准。
         </p>
       </header>
 
       <section className="license-layout">
         <Reveal className="license-toolbar">
           <div className="license-meta">
-            <span className="badge muted">{SITE.license.cn}</span>
-            <span className="badge muted">SPDX: {SITE.license.spdx}</span>
-            <a className="badge" href={SITE.license.url} target="_blank" rel="noreferrer">
+            <span>{SITE.license.cn}</span>
+            <span>SPDX: {SITE.license.spdx}</span>
+            <a href={SITE.license.url} target="_blank" rel="noreferrer">
               官方原文 <Icon name="external" size={12} />
             </a>
           </div>
@@ -97,7 +92,7 @@ export default function LicensePage() {
               <a key={key} className="repo-card" href={repo.url} target="_blank" rel="noreferrer">
                 <div className="repo-card-main">
                   <div className="repo-icon"><Icon name={icon} size={19} /></div>
-                  <div style={{ minWidth: 0 }}>
+                  <div className="repo-text">
                     <div className="repo-name">AntiSIT on {repo.label}</div>
                     <div className="repo-desc">{repo.desc}</div>
                   </div>
@@ -113,13 +108,13 @@ export default function LicensePage() {
             {lang === "zh" && (
               <div className="lp-sub">
                 译者：阮坤良 &lt;peterrk@pku.edu.cn&gt;。这是非官方译本，只用来帮你理解，
-                法律效力以英文原文为准。来源 <a href={SITE.license.translations} target="_blank" rel="noreferrer" style={{ color: "var(--accent-1)" }}>gnu.org/licenses/translations</a>。
+                法律效力以英文原文为准。来源 <a href={SITE.license.translations} target="_blank" rel="noreferrer">gnu.org/licenses/translations</a>。
               </div>
             )}
             {lang === "en" && (
               <div className="lp-sub">
                 这份就是仓库 LICENSE 文件的原文，也是唯一有法律效力的版本 ·
-                出处 <a href={SITE.license.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent-1)" }}>www.gnu.org/licenses/gpl-3.0</a>。
+                出处 <a href={SITE.license.url} target="_blank" rel="noreferrer">www.gnu.org/licenses/gpl-3.0</a>。
               </div>
             )}
             {rendered}
@@ -129,7 +124,7 @@ export default function LicensePage() {
         <Reveal className="grid cols-2" delay={3}>
           <div className="panel">
             <h3>你可以</h3>
-            <ul className="shot-bullets" style={{ marginTop: 8 }}>
+            <ul className="shot-bullets">
               <li>拿去商用 —— 在公司里用、做成收费服务，都不用另外申请</li>
               <li>随便改 —— 想改哪改哪，不用跟作者打招呼</li>
               <li>发给别人 —— 原件或你改过的版本都能发，可以收钱，但拿到的人也要有同样的自由</li>
@@ -138,7 +133,7 @@ export default function LicensePage() {
           </div>
           <div className="panel">
             <h3>但要注意</h3>
-            <ul className="shot-bullets" style={{ marginTop: 8 }}>
+            <ul className="shot-bullets">
               <li>你发出去的修改版，也得用 GPL-3.0 开源，并把源码一起给出</li>
               <li>不能加额外限制 —— 不能把这份自由再收窄一层</li>
               <li>要保留原作者的版权声明和「没有担保」这句话</li>
@@ -147,13 +142,13 @@ export default function LicensePage() {
           </div>
         </Reveal>
 
-        <Reveal className="cta-band" delay={4}>
+        <Reveal className="cta" delay={4}>
           <div>
             <h3>下载 / 参与</h3>
             <p>Release 页有签好名的安装包。想改代码就提 PR，只动自己那个包最省事。</p>
           </div>
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-            <a className="btn" href={SITE.repos.gitee.releases} target="_blank" rel="noreferrer">
+          <div className="cta-actions">
+            <a className="btn primary" href={SITE.repos.gitee.releases} target="_blank" rel="noreferrer">
               <Icon name="download" size={16} /> 下载 APK
             </a>
             <a className="btn ghost" href={SITE.repos.github.url} target="_blank" rel="noreferrer">
@@ -162,6 +157,6 @@ export default function LicensePage() {
           </div>
         </Reveal>
       </section>
-    </div>
+    </main>
   );
 }

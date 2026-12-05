@@ -112,11 +112,17 @@ Widget profileGuestCard({required AppState st, required VoidCallback onTap}) {
     child: ListTile(
       leading: Icon(Icons.login_rounded, color: SemColors.accent),
       title: Text(
-        st.direct ? ht('profile.guestFillCreds') : ht('profile.guestLogin'),
+        AppState.siteDemo
+            ? ht('profile.siteDemoLogin')
+            : (st.direct
+                  ? ht('profile.guestFillCreds')
+                  : ht('profile.guestLogin')),
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
       subtitle: Text(
-        st.demo
+        AppState.siteDemo
+            ? ht('profile.siteDemoLoginHint')
+            : st.demo
             ? (st.direct
                   ? ht('profile.guestDemoDirect')
                   : ht('profile.guestDemoServer'))

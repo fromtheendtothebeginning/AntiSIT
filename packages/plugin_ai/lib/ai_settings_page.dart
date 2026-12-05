@@ -85,7 +85,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       if (mounted) setState(() => _fetching = false);
     }
     if (!mounted) return;
-    if (models.isEmpty) {
+    if (models.isEmpty && !AppState.siteDemo) {
       setState(() {
         _msg = fetchError ?? ait('model.noModels');
         _ok = false;
@@ -113,6 +113,13 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   }
 
   Future<void> _test() async {
+    if (AppState.siteDemo) {
+      setState(() {
+        _ok = _model.text.trim().isNotEmpty;
+        _msg = ait(_ok ? 'msg.siteDemoOk' : 'model.noModels');
+      });
+      return;
+    }
     _c.setApiKey(_key.text);
     setState(() {
       _busy = true;
@@ -329,6 +336,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                       const SizedBox(height: 14),
                       GlassField(
                         label: ait('form.apiKey'),
+                        enabled: !AppState.siteDemo,
                         controller: _key,
                         obscureText: true,
                         prefixIcon: const Icon(Icons.key_outlined),
@@ -343,7 +351,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                           hintText: 'https://your-host/v1',
                         ),
                       ],
-                      if (p.docs.isNotEmpty) ...[
+                      if (!AppState.siteDemo && p.docs.isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Row(
                           children: [
@@ -386,7 +394,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                         onTap: _busy || _fetching ? () {} : _pickModel,
                       ),
                       // 开发期临时 Key：只写本机安全存储，不进仓库；仅 debug 构建显示
-                      if (kDebugMode) ...[
+                      if (kDebugMode && !AppState.siteDemo) ...[
                         const SizedBox(height: 6),
                         Row(
                           children: [
@@ -486,7 +494,11 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                   ),
                 ),
                 // 从组件边上挪下来的说明，统一沉到页底
-                PageNotes(lines: [ait('help.localKey')]),
+                PageNotes(
+                  lines: [
+                    ait(AppState.siteDemo ? 'help.siteDemo' : 'help.localKey'),
+                  ],
+                ),
               ],
             ),
           ),

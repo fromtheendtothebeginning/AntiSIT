@@ -129,20 +129,23 @@ class ConnectServerSection extends StatelessWidget {
                       child: Text(coreT('connect.creds.save')),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton(
-                      // 保存后再跳登录页；页面在跳转前可能已被销毁。
-                      onPressed: () async {
-                        await onSave();
-                        if (!context.mounted) return;
-                        Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const LoginPage()),
-                        );
-                      },
-                      child: Text(coreT('connect.server.saveAndLogin')),
+                  if (!AppState.siteDemo) const SizedBox(width: 8),
+                  if (!AppState.siteDemo)
+                    Expanded(
+                      child: OutlinedButton(
+                        // 保存后再跳登录页；页面在跳转前可能已被销毁。
+                        onPressed: () async {
+                          await onSave();
+                          if (!context.mounted) return;
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const LoginPage(),
+                            ),
+                          );
+                        },
+                        child: Text(coreT('connect.server.saveAndLogin')),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ],

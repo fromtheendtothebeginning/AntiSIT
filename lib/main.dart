@@ -16,6 +16,7 @@ import 'plugins/bootstrap.dart';
 /// 抽成常量便于单测直接复用（测试自己搭 MaterialApp 时也要挂同一份）。
 const appLocale = Locale('zh');
 const appSupportedLocales = <Locale>[Locale('zh'), Locale('en')];
+const siteDemoFontFamily = 'AntiSIT Demo Sans';
 const appLocalizationsDelegates = <LocalizationsDelegate<dynamic>>[
   GlobalMaterialLocalizations.delegate,
   GlobalWidgetsLocalizations.delegate,
@@ -26,7 +27,11 @@ const appLocalizationsDelegates = <LocalizationsDelegate<dynamic>>[
 ///
 /// 框架自己也会做，但要求生命周期处于可交互状态，未就位时静默跳过；这里不设这个条件。
 bool onNavigationNotification(NavigationNotification notification) {
-  unawaited(SystemNavigator.setFrameworkHandlesBack(notification.canHandlePop));
+  if (!AppState.siteDemo) {
+    unawaited(
+      SystemNavigator.setFrameworkHandlesBack(notification.canHandlePop),
+    );
+  }
   return true;
 }
 
@@ -68,6 +73,7 @@ ThemeData buildAppTheme(GlassPalette c) {
       );
   return ThemeData(
     useMaterial3: true,
+    fontFamilyFallback: AppState.siteDemo ? const [siteDemoFontFamily] : null,
     colorScheme: scheme,
     scaffoldBackgroundColor: Colors.transparent, // 透出全局玻璃场景底
 
@@ -79,6 +85,9 @@ ThemeData buildAppTheme(GlassPalette c) {
       iconTheme: IconThemeData(color: c.textPrimary),
       // 悬浮顶栏标题：比正文重一档，压在渐变模糊上也稳
       titleTextStyle: TextStyle(
+        fontFamilyFallback: AppState.siteDemo
+            ? const [siteDemoFontFamily]
+            : null,
         fontSize: 17,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.2,
@@ -189,7 +198,9 @@ ThemeData buildAppTheme(GlassPalette c) {
 
 /// App 根组件：跟随主题插件与外观设置重建全站配色与场景底。
 class CampusApp extends StatefulWidget {
-  const CampusApp({super.key});
+  const CampusApp({super.key, this.home = const BootPage()});
+
+  final Widget home;
 
   @override
   State<CampusApp> createState() => _CampusAppState();
@@ -262,7 +273,7 @@ class _CampusAppState extends State<CampusApp> with WidgetsBindingObserver {
             ),
             child: child!,
           ),
-          home: const BootPage(),
+          home: widget.home,
         );
       },
     );

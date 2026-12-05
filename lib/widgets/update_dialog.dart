@@ -29,7 +29,11 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) {
             ),
             const SizedBox(height: 6),
             Text(
-              ht('update.installHint'),
+              ht(
+                AppState.siteDemo
+                    ? 'update.siteDemoHint'
+                    : 'update.installHint',
+              ),
               style: TextStyle(
                 fontSize: 11.5,
                 color: SemColors.textMuted,
@@ -49,17 +53,18 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) {
               ),
             ],
             ..._downloadArea(ctx, info),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: GestureDetector(
-                onTap: () => openExternalUrl(ctx, info.pageUrl),
-                child: Text(
-                  ht('update.viewRelease'),
-                  style: TextStyle(fontSize: 12, color: SemColors.accent),
+            if (!AppState.siteDemo) const SizedBox(height: 12),
+            if (!AppState.siteDemo)
+              Align(
+                alignment: Alignment.centerRight,
+                child: GestureDetector(
+                  onTap: () => openExternalUrl(ctx, info.pageUrl),
+                  child: Text(
+                    ht('update.viewRelease'),
+                    style: TextStyle(fontSize: 12, color: SemColors.accent),
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -73,7 +78,7 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) {
           },
           child: Text(ht('update.later')),
         ),
-        _mainAction(ctx, info),
+        if (!AppState.siteDemo) _mainAction(ctx, info),
       ],
     ),
   );

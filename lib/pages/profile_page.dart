@@ -118,6 +118,11 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _goLogin() {
+    if (AppState.siteDemo) {
+      AppState.I.setSiteDemoLogin(true);
+      _refreshAll();
+      return;
+    }
     // 登录页里可选直连 / 服务器两种方式，所以不再按当前模式分流到连接设置
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginPage()),
@@ -134,12 +139,16 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _logout() async {
     final direct = AppState.I.direct;
     if (!await confirmLogout(context, direct: direct)) return;
-    await ApiClient.I.disconnect();
-    // manual: 主动退出要连「记住密码并自动重登」一起关掉，否则下次 401 会拿旧密码登回去。
-    if (direct) {
-      await AppState.I.clearDirectSession(manual: true);
+    if (AppState.siteDemo) {
+      AppState.I.setSiteDemoLogin(false);
     } else {
-      await AppState.I.clearSession(keepCreds: false, manual: true);
+      await ApiClient.I.disconnect();
+      // manual: 主动退出也关掉自动重登。
+      if (direct) {
+        await AppState.I.clearDirectSession(manual: true);
+      } else {
+        await AppState.I.clearSession(keepCreds: false, manual: true);
+      }
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -204,13 +213,17 @@ class _ProfilePageState extends State<ProfilePage> {
                   context,
                   st: st,
                   loggedIn: loggedIn,
-                  onTap: loggedIn || st.demo ? null : _goLogin,
+                  onTap: loggedIn || (st.demo && !AppState.siteDemo)
+                      ? null
+                      : _goLogin,
                 ),
                 const SizedBox(height: 10),
                 if (!loggedIn)
                   profileGuestCard(
                     st: st,
-                    onTap: st.demo ? _exitDemoAndLogin : _goLogin,
+                    onTap: st.demo && !AppState.siteDemo
+                        ? _exitDemoAndLogin
+                        : _goLogin,
                   ),
                 if (!loggedIn) const SizedBox(height: 10),
                 if (loggedIn) ...[
@@ -246,8 +259,9 @@ class _ProfilePageState extends State<ProfilePage> {
                   onCheckUpdate: _checkUpdate,
                 ),
                 const SizedBox(height: 10),
-                if (loggedIn && !st.demo) profileLogoutCard(onLogout: _logout),
-                if (st.demo) profileDemoExitCard(),
+                if (loggedIn && (!st.demo || AppState.siteDemo))
+                  profileLogoutCard(onLogout: _logout),
+                if (st.demo && !AppState.siteDemo) profileDemoExitCard(),
                 const SizedBox(height: 14),
                 ...profileFooter(
                   st: st,
