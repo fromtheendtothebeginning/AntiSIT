@@ -30,7 +30,7 @@ export default function Code({ title, badge, children, text }) {
         <span className="code-title">{title || "shell"}</span>
         <span className="code-head-right">
           {badge && <span className="code-badge">{badge}</span>}
-          <button type="button" className="icon-btn code-copy" onClick={copy} aria-label="复制代码" title={copied ? "已复制" : "复制"}>
+          <button type="button" className="icon-btn code-copy" onClick={copy} aria-label="复制代码" title={copied ? "已复制" : "复制代码"}>
             <Icon name={copied ? "check" : "copy"} size={14} />
           </button>
         </span>

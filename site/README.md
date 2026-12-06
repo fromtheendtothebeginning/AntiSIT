@@ -1,6 +1,6 @@
 # antiSIT 官网前端
 
-AntiSIT（应小站）官方网站前端 —— 纯静态 React + Vite：
+AntiSIT（校源通）官方网站前端 —— 纯静态 React + Vite：
 
 | 页面 | 路由 | 内容 |
 |---|---|---|

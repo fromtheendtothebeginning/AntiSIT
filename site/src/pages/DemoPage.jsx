@@ -20,15 +20,15 @@ export default function DemoPage({ onNavigate, theme }) {
       <section className="hero demo-hero" data-tilt-zone>
         <div className="hero-copy">
           <h1>AntiSIT 网页演示</h1>
-          <p className="hero-lead">点击手机体验 App。演示使用本地示例数据。</p>
+          <p className="hero-lead">用示例数据体验课程表、校园码和工具页。扫码、系统通知、桌面小组件、拓展压缩包导入和真实 AI 调用需使用客户端。</p>
           <div className="hero-actions">
             <button className="btn ghost" type="button" onClick={() => onNavigate("home")}>
-              返回主页
+              返回首页
             </button>
           </div>
         </div>
         <div className="hero-visual">
-          <div className="demo-shortcuts" role="group" aria-label="演示快捷入口">
+          <div className="demo-shortcuts" role="group" aria-label="演示页面快捷切换">
             {SHORTCUTS.map(({ page, label, icon, pos }) => (
               <button
                 key={page}

@@ -14,11 +14,11 @@ const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
 const DemoPage = lazy(() => import("./pages/DemoPage.jsx"));
 
 const TITLES = {
-  home: "AntiSIT · 应小站 —— 校园里要查的，打开就有",
-  demo: "网页演示 | AntiSIT",
-  about: "关于 AntiSIT · 应小站",
-  docs: "开发文档 · 写一个拓展 | AntiSIT",
-  license: "开源协议 · GPL-3.0 | AntiSIT"
+  home: "AntiSIT · 校源通 — 校园日常服务客户端",
+  demo: "网页演示 | AntiSIT · 校源通",
+  about: "项目介绍 | AntiSIT · 校源通",
+  docs: "开发文档 · 编写拓展 | AntiSIT · 校源通",
+  license: "开源协议 · GPL-3.0 | AntiSIT · 校源通"
 };
 
 export default function App() {
@@ -113,7 +113,7 @@ export default function App() {
     <>
       <Aurora />
       <button type="button" className="skip-link" onClick={() => document.getElementById("main")?.focus()}>
-        跳到主要内容
+        跳至正文内容
       </button>
       <div className="shell">
         <TopBar
@@ -133,7 +133,7 @@ export default function App() {
           ) : route.page === "license" ? (
             <LicensePage onNavigate={navigate} />
           ) : route.page === "demo" ? (
-            <Suspense fallback={<main className="main" id="main" tabIndex={-1}><p role="status">正在载入演示…</p></main>}>
+            <Suspense fallback={<main className="main" id="main" tabIndex={-1}><p role="status">正在加载网页演示…</p></main>}>
               <DemoPage onNavigate={navigate} theme={theme} />
             </Suspense>
           ) : (

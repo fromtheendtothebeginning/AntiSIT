@@ -84,8 +84,8 @@ export default function TopBar({ page, theme, onToggleTheme, onNavigate, drawerO
             type="button"
             className="icon-btn"
             onClick={onToggleTheme}
-            aria-label={theme === "dark" ? "切换到浅色" : "切换到深色"}
-            title={theme === "dark" ? "晨光（浅色）" : "夜航（深色）"}
+            aria-label={theme === "dark" ? "切换为浅色主题" : "切换为深色主题"}
+            title={theme === "dark" ? "切换浅色主题" : "切换深色主题"}
           >
             <span key={theme} className="ico-swap">
               <Icon name={theme === "dark" ? "sun" : "moon"} size={17} />
@@ -100,7 +100,7 @@ export default function TopBar({ page, theme, onToggleTheme, onNavigate, drawerO
             onClick={() => setDrawerOpen(!drawerOpen)}
             aria-expanded={drawerOpen}
             aria-controls="nav-drawer"
-            aria-label={drawerOpen ? "关闭菜单" : "打开菜单"}
+            aria-label={drawerOpen ? "关闭导航菜单" : "打开导航菜单"}
           >
             <Icon name={drawerOpen ? "close" : "menu"} size={18} />
           </button>

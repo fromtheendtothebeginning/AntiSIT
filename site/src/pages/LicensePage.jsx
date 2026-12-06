@@ -54,13 +54,13 @@ export default function LicensePage() {
   return (
     <main className="main" id="main" tabIndex={-1}>
       <header className="page-hero">
-        <p className="page-kicker">{SITE.license.spdx} · 可商用 · 可修改 · 可再分发</p>
+        <p className="page-kicker">{SITE.license.spdx} · 允许商用 · 允许修改 · 允许再分发</p>
         <h1>开源协议</h1>
         <p className="lead">
-          {SITE.name} 用的是 GPL-3.0，也就是 GNU 通用公共许可协议第三版。简单说：可以免费用、随便改、拿去卖也行，但改完的版本也要同样开源。
+          {SITE.name} 采用 GNU 通用公共许可证第 3 版（GPL-3.0）。你可以自由使用、修改和分发软件。分发修改版时，须遵循同一许可证并按其要求提供对应源码。
         </p>
         <p className="lead lead-gap">
-          下面是两个代码仓库的地址，以及协议的中文译本和英文原文。中文只是帮你理解，真要较真，以英文原文为准。
+          下方提供双代码仓库入口，以及协议的中文参考译本与英文原文。中文译本仅供阅读参考，具有法律效力的文本以英文原文为准。
         </p>
       </header>
 
@@ -97,7 +97,7 @@ export default function LicensePage() {
                     <div className="repo-desc">{repo.desc}</div>
                   </div>
                 </div>
-                <span className="repo-go">去看看 <Icon name="external" size={12} /></span>
+                <span className="repo-go">前往仓库 <Icon name="external" size={12} /></span>
               </a>
             ))}
           </div>
@@ -107,14 +107,14 @@ export default function LicensePage() {
           <div className={"license-paper" + (lang === "en" ? " is-mono" : "")}>
             {lang === "zh" && (
               <div className="lp-sub">
-                译者：阮坤良 &lt;peterrk@pku.edu.cn&gt;。这是非官方译本，只用来帮你理解，
-                法律效力以英文原文为准。来源 <a href={SITE.license.translations} target="_blank" rel="noreferrer">gnu.org/licenses/translations</a>。
+                译者：阮坤良 &lt;peterrk@pku.edu.cn&gt;。本译本为非官方中文参考，仅用于辅助理解，
+                法律效力以英文原文为准。来源：<a href={SITE.license.translations} target="_blank" rel="noreferrer">gnu.org/licenses/translations</a>。
               </div>
             )}
             {lang === "en" && (
               <div className="lp-sub">
-                这份就是仓库 LICENSE 文件的原文，也是唯一有法律效力的版本 ·
-                出处 <a href={SITE.license.url} target="_blank" rel="noreferrer">www.gnu.org/licenses/gpl-3.0</a>。
+                以下为仓库 LICENSE 文件中的协议原文，亦是唯一具有法律效力的版本。
+                官方出处：<a href={SITE.license.url} target="_blank" rel="noreferrer">www.gnu.org/licenses/gpl-3.0</a>。
               </div>
             )}
             {rendered}
@@ -125,34 +125,34 @@ export default function LicensePage() {
           <div className="panel">
             <h3>你可以</h3>
             <ul className="shot-bullets">
-              <li>拿去商用 —— 在公司里用、做成收费服务，都不用另外申请</li>
-              <li>随便改 —— 想改哪改哪，不用跟作者打招呼</li>
-              <li>发给别人 —— 原件或你改过的版本都能发，可以收钱，但拿到的人也要有同样的自由</li>
-              <li>自己用 —— 在自己设备上跑、私下改，不受这些条款限制</li>
+              <li>自由使用与商用：个人使用、团队内部部署或商业用途均无需额外授权</li>
+              <li>自由学习与修改：可任意查阅源码、定制功能或进行二次开发</li>
+              <li>自由再分发：可分发原版或修改后的版本，但接收方必须享有同等自由</li>
+              <li>个人私下修改：仅在个人设备运行且不对外分发时，不受公开源码条款约束</li>
             </ul>
           </div>
           <div className="panel">
-            <h3>但要注意</h3>
+            <h3>需遵守的义务</h3>
             <ul className="shot-bullets">
-              <li>你发出去的修改版，也得用 GPL-3.0 开源，并把源码一起给出</li>
-              <li>不能加额外限制 —— 不能把这份自由再收窄一层</li>
-              <li>要保留原作者的版权声明和「没有担保」这句话</li>
-              <li>专利：贡献者把专利许可给了你，你也不能拿专利反过来卡别人</li>
+              <li>保持相同协议开源：对外分发修改版或衍生作品时，须同样以 GPL-3.0 授权并提供完整源码</li>
+              <li>不得附加限制：不能通过额外条款或技术手段削弱协议赋予用户的权利</li>
+              <li>保留版权与免责声明：须保留原作者版权声明、修改说明及「不提供任何担保」条款</li>
+              <li>专利许可的范围与分发义务见 GPL-3.0 第 11 条</li>
             </ul>
           </div>
         </Reveal>
 
         <Reveal className="cta" delay={4}>
           <div>
-            <h3>下载 / 参与</h3>
-            <p>Release 页有签好名的安装包。想改代码就提 PR，只动自己那个包最省事。</p>
+            <h3>获取安装包或参与贡献</h3>
+            <p>Releases 页面提供已签名的 Android 安装包。欢迎提交 Issue 或 Pull Request，在对应插件包内即可独立开发。</p>
           </div>
           <div className="cta-actions">
             <a className="btn primary" href={SITE.repos.gitee.releases} target="_blank" rel="noreferrer">
               <Icon name="download" size={16} /> 下载 APK
             </a>
             <a className="btn ghost" href={SITE.repos.github.url} target="_blank" rel="noreferrer">
-              <Icon name="github" size={16} /> 去 GitHub
+              <Icon name="github" size={16} /> 访问 GitHub
             </a>
           </div>
         </Reveal>

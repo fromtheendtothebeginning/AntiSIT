@@ -55,14 +55,14 @@ export const FOLDERS = [
 ];
 
 export const GROUPS = {
-  core: { label: "核心", hint: "宿主自带，不可停用", side: "left" },
-  contract: { label: "契约层", hint: "插件都依赖它，它不依赖插件", side: "left" },
-  theme: { label: "主题插件", hint: "换配色，不换功能", side: "left" },
-  ai: { label: "AI 提供商", hint: "一家一个包", side: "left" },
-  nav: { label: "底栏页", hint: "App 底部那几页", side: "right" },
-  data: { label: "取数与工具卡", hint: "成绩、二课、电费这些", side: "right" },
-  notify: { label: "提醒与桌面", hint: "课前提醒、桌面卡片", side: "right" },
-  ability: { label: "能力", hint: "扫码、联网、AI 这些底层能力", side: "right" }
+  core: { label: "核心", hint: "宿主内置模块，不可停用", side: "left" },
+  contract: { label: "契约层", hint: "公共接口层，插件单向依赖", side: "left" },
+  theme: { label: "主题插件", hint: "切换视觉主题，不影响功能", side: "left" },
+  ai: { label: "AI 提供商", hint: "各厂商独立分包，按需启停", side: "left" },
+  nav: { label: "底栏页", hint: "底部导航栏主要页面", side: "right" },
+  data: { label: "取数与工具卡", hint: "成绩、二课、电费等校园服务", side: "right" },
+  notify: { label: "提醒与通知", hint: "上课提醒与流体云通知", side: "right" },
+  ability: { label: "底层能力", hint: "扫码、WebView、AI 等基础能力", side: "right" }
 };
 
 export const KIND_LABEL = { feature: "功能", theme: "主题", provider: "AI 提供商" };

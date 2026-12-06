@@ -44,13 +44,13 @@ export default function DocsPage({ sub }) {
   return (
     <main className="main" id="main" tabIndex={-1}>
       <header className="page-hero">
-        <p className="page-kicker">拓展开发教程</p>
-        <h1>写一个拓展</h1>
+        <p className="page-kicker">拓展开发指南</p>
+        <h1>编写一个拓展</h1>
         <p className="lead">
-          想给 App 加个自己的小功能？不用改 App 本体，写个拓展就行。一个拓展只有两个文件：一份说明（<span className="mono">ext.json</span>）和一份代码（<span className="mono">main.js</span>）。装进去就能用，改内容也不用重新发版。
+          想为 AntiSIT 补充自己的校园小工具，不必修改客户端本体。一个 Cordis 拓展只需清单文件（<span className="mono">ext.json</span>）与入口脚本（<span className="mono">main.js</span>），导入即可运行，更新也无需重新发版。
         </p>
         <p className="lead lead-gap">
-          下面按「先跑起来 → 画界面 → 用能力 → 发出去」的顺序讲。完整版在仓库的{" "}
+          文档按「快速上手 → 界面组件 → 宿主能力 → 打包发布」的顺序组织。完整接口说明与最新变更请查阅仓库中的{" "}
           <a className="mono" href={SITE.repos.github.url + "/blob/main/docs/extensions.md"} target="_blank" rel="noreferrer">docs/extensions.md</a>。
         </p>
       </header>

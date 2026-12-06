@@ -66,7 +66,7 @@ export default function Phone({ shortcut, theme }) {
             key={attempt}
             className={ready ? "phone-demo" : "phone-demo loading"}
             src={appUrl}
-            title="AntiSIT 交互演示"
+            title="AntiSIT 客户端网页演示"
             sandbox="allow-scripts allow-same-origin allow-downloads"
             aria-hidden={!ready}
             tabIndex={ready ? undefined : -1}
@@ -74,7 +74,7 @@ export default function Phone({ shortcut, theme }) {
           />
           {!ready && (
             <div className="phone-status">
-              <p role="status">{failed ? "演示加载超时" : "正在载入应用演示…"}</p>
+              <p role="status">{failed ? "网页演示加载超时，请重试" : "正在加载客户端演示…"}</p>
               {failed && (
                 <button type="button" className="btn ghost small" onClick={() => {
                   setFailed(false);

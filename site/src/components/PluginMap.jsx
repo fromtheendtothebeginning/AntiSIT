@@ -355,9 +355,9 @@ export default function PluginMap() {
         </div>
 
         {!narrow && <div className="pmap-tools">
-          <button type="button" className="icon-btn" aria-label="放大" onClick={() => zoom(1.25)}><Icon name="plus" size={16} /></button>
-          <button type="button" className="icon-btn" aria-label="缩小" onClick={() => zoom(0.8)}><Icon name="chevron" size={16} className="pmap-zoom-out" /></button>
-          <button type="button" className="icon-btn" aria-label="适应窗口" onClick={fit}><Icon name="grid" size={15} /></button>
+          <button type="button" className="icon-btn" aria-label="放大视图" onClick={() => zoom(1.25)}><Icon name="plus" size={16} /></button>
+          <button type="button" className="icon-btn" aria-label="缩小视图" onClick={() => zoom(0.8)}><Icon name="chevron" size={16} className="pmap-zoom-out" /></button>
+          <button type="button" className="icon-btn" aria-label="适应画布" onClick={fit}><Icon name="grid" size={15} /></button>
         </div>}
       </div>
 
@@ -407,11 +407,11 @@ export default function PluginMap() {
               </div>
               <div className="pmap-shot">
                 <Icon name="widget" size={22} />
-                <span>截图待补充</span>
+                <span>界面预览待补充</span>
               </div>
             </>
           ) : (
-            <p className="pmap-empty">点一个插件，看它依赖谁、被谁依赖。{!narrow && "拖动平移，按钮缩放。"}</p>
+            <p className="pmap-empty">点击插件，查看它依赖哪些模块，以及哪些模块依赖它。{!narrow && "拖动可平移，按钮可缩放。"}</p>
           )}
         </div>
       </aside>

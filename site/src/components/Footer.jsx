@@ -9,10 +9,10 @@ export default function Footer({ onNavigate }) {
           <div className="footer-brand">
             <img src="./img/sit-mark-512.png" alt="" width="26" height="26" />
             <span>
-              {SITE.name} · {SITE.cnName} —— 学生自己做的校园服务客户端，源码以 {SITE.license.spdx} 开源
+              {SITE.name} · {SITE.cnName} — 学生自制的非官方校园服务客户端，以 {SITE.license.spdx} 协议开源
             </span>
           </div>
-          <p className="footer-note">非官方项目，跟学校系统只做数据对接。这个页面不收集任何信息。</p>
+          <p className="footer-note">本项目与学校官方无关，仅与校内系统进行数据对接；本官网为纯静态页面，不收集任何个人信息。</p>
         </div>
         <div className="footer-nav">
           <div className="footer-links">
