@@ -228,8 +228,8 @@ Widget _groupCapsule(num actual, double? targetVal) {
       : (reached ? SemColors.success : SemColors.danger);
   return Capsule(
     targetVal != null
-        ? '${formatCredit(actual)} / ${formatCredit(targetVal)}'
-        : formatCredit(actual),
+        ? '${formatScore(actual)} / ${formatScore(targetVal)}'
+        : formatScore(actual),
     color: color,
     soft: targetVal == null
         ? SemColors.accentSoft
@@ -300,8 +300,8 @@ class _ScoreGroupTileState extends State<ScoreGroupTile> {
                   if (actual != null) ...[
                     Capsule(
                       targetVal != null
-                          ? '${formatCredit(actual)} / ${formatCredit(targetVal)}'
-                          : formatCredit(actual),
+                          ? '${formatScore(actual)} / ${formatScore(targetVal)}'
+                          : formatScore(actual),
                       color: color,
                       soft: targetVal == null
                           ? SemColors.accentSoft
@@ -374,7 +374,7 @@ class _ScoreGroupTileState extends State<ScoreGroupTile> {
         ? (reached ? SemColors.success : SemColors.danger)
         : SemColors.textPrimary;
     final valueText = value != null
-        ? formatCredit(value)
+        ? formatScore(value)
         : ((raw == null || raw.toString().isEmpty) ? '—' : '$raw');
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
@@ -392,7 +392,7 @@ class _ScoreGroupTileState extends State<ScoreGroupTile> {
             ),
           ),
           Text(
-            hasTarget ? '$valueText / ${formatCredit(subTarget)}' : valueText,
+            hasTarget ? '$valueText / ${formatScore(subTarget)}' : valueText,
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,

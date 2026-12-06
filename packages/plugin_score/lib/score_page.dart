@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -48,6 +50,9 @@ class _ScorePageState extends State<ScorePage> {
   bool _creditsLoaded = false;
   bool _creditsFetching = false;
 
+  /// 缓存恢复的 Future：切页时先等它读完，避免和自动刷新判断抢跑。
+  late final Future<void> _creditsRestore;
+
   // 加分明细的筛选：搜索（支持拼音）+ 大类 / 类别标签（类别选项随大类级联收窄）。
   String _creditsQuery = '';
   String _creditDl = '';
@@ -60,7 +65,7 @@ class _ScorePageState extends State<ScorePage> {
   void initState() {
     super.initState();
     _restore();
-    _restoreCredits();
+    _creditsRestore = _restoreCredits();
   }
 
   @override
@@ -108,7 +113,16 @@ class _ScorePageState extends State<ScorePage> {
   void _setTab(int i) {
     if (i == _tab) return;
     setState(() => _tab = i);
-    if (i == 1 && !_creditsLoaded) _loadCredits();
+    if (i == 1 && !_creditsLoaded) unawaited(_ensureCredits());
+  }
+
+  /// 切到「加分明细」时决定是否拉新：
+  /// 自动刷新关且已有缓存 → 只展示缓存；缓存为空 → 拉一次，避免空白页。
+  Future<void> _ensureCredits() async {
+    await _creditsRestore;
+    if (!mounted || _creditsLoaded || _creditsFetching) return;
+    if (!AppState.I.autoRefreshTools && _credits.isNotEmpty) return;
+    await _loadCredits();
   }
 
   /// 「加分明细」先读本机缓存立即展示。

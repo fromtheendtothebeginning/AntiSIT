@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
+import 'credit_math.dart';
 import 'score_page.dart';
 import 'score_target_settings_page.dart';
 import 'score_text.dart';
@@ -56,7 +57,7 @@ class ScorePlugin extends FeaturePlugin {
   static String _subtitle() {
     final s = ToolCache.score;
     if (s == null) return sc('tool.subtitleFallback');
-    return sc('tool.subtitleScore', [s.credit, s.total]);
+    return sc('tool.subtitleScore', [formatCredit(s.credit), s.total]);
   }
 
   /// 预取分数：同时写 AppState（「我的 → 学籍信息」也读这份）与工具页缓存（二级页先显示缓存）。

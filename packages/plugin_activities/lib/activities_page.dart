@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -51,6 +53,9 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
   bool _signedLoaded = false; // 本次进入是否已经拉过（懒加载，切到该页才拉）
   bool _signedFetching = false;
 
+  /// 缓存恢复的 Future：切页时先等它读完，避免和自动刷新判断抢跑。
+  late final Future<void> _signedRestore;
+
   static const _cacheKey = 'activities';
   static const _signedCacheKey = 'activities.signed';
 
@@ -58,7 +63,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
   void initState() {
     super.initState();
     _restore();
-    _restoreSigned();
+    _signedRestore = _restoreSigned();
   }
 
   @override
@@ -108,7 +113,16 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
   void _setTab(int i) {
     if (i == _tab) return;
     setState(() => _tab = i);
-    if (i == 1 && !_signedLoaded) _loadSigned();
+    if (i == 1 && !_signedLoaded) unawaited(_ensureSigned());
+  }
+
+  /// 切到「我的报名」时决定是否拉新：
+  /// 自动刷新关且已有缓存 → 只展示缓存；缓存为空 → 拉一次，避免空白页。
+  Future<void> _ensureSigned() async {
+    await _signedRestore;
+    if (!mounted || _signedLoaded || _signedFetching) return;
+    if (!AppState.I.autoRefreshTools && _signed.isNotEmpty) return;
+    await _loadSigned();
   }
 
   /// 「我的报名」先读本机缓存。

@@ -14,12 +14,21 @@ void main() {
     expect(sumCreditThousandths(List.filled(95, '0.1')), 9500);
   });
 
-  test('学分显示抹掉二进制浮点尾巴', () {
+  test('分数显示抹掉二进制浮点尾巴', () {
+    expect(formatScore(5.930000000000002), '5.93');
+    expect(formatScore(0.7000000000000001), '0.7');
+    expect(formatScore(1.0000000000000002), '1');
+    expect(formatScore(12), '12');
+    expect(formatScore(0.5), '0.5');
+    expect(formatScore(0), '0');
+  });
+
+  test('学分显示固定两位小数', () {
+    expect(formatCredit(0.2), '0.20');
     expect(formatCredit(5.930000000000002), '5.93');
-    expect(formatCredit(0.7000000000000001), '0.7');
-    expect(formatCredit(1.0000000000000002), '1');
-    expect(formatCredit(12), '12');
-    expect(formatCredit(0.5), '0.5');
-    expect(formatCredit(0), '0');
+    expect(formatCredit(1), '1.00');
+    expect(formatCredit(12), '12.00');
+    expect(formatCredit(0.5), '0.50');
+    expect(formatCredit(0), '0.00');
   });
 }

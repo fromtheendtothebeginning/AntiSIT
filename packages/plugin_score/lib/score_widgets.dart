@@ -53,7 +53,7 @@ class _ScoreCountUpTextState extends State<ScoreCountUpText>
       builder: (context, _) {
         final t = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic).value;
         final val = v * (1 - math.pow(1 - t, 3));
-        return Text(val.toStringAsFixed(1), style: widget.style);
+        return Text(val.toStringAsFixed(2), style: widget.style);
       },
     );
   }
