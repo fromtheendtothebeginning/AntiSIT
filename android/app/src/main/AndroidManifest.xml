@@ -80,7 +80,7 @@
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
-        android:enableOnBackInvokedCallback="true">
+        android:enableOnBackInvokedCallback="${enableOnBackInvokedCallback}">
         <activity
             android:name=".MainActivity"
             android:exported="true"

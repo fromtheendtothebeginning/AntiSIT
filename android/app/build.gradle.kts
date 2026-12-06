@@ -61,6 +61,9 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // 兼容构建：-PbackOptOut=true 时关闭系统预测式返回，走 legacy onBackPressed。
+        val backOptOut = (project.findProperty("backOptOut") as String?)?.toBoolean() == true
+        manifestPlaceholders["enableOnBackInvokedCallback"] = if (backOptOut) "false" else "true"
     }
 
     buildTypes {
