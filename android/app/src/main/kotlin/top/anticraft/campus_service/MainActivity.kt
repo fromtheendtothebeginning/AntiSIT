@@ -10,10 +10,17 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
+import android.window.BackEvent
+import android.window.OnBackAnimationCallback
+import android.window.OnBackInvokedDispatcher
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 import java.io.File
 import java.security.MessageDigest
 
@@ -40,8 +47,13 @@ class MainActivity : FlutterActivity() {
     /** 语音输入：麦克风运行时权限的回调要从这里转给桥。 */
     private var voiceBridge: VoiceInputBridge? = null
 
+    /** Android 17 / ColorOS 17 的返回桥：把系统手势事件转发给 Flutter。 */
+    private var flutterEngineRef: FlutterEngine? = null
+    private var android17BackCallback: OnBackAnimationCallback? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngineRef = flutterEngine
         // 流体云 / 原子通知 / 焦点通知：课程常驻通知与闹钟排期（无厂商 SDK，走系统通知）
         FluidCloudBridge(this).register(flutterEngine.dartExecutor.binaryMessenger)
         // 桌面卡片：同步今日课程 / 校园卡余额，点卡片回到对应页面
@@ -116,6 +128,23 @@ class MainActivity : FlutterActivity() {
         handleInstallStatus(intent)
         // 长按图标快捷方式 / 桌面卡片点进来：记下入口动作，Flutter 起来后切页
         HomeWidget.routeOf(intent)?.let { HomeWidget.setLaunch(this, it) }
+        if (Build.VERSION.SDK_INT >= 37) installAndroid17BackBridge()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        // 配置变更 / 回前台后重新挂一次，保证同优先级下最后注册的是我们。
+        if (Build.VERSION.SDK_INT >= 37) installAndroid17BackBridge()
+    }
+
+    /**
+     * Android 17 / ColorOS 17：引擎注册的 OnBackAnimationCallback 在部分 ROM 上收不到
+     * 侧滑手势（三键返回却正常）。这里由 Activity 自己注册并转发到 Flutter 的
+     * flutter/backgesture 通道，复用 Dart 侧现有的跟手动画与 pop 逻辑。
+     */
+    override fun setFrameworkHandlesBack(frameworkHandlesBack: Boolean) {
+        if (Build.VERSION.SDK_INT >= 37) return
+        super.setFrameworkHandlesBack(frameworkHandlesBack)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -144,8 +173,90 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 37) uninstallAndroid17BackBridge()
         voiceBridge = null
         super.onDestroy()
+    }
+
+    @RequiresApi(34)
+    private fun installAndroid17BackBridge() {
+        if (Build.VERSION.SDK_INT < 37) return
+        val engine = flutterEngineRef ?: return
+        val callback = android17BackCallback ?: run {
+            val created = object : OnBackAnimationCallback {
+                override fun onBackStarted(backEvent: BackEvent) {
+                    sendBackGesture(engine, "startBackGesture", backEvent)
+                }
+
+                override fun onBackProgressed(backEvent: BackEvent) {
+                    sendBackGesture(engine, "updateBackGestureProgress", backEvent)
+                }
+
+                override fun onBackCancelled() {
+                    sendBackGesture(engine, "cancelBackGesture", null)
+                }
+
+                override fun onBackInvoked() {
+                    sendBackGesture(engine, "commitBackGesture", null)
+                }
+            }
+            android17BackCallback = created
+            created
+        }
+        // 同优先级下最后注册的回调生效；先注销自己再注册，避免被引擎的注册压住。
+        try {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
+        } catch (_: Exception) {
+        }
+        try {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                callback,
+            )
+        } catch (e: Exception) {
+            Log.w("AntiSIT", "register Android 17 back bridge failed", e)
+        }
+    }
+
+    @RequiresApi(34)
+    private fun uninstallAndroid17BackBridge() {
+        if (Build.VERSION.SDK_INT < 37) return
+        val callback = android17BackCallback ?: return
+        try {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(callback)
+        } catch (_: Exception) {
+        }
+        android17BackCallback = null
+    }
+
+    /** 把系统 BackEvent 转成与引擎一致的 flutter/backgesture 消息。 */
+    @RequiresApi(34)
+    private fun sendBackGesture(engine: FlutterEngine, method: String, event: BackEvent?) {
+        val arguments: Any? = if (event == null) {
+            null
+        } else {
+            val touchX = event.touchX
+            val touchY = event.touchY
+            val offset = if (touchX.isNaN() || touchY.isNaN()) {
+                null
+            } else {
+                listOf(touchX.toDouble(), touchY.toDouble())
+            }
+            mapOf(
+                "touchOffset" to offset,
+                "progress" to event.progress.coerceIn(0f, 1f).toDouble(),
+                // EDGE_NONE（2）也按左边缘处理，避免 Dart 侧 SwipeEdge 越界。
+                "swipeEdge" to if (event.swipeEdge == BackEvent.EDGE_RIGHT) 1 else 0,
+            )
+        }
+        try {
+            val message = StandardMethodCodec.INSTANCE.encodeMethodCall(
+                MethodCall(method, arguments)
+            )
+            engine.dartExecutor.binaryMessenger.send("flutter/backgesture", message, null)
+        } catch (e: Exception) {
+            Log.w("AntiSIT", "send back gesture failed: $method", e)
+        }
     }
 
     private fun packageUri(): Uri = Uri.fromParts("package", packageName, null)

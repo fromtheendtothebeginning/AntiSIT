@@ -24,7 +24,6 @@ void main() {
       ),
     );
 
-    // 启动早期 lifecycle 不是 resumed：先下发会被跳过，等 resumed 后补。
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
 
     await tester.pumpWidget(
@@ -68,7 +67,7 @@ void main() {
     );
   });
 
-  testWidgets('回前台可强制重新注册返回回调（先 false 再当前状态）', (tester) async {
+  testWidgets('回前台只补发当前状态，不再先 unregister', (tester) async {
     final backCalls = <Object?>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -111,10 +110,8 @@ void main() {
 
     final before = backCalls.length;
     await reapplyFrameworkHandlesBack();
-    expect(
-      backCalls.sublist(before),
-      [false, true],
-      reason: '先 unregister 再 register，才能把部分 ROM 丢掉的回调重新挂上',
-    );
+    expect(backCalls.sublist(before), [
+      true,
+    ], reason: 'ColorOS 17 注销后可能无法重新注册，回前台只补发当前状态');
   });
 }

@@ -343,6 +343,13 @@ class _PredictiveOrFadeThroughState extends State<_PredictiveOrFadeThrough>
   NavigatorState? _gestureNavigator;
   Timer? _watchdog;
 
+  /// 最后一次收到的系统进度：看门狗判断用户是不是已经划过大半屏。
+  double _lastProgress = 0;
+
+  /// 系统刚发过 cancel、可能还会补一个 commit 的窗口期。
+  bool _cancelledGesture = false;
+  Timer? _cancelCommitTimer;
+
   @override
   void initState() {
     super.initState();
@@ -356,6 +363,7 @@ class _PredictiveOrFadeThroughState extends State<_PredictiveOrFadeThrough>
     widget.animation.removeStatusListener(_onAnimationStatus);
     WidgetsBinding.instance.removeObserver(this);
     _watchdog?.cancel();
+    _cancelCommitTimer?.cancel();
     // 手势没结束路由就被程序化销毁：补一次计数释放，避免整屏点不动。
     if (wasActive && !_released) {
       _released = true;
@@ -436,14 +444,46 @@ class _PredictiveOrFadeThroughState extends State<_PredictiveOrFadeThrough>
   }
 
   /// 手势开始后 3 秒没有任何 update：按取消处理，避免系统漏发收尾事件卡死。
+  /// 但用户已经划过大半屏时，漏掉的更可能是 commit，直接按提交退出。
   void _onStaleGesture() {
     _watchdog = null;
     if (!_ownsGesture) return;
+    if (_lastProgress >= 0.8) {
+      _aborted = false;
+      _ownsGesture = false;
+      _beginSettle(commit: true);
+      final nav = _gestureNavigator ?? widget.route.navigator;
+      if (nav == null || !widget.route.isCurrent) {
+        _releaseCommit();
+        return;
+      }
+      nav.pop();
+      if (!widget.animation.isAnimating ||
+          widget.animation.status == AnimationStatus.dismissed) {
+        _releaseCommit();
+      }
+      return;
+    }
     _aborted = true;
     _ownsGesture = false;
     _beginSettle(commit: false);
     widget.route.handleCancelBackGesture();
     if (!widget.animation.isAnimating) _finishSettling();
+  }
+
+  void _markCancelledGesture() {
+    _cancelledGesture = true;
+    _cancelCommitTimer?.cancel();
+    _cancelCommitTimer = Timer(const Duration(seconds: 1), () {
+      _cancelCommitTimer = null;
+      _cancelledGesture = false;
+    });
+  }
+
+  void _clearCancelledGesture() {
+    _cancelCommitTimer?.cancel();
+    _cancelCommitTimer = null;
+    _cancelledGesture = false;
   }
 
   void _armWatchdog() {
@@ -472,6 +512,8 @@ class _PredictiveOrFadeThroughState extends State<_PredictiveOrFadeThrough>
     _ownsGesture = true;
     _aborted = false;
     _released = false;
+    _lastProgress = backEvent.progress;
+    _clearCancelledGesture();
     _gestureNavigator = widget.route.navigator;
     predictiveBackGesturing = true;
     widget.route.handleStartBackGesture(
@@ -484,6 +526,7 @@ class _PredictiveOrFadeThroughState extends State<_PredictiveOrFadeThrough>
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
     if (!_ownsGesture) return;
+    _lastProgress = backEvent.progress;
     _armWatchdog();
     widget.route.handleUpdateBackGestureProgress(
       progress: _routeProgress(backEvent.progress),
@@ -500,6 +543,7 @@ class _PredictiveOrFadeThroughState extends State<_PredictiveOrFadeThrough>
     // 重复 cancel / 没接管过的手势：直接忽略。
     if (!_ownsGesture) return;
     _ownsGesture = false;
+    _markCancelledGesture();
     _beginSettle(commit: false);
     // 取消：从当前位置正播回 1（框架内部 forward，不吃掉已有进度）。
     widget.route.handleCancelBackGesture();
@@ -513,6 +557,14 @@ class _PredictiveOrFadeThroughState extends State<_PredictiveOrFadeThrough>
     // 看门狗已经把这次手势取消；系统迟到地确认返回时，按普通返回补一次。
     if (_aborted) {
       _aborted = false;
+      _clearCancelledGesture();
+      final nav = widget.route.navigator;
+      if (widget.route.isCurrent && nav != null) unawaited(nav.maybePop());
+      return;
+    }
+    // 系统先 cancel 后又补 commit：按普通返回补一次，避免返回彻底丢失。
+    if (!_ownsGesture && _cancelledGesture) {
+      _clearCancelledGesture();
       final nav = widget.route.navigator;
       if (widget.route.isCurrent && nav != null) unawaited(nav.maybePop());
       return;

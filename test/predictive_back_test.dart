@@ -640,4 +640,57 @@ void main() {
     expect(find.text('第二页'), findsNothing);
     expect(nav.userGestureInProgress, isFalse);
   });
+
+  testWidgets('预测式返回：系统先 cancel 再补 commit，仍要正常退回一次', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('push'));
+    await tester.pumpAndSettle();
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+
+    await startGesture(tester);
+    await dragTo(tester, 0.3);
+    // ColorOS 17 可能先发 cancel，紧接着再补 commit。
+    await backGesture(tester, 'cancelBackGesture');
+    await backGesture(tester, 'commitBackGesture');
+    await tester.pumpAndSettle();
+
+    expect(find.text('第二页'), findsNothing, reason: '迟到 commit 必须补一次返回');
+    expect(nav.userGestureInProgress, isFalse);
+  });
+
+  testWidgets('预测式返回：划过大半屏后系统漏发 commit，看门狗按提交退出', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('push'));
+    await tester.pumpAndSettle();
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+
+    await startGesture(tester);
+    await dragTo(tester, 0.9);
+    await tester.pump(const Duration(seconds: 3, milliseconds: 100));
+    await tester.pumpAndSettle();
+
+    expect(find.text('第二页'), findsNothing, reason: '进度 >= 0.8 时看门狗应按提交退出');
+    expect(nav.userGestureInProgress, isFalse);
+  });
+
+  testWidgets('淡化样式：系统先 cancel 再补 commit，仍要正常退回一次', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    AppState.I.predictiveBackStyle = PredictiveBackStyle.fade;
+    addTearDown(
+      () => AppState.I.predictiveBackStyle = PredictiveBackStyle.slide,
+    );
+    await pumpApp(tester);
+    await tester.tap(find.text('push'));
+    await tester.pumpAndSettle();
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+
+    await startGesture(tester);
+    await dragTo(tester, 0.3);
+    await backGesture(tester, 'cancelBackGesture');
+    await backGesture(tester, 'commitBackGesture');
+    await tester.pumpAndSettle();
+
+    expect(find.text('第二页'), findsNothing);
+    expect(nav.userGestureInProgress, isFalse);
+  });
 }

@@ -107,6 +107,13 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
   NavigatorState? _gestureNavigator;
   Timer? _watchdog;
 
+  /// 最后一次收到的系统进度：看门狗判断用户是不是已经划过大半屏。
+  double _lastProgress = 0;
+
+  /// 系统刚发过 cancel、可能还会补一个 commit 的窗口期。
+  bool _cancelledGesture = false;
+  Timer? _cancelCommitTimer;
+
   @override
   void initState() {
     super.initState();
@@ -160,6 +167,7 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
     widget.animation.removeListener(_publishCover);
     widget.animation.removeStatusListener(_onAnimationStatus);
     _watchdog?.cancel();
+    _cancelCommitTimer?.cancel();
     // 手势没结束路由就被程序化销毁：补一次计数释放，避免整屏点不动。
     if (wasActive && !_settled) {
       final nav = _gestureNavigator;
@@ -173,7 +181,14 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
       }
     }
     if (wasActive) {
-      predictiveBackCover.value = null;
+      // dispose 发生在树锁定时，直接改 ValueNotifier 会让覆盖层 ValueListenableBuilder
+      // 在锁树期间 markNeedsBuild（late commit 退页时必现）；放到微任务里清。
+      if (predictiveBackCover.value != null) {
+        final cover = predictiveBackCover;
+        scheduleMicrotask(() {
+          cover.value = null;
+        });
+      }
       predictiveBackGesturing = false;
     }
     WidgetsBinding.instance.removeObserver(this);
@@ -202,6 +217,8 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
     if (_phase != _BackPhase.none) return false;
     _settled = false;
     _aborted = false;
+    _lastProgress = backEvent.progress;
+    _clearCancelledGesture();
     _gestureNavigator = widget.route.navigator;
     predictiveBackGesturing = true;
     widget.route.handleStartBackGesture(progress: 1 - backEvent.progress);
@@ -215,6 +232,7 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
     if (_phase != _BackPhase.drag) return;
+    _lastProgress = backEvent.progress;
     _armWatchdog();
     widget.route.handleUpdateBackGestureProgress(
       progress: 1 - backEvent.progress,
@@ -230,6 +248,7 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
     }
     if (_phase != _BackPhase.drag) return;
     _releaseV = widget.animation.value;
+    _markCancelledGesture();
     _watchdog?.cancel();
     _watchdog = null;
     // 松手回弹：路由自己把动画走回去
@@ -244,6 +263,14 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
     // 看门狗已经把这次手势取消；系统迟到地确认返回时，按普通返回补一次。
     if (_aborted) {
       _aborted = false;
+      _clearCancelledGesture();
+      final nav = widget.route.navigator;
+      if (widget.route.isCurrent && nav != null) unawaited(nav.maybePop());
+      return;
+    }
+    // 系统先 cancel 后又补 commit：按普通返回补一次，避免返回彻底丢失。
+    if (_phase != _BackPhase.drag && _cancelledGesture) {
+      _clearCancelledGesture();
       final nav = widget.route.navigator;
       if (widget.route.isCurrent && nav != null) unawaited(nav.maybePop());
       return;
@@ -262,14 +289,39 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
   }
 
   /// 手势开始后 3 秒没有任何 update：按取消处理，避免系统漏发收尾事件卡死。
+  /// 但用户已经划过大半屏时，漏掉的更可能是 commit，直接按提交退出。
   void _onStaleGesture() {
     _watchdog = null;
     if (_phase != _BackPhase.drag) return;
+    if (_lastProgress >= 0.8) {
+      _aborted = false;
+      _releaseV = widget.animation.value;
+      _commitFrom = 0;
+      if (mounted) setState(() => _phase = _BackPhase.commit);
+      widget.route.handleCommitBackGesture();
+      _publishCover();
+      return;
+    }
     _aborted = true;
     _releaseV = widget.animation.value;
     widget.route.handleCancelBackGesture();
     if (mounted) setState(() => _phase = _BackPhase.return_);
     _publishCover();
+  }
+
+  void _markCancelledGesture() {
+    _cancelledGesture = true;
+    _cancelCommitTimer?.cancel();
+    _cancelCommitTimer = Timer(const Duration(seconds: 1), () {
+      _cancelCommitTimer = null;
+      _cancelledGesture = false;
+    });
+  }
+
+  void _clearCancelledGesture() {
+    _cancelCommitTimer?.cancel();
+    _cancelCommitTimer = null;
+    _cancelledGesture = false;
   }
 
   void _armWatchdog() {

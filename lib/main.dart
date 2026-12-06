@@ -27,24 +27,20 @@ bool _frameworkHandlesBack = false;
 
 /// 告诉引擎返回事件交给 Flutter 处理（Android 预测式返回的前提）。
 ///
-/// 启动早期 lifecycle 还不是 resumed 时先不下发：个别 ROM 会丢掉这次的注册，
-/// 引擎之后又认为已注册、不再重试；等 resumed 后由 [reapplyFrameworkHandlesBack] 补上。
+/// 不再按 lifecycle 跳过：启动早期不下发会让某些 ROM 一直收不到手势事件，
+/// 而 ColorOS 17 上三键返回正常、侧滑却完全没反应正是这个表现。
+/// Android 17 由 MainActivity 的原生返回桥接管，这里下发与否都不影响。
 bool onNavigationNotification(NavigationNotification notification) {
   _frameworkHandlesBack = notification.canHandlePop;
-  final lifecycle = WidgetsBinding.instance.lifecycleState;
-  if (lifecycle == null || lifecycle == AppLifecycleState.detached) {
-    return true;
-  }
   unawaited(SystemNavigator.setFrameworkHandlesBack(_frameworkHandlesBack));
   return true;
 }
 
-/// 回前台时强制重新注册引擎的返回回调。
+/// 回前台时重发一次当前状态。
 ///
-/// 先 unregister 再 register：部分 ROM 在 Activity 未完全就绪时丢掉更早的注册，
-/// 而引擎的 hasRegisteredBackCallback 仍为 true，不会自己重试。
+/// 不再先 unregister：ColorOS 17 / 部分 ROM 在注销后无法重新注册，
+/// 会让返回彻底失效；这里只补发当前状态，注册交给引擎或 Android 17 原生桥。
 Future<void> reapplyFrameworkHandlesBack() async {
-  await SystemNavigator.setFrameworkHandlesBack(false);
   await SystemNavigator.setFrameworkHandlesBack(_frameworkHandlesBack);
 }
 

@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.3-dev.7',
+    date: '2026-12-06',
+    notes: [
+      '修：ColorOS 17（Android 17）开启系统「可预测式返回」后，侧滑页面完全不动也不返回；现在由 Android 17 原生返回桥接管并转发给 Flutter，返回恢复正常',
+      '回退上一版启动早期的返回回调注册跳过逻辑；回前台也不再先注销回调，避免部分 ROM 注销后无法重新注册、返回彻底失效',
+      '补兜底：系统先 cancel 再补 commit，或划过大半屏后漏发 commit 时，仍能正常返回一次',
+      '跟手动画保留；如果系统不提供手势进度，至少能按普通返回退出，不再卡在原地',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.3-dev.6',
     date: '2026-12-06',
     notes: [
