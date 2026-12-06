@@ -1,6 +1,29 @@
+import 'dart:async';
+
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+
+/// 预测式返回手势是否进行中（含松手后的收尾动画）。
+///
+/// 拖动时 controller 的 value 是被直接赋值的、状态停在 completed，只看状态会被误判成
+/// 「前进」；这里用手势标记兜住，同时保证松手收尾与拖动阶段用同一条缓动。
+bool predictiveBackGesturing = false;
+
+/// 兜底释放：没有任何预测式手势在跑、但 Navigator 仍认为手势未结束时，
+/// 把计数放回 0（某些 ROM 会重复 start 或漏发收尾事件）。
+///
+/// 只释放已经没有任何人认领的计数，避免误伤正在进行的手势；最多 3 次，
+/// 防止异常状态下 while 死循环。
+void releaseStuckBackGesture() {
+  if (predictiveBackGesturing) return;
+  final nav = navKey.currentState;
+  if (nav == null) return;
+  var guard = 0;
+  while (nav.userGestureInProgress && guard++ < 3) {
+    nav.didStopUserGesture();
+  }
+}
 
 /// 预测式返回的旧样式（外观设置里的 `PredictiveBackStyle.fade`）：整页淡化 + 轻微缩小 +
 /// 圆角滑出，拖动 1:1 跟手，松手提交 / 取消都从松手位置续上；下层页前 1/3 淡入并经磨砂遮罩变清楚。
@@ -64,6 +87,9 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
   /// 拖动期间当前页最多淡掉多少（1.0 = 进度 1/3 时只剩 67% 不透明度）。
   static const double _dragFade = 1.0;
 
+  /// 系统只发 start、迟迟不发 commit/cancel 时，超过这个时间按取消处理。
+  static const Duration _staleGestureTimeout = Duration(seconds: 3);
+
   _BackPhase _phase = _BackPhase.none;
 
   /// 松手那一刻的动画值（= 1 - 手势进度），提交 / 取消的动画都从它续上，避免跳变。
@@ -72,19 +98,43 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
   /// 提交后 controller 反弹到的最大值（正常是 1.0，见 [_commitT]）。
   double _commitFrom = 0;
 
+  /// 框架/路由已经释放过手势计数，dispose 时不再重复减。
+  bool _settled = false;
+
+  /// 看门狗已经按取消处理，等系统迟到的 commit；迟到时补一次普通返回。
+  bool _aborted = false;
+
+  NavigatorState? _gestureNavigator;
+  Timer? _watchdog;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // 手势期间把覆盖率发布给被盖住的页（监听在帧调度阶段触发，不在 build 里改 ValueNotifier）。
     widget.animation.addListener(_publishCover);
+    widget.animation.addStatusListener(_onAnimationStatus);
+  }
+
+  /// 取消/提交动画播完：记下计数已由框架释放。
+  void _onAnimationStatus(AnimationStatus status) {
+    // commit 最终退到 dismissed；cancel 最终回到 completed。只认各自那一个，
+    // 避免 commit 时 reverse(from: upperBound) 先把值拉到 1 造成“已收尾”误判。
+    final done =
+        (_phase == _BackPhase.commit && status == AnimationStatus.dismissed) ||
+        (_phase == _BackPhase.return_ && status == AnimationStatus.completed);
+    if (!done) return;
+    _settled = true;
+    _watchdog?.cancel();
+    _watchdog = null;
   }
 
   /// 把手势进度发布成覆盖率，手势结束后置 null。
   void _publishCover() {
     if (_phase == _BackPhase.none) return;
     final v = widget.animation.value.clamp(0.0, 1.0);
-    final done = (_phase == _BackPhase.return_ && v >= 1.0) ||
+    final done =
+        (_phase == _BackPhase.return_ && v >= 1.0) ||
         (_phase == _BackPhase.commit && v <= 0.0);
     if (done) {
       predictiveBackCover.value = null;
@@ -106,9 +156,28 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
 
   @override
   void dispose() {
+    final wasActive = _phase != _BackPhase.none;
     widget.animation.removeListener(_publishCover);
-    if (_phase != _BackPhase.none) predictiveBackCover.value = null;
+    widget.animation.removeStatusListener(_onAnimationStatus);
+    _watchdog?.cancel();
+    // 手势没结束路由就被程序化销毁：补一次计数释放，避免整屏点不动。
+    if (wasActive && !_settled) {
+      final nav = _gestureNavigator;
+      // dispose 发生在树锁定时，不能同步改 Navigator 的手势 notifier；放到微任务里补释放。
+      if (nav != null) {
+        scheduleMicrotask(() {
+          if (nav.mounted && nav.userGestureInProgress) {
+            nav.didStopUserGesture();
+          }
+        });
+      }
+    }
+    if (wasActive) {
+      predictiveBackCover.value = null;
+      predictiveBackGesturing = false;
+    }
     WidgetsBinding.instance.removeObserver(this);
+    scheduleMicrotask(releaseStuckBackGesture);
     super.dispose();
   }
 
@@ -124,21 +193,45 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
         !widget.route.popGestureEnabled) {
       return false;
     }
+    // 重复 start：消费事件但不再调一次 handleStartBackGesture（否则计数 +2）。
+    if (_phase == _BackPhase.drag) {
+      _armWatchdog();
+      return true;
+    }
+    // 上一笔手势/回弹还没收尾：不接新手势，让框架按普通返回处理，避免计数叠加。
+    if (_phase != _BackPhase.none) return false;
+    _settled = false;
+    _aborted = false;
+    _gestureNavigator = widget.route.navigator;
+    predictiveBackGesturing = true;
     widget.route.handleStartBackGesture(progress: 1 - backEvent.progress);
     if (mounted) {
       setState(() => _phase = _BackPhase.drag);
     }
+    _armWatchdog();
     return true;
   }
 
   @override
-  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) =>
-      widget.route.handleUpdateBackGestureProgress(
-          progress: 1 - backEvent.progress);
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (_phase != _BackPhase.drag) return;
+    _armWatchdog();
+    widget.route.handleUpdateBackGestureProgress(
+      progress: 1 - backEvent.progress,
+    );
+  }
 
   @override
   void handleCancelBackGesture() {
+    // 看门狗已经按取消处理过，这次是系统迟到的事件：不要再取消一次。
+    if (_aborted) {
+      _aborted = false;
+      return;
+    }
+    if (_phase != _BackPhase.drag) return;
     _releaseV = widget.animation.value;
+    _watchdog?.cancel();
+    _watchdog = null;
     // 松手回弹：路由自己把动画走回去
     widget.route.handleCancelBackGesture();
     if (mounted) setState(() => _phase = _BackPhase.return_);
@@ -148,13 +241,56 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
 
   @override
   void handleCommitBackGesture() {
+    // 看门狗已经把这次手势取消；系统迟到地确认返回时，按普通返回补一次。
+    if (_aborted) {
+      _aborted = false;
+      final nav = widget.route.navigator;
+      if (widget.route.isCurrent && nav != null) unawaited(nav.maybePop());
+      return;
+    }
+    // 重复 commit / 没接管过的手势：绝对不能第二次 pop，否则会退掉下层页。
+    if (_phase != _BackPhase.drag) return;
     _releaseV = widget.animation.value;
     _commitFrom = 0;
+    _watchdog?.cancel();
+    _watchdog = null;
     // 相位必须先切：route.handleCommitBackGesture() 会把动画值拉回 1.0，那一跳会同步通知 _publishCover。
     if (mounted) setState(() => _phase = _BackPhase.commit);
     widget.route.handleCommitBackGesture();
     // 兜底收尾：拖到底才松手时框架不会再跑动画，覆盖率得在这里自己清掉。
     _publishCover();
+  }
+
+  /// 手势开始后 3 秒没有任何 update：按取消处理，避免系统漏发收尾事件卡死。
+  void _onStaleGesture() {
+    _watchdog = null;
+    if (_phase != _BackPhase.drag) return;
+    _aborted = true;
+    _releaseV = widget.animation.value;
+    widget.route.handleCancelBackGesture();
+    if (mounted) setState(() => _phase = _BackPhase.return_);
+    _publishCover();
+  }
+
+  void _armWatchdog() {
+    _watchdog?.cancel();
+    _watchdog = Timer(_staleGestureTimeout, _onStaleGesture);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      if (_phase != _BackPhase.drag) return;
+      _watchdog?.cancel();
+      _watchdog = null;
+      _releaseV = widget.animation.value;
+      widget.route.handleCancelBackGesture();
+      if (mounted) setState(() => _phase = _BackPhase.return_);
+      _publishCover();
+    } else if (state == AppLifecycleState.resumed) {
+      scheduleMicrotask(releaseStuckBackGesture);
+    }
   }
 
   static double _mix(double a, double b, double t) => a + (b - a) * t;
@@ -177,14 +313,17 @@ class _PredictiveFadeBackGestureState extends State<PredictiveFadeBackGesture>
             final visible = 1 - ((cover - 2 / 3) / (1 / 3)).clamp(0.0, 1.0);
             final frost = _coverFrost(cover);
             final content = frost > 0.01
-                ? Stack(children: [
-                    widget.child,
-                    // 磨砂遮罩：页面底色的半透明填充，纯色无合成层开销
-                    Positioned.fill(
-                      child: ColoredBox(
-                          color: SemColors.bg.withValues(alpha: frost)),
-                    ),
-                  ])
+                ? Stack(
+                    children: [
+                      widget.child,
+                      // 磨砂遮罩：页面底色的半透明填充，纯色无合成层开销
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: SemColors.bg.withValues(alpha: frost),
+                        ),
+                      ),
+                    ],
+                  )
                 : widget.child;
             return Opacity(opacity: visible.clamp(0.0, 1.0), child: content);
           },

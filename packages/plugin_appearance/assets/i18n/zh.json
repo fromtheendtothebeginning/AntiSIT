@@ -19,7 +19,7 @@
     "followSlider": "界面实时跟着滑块切换",
     "predictiveBack": "预测式返回动画",
     "predictiveBackStyle": "预测式返回样式",
-    "predictiveBackHint": "「位移」与默认返回动画一致：整页往右让出、下层页就位；「淡化」是旧样式：当前页整页淡出并轻微缩小、露出下层页",
+    "predictiveBackHint": "「位移」与默认返回动画一致：整页往右让出、下层页就位；「淡化」是旧样式：当前页整页淡出并轻微缩小、露出下层页。跟手效果由系统提供：部分 ColorOS 版本没有跟手进度时，返回会播放普通返回动画；ColorOS 16 可在系统设置开启「侧滑跟手动画」并重启应用",
     "styleSlide": "位移 + 压暗",
     "styleFade": "淡化 + 透明",
     "bootAnimation": "启动动画",

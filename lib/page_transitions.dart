@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:campus_core/campus_core.dart';
 
 import 'predictive_back_fade.dart';
+
+export 'predictive_back_fade.dart'
+    show predictiveBackGesturing, releaseStuckBackGesture;
 
 /// 顶层路由是不是页面（[PageRoute]）：只有页面盖页面时才搬动旧页。
 ///
@@ -59,8 +64,13 @@ class SlidePageTransitionsBuilder extends PageTransitionsBuilder {
   Duration get reverseTransitionDuration => popDuration;
 
   @override
-  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context,
-      Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
     // 首屏也包一层：进场动画值已是 1（不位移），但被上层页覆盖时要跟着左移变暗。
     return _SlidePageTransition(
       animation: animation,
@@ -104,17 +114,11 @@ bool _isReturning(Animation<double> secondaryAnimation) =>
     predictiveBackGesturing ||
     secondaryAnimation.status == AnimationStatus.reverse;
 
-/// 预测式返回手势是否进行中（含松手后的收尾动画）。
-///
-/// 拖动时 controller 的 value 是被直接赋值的、状态停在 completed，只看状态会被误判成
-/// 「前进」；这里用手势标记兜住，同时保证松手收尾与拖动阶段用同一条缓动。
-bool predictiveBackGesturing = false;
-
 /// 按动画方向取缓动：前进用陡的，返回 / 预测式手势用缓的。
 Curve _curveFor(Animation<double> a) =>
     (a.status == AnimationStatus.reverse || predictiveBackGesturing)
-        ? _popCurve
-        : _pushCurve;
+    ? _popCurve
+    : _pushCurve;
 
 /// 单个页面的转场绘制：位移 + 转场期间垫场景底 + 旧页压暗。
 class _SlidePageTransition extends StatelessWidget {
@@ -131,11 +135,16 @@ class _SlidePageTransition extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([animation, secondaryAnimation, topRouteIsPage]),
+      animation: Listenable.merge([
+        animation,
+        secondaryAnimation,
+        topRouteIsPage,
+      ]),
       child: child,
       builder: (context, child) {
         final width = MediaQuery.sizeOf(context).width;
-        final covered = topRouteIsPage.value && secondaryAnimation.value > 0.001;
+        final covered =
+            topRouteIsPage.value && secondaryAnimation.value > 0.001;
 
         double shift;
         double dim;
@@ -161,7 +170,8 @@ class _SlidePageTransition extends StatelessWidget {
         //
         // 被上层盖住的旧页不垫：盖住它的那页自己有一张不透明的场景底，旧页再画一张
         // 全屏光斑完全是重复劳动——转场时每层路由各来一遍，正是 issue #20 掉帧的来源。
-        final animating = animation.status == AnimationStatus.forward ||
+        final animating =
+            animation.status == AnimationStatus.forward ||
             animation.status == AnimationStatus.reverse;
         // 静止（没位移、没压暗）就直接返回页面：不再多套一层 Transform / Stack。
         if (!animating && shift == 0 && dim == 0) return child!;
@@ -214,17 +224,29 @@ class PredictiveOrFadeThroughBuilder extends PageTransitionsBuilder {
   Duration get transitionDuration => SlidePageTransitionsBuilder.pushDuration;
 
   @override
-  Duration get reverseTransitionDuration => SlidePageTransitionsBuilder.popDuration;
+  Duration get reverseTransitionDuration =>
+      SlidePageTransitionsBuilder.popDuration;
 
   @override
-  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context,
-      Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
     // 监听 AppState：外观设置里切换「预测式返回样式」后立刻生效。
     return ListenableBuilder(
       listenable: AppState.I,
       builder: (context, _) {
-        final transitions = const SlidePageTransitionsBuilder().buildTransitions(
-            route, context, animation, secondaryAnimation, child);
+        final transitions = const SlidePageTransitionsBuilder()
+            .buildTransitions(
+              route,
+              context,
+              animation,
+              secondaryAnimation,
+              child,
+            );
         if (AppState.I.predictiveBackStyle == PredictiveBackStyle.fade) {
           // 旧样式：整页淡化 + 缩小 + 圆角滑出。
           return PredictiveFadeBackGesture(
@@ -232,9 +254,9 @@ class PredictiveOrFadeThroughBuilder extends PageTransitionsBuilder {
             animation: animation,
             secondaryAnimation: secondaryAnimation,
             fallbackTransitions: transitions,
-            commitSpan: (180 /
-                    SlidePageTransitionsBuilder.popDuration.inMilliseconds)
-                .clamp(0.15, 1.0),
+            commitSpan:
+                (180 / SlidePageTransitionsBuilder.popDuration.inMilliseconds)
+                    .clamp(0.15, 1.0),
             child: child,
           );
         }
@@ -265,13 +287,20 @@ class _PredictiveOrFadeThrough extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_PredictiveOrFadeThrough> createState() => _PredictiveOrFadeThroughState();
+  State<_PredictiveOrFadeThrough> createState() =>
+      _PredictiveOrFadeThroughState();
 }
 
 class _PredictiveOrFadeThroughState extends State<_PredictiveOrFadeThrough>
     with WidgetsBindingObserver {
   /// 手势位移 → 页面进度的放大倍数：划过半个屏宽即走完全程。
   static const double _gain = 2.0;
+
+  /// 系统只发 start、迟迟不发 commit/cancel 时，超过这个时间按取消处理。
+  static const Duration _staleGestureTimeout = Duration(seconds: 3);
+
+  /// 收尾动画的兜底时长：正常 260ms，2 秒还没结束就强制释放计数。
+  static const Duration _settleTimeout = Duration(seconds: 2);
 
   /// 把系统手势进度换算成路由动画值：`value = popCurve⁻¹(1 - 进度 × [_gain])`。
   static double _routeProgress(double gestureProgress) {
@@ -296,28 +325,130 @@ class _PredictiveOrFadeThroughState extends State<_PredictiveOrFadeThrough>
     return (lo + hi) / 2;
   }
 
-  /// 框架正在跑收尾动画（跑完清掉手势标记）。
+  /// 已进入 commit / cancel 收尾，等动画或兜底计时器放行。
   bool _settling = false;
+
+  /// 已调用过 route.handleStartBackGesture（Navigator 手势计数由此 +1）。
+  bool _ownsGesture = false;
+
+  /// 本次收尾是 commit（需要我们自己补 didStopUserGesture）。
+  bool _commitSettling = false;
+
+  /// commit 分支是否已经补过 didStopUserGesture，防止重复调用把计数减成负数。
+  bool _released = false;
+
+  /// 看门狗已经按取消处理，等系统迟到的 commit；迟到时补一次普通返回。
+  bool _aborted = false;
+
+  NavigatorState? _gestureNavigator;
+  Timer? _watchdog;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.animation.addListener(_onAnimationTick);
+    widget.animation.addStatusListener(_onAnimationStatus);
   }
 
   @override
   void dispose() {
-    widget.animation.removeListener(_onAnimationTick);
+    final wasActive = _ownsGesture || _settling;
+    widget.animation.removeStatusListener(_onAnimationStatus);
     WidgetsBinding.instance.removeObserver(this);
-    predictiveBackGesturing = false;
+    _watchdog?.cancel();
+    // 手势没结束路由就被程序化销毁：补一次计数释放，避免整屏点不动。
+    if (wasActive && !_released) {
+      _released = true;
+      final nav = _gestureNavigator;
+      // dispose 发生在树锁定时，不能同步改 Navigator 的手势 notifier（会触发
+      // ListenableBuilder setState 断言）；放到微任务里补释放。
+      if (nav != null) {
+        scheduleMicrotask(() {
+          if (nav.mounted && nav.userGestureInProgress) {
+            nav.didStopUserGesture();
+          }
+        });
+      }
+    }
+    _ownsGesture = false;
+    _settling = false;
+    if (wasActive) predictiveBackGesturing = false;
+    scheduleMicrotask(releaseStuckBackGesture);
     super.dispose();
   }
 
-  /// 收尾动画播完后清除手势标记。
-  void _onAnimationTick() {
+  /// 收尾动画结束（取消回到 1 / 提交退到 0）后释放计数。
+  void _onAnimationStatus(AnimationStatus status) {
     if (!_settling) return;
-    if (!widget.animation.isAnimating) _clearGestureFlag();
+    if (status != AnimationStatus.completed &&
+        status != AnimationStatus.dismissed) {
+      return;
+    }
+    if (_commitSettling) {
+      _releaseCommit();
+    } else {
+      _finishSettling();
+    }
+  }
+
+  /// 进入收尾，并给收尾动画加一个兜底计时器（防止 pop 被拦 / 动画卡住）。
+  void _beginSettle({required bool commit}) {
+    _settling = true;
+    _commitSettling = commit;
+    _released = false;
+    _watchdog?.cancel();
+    _watchdog = null;
+    _watchdog = Timer(_settleTimeout, () {
+      _watchdog = null;
+      if (!_settling) return;
+      if (_commitSettling) {
+        _releaseCommit();
+      } else {
+        _finishSettling();
+      }
+    });
+  }
+
+  /// commit 分支：只补一次 didStopUserGesture，然后清状态。
+  void _releaseCommit() {
+    if (!_commitSettling) return;
+    _commitSettling = false;
+    if (!_released) {
+      _released = true;
+      final nav = _gestureNavigator;
+      if (nav != null && nav.userGestureInProgress) nav.didStopUserGesture();
+    }
+    _finishSettling();
+  }
+
+  /// 收尾完成：清掉本地状态；cancel 分支的计数由框架 _handleDragEnd 自己释放。
+  void _finishSettling() {
+    _settling = false;
+    _commitSettling = false;
+    _gestureNavigator = null;
+    _released = false;
+    _watchdog?.cancel();
+    _watchdog = null;
+    predictiveBackGesturing = false;
+    // 放到微任务：cancel 时框架自己的 status listener 可能还没跑完，
+    // 此刻 userGestureInProgress 仍是 true，直接释放会重复减计数。
+    scheduleMicrotask(releaseStuckBackGesture);
+  }
+
+  /// 手势开始后 3 秒没有任何 update：按取消处理，避免系统漏发收尾事件卡死。
+  void _onStaleGesture() {
+    _watchdog = null;
+    if (!_ownsGesture) return;
+    _aborted = true;
+    _ownsGesture = false;
+    _beginSettle(commit: false);
+    widget.route.handleCancelBackGesture();
+    if (!widget.animation.isAnimating) _finishSettling();
+  }
+
+  void _armWatchdog() {
+    _watchdog?.cancel();
+    _watchdog = Timer(_staleGestureTimeout, _onStaleGesture);
   }
 
   @override
@@ -329,53 +460,101 @@ class _PredictiveOrFadeThroughState extends State<_PredictiveOrFadeThrough>
         !widget.route.popGestureEnabled) {
       return false;
     }
+    // 上一笔收尾还没走完：不接新手势，让框架按普通返回处理，避免两笔手势
+    // 的计数互相叠加。
+    if (_settling) return false;
+    // 重复 start：消费事件但不再调一次 handleStartBackGesture（否则计数 +2）。
+    // 不要拿重复 start 的 progress 去改画面：它通常是 0，会把已经拖开的页弹回去。
+    if (_ownsGesture) {
+      _armWatchdog();
+      return true;
+    }
+    _ownsGesture = true;
+    _aborted = false;
+    _released = false;
+    _gestureNavigator = widget.route.navigator;
     predictiveBackGesturing = true;
     widget.route.handleStartBackGesture(
-        progress: _routeProgress(backEvent.progress));
+      progress: _routeProgress(backEvent.progress),
+    );
+    _armWatchdog();
     return true;
   }
 
   @override
-  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) =>
-      widget.route.handleUpdateBackGestureProgress(
-          progress: _routeProgress(backEvent.progress));
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (!_ownsGesture) return;
+    _armWatchdog();
+    widget.route.handleUpdateBackGestureProgress(
+      progress: _routeProgress(backEvent.progress),
+    );
+  }
 
   @override
   void handleCancelBackGesture() {
-    _settling = true;
+    // 看门狗已经按取消处理过，这次是系统迟到的事件：不要再释放一次。
+    if (_aborted) {
+      _aborted = false;
+      return;
+    }
+    // 重复 cancel / 没接管过的手势：直接忽略。
+    if (!_ownsGesture) return;
+    _ownsGesture = false;
+    _beginSettle(commit: false);
     // 取消：从当前位置正播回 1（框架内部 forward，不吃掉已有进度）。
     widget.route.handleCancelBackGesture();
     // 手势刚从 0 开始就松手时，controller 已在 1（isCompleted），框架不会启动
-    // 任何动画，也就不会再有 tick 来清标记 —— 那样 predictiveBackGesturing 会
-    // 永久为 true，之后所有前进转场都错误地套用返回曲线。这里当机立断清掉。
-    if (!widget.animation.isAnimating) _clearGestureFlag();
-  }
-
-  /// 收尾动画不会再来的情况下，立即清掉「正在预测式返回」的全局标记。
-  void _clearGestureFlag() {
-    _settling = false;
-    predictiveBackGesturing = false;
+    // 任何动画，也就不会再有 tick 来清标记 —— 这里当机立断收尾。
+    if (!widget.animation.isAnimating) _finishSettling();
   }
 
   @override
   void handleCommitBackGesture() {
-    _settling = true;
+    // 看门狗已经把这次手势取消；系统迟到地确认返回时，按普通返回补一次。
+    if (_aborted) {
+      _aborted = false;
+      final nav = widget.route.navigator;
+      if (widget.route.isCurrent && nav != null) unawaited(nav.maybePop());
+      return;
+    }
+    // 重复 commit / 没接管过的手势：绝对不能第二次 pop，否则会退掉下层页。
+    if (!_ownsGesture) return;
+    _ownsGesture = false;
+    _beginSettle(commit: true);
+    final nav = _gestureNavigator ?? widget.route.navigator;
+    if (nav == null || !widget.route.isCurrent) {
+      _releaseCommit();
+      return;
+    }
     // 提交：**不能**调 route.handleCommitBackGesture()，它内部先 pop() 再
     // reverse(from: upperBound)，等于从头重播一遍。直接 pop，让 didPop 自己 reverse。
-    final nav = widget.route.navigator;
-    nav?.pop();
-    // 补上框架 _handleDragEnd 的收尾记账，否则 Navigator.userGestureInProgress 一直是
-    // true，真机上表现为「返回动画结束后整屏点不动」（按键仍可用）。
-    late final AnimationStatusListener stopGesture;
-    stopGesture = (AnimationStatus status) {
-      widget.animation.removeStatusListener(stopGesture);
-      nav?.didStopUserGesture();
-    };
-    if (widget.animation.status == AnimationStatus.dismissed) {
-      // 已拖到底、pop 当场完成，不会再有一次状态变化
-      nav?.didStopUserGesture();
-    } else {
-      widget.animation.addStatusListener(stopGesture);
+    nav.pop();
+    // 已拖到底、pop 当场完成，不会再有一次状态变化。
+    if (!widget.animation.isAnimating ||
+        widget.animation.status == AnimationStatus.dismissed) {
+      _releaseCommit();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      if (!_ownsGesture) return;
+      _ownsGesture = false;
+      _beginSettle(commit: false);
+      widget.route.handleCancelBackGesture();
+      if (!widget.animation.isAnimating) _finishSettling();
+    } else if (state == AppLifecycleState.resumed) {
+      // 回前台时兜底：把任何遗留的手势计数放回去。
+      if (_settling && !widget.animation.isAnimating) {
+        if (_commitSettling) {
+          _releaseCommit();
+        } else {
+          _finishSettling();
+        }
+      }
+      scheduleMicrotask(releaseStuckBackGesture);
     }
   }
 

@@ -22,12 +22,30 @@ const appLocalizationsDelegates = <LocalizationsDelegate<dynamic>>[
   GlobalCupertinoLocalizations.delegate,
 ];
 
+/// 最后一次由 Navigator 报告的「Flutter 是否要接管返回」状态。
+bool _frameworkHandlesBack = false;
+
 /// 告诉引擎返回事件交给 Flutter 处理（Android 预测式返回的前提）。
 ///
-/// 框架自己也会做，但要求生命周期处于可交互状态，未就位时静默跳过；这里不设这个条件。
+/// 启动早期 lifecycle 还不是 resumed 时先不下发：个别 ROM 会丢掉这次的注册，
+/// 引擎之后又认为已注册、不再重试；等 resumed 后由 [reapplyFrameworkHandlesBack] 补上。
 bool onNavigationNotification(NavigationNotification notification) {
-  unawaited(SystemNavigator.setFrameworkHandlesBack(notification.canHandlePop));
+  _frameworkHandlesBack = notification.canHandlePop;
+  final lifecycle = WidgetsBinding.instance.lifecycleState;
+  if (lifecycle == null || lifecycle == AppLifecycleState.detached) {
+    return true;
+  }
+  unawaited(SystemNavigator.setFrameworkHandlesBack(_frameworkHandlesBack));
   return true;
+}
+
+/// 回前台时强制重新注册引擎的返回回调。
+///
+/// 先 unregister 再 register：部分 ROM 在 Activity 未完全就绪时丢掉更早的注册，
+/// 而引擎的 hasRegisteredBackCallback 仍为 true，不会自己重试。
+Future<void> reapplyFrameworkHandlesBack() async {
+  await SystemNavigator.setFrameworkHandlesBack(false);
+  await SystemNavigator.setFrameworkHandlesBack(_frameworkHandlesBack);
 }
 
 void main() {
@@ -211,6 +229,15 @@ class _CampusAppState extends State<CampusApp> with WidgetsBindingObserver {
   /// 跟随系统模式下，系统深浅色切换时整体重建。
   @override
   void didChangePlatformBrightness() => setState(() {});
+
+  /// 回到前台：重新注册引擎返回回调（部分 ROM 会丢掉早注册），并释放任何
+  /// 遗留的预测式返回手势计数。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    unawaited(reapplyFrameworkHandlesBack());
+    releaseStuckBackGesture();
+  }
 
   @override
   Widget build(BuildContext context) {
