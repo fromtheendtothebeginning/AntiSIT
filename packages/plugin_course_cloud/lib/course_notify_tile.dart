@@ -20,7 +20,9 @@ class _CourseNotifyTileState extends State<CourseNotifyTile> {
   FluidCloudInfo? _info;
 
   FluidCloudCapability? get _capability =>
-      PluginRegistry.I.capability<FluidCloudCapability>(PluginIds.fluidCloud);
+      AppState.siteDemo
+      ? null
+      : PluginRegistry.I.capability<FluidCloudCapability>(PluginIds.fluidCloud);
 
   @override
   void initState() {
@@ -196,7 +198,8 @@ class _CourseNotifyTileState extends State<CourseNotifyTile> {
                         ),
                       ),
                     ),
-                  if (AppState.I.courseNotifyMode ==
+                  if (!AppState.siteDemo &&
+                      AppState.I.courseNotifyMode ==
                       CourseNotifyMode.cloud) ...[
                     const Divider(height: 18),
                     Align(

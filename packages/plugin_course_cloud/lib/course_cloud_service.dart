@@ -75,6 +75,7 @@ class CourseCloudService with WidgetsBindingObserver {
 
   /// 按当前模式同步：流体云模式重排窗口，其它模式清空。
   Future<void> sync() async {
+    if (AppState.siteDemo) return;
     final cloud = _cloud;
     if (cloud == null) return;
     // 启动早期插件先于课表加载：此时 semesters 为空不代表没课，schedule([]) 会清掉
@@ -95,6 +96,7 @@ class CourseCloudService with WidgetsBindingObserver {
       return;
     }
     await AppState.I.setCourseNotifyMode(mode);
+    if (AppState.siteDemo) return;
     if (mode == CourseNotifyMode.cloud) {
       await _cloud?.requestPermission();
     }

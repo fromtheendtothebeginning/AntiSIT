@@ -30,6 +30,7 @@
     "cancel": "取消"
   },
   "model": {
+    "siteDemoHint": "从内置列表选择模型，也可输入模型 ID。",
     "pick": "选择模型",
     "searchHint": "筛选或直接输入模型 ID…",
     "fetching": "正在拉取 {0} 的官方模型列表…",

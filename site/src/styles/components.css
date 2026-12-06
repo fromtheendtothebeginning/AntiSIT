@@ -296,7 +296,7 @@
   transform-style: preserve-3d;
 }
 
-/* 首屏手机周围飘着的功能小标签 */
+/* 演示手机周围的快捷入口 */
 .chip {
   position: absolute;
   z-index: 2;

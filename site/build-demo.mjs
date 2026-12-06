@@ -11,12 +11,6 @@ function run(command, args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-const excludedPlugins = [
-  "CAMERA", "SCAN", "EVALUATE",
-  "REMINDER", "FLUID_CLOUD", "COURSE_CLOUD", "HOME_WIDGET",
-  "RISK",
-];
-
 // Resolve Dart packages without asking Flutter to create desktop plugin symlinks.
 run("dart", ["pub", "get"]);
 run("flutter", [
@@ -26,5 +20,4 @@ run("flutter", [
   "--pwa-strategy=none",
   "--output", "site/public/app-demo",
   "--dart-define=ANTISIT_SITE_DEMO=true",
-  ...excludedPlugins.map((name) => `--dart-define=EXCLUDE_${name}=true`),
 ]);

@@ -185,19 +185,3 @@ export function useTilt(ref, strength = 14) {
     };
   }, [ref, strength]);
 }
-
-// 主题：优先 localStorage（键名沿用 stic-theme，已存偏好不丢），其余默认深色
-export function readTheme() {
-  try {
-    const saved = localStorage.getItem("stic-theme");
-    if (saved === "light" || saved === "dark") return saved;
-  } catch (e) {}
-  return "dark";
-}
-
-// persist=false 时只改当前页面（挂载时同步 <html> 上的属性用），不写进用户偏好
-export function applyTheme(theme, persist = true) {
-  document.documentElement.setAttribute("data-theme", theme);
-  if (!persist) return;
-  try { localStorage.setItem("stic-theme", theme); } catch (e) {}
-}

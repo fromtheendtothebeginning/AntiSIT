@@ -25,7 +25,8 @@ class FluidCloudCapabilityImpl implements FluidCloudCapability {
     };
   }
 
-  static bool get _isAndroid => defaultTargetPlatform == TargetPlatform.android;
+  static bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// 非 Android / 通道不可用时的兜底：文案按 key 取，所以不能是 const。
   static FluidCloudInfo get _fallback => FluidCloudInfo(

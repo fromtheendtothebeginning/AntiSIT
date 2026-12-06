@@ -42,6 +42,7 @@ class _ReminderGuidePageState extends State<ReminderGuidePage>
   }
 
   Future<void> _load() async {
+    if (AppState.siteDemo) return;
     final h = await ClassReminderService.I.health();
     if (mounted) setState(() => _health = h);
   }
@@ -60,7 +61,21 @@ class _ReminderGuidePageState extends State<ReminderGuidePage>
           appBar: glassAppBar(context, title: Text(rt('guide.title'))),
           body: GlassFadedBody(
             barHeight: topInset,
-            child: h == null
+            child: AppState.siteDemo
+              ? ListView(
+                  padding: EdgeInsets.fromLTRB(12, 4 + topInset, 12, 24),
+                  children: [
+                    AppCard(
+                      child: ListTile(
+                        title: Text(rt(ClassReminderService.I.enabled
+                            ? 'tile.demoOn'
+                            : 'tile.off')),
+                        subtitle: Text(rt('tile.demoStatus')),
+                      ),
+                    ),
+                  ],
+                )
+              : h == null
               ? Center(
                   child: Text(
                     rt('guide.checking'),

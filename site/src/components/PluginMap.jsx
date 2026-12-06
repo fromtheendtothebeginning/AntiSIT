@@ -9,12 +9,12 @@ import "./PluginMap.css";
 const SIDES = { left: ["core", "contract", "theme", "ai"], right: ["nav", "data", "notify", "ability"] };
 const COL_GROUP = 150; // 类别离根多远
 const COL_LEAF = 360; // 插件离根多远
-const COL_GROUP_NARROW = 84; // 窄屏：类别和插件都收到根的右边
-const COL_LEAF_NARROW = 116;
-const ROW_GROUP_NARROW = 46; // 类别那一行比插件行高，节点不会压到下一行
+const COL_GROUP_NARROW = 18;
+const COL_LEAF_NARROW = 40;
+const ROW_NARROW = 48;
 const ROW = 30; // 每个插件一行
 const GAP = 22; // 类别之间留白
-const NARROW = "(max-width: 760px)";
+const NARROW = "(max-width: 768px), (max-width: 1024px) and (pointer: coarse)";
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const ALL_GROUPS = [...SIDES.left, ...SIDES.right];
 const defaultCollapsed = (narrow) =>
@@ -36,8 +36,8 @@ function computeLayout(collapsed, narrow) {
       if (narrow) {
         // 窄屏：类别自己占一行，插件缩进排在它下面
         list.push({ key: "g:" + g, kind: "group", group: g, side, open: !collapsed[g], x: dir * colGroup, y: start });
-        leaves.forEach((n, i) => list.push({ key: n.id, kind: "leaf", node: n, side, x: dir * colLeaf, y: start + ROW_GROUP_NARROW + i * ROW }));
-        y += ROW_GROUP_NARROW + leaves.length * ROW + GAP;
+        leaves.forEach((n, i) => list.push({ key: n.id, kind: "leaf", node: n, side, x: dir * colLeaf, y: start + (i + 1) * ROW_NARROW }));
+        y += (leaves.length + 1) * ROW_NARROW + 8;
         return;
       }
       list.push({ key: "g:" + g, kind: "group", group: g, side, open: !collapsed[g], x: dir * colGroup, y: start + ((rows - 1) * ROW) / 2 });
@@ -65,6 +65,7 @@ const curve = (a, b, pull) => {
 
 export default function PluginMap() {
   const stageRef = useRef(null);
+  const detailRef = useRef(null);
   const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
   const [collapsed, setCollapsed] = useState(() => defaultCollapsed(window.matchMedia(NARROW).matches));
   const [selected, setSelected] = useState(null);
@@ -81,6 +82,10 @@ export default function PluginMap() {
       setNarrow(mq.matches);
       setCollapsed(defaultCollapsed(mq.matches));
       setSelected(null);
+      pointers.current.clear();
+      drag.current = null;
+      moved.current = false;
+      setDragging(false);
     };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
@@ -105,16 +110,15 @@ export default function PluginMap() {
   }, [items]);
 
   const fit = useCallback(() => {
+    if (narrow) return;
     const el = stageRef.current;
     if (!el) return;
     const w = el.clientWidth;
     const h = el.clientHeight;
-    // 窄屏优先保证字能看清：缩放下限 0.75；树比舞台高就顶到上面，纵向拖动看
-    const k = clamp(Math.min(w / (ext.l + ext.r), h / (ext.b - ext.t)), narrow ? 0.75 : 0.3, 1.2);
-    const tall = (ext.b - ext.t) * k > h;
+    const k = clamp(Math.min(w / (ext.l + ext.r), h / (ext.b - ext.t)), 0.3, 1.2);
     setView({
       x: (w - (ext.r - ext.l) * k) / 2,
-      y: narrow && tall ? -ext.t * k + 8 : (h - (ext.b + ext.t) * k) / 2,
+      y: (h - (ext.b + ext.t) * k) / 2,
       k
     });
   }, [ext, narrow]);
@@ -128,6 +132,7 @@ export default function PluginMap() {
 
   // 触控板双指缩放（浏览器会发成 ctrl + wheel）；普通滚轮照常滚页面
   useEffect(() => {
+    if (narrow) return;
     const el = stageRef.current;
     if (!el) return;
     const onWheel = (e) => {
@@ -143,7 +148,7 @@ export default function PluginMap() {
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [narrow]);
 
   // 拖动平移 / 双指缩放
   useEffect(() => {
@@ -224,9 +229,12 @@ export default function PluginMap() {
   };
 
   const pick = (id) => {
-    if (moved.current) return;
     setSelected((cur) => (cur === id ? null : id));
   };
+
+  useEffect(() => {
+    if (narrow && selected) detailRef.current?.scrollIntoView({ block: "nearest" });
+  }, [narrow, selected]);
 
   const sel = selected ? NODE_BY_ID.get(selected) : null;
   const edges = useMemo(() => {
@@ -275,16 +283,17 @@ export default function PluginMap() {
   return (
     <div className="pmap">
       <div
-        className={"pmap-stage" + (dragging ? " dragging" : "")}
+        className={"pmap-stage" + (narrow ? " stacked" : "") + (dragging ? " dragging" : "")}
         ref={stageRef}
-        onPointerDown={onPointerDown}
+        style={narrow ? { height: 66 + ext.b } : undefined}
+        onPointerDown={narrow ? undefined : onPointerDown}
         onClickCapture={(e) => {
-          if (!moved.current) return;
+          if (narrow || !moved.current || e.detail === 0) return;
           e.stopPropagation();
           e.preventDefault();
         }}
       >
-        <div className="pmap-canvas" style={{ transform: "translate(" + view.x + "px," + view.y + "px) scale(" + view.k + ")" }}>
+        <div className="pmap-canvas" style={narrow ? undefined : { transform: "translate(" + view.x + "px," + view.y + "px) scale(" + view.k + ")" }}>
           <svg className="pmap-svg" viewBox="-1200 -900 2400 1800" aria-hidden="true">
             {items.map((it) => {
               if (it.kind !== "group") return null;
@@ -322,7 +331,7 @@ export default function PluginMap() {
                 className={"pmap-node group " + it.side + (it.open ? " open" : "")}
                 style={{ "--x": it.x, "--y": it.y }}
                 aria-expanded={it.open}
-                onClick={() => { if (!moved.current) toggleGroup(it.group); }}
+                onClick={() => toggleGroup(it.group)}
               >
                 <span className="pmap-dot" data-group={it.group} />
                 {GROUPS[it.group].label}
@@ -345,11 +354,11 @@ export default function PluginMap() {
           )}
         </div>
 
-        <div className="pmap-tools">
+        {!narrow && <div className="pmap-tools">
           <button type="button" className="icon-btn" aria-label="放大" onClick={() => zoom(1.25)}><Icon name="plus" size={16} /></button>
           <button type="button" className="icon-btn" aria-label="缩小" onClick={() => zoom(0.8)}><Icon name="chevron" size={16} className="pmap-zoom-out" /></button>
           <button type="button" className="icon-btn" aria-label="适应窗口" onClick={fit}><Icon name="grid" size={15} /></button>
-        </div>
+        </div>}
       </div>
 
       <aside className="pmap-side">
@@ -361,7 +370,7 @@ export default function PluginMap() {
           <span><i className="pmap-dot" data-kind="provider" />AI 提供商</span>
         </div>
 
-        <div className="pmap-detail" aria-live="polite">
+        <div className="pmap-detail" ref={detailRef} aria-live="polite">
           {sel ? (
             <>
               <div className="pmap-detail-main">
@@ -402,7 +411,7 @@ export default function PluginMap() {
               </div>
             </>
           ) : (
-            <p className="pmap-empty">点一个插件，看它依赖谁、被谁依赖；点类别可以收起或展开。拖动平移，按钮缩放。</p>
+            <p className="pmap-empty">点一个插件，看它依赖谁、被谁依赖。{!narrow && "拖动平移，按钮缩放。"}</p>
           )}
         </div>
       </aside>

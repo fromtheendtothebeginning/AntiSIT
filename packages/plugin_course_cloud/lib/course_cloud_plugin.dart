@@ -23,7 +23,7 @@ class CourseCloudPlugin extends FeaturePlugin {
   @override
   String get description => cc('plugin.description');
   @override
-  bool get defaultEnabled => false;
+  bool get defaultEnabled => AppState.siteDemo;
   @override
   List<String> get dependencies => const [
     PluginIds.timetable,
@@ -42,6 +42,7 @@ class CourseCloudPlugin extends FeaturePlugin {
       PluginI18n.load(kCourseCloudTextId),
       PluginConfig.load(kCourseCloudTextId),
     ]);
+    if (AppState.siteDemo) return;
     // 回到前台时也对一次：过期窗口清掉、正在上的课补亮（闹钟被系统压掉时的兜底）。
     CourseCloudService.I.attach();
     // 启动时按当前模式对一次排期（幂等）。

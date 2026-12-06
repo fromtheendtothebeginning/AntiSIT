@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Aurora from "./components/Aurora.jsx";
 import TopBar from "./components/TopBar.jsx";
@@ -8,12 +8,14 @@ import AboutPage from "./pages/AboutPage.jsx";
 import DocsPage from "./pages/DocsPage.jsx";
 import LicensePage from "./pages/LicensePage.jsx";
 import { NAV, parseRoute } from "./lib/site.js";
-import { applyTheme, readTheme, usePointerGlow, useReveal } from "./lib/useReveal.js";
+import { usePointerGlow, useReveal } from "./lib/useReveal.js";
 
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const DemoPage = lazy(() => import("./pages/DemoPage.jsx"));
 
 const TITLES = {
   home: "AntiSIT · 应小站 —— 校园里要查的，打开就有",
+  demo: "网页演示 | AntiSIT",
   about: "关于 AntiSIT · 应小站",
   docs: "开发文档 · 写一个拓展 | AntiSIT",
   license: "开源协议 · GPL-3.0 | AntiSIT"
@@ -21,27 +23,22 @@ const TITLES = {
 
 export default function App() {
   const [route, setRoute] = useState(parseRoute(window.location.hash));
-  const [theme, setTheme] = useState(readTheme);
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const pendingTop = useRef(false);
 
-  // 主题：首屏前的内联脚本已经设好 <html data-theme>，这里只做同步；手动切换才写进偏好
-  useEffect(() => { applyTheme(theme, false); }, [theme]);
-
-  // 系统偏好变了、用户又没手动切过：跟着切
   useEffect(() => {
-    if (!("matchMedia" in window)) return;
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#f6f3ec" : "#050914";
+  }, [theme]);
+
+  // 手动切换仅用于本次浏览，系统主题改变时继续跟随。
+  useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: light)");
-    const onChange = (e) => {
-      let saved = null;
-      try { saved = localStorage.getItem("stic-theme"); } catch (err) {}
-      if (saved) return;
-      const next = e.matches ? "light" : "dark";
-      applyTheme(next, false);
-      setTheme(next);
-    };
+    const onChange = (e) => setTheme(e.matches ? "light" : "dark");
     mq.addEventListener("change", onChange);
+    onChange(mq);
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
@@ -106,12 +103,10 @@ export default function App() {
   };
 
   const toggleTheme = () => {
-    const next = theme === "dark" ? "light" : "dark";
-    applyTheme(next, true);
-    setTheme(next);
+    setTheme((current) => current === "dark" ? "light" : "dark");
   };
 
-  const isKnown = NAV.some((n) => n.id === route.page);
+  const isKnown = route.page === "demo" || NAV.some((n) => n.id === route.page);
   const current = isKnown ? route.page : "home";
 
   return (
@@ -137,8 +132,12 @@ export default function App() {
             <AboutPage onNavigate={navigate} />
           ) : route.page === "license" ? (
             <LicensePage onNavigate={navigate} />
+          ) : route.page === "demo" ? (
+            <Suspense fallback={<main className="main" id="main" tabIndex={-1}><p role="status">正在载入演示…</p></main>}>
+              <DemoPage onNavigate={navigate} theme={theme} />
+            </Suspense>
           ) : (
-            <HomePage onNavigate={navigate} theme={theme} />
+            <HomePage onNavigate={navigate} />
           )}
         </div>
         <Footer onNavigate={navigate} />

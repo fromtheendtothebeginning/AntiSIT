@@ -1,22 +1,11 @@
-import { useRef, useState } from "react";
 import { FEATURES } from "../lib/data.js";
 import { SITE } from "../lib/site.js";
 import Icon from "../components/Icon.jsx";
-import Phone from "../components/Phone.jsx";
 import PluginMap from "../components/PluginMap.jsx";
 import Reveal from "../components/Reveal.jsx";
-import { useTilt } from "../lib/useReveal.js";
 
 const DAILY = FEATURES.filter((f) => f.group === "daily");
 const EXTRA = FEATURES.filter((f) => f.group === "extra");
-
-// 首屏手机周围的四个标签：点一下，手机里的模拟应用就跳到对应页面
-const DEMO_SHORTCUTS = [
-  { page: "timetable", label: "课表", icon: "calendar", pos: "c1" },
-  { page: "ecard", label: "校园码", icon: "qr", pos: "c2" },
-  { page: "grades", label: "成绩", icon: "chart", pos: "c3" },
-  { page: "electricity", label: "电费", icon: "bolt", pos: "c4" }
-];
 
 // 两种连接方式各配一条数据流示意：光点沿着虚线从手机流到学校系统
 function Flow({ kind }) {
@@ -35,17 +24,14 @@ function Flow({ kind }) {
   );
 }
 
-export default function HomePage({ onNavigate, theme }) {
-  const phoneRef = useRef(null);
-  const [shortcut, setShortcut] = useState(null);
-  useTilt(phoneRef, 14);
+export default function HomePage({ onNavigate }) {
   const wide = DAILY[0];
   const rest = DAILY.slice(1);
 
   return (
     <main className="main" id="main" tabIndex={-1}>
       {/* ---------- 首屏 ---------- */}
-      <section className="hero" data-tilt-zone>
+      <section className="hero">
         <div className="hero-copy">
           <p className="hero-eyebrow">
             <span className="live" aria-hidden="true" />
@@ -57,7 +43,6 @@ export default function HomePage({ onNavigate, theme }) {
           </h1>
           <p className="hero-lead">
             课表、校园码、成绩、第二课堂、宿舍电费，以前散在四五个系统里，现在都在这一个 App 里。
-            手机里的演示可以直接操作；哪个功能不想用，去「插件管理」关掉就行。
           </p>
           <div className="hero-actions">
             <a className="btn primary" href={SITE.repos.gitee.releases} target="_blank" rel="noreferrer">
@@ -76,19 +61,10 @@ export default function HomePage({ onNavigate, theme }) {
         </div>
 
         <div className="hero-visual">
-          {DEMO_SHORTCUTS.map((s) => (
-            <button
-              key={s.page}
-              type="button"
-              className={"chip " + s.pos}
-              onClick={() => setShortcut({ page: s.page })}
-            >
-              <Icon name={s.icon} size={14} />{s.label}
-            </button>
-          ))}
-          <div ref={phoneRef} className="tilt">
-            <Phone shortcut={shortcut} theme={theme} />
-          </div>
+          <a className="hero-demo-link" href="#/demo">
+            <img src="./img/sit-mark-512.png" alt="AntiSIT" width="512" height="512" />
+            <span>体验网页演示 <Icon name="arrow" size={16} /></span>
+          </a>
         </div>
       </section>
 
@@ -97,7 +73,7 @@ export default function HomePage({ onNavigate, theme }) {
         <Reveal className="section-head">
           <h2>三十多个插件，谁依赖谁</h2>
           <p className="section-sub">
-            和 App 里「插件管理」的依赖关系是同一份数据。点类别收起或展开，点插件看它依赖谁、被谁依赖；拖动平移，按钮缩放。
+            和 App 里「插件管理」的依赖关系是同一份数据。点类别收起或展开，点插件查看依赖关系。
           </p>
         </Reveal>
         <Reveal delay={1}>

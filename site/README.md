@@ -1,10 +1,11 @@
 # antiSIT 官网前端
 
-AntiSIT（应小站）官方网站前端 —— 纯静态 React + Vite，四个页面：
+AntiSIT（应小站）官方网站前端 —— 纯静态 React + Vite：
 
 | 页面 | 路由 | 内容 |
 |---|---|---|
-| 主页 | `#/` | 首屏（可点的模拟手机）、插件依赖树、十个功能、两种接入方式 |
+| 主页 | `#/` | 首屏 Logo、插件依赖树、十个功能、两种接入方式 |
+| 网页演示 | `#/demo` | 可交互的 Flutter 手机演示，从首页 Logo 进入 |
 | 介绍 | `#/about` | 是什么 / 不是什么、四条设计原则、包结构、演进脉络、技术栈 |
 | 开发文档 | `#/docs` | **写拓展的完整教程**：拓展是什么 → 第一个拓展 → 生命周期 → AntiUI → 主题 → 页面栈 → 存储 / 联网 / AI / 通知 → 权限 → 打包 → 发布 → 迁移（附录放 Dart 插件与接口规约） |
 | 开源协议 | `#/license` | GitHub / Gitee 双仓链接、GPL-3.0 英文原文与中文译本、权利与义务摘要 |
@@ -22,7 +23,7 @@ src/
   styles/components.css 组件层（按钮、光晕卡片、面板、手机、选项卡、代码块、数据流、步骤条）
   styles/pages.css    页面层（外壳、首屏、文档双栏、协议阅读器、响应式）
   components/         无业务状态的通用件（Icon / GlassTabs / Code / Reveal / Phone / PluginMap / Aurora / TopBar / Footer）
-  pages/              四个页面，只组合 components + lib/data
+  pages/              官网各页面
   sections/DocContent.jsx 文档各章节（纯函数组件，一个章节一个组件）
   content/            GPL-3.0 英文原文与中文译本（以 ?raw 方式导入）
 public/img/           图标
@@ -31,9 +32,9 @@ public/img/           图标
 新增内容：改 `lib/data.js`；新增页：`pages/` 加文件 + `App.jsx` 注册 + `lib/site.js` 的 NAV。
 调整视觉：只动 `styles/tokens.css`（深色 = 夜航极光、浅色 = 晨光两套令牌）。
 
-## 首屏手机
+## 网页演示
 
-手机外壳由 React 绘制，屏幕内嵌入 Flutter Web。入口 `../lib/site_demo.dart` 使用 App 当前的导航、主题和插件页面，校园数据由 `campus_core` 的 `DemoData` 在浏览器内提供。
+首页 Logo 链接到 `#/demo`。演示页按需加载，进入后才请求 Flutter Web 资源。手机外壳由 React 绘制，屏幕内嵌 Flutter Web。入口 `../lib/site_demo.dart` 使用 App 当前的导航、主题和插件页面，校园数据由 `campus_core` 的 `DemoData` 在浏览器内提供。
 
 - 课表、校园码、成绩和电费快捷按钮通过同源消息打开对应 Flutter 页面。
 - 演示设置保存在独立的浏览器存储前缀下。「连接设置」和「检查更新」分别使用本地模拟结果和示例版本。
@@ -55,7 +56,7 @@ public/img/           图标
 
 - **极光底**（`Aurora`）：四团径向渐变缓慢漂移，固定合成层，不参与滚动重排。
 - **指针光斑 + 卡片光晕**：鼠标经过时卡片边框与底面在指针附近亮起（`--mx` / `--my`），全局光斑带惯性跟随。
-- **手机**：首屏手机随鼠标做 3D 倾斜，指针落在手机上时停止倾斜。
+- **手机**：演示页手机随鼠标做 3D 倾斜，指针落在手机上时停止倾斜。
 - **切页**：View Transitions 整页交叉淡化，顶栏不动、导航滑块滑过去；不支持的浏览器退化为淡入。
 - 全部动效遵守 `prefers-reduced-motion`；触摸设备不做指针跟随。
 

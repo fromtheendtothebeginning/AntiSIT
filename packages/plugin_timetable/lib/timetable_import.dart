@@ -107,7 +107,7 @@ Future<int> importSemesterCourses(
   required VoidCallback onChanged,
 }) async {
   if (!ensureLoggedIn(context)) return 0;
-  final confirmed = await showDialog<bool>(
+  final confirmed = AppState.siteDemo || await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(tts('import.title')),
@@ -128,8 +128,8 @@ Future<int> importSemesterCourses(
         ),
       ],
     ),
-  );
-  if (confirmed != true || !context.mounted) return 0;
+  ) == true;
+  if (!confirmed || !context.mounted) return 0;
 
   tt.jwxtWeeks.clear();
   final progress = ValueNotifier(tts('import.connecting'));
@@ -223,13 +223,12 @@ Future<void> importExamEvents(
     await TimetableStore.instance.save();
     if (!context.mounted) return;
     onChanged();
+    final message = added > 0
+        ? tts('import.examsDone', [added, exams.length - added])
+        : tts('import.examsNone');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          added > 0
-              ? tts('import.examsDone', [added, exams.length - added])
-              : tts('import.examsNone'),
-        ),
+        content: Text(AppState.siteDemo ? "${tts('import.done')} · $message" : message),
         behavior: SnackBarBehavior.floating,
       ),
     );

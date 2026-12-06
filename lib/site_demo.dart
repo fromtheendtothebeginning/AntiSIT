@@ -32,12 +32,39 @@ Future<void> main() async {
   await PluginRegistry.I.load();
   await PluginFolderCatalog.I.load();
   await TimetableStore.instance.load();
+  await _seedUpcomingEvent();
   await PluginRegistry.I.initAll();
 
   runApp(const CampusApp(home: HomePage()));
   WidgetsBinding.instance.addPostFrameCallback((_) {
     _bindDemo(_navigate.toJS, _setTheme.toJS);
   });
+}
+
+Future<void> _seedUpcomingEvent() async {
+  final now = DateTime.now();
+  final (year, term) = AppState.inferSemester(now);
+  final prefs = await SharedPreferences.getInstance();
+  const seedKey = 'upcoming_event_seeded';
+  final semester = '$year-$term';
+  if (prefs.getString(seedKey) == semester) return;
+
+  final store = TimetableStore.instance;
+  final events = store.semester(year, term).events;
+  if (!events.any((event) => event.id == 'site-demo-upcoming')) {
+    final date = DateTime(now.year, now.month, now.day + 1);
+    events.add(TtEvent(
+      id: 'site-demo-upcoming',
+      name: '小组作业讨论',
+      date: TimetableStore.iso(date),
+      day: date.weekday - 1,
+      start: '15:00',
+      end: '16:00',
+      place: '图书馆研讨室',
+    ));
+    await store.save();
+  }
+  await prefs.setString(seedKey, semester);
 }
 
 void _setTheme(JSString theme) {

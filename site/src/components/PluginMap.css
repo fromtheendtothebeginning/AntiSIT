@@ -316,11 +316,22 @@
   .pmap-empty { grid-column: 1 / -1; }
 }
 
-@media (max-width: 768px) {
-  /* 单指上下滑交给页面滚动（否则手指落在树上就滚不动页面），横向拖动平移、双指缩放平移 */
-  .pmap-stage { height: 520px; touch-action: pan-y; }
+.pmap-stage.stacked {
+  touch-action: auto;
+  cursor: auto;
+}
+
+.stacked .pmap-canvas { left: 62px; top: 66px; width: calc(100% - 78px); }
+.stacked .pmap-root { width: 88px; height: 88px; margin: -44px 0 0 -44px; }
+.stacked .pmap-node { min-height: 44px; max-width: calc(100% - var(--x) * 1px); white-space: normal; text-align: left; }
+.stacked .pmap-node.leaf { font-size: 14px; }
+
+@media (max-width: 768px), (max-width: 1024px) and (pointer: coarse) {
   .pmap-detail { grid-template-columns: minmax(0, 1fr); }
+  .pmap-detail { scroll-margin-top: calc(var(--nav-h) + 12px); }
+  .pmap-pkg, .pmap-parts code { overflow-wrap: anywhere; }
   .pmap-deps { grid-template-columns: minmax(0, 1fr); }
+  .pmap-chip { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

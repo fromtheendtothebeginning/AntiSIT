@@ -388,7 +388,9 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                                 ),
                               )
                             : const Icon(Icons.memory_outlined),
-                        helperText: _fetching
+                        helperText: AppState.siteDemo
+                            ? ait('model.siteDemoHint')
+                            : _fetching
                             ? ait('model.fetching', [p.label])
                             : ait('model.hint', [p.label]),
                         onTap: _busy || _fetching ? () {} : _pickModel,

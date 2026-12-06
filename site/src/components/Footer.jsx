@@ -23,7 +23,6 @@ export default function Footer({ onNavigate }) {
           <div className="footer-links">
             <a href={SITE.repos.github.url} target="_blank" rel="noreferrer">GitHub <Icon name="external" size={12} /></a>
             <a href={SITE.repos.gitee.url} target="_blank" rel="noreferrer">Gitee <Icon name="external" size={12} /></a>
-            <a href={SITE.mirror.latest} target="_blank" rel="noreferrer">版本信息</a>
           </div>
         </div>
       </div>

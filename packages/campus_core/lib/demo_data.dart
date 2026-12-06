@@ -1,3 +1,4 @@
+import 'app_state.dart';
 import 'direct/course_select.dart';
 import 'demo_fixtures.dart';
 
@@ -15,7 +16,10 @@ class DemoData {
     Map<String, dynamic>? body,
     Map<String, String>? query,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 400));
+    if (!AppState.siteDemo ||
+        !path.startsWith('/api/campus-open/timetable/')) {
+      await Future.delayed(const Duration(milliseconds: 400));
+    }
     switch (path) {
       case '/api/campus-open/status':
         return {
@@ -68,7 +72,12 @@ class DemoData {
       case '/api/campus-open/electricity/query':
         return {
           'ok': true,
-          'data': {'balance': eleBalance, 'card_balance': cardBalance, 'remain': 102.3, 'dorm': '示例楼101'},
+          'data': {
+            'balance': eleBalance,
+            'card_balance': cardBalance,
+            if (!AppState.siteDemo) 'remain': 102.3,
+            'dorm': '示例楼101',
+          },
         };
       case '/api/campus-open/electricity/history':
         // 演示数据按请求的天数裁剪，否则 7/30/90 三个刻度看起来完全一样
