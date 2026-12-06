@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.3-dev.6',
+    date: '2026-12-06',
+    notes: [
+      '修：OPPO 等手机侧滑返回可能卡住，或一次退掉两层；重复手势事件、切后台、返回回调丢失都做了兜底，返回更稳',
+      '跟手动画仍取决于系统：ColorOS 16 之前没有跟手进度时会播放普通返回动画；ColorOS 16 可在系统设置开启「侧滑跟手动画」',
+      '修：「第二课堂分 → 加分明细」「第二课堂活动 → 我的报名」在「工具页自动刷新」关闭后仍会请求网络；有缓存时现在直接显示缓存',
+      '第二课堂学分统一保留两位小数：实践学分、累计学分、每条加分明细与工具卡都显示 0.20 这类格式',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.3-dev.5',
     date: '2026-12-03',
     notes: [
