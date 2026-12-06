@@ -27,7 +27,9 @@ class NetworkPlugin extends FeaturePlugin {
   @override
   Future<void> init() async {
     // 调试构建：学校档案指向本机回环时拉起本地模拟校园服务（无校园网也能测直连）
-    await MockCampusServer.instance.ensureIfConfigured();
+    if (!AppState.siteDemo) {
+      await MockCampusServer.instance.ensureIfConfigured();
+    }
   }
 }
 

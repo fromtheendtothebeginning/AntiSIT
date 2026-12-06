@@ -17,8 +17,15 @@ export default function DocsPage({ sub }) {
   const go = (id) => {
     setActive(id);
     window.history.replaceState(null, "", "#/docs/" + id);
-    const el = document.getElementById("doc-top");
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    // 不动页面滚动位置：只有当新章节比视口短、当前位置已经滚过它时，才往回收到内容底部
+    requestAnimationFrame(() => {
+      const body = document.querySelector(".doc-body");
+      if (!body) return;
+      const bottom = body.getBoundingClientRect().bottom;
+      if (bottom < window.innerHeight * 0.45) {
+        window.scrollTo({ top: window.scrollY + bottom - window.innerHeight * 0.75, behavior: "smooth" });
+      }
+    });
   };
 
   // 手机端目录是一条可横滑的胶囊条：切换章节后把当前项滑进可视区，否则选中项可能在屏幕外
@@ -35,29 +42,23 @@ export default function DocsPage({ sub }) {
   const current = group?.items.find((i) => i.id === active);
 
   return (
-    <div className="main">
+    <main className="main" id="main" tabIndex={-1}>
       <header className="page-hero">
-        <div className="hero-tags" style={{ marginBottom: 14 }}>
-          <span className="badge gold"><Icon name="puzzle" size={13} /> 拓展开发教程</span>
-          <span className="badge">Cordis 运行时</span>
-          <span className="badge muted">跟着当前源码走</span>
-        </div>
-        <h1>开发文档 · 写一个拓展</h1>
+        <p className="page-kicker">拓展开发指南</p>
+        <h1>编写一个拓展</h1>
         <p className="lead">
-          想给 App 加个自己的小功能？不用改 App 本体——写个拓展就行。
-          一个拓展只有两个文件：一份说明（<span className="mono">ext.json</span>）和一份代码
-          （<span className="mono">main.js</span>）。装进去就能跑，改内容也不用重新发版。
+          想为 AntiSIT 补充自己的校园小工具，不必修改客户端本体。一个 Cordis 拓展只需清单文件（<span className="mono">ext.json</span>）与入口脚本（<span className="mono">main.js</span>），导入即可运行，更新也无需重新发版。
         </p>
-        <p className="lead" style={{ marginTop: 10 }}>
-          下面按「先跑起来 → 画界面 → 用能力 → 发出去」的顺序讲。
-          完整版在仓库的 <a className="mono" href={SITE.repos.github.url + "/blob/main/docs/extensions.md"} target="_blank" rel="noreferrer">docs/extensions.md</a>。
+        <p className="lead lead-gap">
+          文档按「快速上手 → 界面组件 → 宿主能力 → 打包发布」的顺序组织。完整接口说明与最新变更请查阅仓库中的{" "}
+          <a className="mono" href={SITE.repos.github.url + "/blob/main/docs/extensions.md"} target="_blank" rel="noreferrer">docs/extensions.md</a>。
         </p>
       </header>
 
       <div className="doc-shell" id="doc-top">
         <aside className="doc-nav">
           {DOC_GROUPS.map((g) => (
-            <div key={g.group} style={{ display: "contents" }}>
+            <div key={g.group} className="doc-nav-group-wrap">
               <div className="doc-nav-group">{g.group}</div>
               {g.items.map((it) => (
                 <a
@@ -85,6 +86,6 @@ export default function DocsPage({ sub }) {
           <DocContent id={active} />
         </div>
       </div>
-    </div>
+    </main>
   );
 }

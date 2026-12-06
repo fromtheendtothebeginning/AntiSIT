@@ -19,6 +19,7 @@
     "daysLeft": "预计可用 {0} 天",
     "lessThanOneDay": "不足 1",
     "warn": "余额低于 {0} 元、预计可用不足 {1} 天会标红；充值走校园卡公网直连",
+    "warnBalance": "余额低于 {0} 元会标红",
     "historyTitle": "历史余额",
     "historyHint": "每天最低余额（元）",
     "days7": "7天",

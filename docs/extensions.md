@@ -455,7 +455,7 @@ const full = await ctx.ai.chatToolsStream({
 没声明的调用不会「少一半功能」而是**整次 reject**：网页侧收到的是
 `Invalid argument(s): 这条拓展没有声明「在后台保持运行…」权限（background），接口已拒`，
 插件要自己 `catch` 掉并提示，否则用户只会看到一句看不懂的英文。打包前用
-`dart run tool/market_tool.dart check` 自检能提前撞上这一类；拓展工坊里保存草稿时
+在独立仓库 `AntiSIT-market` 的根目录运行 `dart run tool/market_tool.dart check`，可提前检查这类问题。拓展工坊里保存草稿时
 「自检」也会查同一张表（`ctx.storage / secrets / notify / clipboard / login / background / ai / scan / timetable / couple`，以及 `ctx.app.openExternal` / `openMiniProgram` 的 `open` 权限）。
 
 ### 凭据与原生 HTTPS 代理

@@ -236,7 +236,9 @@ class LoginPrompt extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              st.direct
+              AppState.siteDemo
+                  ? coreT('common.login.siteDemoHint')
+                  : st.direct
                   ? coreT('common.login.hintDirect')
                   : coreT('common.login.hintServer'),
               textAlign: TextAlign.center,
@@ -248,11 +250,15 @@ class LoginPrompt extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             FilledButton(
-              onPressed: () => Navigator.of(
-                context,
-              ).push(MaterialPageRoute(builder: (_) => const ConnectPage())),
+              onPressed: AppState.siteDemo
+                  ? () => st.setSiteDemoLogin(true)
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const ConnectPage()),
+                    ),
               child: Text(
-                st.direct
+                AppState.siteDemo
+                    ? coreT('common.login.siteDemo')
+                    : st.direct
                     ? coreT('common.login.goDirect')
                     : coreT('common.login.goServer'),
               ),

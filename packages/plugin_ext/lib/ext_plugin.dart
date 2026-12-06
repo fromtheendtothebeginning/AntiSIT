@@ -43,6 +43,7 @@ class ExtPlugin extends FeaturePlugin {
       PluginI18n.load(kExtTextId),
       PluginConfig.load('plugin_ext'),
     ]);
+    if (AppState.siteDemo) return;
     // 横幅上要显示「哪个拓展发的」：把清单查询注入给通知模块，避免它反向依赖清单
     ExtNotificationService.extNameResolver = (extId) {
       for (final item in ExtensionStore.I.items) {

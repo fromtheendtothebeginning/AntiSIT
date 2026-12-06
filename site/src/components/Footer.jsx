@@ -1,32 +1,28 @@
-import { SITE } from "../lib/site.js";
+import { NAV, SITE } from "../lib/site.js";
 import Icon from "./Icon.jsx";
 
 export default function Footer({ onNavigate }) {
   return (
     <footer className="footer">
       <div className="footer-inner">
-        <div style={{ display: "grid", gap: 10 }}>
+        <div className="footer-about">
           <div className="footer-brand">
-            <img src="./img/sit-mark-512.png" alt="" />
+            <img src="./img/sit-mark-512.png" alt="" width="26" height="26" />
             <span>
-              {SITE.name} · {SITE.cnName} — 校园服务客户端，源码以 {SITE.license.spdx} 开源
+              {SITE.name} · {SITE.cnName} — 学生自制的非官方校园服务客户端，以 {SITE.license.spdx} 协议开源
             </span>
           </div>
-          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
-            学生自己做的非官方项目 · 跟学校系统只做数据对接 · 这个页面不收集任何信息
-          </span>
+          <p className="footer-note">本项目与学校官方无关，仅与校内系统进行数据对接；本官网为纯静态页面，不收集任何个人信息。</p>
         </div>
-        <div style={{ display: "grid", gap: 10 }}>
+        <div className="footer-nav">
           <div className="footer-links">
-            <button type="button" onClick={() => onNavigate("home")} style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", font: "inherit" }}>主页</button>
-            <button type="button" onClick={() => onNavigate("about")} style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", font: "inherit" }}>介绍</button>
-            <button type="button" onClick={() => onNavigate("docs")} style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", font: "inherit" }}>开发文档</button>
-            <button type="button" onClick={() => onNavigate("license")} style={{ background: "none", border: 0, color: "inherit", cursor: "pointer", font: "inherit" }}>开源协议</button>
+            {NAV.map((n) => (
+              <button key={n.id} type="button" onClick={() => onNavigate(n.id)}>{n.label}</button>
+            ))}
           </div>
           <div className="footer-links">
             <a href={SITE.repos.github.url} target="_blank" rel="noreferrer">GitHub <Icon name="external" size={12} /></a>
             <a href={SITE.repos.gitee.url} target="_blank" rel="noreferrer">Gitee <Icon name="external" size={12} /></a>
-            <a href={SITE.mirror.latest} target="_blank" rel="noreferrer">版本信息</a>
           </div>
         </div>
       </div>

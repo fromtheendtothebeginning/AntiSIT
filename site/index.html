@@ -3,18 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AntiSIT · 校园服务</title>
-    <meta name="description" content="AntiSIT（应小站）—— 上海应用技术大学校园服务 App：课程表 / 校园码 / 成绩 / 二课 / 电费，插件化、可拓展、GPL-3.0 开源。" />
-    <meta name="keywords" content="AntiSIT,应小站,上海应用技术大学,校园服务,课程表,校园码,Flutter,GPL-3.0,anticraft" />
+    <title>AntiSIT · 校源通 — 校园日常服务客户端</title>
+    <meta name="description" content="AntiSIT（校源通）是上海应用技术大学学生自制的非官方校园服务客户端，集成课程表、校园码、成绩与学业、第二课堂、宿舍电费与拓展市场。提供 Android 安装包，支持 Windows 自行构建，GPL-3.0 开源。" />
+    <meta name="keywords" content="AntiSIT,校源通,上海应用技术大学,校园服务,课程表,校园码,Flutter,GPL-3.0,anticraft" />
     <link rel="icon" type="image/png" sizes="32x32" href="./img/sit-mark-32.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="./img/sit-mark-512.png" />
     <link rel="apple-touch-icon" href="./img/sit-mark-180.png" />
-    <meta name="theme-color" content="#0b1322" />
-    <meta property="og:title" content="AntiSIT · 校园服务" />
-    <meta property="og:description" content="课程表 / 校园码 / 成绩 / 二课 / 电费，一站式校园助手。Flutter 客户端，GPL-3.0 开源。" />
+    <meta name="theme-color" content="#050914" />
+    <meta property="og:title" content="AntiSIT · 校源通 — 校园日常服务客户端" />
+    <meta property="og:description" content="课程表、校园码、成绩与学业、第二课堂与宿舍电费，打开即查。学生自制非官方项目，GPL-3.0 开源。" />
     <meta property="og:image" content="./img/sit-mark-512.png" />
     <meta property="og:type" content="website" />
     <link rel="canonical" href="https://anticraft.top/antiSIT/" />
+    <script>
+      // 在 React 挂载前跟随系统主题，避免首屏闪色。
+      (function () {
+        var light = window.matchMedia("(prefers-color-scheme: light)").matches;
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+        document.querySelector('meta[name="theme-color"]').content = light ? "#f6f3ec" : "#050914";
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

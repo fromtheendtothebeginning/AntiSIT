@@ -1,7 +1,7 @@
 // 站点级常量：所有外链 / 版本信息集中在这里，改一处全站生效。
 export const SITE = {
   name: "AntiSIT",
-  cnName: "应小站",
+  cnName: "校源通",
   fullName: "AntiSIT · 校园服务",
   tagline: "以匠心破常规",
   host: "anticraft.top",
@@ -13,13 +13,13 @@ export const SITE = {
       label: "GitHub",
       url: "https://github.com/fromtheendtothebeginning/AntiSIT",
       releases: "https://github.com/fromtheendtothebeginning/AntiSIT/releases",
-      desc: "主仓库 · CI 构建发布 APK"
+      desc: "主开发仓库 · CI 自动构建 APK"
     },
     gitee: {
       label: "Gitee",
       url: "https://gitee.com/ender123/AntiSIT",
       releases: "https://gitee.com/ender123/AntiSIT/releases",
-      desc: "国内镜像 · 下载更快"
+      desc: "国内同步镜像 · 下载更流畅"
     }
   },
   // 更新源：App 内检查更新的兜底镜像（latest.json 由发版脚本同步）
@@ -34,13 +34,13 @@ export const SITE = {
     url: "https://www.gnu.org/licenses/gpl-3.0.html",
     translations: "https://www.gnu.org/licenses/translations.html"
   },
-  apkMinAndroid: "Android 7.0 以上",
+  apkMinAndroid: "Android 7.0 及以上",
   // 分类（首页/介绍页共用的功能事实）
   tech: ["Flutter 3 / Dart 3", "Material 3", "pub 工作区", "Cordis 拓展运行时"]
 };
 
 export const NAV = [
-  { id: "home", label: "主页", path: "" },
+  { id: "home", label: "首页", path: "" },
   { id: "about", label: "介绍", path: "about" },
   { id: "docs", label: "开发文档", path: "docs" },
   { id: "license", label: "开源协议", path: "license" }

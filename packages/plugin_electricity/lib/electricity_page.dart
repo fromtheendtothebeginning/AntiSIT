@@ -456,10 +456,12 @@ class _ElectricityPageState extends State<ElectricityPage> {
                     const SizedBox(height: 8),
                     Center(
                       child: Text(
-                        el('page.warn', [
-                          _fmtNum(lowBalanceYuan),
-                          _fmtNum(warnDaysLeft),
-                        ]),
+                        usage == null
+                            ? el('page.warnBalance', [_fmtNum(lowBalanceYuan)])
+                            : el('page.warn', [
+                                _fmtNum(lowBalanceYuan),
+                                _fmtNum(warnDaysLeft),
+                              ]),
                         style: TextStyle(
                           fontSize: 11,
                           color: SemColors.textMuted,

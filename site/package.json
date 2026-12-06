@@ -4,7 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "build:demo": "node build-demo.mjs",
+    "predev": "npm run build:demo",
     "dev": "vite",
+    "prebuild": "npm run build:demo",
     "build": "vite build",
     "preview": "vite preview"
   },

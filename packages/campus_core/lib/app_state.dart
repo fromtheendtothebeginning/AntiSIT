@@ -37,7 +37,20 @@ class AppState extends ChangeNotifier {
   static const localUrl = 'http://127.0.0.1:8000';
 
   bool loaded = false;
-  bool demo = false;
+  static const siteDemo = kIsWeb && bool.fromEnvironment('ANTISIT_SITE_DEMO');
+  bool _siteDemoLoggedIn = true;
+
+  void setSiteDemoLogin(bool value) {
+    if (!siteDemo || _siteDemoLoggedIn == value) return;
+    _siteDemoLoggedIn = value;
+    statusInfo = null;
+    studentInfo = null;
+    notifyListeners();
+  }
+
+  bool _demo = false;
+  bool get demo => siteDemo || _demo;
+  set demo(bool value) => _demo = value;
   AppMode mode = AppMode.server;
 
   String serverUrl = ''; // 空 = 尚未配置，引导去「连接设置」填写
@@ -462,7 +475,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get loggedIn => demo || (direct ? creds.hasLogin : token != null);
+  bool get loggedIn => siteDemo
+      ? _siteDemoLoggedIn
+      : demo || (direct ? creds.hasLogin : token != null);
   bool get hasCreds =>
       (username ?? '').isNotEmpty && (password ?? '').isNotEmpty;
 

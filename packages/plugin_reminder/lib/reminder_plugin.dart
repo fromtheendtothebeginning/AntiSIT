@@ -67,7 +67,7 @@ class _ReminderTileState extends State<_ReminderTile> with WidgetsBindingObserve
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (ClassReminderService.I.enabled) unawaited(_load());
+    if (!AppState.siteDemo && ClassReminderService.I.enabled) unawaited(_load());
   }
 
   @override
@@ -96,7 +96,7 @@ class _ReminderTileState extends State<_ReminderTile> with WidgetsBindingObserve
     String? tip;
     if (v) {
       tip = await ClassReminderService.I.enable();
-      await _load(); // 自检摘要这时才出现
+      if (!AppState.siteDemo) await _load();
     } else {
       await ClassReminderService.I.disable();
       tip = rt('tile.justOff');
@@ -108,7 +108,7 @@ class _ReminderTileState extends State<_ReminderTile> with WidgetsBindingObserve
   Future<void> _openGuide() async {
     await Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const ReminderGuidePage()));
-    if (mounted) await _load();
+    if (mounted && !AppState.siteDemo) await _load();
   }
 
   @override
@@ -130,7 +130,7 @@ class _ReminderTileState extends State<_ReminderTile> with WidgetsBindingObserve
             value: svc.enabled,
             onChanged: _toggle,
           ),
-          if (svc.enabled) _guideEntry(),
+          if (svc.enabled || AppState.siteDemo) _guideEntry(),
         ],
       ),
     );
@@ -149,7 +149,9 @@ class _ReminderTileState extends State<_ReminderTile> with WidgetsBindingObserve
         style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
       subtitle: Text(
-        h == null
+        AppState.siteDemo
+            ? rt(ClassReminderService.I.enabled ? 'tile.demoOn' : 'tile.off')
+            : h == null
             ? rt('tile.checking')
             : issue == null
             ? rt('tile.healthy', [

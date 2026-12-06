@@ -35,6 +35,9 @@
     "title": "我的",
     "refreshStatus": "刷新状态",
     "logoutTitle": "退出登录",
+    "siteDemoLogin": "登录演示",
+    "siteDemoLoginHint": "恢复本地示例账号。",
+    "siteDemoLogout": "退出示例账号并返回浏览模式。可随时重新登录演示。",
     "logout": "退出",
     "logoutBodyDirect": "将清除本机保存的校园密码并断开学校系统会话，返回浏览模式（不会进入登录页）；学号 / 学校信息保留，再次查询时需要重新输入密码。",
     "logoutBodyServer": "将清除本机登录 token 与保存的密码，断开 VPN 隧道，返回浏览模式（不会进入登录页）；「记住密码并自动重登」也会一起关掉，下次登录需要重新输入密码。",
@@ -134,6 +137,7 @@
     "useThisTheme": "用这个主题"
   },
   "update": {
+    "siteDemoHint": "这是示例版本。网页演示可查看版本和切换渠道，安装请在 App 中进行。",
     "title": "检查更新",
     "channelStable": "稳定版",
     "channelDev": "内测版",

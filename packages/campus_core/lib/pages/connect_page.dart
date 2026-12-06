@@ -83,6 +83,16 @@ class _ConnectPageState extends State<ConnectPage> {
     _dormRoom.text = dorm.room;
     _realName.text = st.creds.realName;
     _grade.text = st.creds.grade;
+    if (AppState.siteDemo) {
+      if (_server.text.isEmpty) _server.text = 'https://demo.example.invalid';
+      _sid.text = '25110001';
+      _pwd.text = 'demo-password';
+      _payPwd.text = '000000';
+      _dormBuilding.text = '1';
+      _dormRoom.text = '101';
+      _realName.text = coreT('connect.page.demoStudent');
+      _grade.text = '2026';
+    }
   }
 
   /// 把学校档案写进表单。
@@ -245,7 +255,7 @@ class _ConnectPageState extends State<ConnectPage> {
 
   /// 直连模式段。
   Widget _directPanel(AppState st) => ConnectDirectSection(
-    mockCard: kDebugMode
+    mockCard: kDebugMode && !AppState.siteDemo
         ? ConnectMockCard(testing: _testing, onUseMock: _useMock)
         : null,
     credentials: ConnectCredentialsCard(
@@ -285,6 +295,10 @@ class _ConnectPageState extends State<ConnectPage> {
       setState(() => _serverProbe = coreT('connect.page.serverUrlFirst'));
       return;
     }
+    if (AppState.siteDemo) {
+      setState(() => _serverProbe = coreT('connect.page.demoProbe'));
+      return;
+    }
     setState(() {
       _serverTesting = true;
       _serverProbe = null;
@@ -299,6 +313,19 @@ class _ConnectPageState extends State<ConnectPage> {
 
   /// 用草稿地址探测四个学校系统；结束恢复原学校，真正切换交给「保存」。
   Future<void> _testDirect() async {
+    if (AppState.siteDemo) {
+      setState(() {
+        _probes = [
+          for (final system in ['auth', 'jwxt', 'xg', 'ecard'])
+            (
+              name: coreT('connect.school.$system'),
+              ok: true,
+              detail: coreT('connect.page.demoProbe'),
+            ),
+        ];
+      });
+      return;
+    }
     final original = AppState.I.school;
     setState(() {
       _testing = true;
@@ -422,7 +449,7 @@ class _ConnectPageState extends State<ConnectPage> {
     if (created == null) return;
     await AppState.I.upsertSchool(created);
     await AppState.I.setSchool(created);
-    CampusDirect.I.forgetLoginState();
+    if (!AppState.siteDemo) CampusDirect.I.forgetLoginState();
     if (!mounted) return;
     setState(() {
       _loadSchool(created);
@@ -438,7 +465,7 @@ class _ConnectPageState extends State<ConnectPage> {
       return;
     }
     await AppState.I.removeSchool(name);
-    CampusDirect.I.forgetLoginState();
+    if (!AppState.siteDemo) CampusDirect.I.forgetLoginState();
     if (!mounted) return;
     setState(() {
       _loadSchool(AppState.I.school);
@@ -449,7 +476,7 @@ class _ConnectPageState extends State<ConnectPage> {
   /// 切换到另一所学校档案并刷新表单。
   Future<void> _pickSchool(SchoolProfile s) async {
     await AppState.I.setSchool(s);
-    CampusDirect.I.forgetLoginState();
+    if (!AppState.siteDemo) CampusDirect.I.forgetLoginState();
     if (!mounted) return;
     setState(() {
       _loadSchool(s);
@@ -464,6 +491,22 @@ class _ConnectPageState extends State<ConnectPage> {
       _error = null;
       _ok = null;
     });
+    if (AppState.siteDemo) {
+      if (_mode == AppMode.server) {
+        await st.setServer(_server.text);
+      } else {
+        final school = _draftSchool();
+        if (!school.isComplete) {
+          setState(() => _error = coreT('connect.page.needFourBases'));
+          return;
+        }
+        await st.upsertSchool(school);
+        await st.setSchool(school);
+      }
+      await st.setMode(_mode);
+      if (mounted) setState(() => _ok = coreT('connect.page.demoSaved'));
+      return;
+    }
     if (_mode == AppMode.server) {
       await st.setServer(_server.text);
       await st.setMode(AppMode.server);
@@ -632,6 +675,7 @@ class _ConnectPageState extends State<ConnectPage> {
                       padding: const EdgeInsets.symmetric(horizontal: _sidePad),
                       child: PageNotes(
                         lines: [
+                          if (AppState.siteDemo) coreT('connect.page.demoNote'),
                           coreT('connect.page.noteServer'),
                           coreT('connect.page.noteDirect'),
                           coreT('connect.page.noteLocalOnly'),

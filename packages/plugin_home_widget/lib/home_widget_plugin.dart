@@ -25,6 +25,7 @@ class HomeWidgetPlugin extends FeaturePlugin {
   Future<void> init() async {
     // 文案表随包走（读不到就退回 key，界面不会白屏）。
     await PluginI18n.load(kHomeWidgetTextId);
+    if (AppState.siteDemo) return;
     // 点卡片 / 快捷方式进来：把原生动作转给主界面（切到对应底栏页）。
     HomeWidgetCapabilityImpl.channel.setMethodCallHandler((call) async {
       if (call.method != 'launchAction') return null;

@@ -326,6 +326,7 @@ class ClassReminderService extends ChangeNotifier {
   /// 课表还没读出来时不能清空：那次 plan() 为空，「清空 + 排 0 条」会删光用户已排好的提醒，
   /// 而之后只有「保存课表」才重排，于是不刷新课表的那次启动之后提醒就再也不来了。
   Future<void> reschedule() async {
+    if (AppState.siteDemo) return;
     await init();
     if (!_ready) return;
     try {
@@ -450,6 +451,10 @@ class ClassReminderService extends ChangeNotifier {
   /// 打开提醒：Android 13+ 需要通知权限，精确闹钟在部分机型需要用户授权。
   /// 返回 null 表示成功，否则返回要展示给用户的提示。
   Future<String?> enable() async {
+    if (AppState.siteDemo) {
+      await _setEnabled(true);
+      return null;
+    }
     await init();
     if (!_ready) return rt('service.initFailed');
     AndroidFlutterLocalNotificationsPlugin? android;
