@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.3-dev.8',
+    date: '2026-12-06',
+    notes: [
+      'ColorOS 17 / Android 17 侧滑返回继续排查：这一版额外提供一个「兼容包」附件（文件名以 -compat.apk 结尾），安装后侧滑能正常返回，但暂时没有跟手动画',
+      '主安装包仍保留系统预测式返回；两个包共用同一份代码，只是安装包里的系统预测式返回开关不同',
+      '排查结论：预测式返回自加入起一直使用 Flutter 3.35 + targetSdk 36，ColorOS 17 是 Android 17；系统没有把边缘手势的 start/progress 投递给 App，不是某一版 Dart 改动退化。上一版说「返回恢复正常」不准确，这一版继续跟进',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.3-dev.7',
     date: '2026-12-06',
     notes: [
