@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.3-dev.9',
+    date: '2026-12-08',
+    notes: [
+      '修：二课新活动提醒的开关重开 App 后又显示「未开启」；现在启动时就读取已保存的规则，配置页条目与活动页铃铛都跟着开关变',
+      '设置入口重排：「课程表设置」从「我的」移到「配置」；「记住密码并自动重登」从「我的」移到「连接设置 → 服务器模式」',
+      '外观：「预测式返回样式」的说明更短，只保留两种样式的区别',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.3-dev.8',
     date: '2026-12-06',
     notes: [
