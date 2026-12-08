@@ -9,7 +9,6 @@ import 'background_tasks.dart';
 import 'page_transitions.dart';
 import 'pages/boot_page.dart';
 import 'pages/home_page.dart';
-import 'pages/plugin_manager_page.dart';
 import 'plugins/bootstrap.dart';
 
 /// 中文环境：日期 / 时间选择器、长按菜单等 Material 内置文案默认是英文，必须挂这些 delegates。
@@ -57,8 +56,6 @@ void main() {
   PluginRegistry.I = buildAppRegistry();
   // 登录页属于 core，主壳属于本包：把「回到主壳」的回调反向注入给 core
   hostShellBuilder = () => const HomePage();
-  // 风险提醒拦下付款码 / 充值时，引导按钮要跳到本包的插件管理页
-  hostPluginManagerBuilder = () => const PluginManagerPage();
   // 直连模式的学校系统验证码输入弹窗（服务器模式用不到）
   installDirectCaptchaPrompt();
   // 后台定时任务（二课新活动提醒）：注册在 Android WorkManager 上，每小时醒一次。

@@ -11,10 +11,20 @@ import 'risk_terms.dart';
 class RiskNoticeCapabilityImpl extends RiskNoticeCapability {
   const RiskNoticeCapabilityImpl();
 
-  /// 跳插件管理：该页属宿主包，只能走宿主注入的 hostPluginManagerBuilder。
-  void _openPluginManager(BuildContext context) {
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => hostPluginManagerBuilder()));
+  /// 停用入口：直接进入停用条款确认页；同意后当场停用组件，不再绕道插件管理页。
+  Future<void> _openDisable(BuildContext context) async {
+    final ok = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const RiskNoticePage(confirmMode: true)),
+    );
+    if (ok != true) return;
+    final off = await PluginRegistry.I.disable(PluginIds.risk);
+    if (!context.mounted || off.isEmpty) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(rk('capability.disabled')),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   /// 打开条款全文页。
@@ -25,7 +35,7 @@ class RiskNoticeCapabilityImpl extends RiskNoticeCapability {
 
   @override
   Widget blockedNotice(BuildContext context, {required String feature}) => _notice(context,
-      feature: feature, onOpenManager: () => _openPluginManager(context));
+      feature: feature, onDisable: () => _openDisable(context));
 
   @override
   Future<void> warnBlocked(BuildContext context, {required String feature}) async {
@@ -38,9 +48,9 @@ class RiskNoticeCapabilityImpl extends RiskNoticeCapability {
           ctx,
           feature: feature,
           showTitle: false,
-          onOpenManager: () {
-            Navigator.pop(ctx); // 先关弹窗，别把管理页叠在弹窗上。
-            if (context.mounted) _openPluginManager(context);
+          onDisable: () {
+            Navigator.pop(ctx); // 先关弹窗，再把停用条款页叠上来。
+            if (context.mounted) _openDisable(context);
           },
         ),
         actions: [
@@ -62,7 +72,7 @@ class RiskNoticeCapabilityImpl extends RiskNoticeCapability {
   /// [feature] 为被拦行为名称；[showTitle] = false 时标题由弹窗承担。
   Widget _notice(BuildContext context,
       {required String feature,
-      required VoidCallback onOpenManager,
+      required VoidCallback onDisable,
       bool showTitle = true}) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -98,8 +108,8 @@ class RiskNoticeCapabilityImpl extends RiskNoticeCapability {
         const SizedBox(height: 10),
         FilledButton.tonal(
           style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
-          onPressed: onOpenManager,
-          child: Text(rk('capability.toManager')),
+          onPressed: onDisable,
+          child: Text(rk('capability.toDisable')),
         ),
         TextButton(
           style: TextButton.styleFrom(

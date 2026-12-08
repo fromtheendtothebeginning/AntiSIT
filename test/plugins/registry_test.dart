@@ -237,6 +237,11 @@ void main() {
         }),
       ));
       expect(r.settingsTiles(ctx).map((w) => (w as Text).data), ['早', '晚']);
+      expect(
+        r.settingsTileGroups(ctx).map((g) => g.$1),
+        [30, 70],
+        reason: '分组保留 settingsOrder，宿主要靠它插固定条目',
+      );
       await r.disable('tile-early');
       expect(r.settingsTiles(ctx).map((w) => (w as Text).data), ['晚']);
     });

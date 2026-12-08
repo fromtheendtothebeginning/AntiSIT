@@ -234,9 +234,14 @@ class PluginRegistry extends ChangeNotifier {
     }
   }
 
-  /// 「我的 → 设置」里由插件贡献的条目（按 [FeaturePlugin.settingsOrder]）。
-  List<Widget> settingsTiles(BuildContext context) =>
-      _tilesOrdered((p) => p.settingsTiles(context, this));
+  /// 「我的 → 设置」里由插件贡献的条目（按 [FeaturePlugin.settingsOrder] 拍平）。
+  List<Widget> settingsTiles(BuildContext context) => [
+    for (final g in settingsTileGroups(context)) ...g.$2,
+  ];
+
+  /// 设置条目的分组形式（order + tiles）：宿主要把自己的条目插在固定位置时用。
+  List<(int, List<Widget>)> settingsTileGroups(BuildContext context) =>
+      _tileGroups((p) => p.settingsTiles(context, this));
 
   /// 「我的 → 配置」里由插件贡献的条目。
   List<Widget> configTiles(BuildContext context) =>
@@ -250,16 +255,22 @@ class PluginRegistry extends ChangeNotifier {
   List<Widget> timetableSettingsTiles(BuildContext context) =>
       _tilesOrdered((p) => p.timetableSettingsTiles(context, this));
 
-  /// 收集各插件贡献的设置条目：按 [FeaturePlugin.settingsOrder] 排，没贡献的跳过。
-  List<Widget> _tilesOrdered(List<Widget> Function(FeaturePlugin) tilesOf) {
+  /// 收集各插件贡献的设置条目：按 [FeaturePlugin.settingsOrder] 分组，没贡献的跳过。
+  List<(int, List<Widget>)> _tileGroups(
+    List<Widget> Function(FeaturePlugin) tilesOf,
+  ) {
     final groups = <(int, List<Widget>)>[];
     for (final p in enabled) {
       final tiles = tilesOf(p);
       if (tiles.isNotEmpty) groups.add((p.settingsOrder, tiles));
     }
     groups.sort((a, b) => a.$1.compareTo(b.$1));
-    return [for (final g in groups) ...g.$2];
+    return groups;
   }
+
+  List<Widget> _tilesOrdered(List<Widget> Function(FeaturePlugin) tilesOf) => [
+    for (final g in _tileGroups(tilesOf)) ...g.$2,
+  ];
 
   /// 当前生效的主题：选中的被删掉时回落到默认主题，再不行用第一个。
   ThemePlugin get theme {

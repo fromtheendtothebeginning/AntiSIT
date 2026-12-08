@@ -7,7 +7,18 @@ import '../update_check.dart';
 import 'config_page.dart';
 import 'plugin_manager_page.dart';
 
-/// 设置卡：连接设置、配置、插件条目、插件管理与更新与迁移。
+/// 「我的」设置卡的固定槽位（与插件贡献条目的 settingsOrder 一起排序）：
+/// 连接设置 10 / 外观 20（appearance 插件）/ 配置 30 / 插件管理 40 /
+/// 更新与迁移 50 / 风险提醒 85（risk 插件）/ 提交反馈 90（feedback 插件）。
+const int _orderConnect = 10;
+const int _orderConfig = 30;
+const int _orderPluginManager = 40;
+const int _orderUpdate = 50;
+
+/// 设置卡：连接设置、外观、配置、插件管理、更新与迁移、风险提醒、提交反馈。
+///
+/// 插件条目仍由各插件贡献（外观 / 风险提醒 / 提交反馈），宿主条目用固定槽位
+/// 与它们合并排序；插件停用或删掉时对应条目自然消失，其余顺序不变。
 Widget profileSettingsCard(
   BuildContext context, {
   required AppState st,
@@ -15,57 +26,68 @@ Widget profileSettingsCard(
   required VoidCallback onOpenConnect,
   required VoidCallback onCheckUpdate,
 }) {
+  final groups = <(int, List<Widget>)>[
+    (_orderConnect, [_connectTile(context, st, onOpenConnect)]),
+    (_orderConfig, [_configTile(context)]),
+    (_orderPluginManager, [_pluginManagerTile(context)]),
+    (
+      _orderUpdate,
+      [profileUpdateTile(version: version, onCheckUpdate: onCheckUpdate)],
+    ),
+    ...PluginRegistry.I.settingsTileGroups(context),
+  ];
+  groups.sort((a, b) => a.$1.compareTo(b.$1));
   return AppCard(
     padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Column(
-      children: [
-        ListTile(
-          leading: const Icon(Icons.dns_outlined),
-          title: Text(ht('profile.connectSettings')),
-          subtitle: Text(
-            st.direct
-                ? ht('profile.connectDirectSub', [st.school.name])
-                : (st.serverUrl.isEmpty
-                      ? ht('profile.connectServerNoUrl')
-                      : ht('profile.connectServer', [st.serverUrl])),
-            style: const TextStyle(fontSize: 12),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: onOpenConnect,
-        ),
-        // 刷新行为与长期偏好（课表设置、二课达标线等）收在「配置」二级页里。
-        ListTile(
-          leading: const Icon(Icons.tune_rounded),
-          title: Text(ht('config.title')),
-          subtitle: Text(
-            ht('profile.settingsConfigDesc'),
-            style: const TextStyle(fontSize: 12),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const ConfigPage())),
-        ),
-        // 由各插件贡献（外观 / 提交反馈），插件停用则条目消失；
-        // 课表 / AI 设置在「我的 → 配置」，备份与恢复在「我的 → 更新与迁移」。
-        ...PluginRegistry.I.settingsTiles(context),
-        ListTile(
-          leading: const Icon(Icons.extension_outlined),
-          title: Text(ht('pluginManager.title')),
-          subtitle: Text(
-            ht('profile.pluginsEnabled', [PluginRegistry.I.enabled.length]),
-            style: const TextStyle(fontSize: 12),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const PluginManagerPage())),
-        ),
-        profileUpdateTile(version: version, onCheckUpdate: onCheckUpdate),
-      ],
-    ),
+    child: Column(children: [for (final g in groups) ...g.$2]),
   );
 }
+
+Widget _connectTile(
+  BuildContext context,
+  AppState st,
+  VoidCallback onOpenConnect,
+) => ListTile(
+  leading: const Icon(Icons.dns_outlined),
+  title: Text(ht('profile.connectSettings')),
+  subtitle: Text(
+    st.direct
+        ? ht('profile.connectDirectSub', [st.school.name])
+        : (st.serverUrl.isEmpty
+              ? ht('profile.connectServerNoUrl')
+              : ht('profile.connectServer', [st.serverUrl])),
+    style: const TextStyle(fontSize: 12),
+  ),
+  trailing: const Icon(Icons.chevron_right),
+  onTap: onOpenConnect,
+);
+
+Widget _configTile(BuildContext context) => ListTile(
+  // 刷新行为与长期偏好（课表设置、AI 设置、二课达标线等）收在「配置」二级页里。
+  leading: const Icon(Icons.tune_rounded),
+  title: Text(ht('config.title')),
+  subtitle: Text(
+    ht('profile.settingsConfigDesc'),
+    style: const TextStyle(fontSize: 12),
+  ),
+  trailing: const Icon(Icons.chevron_right),
+  onTap: () => Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const ConfigPage())),
+);
+
+Widget _pluginManagerTile(BuildContext context) => ListTile(
+  leading: const Icon(Icons.extension_outlined),
+  title: Text(ht('pluginManager.title')),
+  subtitle: Text(
+    ht('profile.pluginsEnabled', [PluginRegistry.I.enabled.length]),
+    style: const TextStyle(fontSize: 12),
+  ),
+  trailing: const Icon(Icons.chevron_right),
+  onTap: () => Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const PluginManagerPage())),
+);
 
 /// 「检查更新」条目：平时显示当前版本，查到新版本就地标出来。
 Widget profileUpdateTile({

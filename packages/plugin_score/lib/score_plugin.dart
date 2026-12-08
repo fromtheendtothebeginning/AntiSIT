@@ -6,7 +6,7 @@ import 'score_page.dart';
 import 'score_target_settings_page.dart';
 import 'score_text.dart';
 
-/// 二课分数：达标分数与明细；顺手把学籍信息缓存给「我的」页用。
+/// 二课分数：达标分数与明细；顺手把学籍信息缓存给达标线默认年级等场景用。
 class ScorePlugin extends FeaturePlugin {
   const ScorePlugin();
 
@@ -60,7 +60,7 @@ class ScorePlugin extends FeaturePlugin {
     return sc('tool.subtitleScore', [formatCredit(s.credit), s.total]);
   }
 
-  /// 预取分数：同时写 AppState（「我的 → 学籍信息」也读这份）与工具页缓存（二级页先显示缓存）。
+  /// 预取分数：同时写 AppState（达标线默认年级读这份）与工具页缓存（二级页先显示缓存）。
   @override
   Future<void> prefetch() async {
     final r = await ApiClient.I.score();

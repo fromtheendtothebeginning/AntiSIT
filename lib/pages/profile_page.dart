@@ -11,7 +11,7 @@ import 'profile_sections.dart';
 import 'profile_settings_section.dart';
 import 'update_center_page.dart';
 
-/// 「我的」页：账号与学籍、插件管理入口与各项设置。
+/// 「我的」页：账号、插件管理入口与各项设置。
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
 
@@ -21,9 +21,6 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   bool _statusLoading = false;
-
-  /// 学籍信息卡默认展开，点标题收起。（服务状态已移到连接设置。）
-  bool _infoOpen = true;
 
   @override
   void initState() {
@@ -77,28 +74,15 @@ class _ProfilePageState extends State<ProfilePage> {
   void _refreshAll() {
     if (!AppState.I.loggedIn) return;
     _loadStatus();
-    _ensureStudentInfo();
   }
 
+  /// 右上角刷新：只重拉服务状态（顶部横幅与连接设置都用它），不再为学籍卡取分数。
   Future<void> _loadStatus() async {
     setState(() => _statusLoading = true);
     try {
-      final r = await ApiClient.I.status();
-      AppState.I.statusInfo = r;
-      AppState.I.studentInfo = null; // 状态变化后重取学籍
+      AppState.I.statusInfo = await ApiClient.I.status();
     } catch (_) {} // 状态获取失败不打断页面
     if (mounted) setState(() => _statusLoading = false);
-    _ensureStudentInfo();
-  }
-
-  Future<void> _ensureStudentInfo() async {
-    if (AppState.I.studentInfo != null) return;
-    try {
-      final r = await ApiClient.I.score();
-      ToolCache.score = ToolCache.scoreOf(r['data']);
-      AppState.I.studentInfo = ToolCache.score?.student;
-      if (mounted) setState(() {});
-    } catch (_) {}
   }
 
   void _goLogin() {
@@ -151,7 +135,6 @@ class _ProfilePageState extends State<ProfilePage> {
       listenable: Listenable.merge([st, PluginRegistry.I]),
       builder: (context, _) {
         final loggedIn = st.loggedIn;
-        final info = st.studentInfo;
         final status = st.statusInfo;
         final configured = status?['configured'] == true;
 
@@ -202,13 +185,6 @@ class _ProfilePageState extends State<ProfilePage> {
                       status?['auto_captcha'] != true &&
                       !st.direct)
                     profileCaptchaBanner(),
-                  profileStudentCard(
-                    info: info,
-                    open: _infoOpen,
-                    configured: configured,
-                    onToggle: () => setState(() => _infoOpen = !_infoOpen),
-                  ),
-                  const SizedBox(height: 10),
                 ],
                 profileSettingsCard(
                   context,

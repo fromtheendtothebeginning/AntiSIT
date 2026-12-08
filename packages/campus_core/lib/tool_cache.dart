@@ -17,7 +17,7 @@ class ScoreSnapshot {
   num get credit => asNum(raw['credit']) ?? 0;
   num get total => asNum(raw['total']) ?? 0;
 
-  /// 学籍信息节点（院系 / 专业 / 班级），「我的 → 学籍信息」用。
+  /// 学籍信息节点（院系 / 专业 / 班级），二课达标线默认年级等场景用。
   Map<String, dynamic>? get student => raw['student'] is Map<String, dynamic>
       ? raw['student'] as Map<String, dynamic>
       : null;

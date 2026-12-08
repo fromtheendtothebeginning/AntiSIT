@@ -125,49 +125,6 @@ Widget profileCaptchaBanner() {
   );
 }
 
-/// 学籍信息卡：可点标题收起。
-Widget profileStudentCard({
-  required Map<String, dynamic>? info,
-  required bool open,
-  required bool configured,
-  required VoidCallback onToggle,
-}) {
-  return AppCard(
-    onTap: onToggle,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        profileSectionHeader(ht('profile.sectionStudent'), open),
-        profileCollapsible(
-          open,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 6),
-              if (info == null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    configured
-                        ? ht('profile.autoGetFromTools')
-                        : ht('profile.autoGetAfterCreds'),
-                    style: TextStyle(fontSize: 12, color: SemColors.textMuted),
-                  ),
-                )
-              else ...[
-                profileKv(ht('profile.kvYear'), '${info['nj'] ?? '-'}'),
-                profileKv(ht('profile.kvFaculty'), '${info['bmmc'] ?? '-'}'),
-                profileKv(ht('profile.kvMajor'), '${info['zymc'] ?? '-'}'),
-                profileKv(ht('profile.kvClass'), '${info['bjmc'] ?? '-'}'),
-              ],
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 /// 退出登录卡。
 Widget profileLogoutCard({required VoidCallback onLogout}) {
   return AppCard(
@@ -236,43 +193,3 @@ List<Widget> profileFooter({
     ),
   ];
 }
-
-Widget profileSectionHeader(String title, bool open) => Row(
-  children: [
-    Text(
-      title,
-      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-    ),
-    const Spacer(),
-    Icon(
-      open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-      size: 20,
-      color: SemColors.textMuted,
-    ),
-  ],
-);
-
-/// 可收起内容的高度过渡：顶部锚定的 AnimatedSize（默认居中会让内容在动画期间
-/// 整体上下漂移），收起时留一个零高占位保持宽度。
-Widget profileCollapsible(bool open, Widget content) => AnimatedSize(
-  duration: const Duration(milliseconds: 220),
-  curve: Curves.easeOutCubic,
-  alignment: Alignment.topCenter,
-  child: open ? content : const SizedBox(width: double.infinity, height: 0),
-);
-
-Widget profileKv(String k, String v) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 5),
-  child: Row(
-    children: [
-      SizedBox(
-        width: 64,
-        child: Text(
-          k,
-          style: TextStyle(fontSize: 13, color: SemColors.textMuted),
-        ),
-      ),
-      Expanded(child: Text(v, style: const TextStyle(fontSize: 13))),
-    ],
-  ),
-);

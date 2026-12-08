@@ -26,9 +26,9 @@ class RiskPlugin extends FeaturePlugin {
   @override
   bool get defaultEnabled => true;
 
-  /// 「我的 → 设置」入口，排在 AI / 反馈后面。
+  /// 「我的」设置卡入口：排在更新与迁移之后、提交反馈之前。
   @override
-  int get settingsOrder => 90;
+  int get settingsOrder => 85;
 
   /// 启动时读随包走的文案表（含条款正文）。
   @override

@@ -30,8 +30,6 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await AppState.I.load();
     AppState.I.demo = true; // 演示数据：页面能真的渲染出来，LoginGate 也放行
-    // 宿主在 main() 里注入的「插件管理」页构建器，测试里补上（引导按钮要跳它）
-    hostPluginManagerBuilder = () => const PluginManagerPage();
     PluginRegistry.I = PluginRegistry(
       features: const [EcardPlugin(), ElectricityPlugin(), RiskPlugin()],
       themes: const [GlassTheme()],
@@ -79,6 +77,15 @@ void main() {
           .toList();
 
   String bodyOf(String no) => RiskTerms.clauses.firstWhere((c) => c.no == no).body;
+
+  /// 条款页滚到底：只拖条款页自己那个 ListView（管理页底下也有一个）。
+  Future<void> scrollToEnd(WidgetTester tester) async {
+    final list = find.descendant(
+        of: find.byType(RiskNoticePage), matching: find.byType(ListView));
+    if (list.evaluate().isEmpty) return;
+    await tester.drag(list.first, const Offset(0, -4000));
+    await tester.pumpAndSettle();
+  }
 
   group('条款正文（法律条文形式）', () {
     test('条号从第一条起逐条加一，每条标题与正文都不为空', () {
@@ -132,7 +139,7 @@ void main() {
     });
   });
 
-  testWidgets('校园码：风险提醒启用时不给码，二维码区域给引导并能跳插件管理', (tester) async {
+  testWidgets('校园码：风险提醒启用时不给码，引导直接进停用条款并能当场停用', (tester) async {
     expect(PluginRegistry.I.isEnabled(PluginIds.risk), isTrue, reason: '默认启用');
     await pumpPage(tester, const EcardPage());
 
@@ -141,9 +148,26 @@ void main() {
     expect(find.textContaining('不请求付款码'), findsOneWidget);
     expect(find.text('校园码付款码'), findsOneWidget, reason: '点明被拦的是哪一项行为');
 
-    await tester.tap(find.text('前往插件管理页停用'));
+    // 直接进停用条款页，不再绕到插件管理页。
+    await tester.tap(find.text('前往停用风险提醒组件'));
     await tester.pumpAndSettle();
-    expect(find.text('插件管理'), findsOneWidget, reason: '引导要能跳到停用入口');
+    expect(find.text(RiskTerms.title), findsOneWidget);
+    expect(find.text('插件管理'), findsNothing);
+
+    // 不同意 = 未作出同意，组件维持启用。
+    await tester.tap(find.text('不同意'));
+    await tester.pumpAndSettle();
+    expect(PluginRegistry.I.isEnabled(PluginIds.risk), isTrue);
+
+    // 再进一次，读完条款并同意 → 当场停用，校园码恢复取码。
+    await tester.tap(find.text('前往停用风险提醒组件'));
+    await tester.pumpAndSettle();
+    await scrollToEnd(tester);
+    await tester.tap(find.text('已阅读并同意，停用本组件'));
+    await tester.pumpAndSettle();
+    expect(PluginRegistry.I.isEnabled(PluginIds.risk), isFalse, reason: '同意后当场停用');
+    expect(find.text('已停用风险提醒组件'), findsOneWidget, reason: '给出停用提示');
+    expect(find.byType(QrPlate), findsOneWidget, reason: '停用后立即恢复取码');
 
     await closePage(tester);
   });
@@ -165,7 +189,7 @@ void main() {
     await closePage(tester);
   });
 
-  testWidgets('电费：风险提醒启用时点充值只弹提醒，停用后恢复金额输入', (tester) async {
+  testWidgets('电费：风险提醒启用时点充值只弹提醒，可从弹窗直接停用并恢复金额输入', (tester) async {
     await pumpPage(tester, const ElectricityPage());
 
     await tester.tap(find.widgetWithText(FilledButton, '充值'));
@@ -175,14 +199,21 @@ void main() {
     expect(find.textContaining('后果由用户自行承担'), findsOneWidget, reason: '后果条款要在拦截界面里点明');
     expect(find.text('充值金额（元）'), findsNothing, reason: '被拦时不进充值流程');
 
-    // 弹窗里的「前往插件管理页停用」：先关弹窗再跳管理页
-    await tester.tap(find.text('前往插件管理页停用'));
+    // 弹窗里的停用入口：先关弹窗，再直接进停用条款页。
+    await tester.tap(find.text('前往停用风险提醒组件'));
     await tester.pumpAndSettle();
-    expect(find.text('插件管理'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(find.text('风险提醒组件已启用'), findsNothing, reason: '弹窗已关');
+    expect(find.text(RiskTerms.title), findsOneWidget);
+    expect(find.text('插件管理'), findsNothing);
 
-    await PluginRegistry.I.disable(PluginIds.risk);
+    await scrollToEnd(tester);
+    await tester.tap(find.text('已阅读并同意，停用本组件'));
+    await tester.pumpAndSettle();
+    expect(PluginRegistry.I.isEnabled(PluginIds.risk), isFalse);
+    expect(find.text('已停用风险提醒组件'), findsOneWidget);
+
+    // 等提示条收掉再点，避免挡住充值按钮。
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '充值'));
     await tester.pumpAndSettle();
@@ -190,15 +221,6 @@ void main() {
 
     await closePage(tester);
   });
-
-  /// 条款页滚到底：只拖条款页自己那个 ListView（管理页底下也有一个）。
-  Future<void> scrollToEnd(WidgetTester tester) async {
-    final list = find.descendant(
-        of: find.byType(RiskNoticePage), matching: find.byType(ListView));
-    if (list.evaluate().isEmpty) return;
-    await tester.drag(list.first, const Offset(0, -4000));
-    await tester.pumpAndSettle();
-  }
 
   testWidgets('停用风险提醒要先过条款：不同意 = 不停用，同意 = 才停用', (tester) async {
     await pumpPage(tester, const PluginManagerPage());

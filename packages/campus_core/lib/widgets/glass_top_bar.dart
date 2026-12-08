@@ -242,6 +242,19 @@ double glassBottomInset(BuildContext context, {double barHeight = 44}) {
   return barHeight + kGlassBottomBarChrome + safeBottom;
 }
 
+/// 底部操作条玻璃面的颜色：面 / 描边跟随「底部导航栏不透明度」
+/// （只淡玻璃面与描边，按钮和文字保持原色，与首页底栏同一套语义）。
+@visibleForTesting
+(Color top, Color bottom, Color border) glassBottomBarColors(double opacity) {
+  final o = opacity.clamp(0.0, 1.0);
+  Color fade(Color c) => c.withValues(alpha: c.a * o);
+  final top = Color.alphaBlend(
+    Colors.white.withValues(alpha: 0.10),
+    SemColors.card,
+  );
+  return (fade(top), fade(SemColors.card), fade(SemColors.border));
+}
+
 /// 悬浮玻璃底栏：给 `Scaffold.bottomNavigationBar` 用的操作条（保存 / 提交这类）。
 /// 页面需开 `Scaffold.extendBody`，最后一个滚动区底部留白用 [glassBottomInset]。
 Widget glassBottomBar(
@@ -258,47 +271,48 @@ Widget glassBottomBar(
       ),
     );
   }
-  return SafeArea(
-    top: false,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-      child: Container(
-        height: height + 8,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(kGlassBarRadius),
-          // 投影留在玻璃外面：里面那层要交给 ClipRRect 裁圆，裁完就画不出外投影了。
-          boxShadow: [
-            BoxShadow(
-              color: SemColors.shadow,
-              offset: const Offset(0, 8),
-              blurRadius: 24,
-            ),
-          ],
-        ),
-        // 不做实时模糊（BackdropFilter 每帧都要把下面整块内容重新离屏采样，
-        // 返回 / 前进动画期间与页面一起动就是掉帧主因，issue #20）：用与顶栏同一套
-        // 渐变遮罩把下面的内容压暗，观感一致，代价只是一次普通渐变绘制。
-        child: Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(kGlassBarRadius),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color.alphaBlend(
-                  Colors.white.withValues(alpha: 0.10),
-                  SemColors.card,
+  return ListenableBuilder(
+    // 不透明度 / 深浅色 / 换主题都要即时生效（风险条款页等直接拿这个底条）。
+    listenable: Listenable.merge([SemColors.palette, AppState.I]),
+    builder: (context, _) {
+      final (top, bottom, border) = glassBottomBarColors(AppState.I.navOpacity);
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+          child: Container(
+            height: height + 8,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(kGlassBarRadius),
+              // 投影留在玻璃外面：里面那层要交给 ClipRRect 裁圆，裁完就画不出外投影了。
+              boxShadow: [
+                BoxShadow(
+                  color: SemColors.shadow,
+                  offset: const Offset(0, 8),
+                  blurRadius: 24,
                 ),
-                SemColors.card,
               ],
-              stops: const [0, 0.5],
             ),
-            border: Border.all(color: SemColors.border),
+            // 不做实时模糊（BackdropFilter 每帧都要把下面整块内容重新离屏采样，
+            // 返回 / 前进动画期间与页面一起动就是掉帧主因，issue #20）：用与顶栏同一套
+            // 渐变遮罩把下面的内容压暗，观感一致，代价只是一次普通渐变绘制。
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(kGlassBarRadius),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [top, bottom],
+                  stops: const [0, 0.5],
+                ),
+                border: Border.all(color: border),
+              ),
+              child: child,
+            ),
           ),
-          child: child,
         ),
-      ),
-    ),
+      );
+    },
   );
 }

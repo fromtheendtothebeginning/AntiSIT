@@ -275,6 +275,36 @@ void main() {
       expect(find.text('保存 / 提交评教'), findsOneWidget);
     });
 
+    test('玻璃面跟随底栏不透明度：只淡面与描边，文字不参与', () {
+      final full = glassBottomBarColors(1.0);
+      final faded = glassBottomBarColors(0.3);
+      expect(full.$2.a, greaterThan(0.3), reason: '色板卡面本身可能带一点透明');
+      expect(faded.$2.a, closeTo(full.$2.a * 0.3, 0.001), reason: '面按不透明度淡出');
+      expect(faded.$3.a, closeTo(full.$3.a * 0.3, 0.02), reason: '描边一起淡');
+      expect(faded.$1.a, closeTo(full.$1.a * 0.3, 0.02), reason: '上沿高光一起淡');
+    });
+
+    testWidgets('不透明度调到 30% 时操作条真的变透明', (tester) async {
+      await AppState.I.setNavOpacity(0.3);
+      addTearDown(() => AppState.I.setNavOpacity(1.0));
+      await tester.pumpWidget(host(viewPaddingBottom: 0));
+      await tester.pump();
+
+      final want = glassBottomBarColors(0.3).$2.a;
+      final alphas = <double>[];
+      for (final c in tester.widgetList<Container>(find.byType(Container))) {
+        final d = c.decoration;
+        if (d is BoxDecoration && d.gradient is LinearGradient) {
+          alphas.addAll((d.gradient as LinearGradient).colors.map((e) => e.a));
+        }
+      }
+      expect(
+        alphas.any((a) => (a - want).abs() < 0.02),
+        isTrue,
+        reason: '玻璃面实际用了 30% 不透明度',
+      );
+    });
+
     testWidgets('glassBottomInset 随开关与手势条安全区变化', (tester) async {
       late double on;
       late double off;

@@ -13,7 +13,7 @@ abstract class RiskNoticeCapability extends PluginCapability {
   /// [feature] = 受拦截行为的名称（“校园码付款码” / “宿舍电费充值”），拼进正文。
   Widget blockedNotice(BuildContext context, {required String feature});
 
-  /// 点按钮类操作的拦截弹窗（电费充值）：跳插件管理前会先关掉弹窗。
+  /// 点按钮类操作的拦截弹窗（电费充值）：进入停用条款前会先关掉弹窗。
   Future<void> warnBlocked(BuildContext context, {required String feature});
 
   /// 停用风险提醒之前的条款确认：false = 用户未同意，维持启用。

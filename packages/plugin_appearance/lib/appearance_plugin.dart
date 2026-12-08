@@ -19,7 +19,7 @@ class AppearancePlugin extends FeaturePlugin {
   @override
   String get description => at('plugin.description');
   @override
-  int get settingsOrder => 55; // 介于课表 45 与 AI 60 之间。
+  int get settingsOrder => 20; // 「我的」设置卡：连接设置之后、配置之前。
 
   /// 启动时读随包走的文案表与配置（都按「读不到就用默认」处理）。
   @override

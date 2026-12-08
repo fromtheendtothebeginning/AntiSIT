@@ -156,7 +156,7 @@ class AppState extends ChangeNotifier {
       password = await _migrate(secure, sp, 'password');
     }
     await ToolCache.load(); // 工具卡副标题 / 子页首屏直接用上次的快照
-    studentInfo ??= ToolCache.score?.student; // 「我的 → 学籍信息」也不必等分数页先加载
+    studentInfo ??= ToolCache.score?.student; // 二课达标线等默认年级用，不必等分数页先加载
     // 契约层自己的文案表在这里就装好：后台 isolate 只跑 AppState.load()（不跑
     // PluginRegistry.load），二课提醒的通知标题 / 渠道名也要能取到中文。
     await PluginI18n.load(kCoreTextId);
