@@ -40,6 +40,8 @@ class ConnectServerSection extends StatelessWidget {
     required this.loggedIn,
     required this.username,
     required this.serverUrl,
+    required this.remember,
+    required this.onRememberChanged,
   });
 
   final TextEditingController server;
@@ -57,6 +59,10 @@ class ConnectServerSection extends StatelessWidget {
   final bool loggedIn;
   final String? username;
   final String serverUrl;
+
+  /// 是否记住密码并自动重登（只有服务器模式有这个开关）。
+  final bool remember;
+  final ValueChanged<bool> onRememberChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -144,6 +150,14 @@ class ConnectServerSection extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+              const Divider(height: 16),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.lock_outline),
+                title: Text(coreT('connect.server.remember')),
+                value: remember,
+                onChanged: onRememberChanged,
               ),
             ],
           ),

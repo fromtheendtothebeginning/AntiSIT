@@ -5,12 +5,14 @@ import 'package:campus_service/pages/config_page.dart';
 import 'package:campus_service/update_download.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_timetable/plugin_timetable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 需求：「我的 → 配置」里能改工具页是否自动刷新、校园码换码间隔。
 void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    PluginRegistry.I = PluginRegistry();
     await AppState.I.load();
   });
 
@@ -43,6 +45,18 @@ void main() {
     expect(AppState.I.ecardRefreshSeconds, 15);
     expect(sp.getInt('ecard_refresh_seconds'), 15);
     expect(find.textContaining('每 15 秒换一张码'), findsOneWidget);
+  });
+
+  testWidgets('「课程表设置」入口在配置页，点进去就是那一页', (tester) async {
+    PluginRegistry.I = PluginRegistry(features: const [TimetablePlugin()]);
+    await pumpConfig(tester);
+
+    expect(find.text('课程表设置'), findsOneWidget);
+    await tester.ensureVisible(find.text('课程表设置'));
+    await tester.tap(find.text('课程表设置'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TimetableSettingsPage), findsOneWidget,
+        reason: '进的是同一个课表设置二级页');
   });
 
   testWidgets('配置页能看到更新安装包占用并一键清理', (tester) async {

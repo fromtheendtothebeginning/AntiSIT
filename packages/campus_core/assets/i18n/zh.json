@@ -294,6 +294,7 @@
       "clear": "清空",
       "localDebug": "本地调试",
       "saveAndLogin": "保存并登录",
+      "remember": "记住密码并自动重登",
       "demoOn": "当前为演示模式（本地假数据，不发起请求）",
       "loggedIn": "已登录：{0} @ {1}",
       "noAddress": "未填写地址",

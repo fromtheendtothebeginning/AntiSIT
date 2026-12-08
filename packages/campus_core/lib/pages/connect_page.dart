@@ -241,6 +241,8 @@ class _ConnectPageState extends State<ConnectPage> {
     loggedIn: st.token != null,
     username: st.username,
     serverUrl: st.serverUrl,
+    remember: st.remember,
+    onRememberChanged: (v) => st.setRemember(v),
   );
 
   /// 直连模式段。

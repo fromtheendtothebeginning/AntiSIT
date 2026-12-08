@@ -7,7 +7,7 @@ import '../update_check.dart';
 import 'config_page.dart';
 import 'plugin_manager_page.dart';
 
-/// 设置卡：连接设置、记住密码、配置、插件条目、插件管理与检查更新。
+/// 设置卡：连接设置、配置、插件条目、插件管理与检查更新。
 Widget profileSettingsCard(
   BuildContext context, {
   required AppState st,
@@ -33,17 +33,7 @@ Widget profileSettingsCard(
           trailing: const Icon(Icons.chevron_right),
           onTap: onOpenConnect,
         ),
-        if (!st.direct)
-          ListenableBuilder(
-            listenable: AppState.I,
-            builder: (_, __) => SwitchListTile(
-              secondary: const Icon(Icons.lock_outline),
-              title: Text(ht('profile.rememberPassword')),
-              value: st.remember,
-              onChanged: (v) => AppState.I.setRemember(v),
-            ),
-          ),
-        // 刷新行为与长期偏好（二课达标线等）收在「配置」二级页里。
+        // 刷新行为与长期偏好（课表设置、二课达标线等）收在「配置」二级页里。
         ListTile(
           leading: const Icon(Icons.tune_rounded),
           title: Text(ht('config.title')),
@@ -56,8 +46,8 @@ Widget profileSettingsCard(
             context,
           ).push(MaterialPageRoute(builder: (_) => const ConfigPage())),
         ),
-        // 由各插件贡献（课程表设置 / AI 设置 / 外观 / 提交反馈），插件停用则条目消失；
-        // 课表相关项收在自己的二级页里，这里只留「课程表设置」入口。
+        // 由各插件贡献（AI 设置 / 外观 / 提交反馈 / 备份与恢复），插件停用则条目消失；
+        // 课表相关项收在「我的 → 配置 → 课程表设置」。
         ...PluginRegistry.I.settingsTiles(context),
         ListTile(
           leading: const Icon(Icons.extension_outlined),

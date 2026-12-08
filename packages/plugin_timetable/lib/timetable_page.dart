@@ -196,7 +196,7 @@ class _TimetablePageState extends State<TimetablePage> {
       TimetableStore.instance.nj = manualGrade;
     }
     _fixWeekCount();
-    // 记下「课表现在显示的是哪个学期」：从「我的 → 课程表设置」进来时靠它定位学期。
+    // 记下「课表现在显示的是哪个学期」：从「我的 → 配置 → 课程表设置」进来时靠它定位学期。
     TimetableStore.instance.active = '$xnm-$xqm';
     // 只定「日」，**不动周指示器**：周指示器等跳页真正落地时再由 _applyPendingWeek
     // 一起写。否则数据慢 / PageView 还没挂上时，指示器已经跳到本周、内容还停在第 1 周，

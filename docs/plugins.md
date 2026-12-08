@@ -141,8 +141,8 @@ packages/plugin_timetable/
 | （宿主） | `profile` | `network` | — | — | ✗ 核心 | 底栏页 |
 | `plugin_feedback` | `feedback` | — | — | — | ✓ | 设置条目 + 启动初始化 |
 | `plugin_electricity` | `electricity` | `network`、`tools` | `risk` | `risk` | ✓ | 工具卡片 + 卡面预取 + 启动初始化 |
-| `plugin_activities` | `activities` | `network`、`tools` | `scan` | `scan` | ✓ | 工具卡片 + 启动初始化 |
-| `plugin_score` | `score` | `network`、`tools` | — | — | ✓ | 工具卡片 + 卡面预取 + 启动初始化 |
+| `plugin_activities` | `activities` | `network`、`tools` | `scan` | `scan` | ✓ | 工具卡片 + 设置条目 + 启动初始化 |
+| `plugin_score` | `score` | `network`、`tools` | — | — | ✓ | 工具卡片 + 设置条目 + 卡面预取 + 启动初始化 |
 | `plugin_exams` | `exams` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_grades` | `grades` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_grades` | `gpa_calculator` | `network`、`grades` | — | — | ✓ | 工具卡片 + 启动初始化 |
@@ -186,7 +186,7 @@ packages/plugin_timetable/
 - 课表相关的设置收在「课程表设置」二级页（`plugin_timetable` 的 `TimetableSettingsPage`）：
   课表自己的「学期设置 / 调休设置 / 上完的课淡化显示」写死在页面里，`reminder` 用
   `timetableSettingsTiles` 贡献「上课提醒」那两行。入口两处——课表页右上角菜单、
-  「我的 → 设置 → 课程表设置」——进的是同一页；两处宿主共用一套排序（`settingsOrder`）。
+  「我的 → 配置 → 课程表设置」——进的是同一页；两处宿主共用一套排序（`settingsOrder`）。
 - `score` 的工具卡片顺带缓存学籍给「我的」页；`tools` 的底栏页在没有工具启用时自动隐藏。
 - `plugin_grades` 一个文件夹贡献两个 id：`grades`（成绩单）与 `gpa_calculator`（绩点计算器）。
   **计算器依附于成绩单**（硬依赖 `grades`）：工具宫格里没有它的卡片，入口只有成绩单页
@@ -429,8 +429,8 @@ flutter build apk --release \
 5. **AI 提供商**：逐家开关；停用当前正在用的那家会先确认（AI 会变成未配置）。
    停用的提供商不再出现在「AI 设置」的选择器里，换用哪家在「我的 → 设置 → AI 设置」。
 
-「我的 → 设置」里的插件条目（上课提醒 / 上完的课淡化 / AI 设置 / 提交反馈）也是插件贡献的，
-插件停用或被删掉后自然消失。
+「我的 → 设置」「我的 → 配置」「课程表设置」里的插件条目（AI 设置 / 提交反馈 /
+二课新活动提醒 / 上课提醒 / 上完的课淡化）也是插件贡献的，插件停用或被删掉后自然消失。
 
 ### 实时更新是怎么保证的
 

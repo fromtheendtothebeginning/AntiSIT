@@ -47,9 +47,9 @@ class TimetablePlugin extends FeaturePlugin {
     ),
   ];
 
-  /// 「我的 → 设置」只留一行入口：课表相关设置都收进「课程表设置」二级页。
+  /// 「我的 → 配置」里只留一行入口：课表相关设置都收进「课程表设置」二级页。
   @override
-  List<Widget> settingsTiles(BuildContext context, registry) => [
+  List<Widget> configTiles(BuildContext context, registry) => [
     ListTile(
       leading: const Icon(Icons.event_note_outlined),
       title: Text(tts('plugin.settings')),

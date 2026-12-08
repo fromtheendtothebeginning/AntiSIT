@@ -35,24 +35,32 @@ class ActivitiesPlugin extends FeaturePlugin {
     await Future.wait([
       PluginI18n.load(kActivitiesTextId),
       PluginConfig.load('plugin_activities'),
+      // 提醒规则是长期偏好：启动时就读回来，冷启动后配置页条目 / 活动页铃铛
+      // 才不会先显示成「未开启」，等手动点一次检查才恢复。
+      ActivityWatchService.I.load(),
     ]);
   }
 
   /// 新活动提醒属于长期偏好，入口收在「我的 → 配置」页。
+  ///
+  /// 条目订阅 [ActivityWatchService]：从提醒设置页返回时，这条文案要立刻跟着变。
   @override
   List<Widget> configTiles(BuildContext context, PluginRegistry registry) => [
-    ListTile(
-      leading: const Icon(Icons.notifications_active_outlined),
-      title: Text(act('plugin.reminder')),
-      subtitle: Text(
-        ActivityWatchService.I.enabled
-            ? act('plugin.reminderOn')
-            : act('plugin.reminderDesc'),
-        style: const TextStyle(fontSize: 12),
-      ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const ActivityWatchSettingsPage()),
+    ListenableBuilder(
+      listenable: ActivityWatchService.I,
+      builder: (context, _) => ListTile(
+        leading: const Icon(Icons.notifications_active_outlined),
+        title: Text(act('plugin.reminder')),
+        subtitle: Text(
+          ActivityWatchService.I.enabled
+              ? act('plugin.reminderOn')
+              : act('plugin.reminderDesc'),
+          style: const TextStyle(fontSize: 12),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const ActivityWatchSettingsPage()),
+        ),
       ),
     ),
   ];

@@ -86,7 +86,7 @@ void main() {
       expect(TimetableStore.slotStarts[2], '10:15');
     });
 
-    testWidgets('从「我的」进来（不带学期）：改的是课表最近显示过的那个学期', (tester) async {
+    testWidgets('从「配置」进来（不带学期）：改的是课表最近显示过的那个学期', (tester) async {
       TimetableStore.instance.active = '2026-3';
       final tt = TimetableStore.instance.semester('2026', '3');
       tt.startDate = '2025-09-01';
@@ -146,18 +146,26 @@ void main() {
       expect(find.text('调休设置'), findsOneWidget);
     });
 
-    testWidgets('「我的 → 设置」里只剩一行入口：两个开关都搬走了', (tester) async {
+    testWidgets('「我的 → 设置」里不再有「课程表设置」：入口挪到了「配置」', (tester) async {
       await pumpTiles(tester, (c) => PluginRegistry.I.settingsTiles(c));
-      expect(find.text('课程表设置'), findsOneWidget);
+      expect(find.text('课程表设置'), findsNothing);
       expect(find.text('上课提醒'), findsNothing);
       expect(find.text('上完的课淡化显示'), findsNothing);
+    });
+
+    testWidgets('「我的 → 配置」里的课表入口：点进去就是「课程表设置」', (tester) async {
+      await pumpTiles(tester, (c) => PluginRegistry.I.configTiles(c));
+      expect(find.text('课程表设置'), findsOneWidget);
+      await tester.tap(find.text('课程表设置'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TimetableSettingsPage), findsOneWidget);
     });
 
     testWidgets('「课程表设置」那批条目：只有两个开关，没有入口行', (tester) async {
       await pumpTiles(tester, (c) => PluginRegistry.I.timetableSettingsTiles(c));
       expect(find.text('上课提醒'), findsOneWidget);
       expect(find.text('上完的课淡化显示'), findsOneWidget);
-      expect(find.text('课程表设置'), findsNothing, reason: '入口只在「我的」那边');
+      expect(find.text('课程表设置'), findsNothing, reason: '入口在「我的 → 配置」那边');
     });
   });
 }
