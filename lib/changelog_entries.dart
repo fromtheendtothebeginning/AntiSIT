@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.3',
+    date: '2026-12-08',
+    notes: [
+      '「我的」移除学籍信息卡；设置项按「连接设置 / 外观 / 配置 / 插件管理 / 更新与迁移 / 风险提醒 / 提交反馈」排列',
+      '风险提醒条款页底部操作条的透明度跟随「底部导航栏不透明度」设置',
+      '风险提醒的停用入口改为「前往停用风险提醒组件」，点击直接阅读停用条款，同意后当场停用',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.3-dev.10',
     date: '2026-12-08',
     notes: [
