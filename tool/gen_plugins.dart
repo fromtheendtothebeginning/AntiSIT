@@ -273,10 +273,11 @@ String _contributions(String body, _Kind kind) {
   final ui = <String>[
     if (body.contains('navItems(')) '底栏页',
     if (body.contains('tools(')) '工具卡片',
-    // 三处设置入口：settingsTiles( 留在「我的」、configTiles( 收进「我的 → 配置」、
-    // timetableSettingsTiles( 收进「课程表设置」二级页（注意大小写，后者不包含前者）。
+    // 四处入口：settingsTiles( 留在「我的」、configTiles( 收进「我的 → 配置」、
+    // updateTiles( 收进「我的 → 更新与迁移」、timetableSettingsTiles( 收进「课程表设置」。
     if (body.contains('settingsTiles(') ||
         body.contains('configTiles(') ||
+        body.contains('updateTiles(') ||
         body.contains('timetableSettingsTiles('))
       '设置条目',
   ];

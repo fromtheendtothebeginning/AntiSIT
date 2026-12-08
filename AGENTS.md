@@ -90,7 +90,7 @@ tool/site_shots.sh                   # 官网展示图：真机/模拟器截图 
 - 稳定版：`pubspec.yaml` 升到 `1.48.0+206` → 打 `v1.48.0` tag → `release.yml` 发正式 Release。
 - 内测版：version 写成 `1.48.0-dev.2+207` → 打 `dev-1.48.0-dev.2` tag → 发 prerelease。
 - Gitee / 镜像：`tool/release_gitee.sh`（自动按版本号决定 tag 前缀）与 `tool/upload_mirror.sh`。
-- 发版后 App 侧「我的 → 检查更新」二级页会按渠道比较；稳定版与新内测版各自独立提示。
+- 发版后 App 侧「我的 → 更新与迁移」二级页会按渠道比较；稳定版与新内测版各自独立提示。
 
 ## 提交
 

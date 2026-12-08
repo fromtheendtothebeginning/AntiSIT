@@ -7,7 +7,7 @@ import '../update_check.dart';
 import 'config_page.dart';
 import 'plugin_manager_page.dart';
 
-/// 设置卡：连接设置、配置、插件条目、插件管理与检查更新。
+/// 设置卡：连接设置、配置、插件条目、插件管理与更新与迁移。
 Widget profileSettingsCard(
   BuildContext context, {
   required AppState st,
@@ -46,8 +46,8 @@ Widget profileSettingsCard(
             context,
           ).push(MaterialPageRoute(builder: (_) => const ConfigPage())),
         ),
-        // 由各插件贡献（AI 设置 / 外观 / 提交反馈 / 备份与恢复），插件停用则条目消失；
-        // 课表相关项收在「我的 → 配置 → 课程表设置」。
+        // 由各插件贡献（外观 / 提交反馈），插件停用则条目消失；
+        // 课表 / AI 设置在「我的 → 配置」，备份与恢复在「我的 → 更新与迁移」。
         ...PluginRegistry.I.settingsTiles(context),
         ListTile(
           leading: const Icon(Icons.extension_outlined),

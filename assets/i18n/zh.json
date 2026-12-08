@@ -8,13 +8,11 @@
     "initFeatures": "正在初始化功能…"
   },
   "common": {
-    "cancel": "取消"
+    "cancel": "取消",
+    "save": "保存"
   },
   "config": {
     "title": "配置",
-    "purgeCancelled": "已取消下载并清理",
-    "purgeNothing": "没有需要清理的安装包",
-    "purged": "已清理 {0}",
     "intervalSheetTitle": "校园码刷新间隔",
     "intervalEvery": "每 {0} 秒换一张",
     "intervalRecommended": "推荐：付款码保持新鲜，也不会频繁请求",
@@ -22,14 +20,8 @@
     "autoRefreshDesc": "进入电费 / 二课 / 活动 / 考试 / 成绩页时自动拉取最新数据；关闭后只显示本地缓存（没有缓存时仍会拉取一次）",
     "ecardInterval": "校园码刷新间隔",
     "ecardIntervalDesc": "每 {0} 秒换一张码（服务端有效期更短时以服务端为准）",
-    "updateApk": "更新安装包",
-    "counting": "正在统计…",
-    "noApk": "没有残留的安装包",
-    "apkUsage": "占用 {0}，装完就不用留了",
-    "clean": "清理",
     "noteCache": "工具页会保留上一次成功拉取的数据：进入页面先显示本地缓存，新数据到达后自动替换。",
-    "noteRefresh": "关闭自动刷新后，数据只在点页面顶部的刷新按钮时更新；退出登录会清空这些缓存。",
-    "noteApk": "应用内更新的安装包只用来装一次：装完后 App 会自己删掉，也可以在这里手动清理。"
+    "noteRefresh": "关闭自动刷新后，数据只在点页面顶部的刷新按钮时更新；退出登录会清空这些缓存。"
   },
   "profile": {
     "title": "我的",
@@ -40,10 +32,14 @@
     "logoutBodyServer": "将清除本机登录 token 与保存的密码，断开 VPN 隧道，返回浏览模式（不会进入登录页）；「记住密码并自动重登」也会一起关掉，下次登录需要重新输入密码。",
     "copyLicenseLink": "已复制协议链接",
     "loggedOut": "已退出登录",
-    "disconnectDirect": "已清除直连会话，下次查询会重新登录学校系统",
-    "disconnectVpn": "已断开 VPN 隧道，下次查询会自动重连",
     "modeDirect": "直连模式 · {0}",
     "modeServer": "服务器模式",
+    "editName": "修改名称",
+    "nameHint": "留空则显示当前模式名称",
+    "avatarSheetTitle": "头像",
+    "avatarPick": "从相册选择",
+    "avatarReset": "恢复默认头像",
+    "avatarFailed": "头像更新失败：{0}",
     "demoMode": "演示模式",
     "noCreds": "未填写校园凭据",
     "notLoggedIn": "未登录",
@@ -65,16 +61,6 @@
     "kvFaculty": "学院",
     "kvMajor": "专业",
     "kvClass": "班级",
-    "serviceStatus": "服务状态",
-    "statusDirect": "本机直连学校系统",
-    "statusConnected": "校园网隧道已连接",
-    "statusDisconnected": "隧道未连接（首次查询时建立）",
-    "readyCas": "学工登录",
-    "readyJwxt": "教务登录",
-    "readyPayPassword": "支付密码",
-    "readyDorm": "默认寝室",
-    "clearDirectSession": "清除直连会话",
-    "disconnectVpnAction": "断开 VPN",
     "exitDemo": "退出演示模式",
     "noteDirect": "直连模式：数据由本机直接访问学校系统，不走任何服务器，需在校园网 / 校内 VPN 内；登录验证码由 AI 自动识别（可在「AI 设置」里配置），未配置则弹框手动输入。",
     "footerDirect": "AntiSIT · 直连模式（本机访问学校系统，数据不经过服务器）",
@@ -85,7 +71,7 @@
     "connectDirectSub": "直连模式 · {0}（本机访问学校系统）",
     "connectServerNoUrl": "服务器模式 · 未填写地址",
     "connectServer": "服务器模式 · {0}",
-    "settingsConfigDesc": "工具页自动刷新 · 校园码刷新间隔 · 课程表设置 · 二课达标线",
+    "settingsConfigDesc": "工具页自动刷新 · 校园码刷新间隔 · 课程表设置 · AI 设置 · 二课达标线",
     "pluginsEnabled": "{0} 个功能插件启用中 · 查看依赖关系",
     "updateAvailable": "发现新版本 v{0}（{1}）",
     "updateCheckFailed": "检查失败：{0}",
@@ -104,7 +90,7 @@
     "sectionProviders": "AI 提供商",
     "providersEnabled": "{0}/{1} 已启用 · 当前「{2}」",
     "providerNone": "未装 / 已停用",
-    "providerNote": "停用的提供商不会出现在「我的 → 设置 → AI 设置」的选择器里；要让一家从构建里彻底消失，才需要删掉它的包或 EXCLUDE_AI_XXX。",
+    "providerNote": "停用的提供商不会出现在「我的 → 配置 → AI 设置」的选择器里；要让一家从构建里彻底消失，才需要删掉它的包或 EXCLUDE_AI_XXX。",
     "cascadeTitle": "连带停用",
     "cascadeBody": "这些插件依赖「{0}」，停用它会把它们一起停掉：\n\n{1}\n\n之后重新启用「{0}」不会自动把它们打开。",
     "cancelAll": "一并停用",
@@ -133,7 +119,16 @@
     "useThisTheme": "用这个主题"
   },
   "update": {
-    "title": "检查更新",
+    "title": "更新与迁移",
+    "apkTitle": "更新安装包",
+    "apkCounting": "正在统计…",
+    "apkNone": "没有残留的安装包",
+    "apkUsage": "占用 {0}，装完就不用留了",
+    "apkClean": "清理",
+    "apkPurged": "已清理 {0}",
+    "apkPurgeNothing": "没有需要清理的安装包",
+    "apkPurgeCancelled": "已取消下载并清理",
+    "noteApk": "应用内更新的安装包只用来装一次：装完后 App 会自己删掉，也可以在这里手动清理。",
     "channelStable": "稳定版",
     "channelDev": "内测版",
     "versionChannel": "{0} · {1}",
@@ -221,6 +216,6 @@
     "networkName": "网络与登录",
     "networkDesc": "服务器 token / 直连校园凭据的读写与两种数据来源的切换（无界面，被所有取数插件依赖）",
     "profileName": "我的",
-    "profileDesc": "账号与学籍、服务状态、设置项宿主、插件管理入口（底栏最后一页）"
+    "profileDesc": "账号与学籍、设置项宿主、插件管理入口（底栏最后一页）"
   }
 }

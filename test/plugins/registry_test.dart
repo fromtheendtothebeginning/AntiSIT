@@ -20,6 +20,7 @@ class _Fake extends FeaturePlugin {
     this.navOrder,
     this.tool = false,
     this.tiles = const [],
+    this.migrationTiles = const [],
     this.settingsOrder = 50,
   });
 
@@ -33,6 +34,9 @@ class _Fake extends FeaturePlugin {
 
   /// 贡献的设置条目（用文字代替真实控件，便于断言顺序）。
   final List<String> tiles;
+
+  /// 贡献到「更新与迁移」页的条目。
+  final List<String> migrationTiles;
 
   @override
   final int settingsOrder;
@@ -78,6 +82,10 @@ class _Fake extends FeaturePlugin {
   @override
   List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) =>
       [for (final t in tiles) Text(t)];
+
+  @override
+  List<Widget> updateTiles(BuildContext context, PluginRegistry registry) =>
+      [for (final t in migrationTiles) Text('迁移-$t')];
 }
 
 void main() {
@@ -231,6 +239,24 @@ void main() {
       expect(r.settingsTiles(ctx).map((w) => (w as Text).data), ['早', '晚']);
       await r.disable('tile-early');
       expect(r.settingsTiles(ctx).map((w) => (w as Text).data), ['晚']);
+    });
+
+    testWidgets('迁移条目同样按 settingsOrder 排序，停用后消失', (tester) async {
+      final r = PluginRegistry(features: const [
+        _Fake('m-late', migrationTiles: ['晚'], settingsOrder: 60),
+        _Fake('m-early', migrationTiles: ['早'], settingsOrder: 40),
+        _Fake('m-none'),
+      ]);
+      late BuildContext ctx;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(builder: (c) {
+          ctx = c;
+          return const SizedBox.shrink();
+        }),
+      ));
+      expect(r.updateTiles(ctx).map((w) => (w as Text).data), ['迁移-早', '迁移-晚']);
+      await r.disable('m-early');
+      expect(r.updateTiles(ctx).map((w) => (w as Text).data), ['迁移-晚']);
     });
   });
 

@@ -242,6 +242,10 @@ class PluginRegistry extends ChangeNotifier {
   List<Widget> configTiles(BuildContext context) =>
       _tilesOrdered((p) => p.configTiles(context, this));
 
+  /// 「我的 → 更新与迁移」里由插件贡献的条目（备份与恢复等）。
+  List<Widget> updateTiles(BuildContext context) =>
+      _tilesOrdered((p) => p.updateTiles(context, this));
+
   /// 「课程表设置」二级页里由插件贡献的条目。
   List<Widget> timetableSettingsTiles(BuildContext context) =>
       _tilesOrdered((p) => p.timetableSettingsTiles(context, this));

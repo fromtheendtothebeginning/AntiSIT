@@ -34,6 +34,8 @@ class BackupService {
     'ai_models_cache',
     'demo',
     'tt_background_path',
+    // 本机文件路径：换机后指向不存在的文件，头像走默认，不进备份。
+    'profile_avatar_path',
     'score_targets_v1_at',
     'changelog_seen_version',
     'update_skipped_version',

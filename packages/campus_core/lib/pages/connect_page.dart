@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../api_client.dart';
 import '../app_state.dart';
 import '../core_text.dart';
 import '../direct/campus_direct.dart';
@@ -14,6 +17,7 @@ import 'connect_direct_section.dart';
 import 'connect_mock_card.dart';
 import 'connect_school_card.dart';
 import 'connect_server_section.dart';
+import 'connect_service_card.dart';
 
 // 各段与各卡拆到同目录文件，这里 re-export 保持 connect_page.dart 的出口不变。
 export 'connect_common.dart';
@@ -40,6 +44,10 @@ class _ConnectPageState extends State<ConnectPage> {
 
   /// 在页面区域横滑时写这里（非 null = 拖动中），交给 GlassTabs 驱动同一个位置。
   final ValueNotifier<double?> _tabDrag = ValueNotifier<double?>(null);
+
+  /// 「服务状态」卡：开启状态、加载中与折叠状态。
+  bool _statusLoading = false;
+  bool _statusOpen = true;
 
   int get _tabIndex => _mode == AppMode.server ? 0 : 1;
 
@@ -83,6 +91,7 @@ class _ConnectPageState extends State<ConnectPage> {
     _dormRoom.text = dorm.room;
     _realName.text = st.creds.realName;
     _grade.text = st.creds.grade;
+    unawaited(_loadStatus());
   }
 
   /// 把学校档案写进表单。
@@ -142,6 +151,43 @@ class _ConnectPageState extends State<ConnectPage> {
     });
   }
 
+  /// 切模式：两套设置的重心与「服务状态」卡内容都跟着当前模式走。
+  void _switchMode(int i) {
+    _setTab(i);
+    unawaited(_loadStatus());
+  }
+
+  /// 拉一次服务状态（隧道 / 直连连通情况与各项登录就绪）；失败时保留上一次结果。
+  Future<void> _loadStatus() async {
+    if (!AppState.I.loggedIn) return;
+    setState(() => _statusLoading = true);
+    try {
+      AppState.I.statusInfo = await ApiClient.I.status();
+    } catch (_) {
+      // 状态取不到不打断连接设置：卡片沿用上一次结果
+    }
+    if (mounted) setState(() => _statusLoading = false);
+  }
+
+  /// 断开当前会话（直连清会话 / 服务器断隧道），并刷新状态。
+  Future<void> _disconnectVpn() async {
+    final direct = AppState.I.direct;
+    String text;
+    try {
+      await ApiClient.I.disconnect();
+      text = direct
+          ? coreT('connect.service.disconnectDirectDone')
+          : coreT('connect.service.disconnectVpnDone');
+    } catch (e) {
+      text = coreT('connect.service.disconnectFailed', ['$e']);
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
+    );
+    await _loadStatus();
+  }
+
   void _onTabDragStart(DragStartDetails _) => _tabDrag.value = _tabPos.value;
 
   void _onTabDragUpdate(DragUpdateDetails d) {
@@ -167,7 +213,7 @@ class _ConnectPageState extends State<ConnectPage> {
     final next = target + (v > 0 ? 1 : -1);
     if (v.abs() >= 5.0 && next >= 0 && next <= 1) target = next; // 甩动多滑一格。
     _tabDrag.value = null; // 交还弹簧：滑块从当前位置弹到落点。
-    _setTab(target);
+    _switchMode(target);
   }
 
   /// 两套设置并排放在同一个 Stack 里：最贴近滑块的那套决定高度，另一套跟着位置滑进滑出。
@@ -474,6 +520,7 @@ class _ConnectPageState extends State<ConnectPage> {
       if (mounted) {
         setState(() => _ok = coreT('connect.page.savedServer', [st.serverUrl]));
       }
+      unawaited(_loadStatus());
       return;
     }
     final school = _draftSchool();
@@ -513,6 +560,7 @@ class _ConnectPageState extends State<ConnectPage> {
             : coreT('connect.page.savedDirect', [school.name]),
       );
     }
+    unawaited(_loadStatus());
   }
 
   /// 悬浮切换器占的高度（列表顶部要让出这么多，内容才不会被它压住）。
@@ -531,7 +579,7 @@ class _ConnectPageState extends State<ConnectPage> {
     index: _tabIndex,
     position: _tabPos,
     dragPosition: _tabDrag,
-    onChanged: _setTab,
+    onChanged: _switchMode,
     height: 32,
     fontSize: 11.5,
   );
@@ -550,6 +598,14 @@ class _ConnectPageState extends State<ConnectPage> {
           appBar: glassAppBar(
             context,
             title: Text(coreT('connect.page.title')),
+            actions: [
+              if (st.loggedIn)
+                IconButton(
+                  onPressed: _statusLoading ? null : _loadStatus,
+                  icon: const Icon(Icons.refresh_rounded),
+                  tooltip: coreT('connect.service.refresh'),
+                ),
+            ],
           ),
           body: GlassFadedBody(
             barHeight: topInset,
@@ -575,6 +631,28 @@ class _ConnectPageState extends State<ConnectPage> {
                     24,
                   ),
                   children: [
+                    // 服务状态从「我的」收进连接设置：登录后固定在顶部，按当前模式展示。
+                    if (st.loggedIn) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: _sidePad,
+                        ),
+                        child: ConnectServiceCard(
+                          st: st,
+                          status: st.statusInfo,
+                          connected:
+                              (st.statusInfo?['session']
+                                  as Map<String, dynamic>?)?['connected'] ==
+                              true,
+                          loading: _statusLoading,
+                          open: _statusOpen,
+                          onToggle: () =>
+                              setState(() => _statusOpen = !_statusOpen),
+                          onDisconnect: _disconnectVpn,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     // 下方两套设置跟着滑块一起左右滑动（与主界面切页同一套观感）。
                     _slidingSections(st),
                     if (_error != null) ...[

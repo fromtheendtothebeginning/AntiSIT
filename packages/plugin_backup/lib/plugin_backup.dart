@@ -28,8 +28,9 @@ class BackupPlugin extends FeaturePlugin {
     ]);
   }
 
+  /// 换机 / 重装后的迁移工具，入口收在「我的 → 更新与迁移」页里。
   @override
-  List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) => [
+  List<Widget> updateTiles(BuildContext context, PluginRegistry registry) => [
     ListTile(
       leading: const Icon(Icons.backup_outlined),
       title: Text(bk('plugin.tileTitle')),

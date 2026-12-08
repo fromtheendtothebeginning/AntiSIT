@@ -11,7 +11,7 @@
 ## 下载
 
 - **Android 7.0+**：[GitHub Releases](https://github.com/fromtheendtothebeginning/AntiSIT/releases) 或 [Gitee Releases](https://gitee.com/ender123/AntiSIT/releases) 下载 `AntiSIT-x.y.z.apk` 直接安装（首次需允许「未知来源」），同名 `.sha256` 可校验完整性。
-- **应用内更新**：「我的 → 检查更新」是二级页面——分别显示**稳定版**与**内测版**有没有更高版本，可一键切渠道，也能关掉新版本弹窗；下载先校验 `.sha256`，再核对包名与签名才交给系统安装器；更新源 Gitee 优先，GitHub 与 anticraft.top 镜像兜底；装完自动删包，不会一直占空间。
+- **更新与迁移**：「我的 → 更新与迁移」是二级页面——分别显示**稳定版**与**内测版**有没有更高版本，可一键切渠道，也能关掉新版本弹窗；备份与恢复、清理更新安装包也收在这一页。下载先校验 `.sha256`，再核对包名与签名才交给系统安装器；更新源 Gitee 优先，GitHub 与 anticraft.top 镜像兜底；装完自动删包，不会一直占空间。
 - **两个发布渠道**：稳定版打 `v1.48.1` tag 发正式 Release；内测版 `version` 写成 `1.48.2-dev.1+223`、打 `dev-1.48.2-dev.1` tag 发 prerelease。App 按版本号里的预发布段区分两条线。**内测版的数字基线必须比最新稳定版高一个补丁位**（稳定版 1.48.1 → 内测版 1.48.2-dev.1）：semver 里预发布段算作比正式版旧，同基线（1.48.1-dev.14 vs 1.48.1）装了稳定版的人永远收不到内测版更新。
 - **Windows**：CI 不发 Windows 包，需自行构建（见下方「构建」）。
 
@@ -37,7 +37,7 @@
 - **拓展工坊**：内置 Cordis 拓展，用自然语言让 Agent 写 / 改拓展；DSH Go 风格移动端 Agent 界面（流式输出、可折叠思考、计划模式 / 完全访问、多段对话、技能、一键发布到 GitHub / Gitee 并生成直装二维码）。
 - **流体云课程通知**（插件 `course_cloud`，默认关闭）：课前 15 分钟常驻倒计时，ColorOS 流体云 / OriginOS 原子通知 / 澎湃OS 焦点通知按系统通知规则接入（Android 16+ 用 `ProgressStyle`），无需厂商 SDK；OPPO 官方卡片见 [oppo_card/README.md](oppo_card/README.md)。
 - **桌面卡片与快捷方式**（插件 `home_widget`）：主屏「今日课程」与「校园卡余额」小部件 + 长按图标快捷方式，标准 AppWidget，各桌面通用。
-- **备份与恢复**（插件 `backup`）：导出课表 / 设置 / 学校档案 / 插件偏好为 JSON，不含密码、登录态、AI Key、Cookie 与拓展数据。
+- **备份与恢复**（插件 `backup`，入口在「我的 → 更新与迁移」）：导出课表 / 设置 / 学校档案 / 插件偏好为 JSON，不含密码、登录态、AI Key、Cookie 与拓展数据。
 - **界面**：悬浮玻璃顶栏、可预测式返回（Android 14+ 跟手返回）、工具卡片与拓展卡片长按整理（1×1 / 1×3 / 2×3 / 2×2 四档尺寸）、演示模式。
 - **插件管理**：**一个插件 = 一个文件夹**（`packages/plugin_*`，一个文件夹可以贡献多个部件：底栏页 / 工具卡片 / 设置条目 / 主题色板 / AI 提供商），可逐项启停并查看依赖图。详见 [docs/plugins.md](docs/plugins.md) 与 [AGENTS.md](AGENTS.md)。
 

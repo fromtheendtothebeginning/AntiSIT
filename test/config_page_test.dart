@@ -1,10 +1,8 @@
-import 'dart:io';
-
 import 'package:campus_core/campus_core.dart';
 import 'package:campus_service/pages/config_page.dart';
-import 'package:campus_service/update_download.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_ai/plugin_ai.dart';
 import 'package:plugin_timetable/plugin_timetable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -59,39 +57,16 @@ void main() {
         reason: '进的是同一个课表设置二级页');
   });
 
-  testWidgets('配置页能看到更新安装包占用并一键清理', (tester) async {
-    final dir = Directory.systemTemp.createTempSync('cfg_apk');
-    UpdateDownloader.I.reset();
-    UpdateDownloader.debugSaveDir = () async => dir;
-    addTearDown(() {
-      UpdateDownloader.I.reset();
-      dir.deleteSync(recursive: true);
-    });
-    final apkDir = Directory('${dir.path}/update')..createSync(recursive: true);
-    final apk = File('${apkDir.path}/AntiSIT-1.45.0.apk')
-      ..writeAsBytesSync(List.filled(2048, 1));
-
+  testWidgets('「AI 设置」入口在配置页，点进去就是那一页', (tester) async {
+    PluginRegistry.I = PluginRegistry(features: const [AiPlugin()]);
     await pumpConfig(tester);
-    // 统计缓存大小是真磁盘 IO：放 runAsync 放行真实事件，再 pump 一帧让它落到界面上。
-    for (var i = 0; i < 50 && find.textContaining('占用').evaluate().isEmpty; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await tester.pump();
-    }
 
-    expect(find.text('更新安装包'), findsOneWidget);
-    expect(find.textContaining('占用'), findsOneWidget);
-    expect(find.text('清理'), findsOneWidget);
-
-    await tester.tap(find.text('清理'));
-    // 清理 + 重新统计都是真磁盘 IO，同样要 runAsync 放行
-    for (var i = 0; i < 50 && find.textContaining('没有残留').evaluate().isEmpty; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await tester.pump();
-    }
+    expect(find.text('AI 设置'), findsOneWidget);
+    await tester.ensureVisible(find.text('AI 设置'));
+    await tester.tap(find.text('AI 设置'));
     await tester.pumpAndSettle();
-
-    expect(apk.existsSync(), isFalse, reason: '装完就没用的安装包该被清掉');
-    expect(find.textContaining('没有残留的安装包'), findsOneWidget);
+    expect(find.byType(AiSettingsPage), findsOneWidget,
+        reason: '进的是原来的 AI 设置页');
   });
 
   test('校园码间隔限制在 5–30 秒', () async {

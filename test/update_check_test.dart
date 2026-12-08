@@ -1,8 +1,14 @@
+import 'dart:io';
+
+import 'package:campus_core/campus_core.dart';
 import 'package:campus_service/pages/profile_page.dart';
 import 'package:campus_service/update_check.dart';
+import 'package:campus_service/update_download.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:plugin_backup/backup_page.dart';
+import 'package:plugin_backup/plugin_backup.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 更新检查：版本比较 / Release 解析（纯函数）、检查更新的四种结果、点过「稍后」之后不再自动弹。
@@ -32,6 +38,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    PluginRegistry.I = PluginRegistry();
     UpdateChecker.I.reset();
     PackageInfo.setMockInitialValues(
       appName: 'AntiSIT',
@@ -219,7 +226,7 @@ void main() {
     });
   });
 
-  group('检查更新二级页', () {
+  group('更新与迁移二级页', () {
     /// 「我的」页足够高，设置卡里的条目都建得出来。
     Future<void> pumpProfile(WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 3200);
@@ -231,13 +238,13 @@ void main() {
 
     /// 从「我的」页点进二级页并等它检查完。
     Future<void> openCenter(WidgetTester tester) async {
-      await tester.tap(find.text('检查更新'));
+      await tester.tap(find.text('更新与迁移'));
       await tester.pumpAndSettle();
     }
 
     testWidgets('平时显示当前版本与渠道', (tester) async {
       await pumpProfile(tester);
-      expect(find.text('检查更新'), findsOneWidget);
+      expect(find.text('更新与迁移'), findsOneWidget);
       expect(find.text('v1.13.5 (92) · 稳定版'), findsOneWidget);
     });
 
@@ -373,6 +380,68 @@ void main() {
         ),
         isFalse,
       );
+    });
+
+    testWidgets('备份与恢复作为迁移条目出现在这一页', (tester) async {
+      PluginRegistry.I = PluginRegistry(features: const [BackupPlugin()]);
+      addTearDown(() => PluginRegistry.I = PluginRegistry());
+      await pumpProfile(tester);
+      await openCenter(tester);
+
+      expect(find.text('备份与恢复'), findsOneWidget);
+      await tester.ensureVisible(find.text('备份与恢复'));
+      await tester.tap(find.text('备份与恢复'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BackupPage), findsOneWidget, reason: '进的是原来的备份页');
+    });
+
+    testWidgets('更新安装包占用与一键清理也收在这一页', (tester) async {
+      final dir = Directory.systemTemp.createTempSync('upd_apk');
+      UpdateDownloader.I.reset();
+      UpdateDownloader.debugSaveDir = () async => dir;
+      addTearDown(() {
+        UpdateDownloader.I.reset();
+        dir.deleteSync(recursive: true);
+      });
+      final apkDir = Directory('${dir.path}/update')
+        ..createSync(recursive: true);
+      final apk = File('${apkDir.path}/AntiSIT-1.45.0.apk')
+        ..writeAsBytesSync(List.filled(2048, 1));
+
+      await pumpProfile(tester);
+      await openCenter(tester);
+      // 统计缓存大小是真磁盘 IO：放 runAsync 放行真实事件，再 pump 一帧让它落到界面上。
+      for (
+        var i = 0;
+        i < 50 && find.textContaining('占用').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+
+      expect(find.text('更新安装包'), findsOneWidget);
+      expect(find.textContaining('占用'), findsOneWidget);
+      expect(find.text('清理'), findsOneWidget);
+
+      await tester.tap(find.text('清理'));
+      // 清理 + 重新统计都是真磁盘 IO，同样要 runAsync 放行
+      for (
+        var i = 0;
+        i < 50 && find.textContaining('没有残留').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+
+      expect(apk.existsSync(), isFalse, reason: '装完就没用的安装包该被清掉');
+      expect(find.textContaining('没有残留的安装包'), findsOneWidget);
     });
   });
 

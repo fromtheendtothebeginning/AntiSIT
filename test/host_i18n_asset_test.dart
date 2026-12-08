@@ -60,7 +60,7 @@ void main() {
       'changelog.gotIt': '知道了',
       'pluginManager.title': '插件管理',
       'config.title': '配置',
-      'update.title': '检查更新',
+      'update.title': '更新与迁移',
     };
     for (final e in expectOne.entries) {
       expect(ht(e.key), e.value, reason: '这条文案没读进来，界面上会露出 key：${e.key}');

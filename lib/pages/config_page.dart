@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import '../host_text.dart';
-import '../update_download.dart';
 
 /// 「配置」页：刷新行为与需要长期调整的偏好（插件贡献的条目也挂在这里）。
 class ConfigPage extends StatefulWidget {
@@ -15,36 +14,6 @@ class ConfigPage extends StatefulWidget {
 
 class _ConfigPageState extends State<ConfigPage> {
   static const _intervals = <int>[5, 10, 15, 20, 30];
-
-  /// 应用内更新下载留下的安装包占了多大（null = 还在算）。
-  int? _apkBytes;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadApkBytes();
-  }
-
-  Future<void> _loadApkBytes() async {
-    final bytes = await UpdateDownloader.cachedBytes();
-    if (mounted) setState(() => _apkBytes = bytes);
-  }
-
-  /// 「清理更新安装包」：装完的安装包没有用处，攒几次就占掉几个 G。
-  Future<void> _purgeApks() async {
-    final wasBusy = UpdateDownloader.I.busy;
-    final freed = await UpdateDownloader.I.purgeCache();
-    await _loadApkBytes();
-    if (!mounted) return;
-    final text = wasBusy
-        ? ht('config.purgeCancelled')
-        : (freed <= 0
-              ? ht('config.purgeNothing')
-              : ht('config.purged', [formatBytes(freed)]));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
-    );
-  }
 
   /// 选校园码刷新间隔的底部弹层。
   Future<void> _pickInterval(BuildContext context) async {
@@ -131,37 +100,14 @@ class _ConfigPageState extends State<ConfigPage> {
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _pickInterval(context),
                       ),
-                      // 二课达标线等长期偏好由各插件贡献（停用插件则自动消失）
+                      // 课表设置 / AI 设置 / 二课达标线等长期偏好由各插件贡献（停用插件则自动消失）
                       ...PluginRegistry.I.configTiles(context),
-                      // 应用内更新留下的安装包：这里能看到占用并一键清掉。
-                      ListTile(
-                        leading: const Icon(Icons.cleaning_services_outlined),
-                        title: Text(ht('config.updateApk')),
-                        subtitle: Text(
-                          _apkBytes == null
-                              ? ht('config.counting')
-                              : (_apkBytes! <= 0
-                                    ? ht('config.noApk')
-                                    : ht('config.apkUsage', [
-                                        formatBytes(_apkBytes!),
-                                      ])),
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        trailing: TextButton(
-                          onPressed: (_apkBytes ?? 0) <= 0 ? null : _purgeApks,
-                          child: Text(ht('config.clean')),
-                        ),
-                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 10),
                 PageNotes(
-                  lines: [
-                    ht('config.noteCache'),
-                    ht('config.noteRefresh'),
-                    ht('config.noteApk'),
-                  ],
+                  lines: [ht('config.noteCache'), ht('config.noteRefresh')],
                 ),
               ],
             ),

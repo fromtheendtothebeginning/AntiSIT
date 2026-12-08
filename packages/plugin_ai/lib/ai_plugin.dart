@@ -29,12 +29,13 @@ class AiPlugin extends FeaturePlugin {
       PluginI18n.load(kAiTextId),
       PluginConfig.load('plugin_ai'),
     ]);
-    // 启动就读一次配置，「我的 → 设置」里的摘要才准
+    // 启动就读一次配置，「我的 → 配置」里的摘要才准
     await AiVision.I.load();
   }
 
+  /// AI 设置属于长期偏好，入口收在「我的 → 配置」页里。
   @override
-  List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) =>
+  List<Widget> configTiles(BuildContext context, PluginRegistry registry) =>
       const [_AiSettingsTile()];
 }
 

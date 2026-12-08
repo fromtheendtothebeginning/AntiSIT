@@ -192,7 +192,7 @@ String releaseSummary(String body) {
   return (stable: stable, dev: dev ?? stable, devShared: dev == null);
 }
 
-/// 更新检查：启动时静默查一次（见 HomePage），也能随时在「我的 → 检查更新」手动查。
+/// 更新检查：启动时静默查一次（见 HomePage），也能随时在「我的 → 更新与迁移」手动查。
 /// 只发请求、不上报信息；「稍后」过的版本按渠道各记一条，不再自动弹窗。
 class UpdateChecker extends ChangeNotifier {
   UpdateChecker._();
@@ -211,7 +211,7 @@ class UpdateChecker extends ChangeNotifier {
   /// 用户选择的更新渠道（默认稳定版）。
   UpdateChannel channel = UpdateChannel.stable;
 
-  /// 有新版本时自动弹窗提醒（用户可在检查更新二级页关掉）。
+  /// 有新版本时自动弹窗提醒（用户可在「更新与迁移」页关掉）。
   bool promptEnabled = true;
 
   /// 各渠道的最新版本（不再各处重复请求）。

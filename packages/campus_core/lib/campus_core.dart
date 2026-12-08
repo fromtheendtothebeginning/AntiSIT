@@ -77,6 +77,7 @@ export 'pages/connect_direct_section.dart';
 export 'pages/connect_mock_card.dart';
 export 'pages/connect_school_card.dart';
 export 'pages/connect_self_host_card.dart';
+export 'pages/connect_service_card.dart';
 export 'pages/connect_server_section.dart';
 export 'widgets/card_size_bar.dart';
 export 'widgets/flexible_grid_drag.dart';

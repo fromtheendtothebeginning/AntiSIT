@@ -47,6 +47,12 @@ class AppState extends ChangeNotifier {
   String? password; // 仅勾选「记住密码」时持久化
   bool remember = true;
 
+  /// 「我的」页顶部自定义的显示名称与头像路径（本机偏好，退出登录也不清）。
+  ///
+  /// 都为空 = 仍显示原来的「服务器模式 / 直连模式 · 学校」与默认头像。
+  String? displayName;
+  String? avatarPath;
+
   /// 外观模式：跟随系统 / 浅色 / 深色。
   ThemeMode themeMode = ThemeMode.system;
 
@@ -106,6 +112,8 @@ class AppState extends ChangeNotifier {
     serverUrl = sp.getString('server_url') ?? '';
     demo = kDebugMode && (sp.getBool('demo') ?? false); // 演示模式仅 debug 构建可用
     remember = sp.getBool('remember') ?? true;
+    displayName = sp.getString('profile_display_name');
+    avatarPath = sp.getString('profile_avatar_path');
     // 敏感值走加密存储；早期版本留在明文 SharedPreferences 里的旧值一次性迁入
     token = await _migrate(secure, sp, 'token');
     themeMode = switch (sp.getString('theme_mode')) {
@@ -189,6 +197,16 @@ class AppState extends ChangeNotifier {
     await sp.setBool('demo', demo);
     await sp.setString('server_url', serverUrl);
     await sp.setBool('remember', remember);
+    if (displayName == null || displayName!.isEmpty) {
+      await sp.remove('profile_display_name');
+    } else {
+      await sp.setString('profile_display_name', displayName!);
+    }
+    if (avatarPath == null || avatarPath!.isEmpty) {
+      await sp.remove('profile_avatar_path');
+    } else {
+      await sp.setString('profile_avatar_path', avatarPath!);
+    }
     await sp.setString('theme_mode', switch (themeMode) {
       ThemeMode.light => 'light',
       ThemeMode.dark => 'dark',
@@ -293,6 +311,25 @@ class AppState extends ChangeNotifier {
 
   Future<void> setRemember(bool v) async {
     remember = v;
+    await _persist();
+    notifyListeners();
+  }
+
+  /// 改「我的」顶部显示名称；空白 / null = 恢复默认模式文案。
+  Future<void> setDisplayName(String? name) async {
+    final n = name?.trim();
+    final next = (n == null || n.isEmpty) ? null : n;
+    if (next == displayName) return;
+    displayName = next;
+    await _persist();
+    notifyListeners();
+  }
+
+  /// 改自定义头像的本机文件路径；null / 空 = 恢复默认头像。
+  Future<void> setAvatarPath(String? path) async {
+    final next = (path == null || path.isEmpty) ? null : path;
+    if (next == avatarPath) return;
+    avatarPath = next;
     await _persist();
     notifyListeners();
   }

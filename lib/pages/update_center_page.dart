@@ -4,9 +4,11 @@ import 'package:campus_core/campus_core.dart';
 
 import '../host_text.dart';
 import '../update_check.dart';
+import '../update_download.dart';
 import '../widgets/update_dialog.dart';
 
-/// 检查更新二级页：本机版本、稳定版与内测版各自的最新版本，渠道切换与弹窗开关。
+/// 更新与迁移二级页：本机版本、双渠道最新版本、渠道切换与弹窗开关，
+/// 以及插件贡献的迁移条目（备份与恢复）和更新安装包清理。
 class UpdateCenterPage extends StatefulWidget {
   const UpdateCenterPage({super.key, this.autoPrompt = true});
 
@@ -18,10 +20,14 @@ class UpdateCenterPage extends StatefulWidget {
 }
 
 class _UpdateCenterPageState extends State<UpdateCenterPage> {
+  /// 应用内更新下载留下的安装包占了多大（null = 还在算）。
+  int? _apkBytes;
+
   @override
   void initState() {
     super.initState();
     _autoCheck();
+    _loadApkBytes();
   }
 
   /// 查一次各渠道的最新版本。
@@ -39,7 +45,7 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
     }
   }
 
-  /// 进页面自动查一次：用户点「检查更新」进来就是为了看有没有新版。
+  /// 进页面自动查一次：用户点「更新与迁移」进来就是为了看有没有新版。
   Future<void> _autoCheck() async {
     await _refresh();
     if (widget.autoPrompt) await _promptIfAny();
@@ -78,13 +84,36 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
     await _promptIfAny();
   }
 
+  Future<void> _loadApkBytes() async {
+    final bytes = await UpdateDownloader.cachedBytes();
+    if (mounted) setState(() => _apkBytes = bytes);
+  }
+
+  /// 「清理更新安装包」：装完的安装包没有用处，攒几次就占掉几个 G。
+  Future<void> _purgeApks() async {
+    final wasBusy = UpdateDownloader.I.busy;
+    final freed = await UpdateDownloader.I.purgeCache();
+    await _loadApkBytes();
+    if (!mounted) return;
+    final text = wasBusy
+        ? ht('update.apkPurgeCancelled')
+        : (freed <= 0
+              ? ht('update.apkPurgeNothing')
+              : ht('update.apkPurged', [formatBytes(freed)]));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), behavior: SnackBarBehavior.floating),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final topInset = glassTopInset(context);
     return ListenableBuilder(
-      listenable: UpdateChecker.I,
+      // 注册表也要听：备份与恢复等迁移条目会随插件启停出现 / 消失。
+      listenable: Listenable.merge([UpdateChecker.I, PluginRegistry.I]),
       builder: (context, _) {
         final uc = UpdateChecker.I;
+        final migrationTiles = PluginRegistry.I.updateTiles(context);
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
@@ -132,12 +161,22 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
                     onChanged: (v) => UpdateChecker.I.setPromptEnabled(v),
                   ),
                 ),
+                if (migrationTiles.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  AppCard(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(children: migrationTiles),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                _apkCard(),
                 const SizedBox(height: 10),
                 PageNotes(
                   lines: [
                     ht('update.noteChannels'),
                     ht('update.noteReinstall'),
                     ht('update.noteVerify'),
+                    ht('update.noteApk'),
                   ],
                 ),
               ],
@@ -147,6 +186,27 @@ class _UpdateCenterPageState extends State<UpdateCenterPage> {
       },
     );
   }
+
+  /// 应用内更新留下的安装包：这里能看到占用并一键清掉（原来在「配置」页）。
+  Widget _apkCard() => AppCard(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: ListTile(
+      leading: const Icon(Icons.cleaning_services_outlined),
+      title: Text(ht('update.apkTitle')),
+      subtitle: Text(
+        _apkBytes == null
+            ? ht('update.apkCounting')
+            : (_apkBytes! <= 0
+                  ? ht('update.apkNone')
+                  : ht('update.apkUsage', [formatBytes(_apkBytes!)])),
+        style: const TextStyle(fontSize: 12),
+      ),
+      trailing: TextButton(
+        onPressed: (_apkBytes ?? 0) <= 0 ? null : _purgeApks,
+        child: Text(ht('update.apkClean')),
+      ),
+    ),
+  );
 
   Widget _currentCard(BuildContext context, UpdateChecker uc) {
     final version = uc.current.isEmpty ? '—' : 'v${uc.current}';

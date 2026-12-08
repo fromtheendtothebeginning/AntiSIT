@@ -34,6 +34,8 @@ void main() {
       'tool_page_cache_v1_grades': '{}',
       'tool_cache_score': '{}',
       'tt_background_path': '/tmp/bg.png',
+      'profile_avatar_path': '/tmp/avatar.png',
+      'profile_display_name': '我的昵称',
       'update_skipped_version': '1.2.3',
       'ai_config': '{"keys":{"deepseek":"sk"}}',
       'token': 'legacy-token',
@@ -50,12 +52,14 @@ void main() {
       'campus_timetable',
       'campus_slot_times',
       'plugin_theme',
+      'profile_display_name',
     ]));
     for (final key in [
       'direct_cookies_jwxt',
       'tool_page_cache_v1_grades',
       'tool_cache_score',
       'tt_background_path',
+      'profile_avatar_path',
       'update_skipped_version',
       'ai_config',
       'token',

@@ -81,6 +81,9 @@ abstract class FeaturePlugin {
   /// 「我的 → 配置」页里的条目，顺序按 [settingsOrder]。
   List<Widget> configTiles(BuildContext context, PluginRegistry registry) => const [];
 
+  /// 「我的 → 更新与迁移」页里的条目（备份与恢复等），顺序按 [settingsOrder]。
+  List<Widget> updateTiles(BuildContext context, PluginRegistry registry) => const [];
+
   /// 「课程表设置」二级页里的条目，顺序按 [settingsOrder]。
   List<Widget> timetableSettingsTiles(BuildContext context, PluginRegistry registry) => const [];
 

@@ -11,7 +11,7 @@ import 'profile_sections.dart';
 import 'profile_settings_section.dart';
 import 'update_center_page.dart';
 
-/// 「我的」页：账号与学籍、服务状态、插件管理入口与各项设置。
+/// 「我的」页：账号与学籍、插件管理入口与各项设置。
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
 
@@ -22,9 +22,8 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   bool _statusLoading = false;
 
-  /// 学籍信息 / 服务状态两张卡默认展开，点标题收起。
+  /// 学籍信息卡默认展开，点标题收起。（服务状态已移到连接设置。）
   bool _infoOpen = true;
-  bool _statusOpen = true;
 
   @override
   void initState() {
@@ -102,21 +101,6 @@ class _ProfilePageState extends State<ProfilePage> {
     } catch (_) {}
   }
 
-  Future<void> _disconnectVpn() async {
-    final direct = AppState.I.direct;
-    await ApiClient.I.disconnect();
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          direct ? ht('profile.disconnectDirect') : ht('profile.disconnectVpn'),
-        ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    _loadStatus();
-  }
-
   void _goLogin() {
     // 登录页里可选直连 / 服务器两种方式，所以不再按当前模式分流到连接设置
     Navigator.of(context).pushAndRemoveUntil(
@@ -169,8 +153,6 @@ class _ProfilePageState extends State<ProfilePage> {
         final loggedIn = st.loggedIn;
         final info = st.studentInfo;
         final status = st.statusInfo;
-        final session = status?['session'] as Map<String, dynamic>?;
-        final connected = session?['connected'] == true;
         final configured = status?['configured'] == true;
 
         // 顶栏留白要在建 Scaffold 之前算（body 里的 MediaQuery 已被扣掉状态栏）
@@ -225,16 +207,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     open: _infoOpen,
                     configured: configured,
                     onToggle: () => setState(() => _infoOpen = !_infoOpen),
-                  ),
-                  const SizedBox(height: 10),
-                  profileServiceCard(
-                    st: st,
-                    status: status,
-                    connected: connected,
-                    loading: _statusLoading,
-                    open: _statusOpen,
-                    onToggle: () => setState(() => _statusOpen = !_statusOpen),
-                    onDisconnect: _disconnectVpn,
                   ),
                   const SizedBox(height: 10),
                 ],

@@ -302,6 +302,22 @@
       "probeOk": "连接成功：{0}（HTTP {1}，接口可用）",
       "probeBad": "该地址返回 HTTP {0}，可能不是同款开放接口服务",
       "probeFailed": "连接失败：{0}"
+    },
+    "service": {
+      "title": "服务状态",
+      "refresh": "刷新状态",
+      "statusDirect": "本机直连学校系统",
+      "statusConnected": "校园网隧道已连接",
+      "statusDisconnected": "隧道未连接（首次查询时建立）",
+      "readyCas": "学工登录",
+      "readyJwxt": "教务登录",
+      "readyPayPassword": "支付密码",
+      "readyDorm": "默认寝室",
+      "clearDirectSession": "清除直连会话",
+      "disconnectVpnAction": "断开 VPN",
+      "disconnectDirectDone": "已清除直连会话，下次查询会重新登录学校系统",
+      "disconnectVpnDone": "已断开 VPN 隧道，下次查询会自动重连",
+      "disconnectFailed": "断开失败：{0}"
     }
   },
   "login": {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import '../host_text.dart';
+import 'profile_identity.dart';
 
 /// 「我的」页头部卡：登录后显示模式与学校，未登录 / 演示模式给登录入口。
 Widget profileHeaderCard(
@@ -11,97 +12,54 @@ Widget profileHeaderCard(
   required bool loggedIn,
   required VoidCallback? onTap,
 }) {
+  // 登录后的顶部换成可编辑身份卡（自定义名称 / 头像）；未登录 / 演示模式还是登录入口。
+  if (loggedIn && !st.demo) return ProfileIdentityCard(st: st);
   return AppCard(
     onTap: onTap,
-    child: loggedIn && !st.demo
-        ? Row(
+    child: Row(
+      children: [
+        CircleAvatar(
+          radius: 28,
+          backgroundColor: SemColors.accentSoft,
+          child: Icon(Icons.person_outline, size: 30, color: SemColors.accent),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: SemColors.accentSoft,
-                child: st.direct
-                    ? Text(
-                        st.school.name.characters.first.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: SemColors.accent,
-                        ),
-                      )
-                    // 用户名 / 学号不外显（截图隐私）：服务器模式放通用人像
-                    : Icon(
-                        Icons.person_outline,
-                        size: 30,
-                        color: SemColors.accent,
-                      ),
+              Text(
+                st.demo
+                    ? ht('profile.demoMode')
+                    : (st.direct
+                          ? ht('profile.noCreds')
+                          : ht('profile.notLoggedIn')),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: SemColors.textPrimary,
+                ),
               ),
-              const SizedBox(width: 14),
-              Expanded(
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: st.demo
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const LoginPage()),
+                      ),
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                ),
                 child: Text(
-                  st.direct
-                      ? ht('profile.modeDirect', [st.school.name])
-                      : ht('profile.modeServer'),
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: SemColors.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          )
-        : Row(
-            children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: SemColors.accentSoft,
-                child: Icon(
-                  Icons.person_outline,
-                  size: 30,
-                  color: SemColors.accent,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      st.demo
-                          ? ht('profile.demoMode')
-                          : (st.direct
-                                ? ht('profile.noCreds')
-                                : ht('profile.notLoggedIn')),
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: SemColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    FilledButton(
-                      onPressed: st.demo
-                          ? null
-                          : () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const LoginPage(),
-                              ),
-                            ),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                      ),
-                      child: Text(
-                        st.demo
-                            ? ht('profile.demoDataHint')
-                            : ht('profile.goLogin'),
-                      ),
-                    ),
-                  ],
+                  st.demo ? ht('profile.demoDataHint') : ht('profile.goLogin'),
                 ),
               ),
             ],
           ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -210,124 +168,6 @@ Widget profileStudentCard({
   );
 }
 
-/// 服务状态卡：连通状态、各项就绪情况与断开入口。
-Widget profileServiceCard({
-  required AppState st,
-  required Map<String, dynamic>? status,
-  required bool connected,
-  required bool loading,
-  required bool open,
-  required VoidCallback onToggle,
-  required VoidCallback onDisconnect,
-}) {
-  return AppCard(
-    onTap: onToggle,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              ht('profile.serviceStatus'),
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-            ),
-            const Spacer(),
-            if (loading)
-              const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: (connected ? SemColors.success : SemColors.warning)
-                      .withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: (connected ? SemColors.success : SemColors.warning)
-                        .withValues(alpha: 0.5),
-                  ),
-                ),
-                child: Text(
-                  st.direct
-                      ? ht('profile.statusDirect')
-                      : (connected
-                            ? ht('profile.statusConnected')
-                            : ht('profile.statusDisconnected')),
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: (st.direct || connected)
-                        ? SemColors.success
-                        : SemColors.warning,
-                  ),
-                ),
-              ),
-            const SizedBox(width: 4),
-            Icon(
-              open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-              size: 20,
-              color: SemColors.textMuted,
-            ),
-          ],
-        ),
-        profileCollapsible(
-          open,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 14,
-                runSpacing: 6,
-                children: [
-                  profileReadyChip(
-                    ht('profile.readyCas'),
-                    status?['cas_ready'] as bool?,
-                  ),
-                  profileReadyChip(
-                    ht('profile.readyJwxt'),
-                    status?['jwxt_ready'] as bool?,
-                  ),
-                  profileReadyChip(
-                    ht('profile.readyPayPassword'),
-                    status?['has_pay_password'] as bool?,
-                  ),
-                  profileReadyChip(
-                    ht('profile.readyDorm'),
-                    status?['has_dorm'] as bool?,
-                  ),
-                ],
-              ),
-              if (connected || st.direct)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: onDisconnect,
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      foregroundColor: SemColors.textSecondary,
-                    ),
-                    child: Text(
-                      st.direct
-                          ? ht('profile.clearDirectSession')
-                          : ht('profile.disconnectVpnAction'),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 /// 退出登录卡。
 Widget profileLogoutCard({required VoidCallback onLogout}) {
   return AppCard(
@@ -420,24 +260,6 @@ Widget profileCollapsible(bool open, Widget content) => AnimatedSize(
   alignment: Alignment.topCenter,
   child: open ? content : const SizedBox(width: double.infinity, height: 0),
 );
-
-Widget profileReadyChip(String label, bool? ready) {
-  final color = ready == true ? SemColors.success : SemColors.textMuted;
-  return Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(
-        ready == true
-            ? Icons.check_circle_rounded
-            : Icons.radio_button_unchecked,
-        size: 14,
-        color: color,
-      ),
-      const SizedBox(width: 4),
-      Text(label, style: TextStyle(fontSize: 12, color: color)),
-    ],
-  );
-}
 
 Widget profileKv(String k, String v) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 5),
