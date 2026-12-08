@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.3-dev.10',
+    date: '2026-12-08',
+    notes: [
+      '「我的」顶部可以自定义名称和头像：点头像从相册选图，点名字改称呼；头像只存本机',
+      '服务状态移到「连接设置」，AI 设置移到「配置」，备份与恢复移到「更新与迁移」',
+      '「检查更新」改名「更新与迁移」，清理更新安装包也收进这一页',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.3-dev.9',
     date: '2026-12-08',
     notes: [
