@@ -20,7 +20,9 @@ TOKEN="${GITEE_TOKEN:-}"
 API="https://gitee.com/api/v5"
 # 版本号可能带预发布段（1.48.0-dev.2+206）：内测版 tag 用 dev-<version>，
 # 稳定版 tag 用 v<version>，与 GitHub 的 release.yml 保持同一套约定。
-VERSION=$(sed -n 's/^version: *\([0-9][0-9A-Za-z.+-]*\)$/\1/p' pubspec.yaml | head -1)
+# [[:space:]]* 顺带吃掉 Windows 检出（core.autocrlf=true）留下的 \r，否则带 $ 锚点的
+# 正则永远匹配不上，脚本会报「读不到 pubspec.yaml 的 version」。
+VERSION=$(sed -n 's/^version: *\([0-9][0-9A-Za-z.+-]*\)[[:space:]]*$/\1/p' pubspec.yaml | head -1)
 VERSION=${VERSION%%+*}
 case "$VERSION" in
   *-*) CHANNEL=dev; TAG="dev-$VERSION" ;;
