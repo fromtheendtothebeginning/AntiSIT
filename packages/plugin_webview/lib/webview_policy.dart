@@ -62,6 +62,37 @@ String _schemeOf(String url) =>
 /// 是不是支付类应用 scheme：页面用它决定跳转前要不要弹确认。
 bool isPaymentScheme(String url) => _paymentSchemes.contains(_schemeOf(url));
 
+/// 把 Android 的 `intent://` 链接还原成可以直接交给系统的 scheme URL。
+///
+/// 收银台爱用这种写法（WebView 不认识方案时仍能让系统的 intent 解析器试一次）：
+/// `intent://platformapi/startapp?appId=1#Intent;scheme=alipays;package=com.eg.android.AlipayGphone;end`
+/// → `alipays://platformapi/startapp?appId=1`。
+/// 解析不出可用的 scheme（没有 scheme 参数、指向文件 / 内联方案）就返回 null，调用方按「拦下」处理。
+///
+/// 内联 html 拓展页不参与还原（[fromInlineHtml]）：那里的应用 scheme 一律拦下，
+/// 拓展要跳外部应用请显式调 `ctx.app.openExternal`（受 `open` 权限门约束）。
+String? schemeUrlFromIntent(String url, {bool fromInlineHtml = false}) {
+  if (fromInlineHtml) return null;
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null || uri.scheme.toLowerCase() != 'intent') return null;
+  final params = <String, String>{};
+  for (final part in uri.fragment.split(';')) {
+    final eq = part.indexOf('=');
+    if (eq > 0) {
+      params[part.substring(0, eq).trim()] = part.substring(eq + 1).trim();
+    }
+  }
+  final scheme = (params['scheme'] ?? '').toLowerCase();
+  if (!_schemePattern.hasMatch(scheme)) return null;
+  if (_webSchemes.contains(scheme) || _blockedSchemes.contains(scheme)) {
+    return null;
+  }
+  if (uri.host.isEmpty && uri.path.isEmpty) return null;
+  final authority = uri.host.isEmpty ? '' : '//${uri.host}';
+  final query = uri.hasQuery ? '?${uri.query}' : '';
+  return '$scheme:$authority${uri.path}$query';
+}
+
 /// 主框架导航判定：子框架一律放行。
 ///
 /// **内联 html**（压缩包拓展）是拓展自己的页面，只许留在本地方案里：http(s) 外链交系统浏览器，

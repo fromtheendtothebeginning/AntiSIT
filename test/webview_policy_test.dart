@@ -123,6 +123,54 @@ void main() {
     });
   });
 
+  group('收银台的拉起写法', () {
+    test('intent:// 还原成应用 scheme（支付宝 / 微信）', () {
+      expect(
+        schemeUrlFromIntent(
+          'intent://platformapi/startapp?appId=20000067#Intent;scheme=alipays;package=com.eg.android.AlipayGphone;end',
+        ),
+        'alipays://platformapi/startapp?appId=20000067',
+      );
+      expect(
+        schemeUrlFromIntent(
+          'intent://wap/pay?prepayid=x#Intent;scheme=weixin;end',
+        ),
+        'weixin://wap/pay?prepayid=x',
+      );
+    });
+
+    test('intent:// 带兜底链接也照样还原', () {
+      expect(
+        schemeUrlFromIntent(
+          'intent://x#Intent;scheme=alipays;S.browser_fallback_url=https%3A%2F%2Fa.com;end',
+        ),
+        'alipays://x',
+      );
+    });
+
+    test('还原不出可用 scheme 就给 null（按拦下处理）', () {
+      expect(schemeUrlFromIntent('intent://x#Intent;end'), isNull);
+      expect(schemeUrlFromIntent('intent://x#Intent;scheme=file;end'), isNull);
+      expect(schemeUrlFromIntent('intent://x#Intent;scheme=https;end'), isNull);
+      expect(schemeUrlFromIntent('alipays://x'), isNull);
+      expect(schemeUrlFromIntent(''), isNull);
+      // 内联拓展页不参与还原：那条边界只认 ctx.app.openExternal。
+      expect(
+        schemeUrlFromIntent(
+          'intent://platformapi/startapp?appId=1#Intent;scheme=alipays;end',
+          fromInlineHtml: true,
+        ),
+        isNull,
+      );
+    });
+
+    test('兜底垫片挂住 window.open / 隐藏 iframe / 应用 scheme 链接', () {
+      expect(kWebViewSchemeShim, contains('window.open ='));
+      expect(kWebViewSchemeShim, contains('HTMLIFrameElement'));
+      expect(kWebViewSchemeShim, contains('alipays?'));
+    });
+  });
+
   group('桥接能力按来源放行', () {
     bool allowed(
       String? current, {

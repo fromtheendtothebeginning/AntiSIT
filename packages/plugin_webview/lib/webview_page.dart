@@ -11,6 +11,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'webview_policy.dart';
+import 'webview_scheme_shim.dart';
 import 'webview_text.dart';
 
 /// 内核自带的整页浏览器：加载 [url] 或 [html]，带加载进度与出错提示；供 [WebViewCapabilityImpl.openPage] 推入导航栈。
@@ -108,6 +109,7 @@ class _WebViewPageState extends State<WebViewPage>
           },
           onPageFinished: (_) {
             _injectBridge();
+            _injectSchemeShim();
             _installDownloadListener();
             _refreshHistory();
           },
@@ -287,18 +289,24 @@ class _WebViewPageState extends State<WebViewPage>
       case NavAction.allow:
         return NavigationDecision.navigate;
       case NavAction.openExternal:
-        final uri = Uri.tryParse(req.url.trim());
-        if (uri == null || uri.scheme.isEmpty) {
-          return NavigationDecision.prevent;
-        }
-        if (isPaymentScheme(req.url) && !await _confirmOpenPayment(uri)) {
-          return NavigationDecision.prevent;
-        }
-        await _openExternally(uri);
+        await _handOff(req.url);
         return NavigationDecision.prevent;
       case NavAction.block:
+        // intent:// 是收银台拉起 App 的写法之一：能还原成 scheme 就照样交给系统。
+        // 内联拓展页不还原（那条边界只认 ctx.app.openExternal）。
+        final appUrl = schemeUrlFromIntent(req.url, fromInlineHtml: _inline);
+        if (appUrl != null) await _handOff(appUrl);
         return NavigationDecision.prevent;
     }
+  }
+
+  /// 把一条应用 scheme 交给系统：支付类先确认，其余直接拉起。
+  /// 取消或打不开都不会让网页停在这一跳上（调用方一律 prevent）。
+  Future<void> _handOff(String url) async {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || uri.scheme.isEmpty) return;
+    if (isPaymentScheme(url) && !await _confirmOpenPayment(uri)) return;
+    await _openExternally(uri);
   }
 
   /// 用系统打开（不是应用内）：http(s) 交给浏览器，应用 scheme 交给对应的 App。
@@ -442,6 +450,18 @@ class _WebViewPageState extends State<WebViewPage>
           ? widget.html!
           : injectBridgeShim(widget.html!, kWebViewBridgeShim);
       await _controller.loadHtmlString(html);
+    }
+  }
+
+  /// 每次页面加载完挂一次 scheme 兜底垫片：窗口 / 隐藏 iframe 触发的应用 scheme
+  /// 不走主框架导航，导航守卫收不到，垫片把它们改成 `location.href` 再走一遍。
+  /// 内联 html 拓展不挂——那是拓展自己的页面，跳外部应用要走 `ctx.app.openExternal`。
+  Future<void> _injectSchemeShim() async {
+    if (_inline) return;
+    try {
+      await _controller.runJavaScript(kWebViewSchemeShim);
+    } catch (_) {
+      // 页面拒绝执行脚本也不该影响浏览：最多少了窗口 / iframe 的兜底。
     }
   }
 
