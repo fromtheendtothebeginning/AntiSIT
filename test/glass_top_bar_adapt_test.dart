@@ -284,6 +284,26 @@ void main() {
       expect(faded.$1.a, closeTo(full.$1.a * 0.3, 0.02), reason: '上沿高光一起淡');
     });
 
+    test('100% 时底条与主导航栏同面同描边（不再用 55% 的卡面）', () {
+      SemColors.p = GlassPalette.light;
+      addTearDown(() => SemColors.p = GlassPalette.light);
+      final full = glassBottomBarColors(1.0);
+      final nav = GlassPalette.light.nav;
+      expect(full.$1, nav.faceTop, reason: '上沿高光取主导航栏的');
+      expect(full.$2, nav.face, reason: '面取主导航栏的');
+      expect(full.$3, nav.border);
+      expect(full.$2.a, greaterThan(0.9), reason: '不再是 55% 的玻璃卡面，正文不会透上来');
+    });
+
+    test('深色：底条与深色主导航栏同面（墨底 94%）', () {
+      SemColors.p = GlassPalette.dark;
+      addTearDown(() => SemColors.p = GlassPalette.light);
+      final full = glassBottomBarColors(1.0);
+      expect(full.$2, GlassPalette.dark.nav.face);
+      expect(full.$1, GlassPalette.dark.nav.faceTop);
+      expect(full.$3, GlassPalette.dark.nav.border);
+    });
+
     testWidgets('不透明度调到 30% 时操作条真的变透明', (tester) async {
       await AppState.I.setNavOpacity(0.3);
       addTearDown(() => AppState.I.setNavOpacity(1.0));

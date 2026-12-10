@@ -242,17 +242,15 @@ double glassBottomInset(BuildContext context, {double barHeight = 44}) {
   return barHeight + kGlassBottomBarChrome + safeBottom;
 }
 
-/// 底部操作条玻璃面的颜色：面 / 描边跟随「底部导航栏不透明度」
-/// （只淡玻璃面与描边，按钮和文字保持原色，与首页底栏同一套语义）。
+/// 底部操作条玻璃面的颜色：直接取底部主导航栏同一套 [NavSkin]，按「底栏不透明度」缩放。
+///
+/// 以前用的是 55% 的玻璃卡面（[SemColors.card]）——在条款确认页这种整屏长文上，正文会
+/// 从底条里透上来，和条里的按钮 / 提示叠在一起读不清。现在与首页底栏同面同描边：
+/// 100% 时浅色白 94%、深色墨底 94%，调到多透就跟着多透，按钮与文字不参与缩放。
 @visibleForTesting
 (Color top, Color bottom, Color border) glassBottomBarColors(double opacity) {
-  final o = opacity.clamp(0.0, 1.0);
-  Color fade(Color c) => c.withValues(alpha: c.a * o);
-  final top = Color.alphaBlend(
-    Colors.white.withValues(alpha: 0.10),
-    SemColors.card,
-  );
-  return (fade(top), fade(SemColors.card), fade(SemColors.border));
+  final skin = SemColors.p.nav.withOpacity(opacity);
+  return (skin.faceTop, skin.face, skin.border);
 }
 
 /// 悬浮玻璃底栏：给 `Scaffold.bottomNavigationBar` 用的操作条（保存 / 提交这类）。
