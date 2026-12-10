@@ -530,6 +530,19 @@ class CampusDirect {
     };
   }
 
+  /// 校园卡充值下单：拿回自动提交的支付宝 H5 表单，交给 WebView 打开。
+  /// ⚠️ 每次调用都会新建一张未付款订单，调用方只提交一次、不自动重试。
+  Future<Map<String, dynamic>> ecardRecharge(num amount) async {
+    final name = await _realName();
+    final order = await _epayClient.alipayCharge(
+      _cred.studentId,
+      name,
+      _cred.payPassword,
+      amount.toDouble(),
+    );
+    return {'ok': true, 'data': order};
+  }
+
   void _requireDorm() {
     if (!_cred.hasDorm) throw ApiError(coreT('campus.direct.noDorm'));
   }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../api_error.dart';
 import '../core_text.dart';
 import 'http_session.dart';
@@ -103,6 +105,36 @@ class EpayClient {
     final token = ((obj['data'] as Map?)?['token'] ?? '').toString();
     if (token.isEmpty) throw ApiError(coreT('campus.ecard.noToken'));
     _token = token;
+    await _awaitTokenValid();
+  }
+
+  /// 校付宝的 JWT 是 0 容差校验（nbf 还没到就 500「JWT must not be accepted before …」），
+  /// 而它的 nbf 按服务端时间给，本机时钟慢几秒就会被拒。等到生效再发第一个请求。
+  Future<void> _awaitTokenValid() async {
+    final nbf = _jwtNbf(_token);
+    if (nbf == null) return;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final wait = nbf - now;
+    // 差太远就别干等：正常偏差在几秒内，超过 15 秒说明是设备时钟本身有问题。
+    if (wait <= 0 || wait > 15) return;
+    await Future<void>.delayed(Duration(milliseconds: wait * 1000 + 500));
+  }
+
+  /// 解析 JWT 的 nbf（秒）；解析不了返回 null。
+  static int? _jwtNbf(String? token) {
+    if (token == null) return null;
+    final parts = token.split('.');
+    if (parts.length < 2) return null;
+    try {
+      final payload = utf8.decode(
+        base64Url.decode(base64Url.normalize(parts[1])),
+      );
+      final obj = jsonDecode(payload);
+      final nbf = obj is Map ? obj['nbf'] : null;
+      return nbf is num ? nbf.toInt() : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 带 token 的 openservice 调用；403（令牌过期）重登续期后重试一次。
@@ -137,6 +169,37 @@ class EpayClient {
       throw ApiError(msg.isEmpty ? coreT('campus.ecard.callFailed') : msg);
     }
     return ((obj['data'] as Map?) ?? const {}).cast<String, dynamic>();
+  }
+
+  /// 校园卡充值：向校内一卡通下单，拿回一段**自动提交的支付宝 H5 表单**。
+  ///
+  /// 上游接口 `POST /openservice/miniprogram/alipaycharge`，body `{amount: 分, paymethod: 'h5'}`，
+  /// 返回 `data.data` 是提交到 openapi.alipay.com 的 form（带 `document.forms[0].submit()`）。
+  /// ⚠️ 每次调用都会新建一张**未付款**订单（5 分钟未付自动失效，不扣钱）；
+  /// 失败**不要自动重试**，重试只会多出几张废单。
+  Future<Map<String, dynamic>> alipayCharge(
+    String studentId,
+    String realName,
+    String payPassword,
+    double amountYuan,
+  ) async {
+    final fen = (amountYuan * 100).round();
+    if (fen <= 0) throw ApiError(coreT('campus.ecard.amountPositive'));
+    final data = await _osPost(
+      '/miniprogram/alipaycharge',
+      {'amount': fen, 'paymethod': 'h5'},
+      studentId,
+      realName,
+      payPassword,
+      retryOn403: false,
+    );
+    final html = (data['data'] ?? '').toString();
+    if (html.isEmpty) throw ApiError(coreT('campus.ecard.noPayForm'));
+    return {
+      'refno': (data['refno'] ?? '').toString(),
+      'html': html,
+      'amount': fen / 100,
+    };
   }
 
   /// 校园卡（一卡通钱包）余额；失败返回 null（余额不是主数据）。

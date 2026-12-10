@@ -25,6 +25,7 @@ class WebViewPage extends StatefulWidget {
     this.title = '',
     this.bridge,
     this.proxy = '',
+    this.treatAsWeb = false,
   });
 
   /// 二选一：[url] 优先；都为空就是空白页。
@@ -38,6 +39,10 @@ class WebViewPage extends StatefulWidget {
   /// HTTP 代理（http://host:port）：服务器模式下打开只有校园内网能到的网页时用
   /// （融合门户这类）。空 = 直连。代理是进程级的，离开本页必须清掉。
   final String proxy;
+
+  /// [html] 只是跳转载体（例如支付宝充值表单）：导航仍按「网址型」判——
+  /// http(s) 留在 WebView 里、应用 scheme 交系统，而不是把外链甩给系统浏览器。
+  final bool treatAsWeb;
 
   @override
   State<WebViewPage> createState() => _WebViewPageState();
@@ -84,6 +89,9 @@ class _WebViewPageState extends State<WebViewPage>
   /// 这份内容是「内联 html」（压缩包拓展）还是「网址」——导航判定按它分岔。
   bool get _inline =>
       widget.html != null && (widget.url == null || widget.url!.trim().isEmpty);
+
+  /// 导航判定要不要按网址型走：url 形态一律是；html 形态只有「跳转载体」页才是。
+  bool get _webLike => !_inline || widget.treatAsWeb;
 
   bool get _canUseBridge => bridgeAllowedOnPage(
     currentUrl: _currentUrl ?? widget.url,
@@ -301,7 +309,7 @@ class _WebViewPageState extends State<WebViewPage>
     switch (decideMainFrameNavigation(
       req.url,
       isMainFrame: req.isMainFrame,
-      fromInlineHtml: _inline,
+      fromInlineHtml: !_webLike,
     )) {
       case NavAction.allow:
         return NavigationDecision.navigate;
@@ -476,7 +484,7 @@ class _WebViewPageState extends State<WebViewPage>
   /// 不走主框架导航，导航守卫收不到，垫片把它们改成 `location.href` 再走一遍。
   /// 内联 html 拓展不挂——那是拓展自己的页面，跳外部应用要走 `ctx.app.openExternal`。
   Future<void> _injectSchemeShim() async {
-    if (_inline) return;
+    if (!_webLike) return;
     try {
       await _controller.runJavaScript(kWebViewSchemeShim);
     } catch (_) {

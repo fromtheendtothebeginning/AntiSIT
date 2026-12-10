@@ -125,6 +125,8 @@
       "callFailed": "校园卡接口调用失败",
       "amountPositive": "充值金额必须大于 0",
       "noBillNo": "创建电费订单失败，未返回订单号",
+      "noPayForm": "支付宝下单失败：校园卡系统没有返回支付页",
+      "rechargeUnsupported": "服务器模式暂不支持校园卡充值，请切到直连模式",
       "recharged": "充值成功",
       "noCode": "校园卡未返回校园码"
     },

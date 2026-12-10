@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'ecard_recharge_page.dart';
 import 'ecard_text.dart';
 
 /// 校园码刷新间隔上限（秒）；服务端 `refresh` 标的是码的有效期，客户端按配置间隔更频繁地重取。
@@ -271,6 +272,18 @@ class _EcardPageState extends State<EcardPage> {
     );
   }
 
+  /// 充值：二级页选金额，下单成功后由内核 WebView 打开支付宝收银台；
+  /// 从二级页回来（不论付没付）都重新取一次余额。
+  Future<void> _openRecharge() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) =>
+            EcardRechargePage(balance: asDouble(_data?['card_balance'])),
+      ),
+    );
+    if (changed == true && mounted) _fetch();
+  }
+
   /// 正常态：动态码 + 余额 + 倒计时 + 立即刷新。
   Widget _codeCard() {
     final balance = asDouble(_data?['card_balance']);
@@ -316,16 +329,32 @@ class _EcardPageState extends State<EcardPage> {
             ],
           ),
           const SizedBox(height: 10),
-          OutlinedButton(
-            onPressed: _loading ? null : _fetch,
-            style: OutlinedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              side: BorderSide(color: SemColors.border),
-              foregroundColor: SemColors.textSecondary,
-            ),
-            child: Text(
-              _loading ? ec('action.refreshing') : ec('action.refreshNow'),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              OutlinedButton(
+                onPressed: _loading ? null : _fetch,
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  side: BorderSide(color: SemColors.border),
+                  foregroundColor: SemColors.textSecondary,
+                ),
+                child: Text(
+                  _loading ? ec('action.refreshing') : ec('action.refreshNow'),
+                ),
+              ),
+              // 充值只在直连模式有：走校付宝的支付宝 H5 下单。
+              if (AppState.I.direct) ...[
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  onPressed: _loading ? null : _openRecharge,
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: Text(ec('action.recharge')),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 10),
           Text(

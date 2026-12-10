@@ -693,6 +693,13 @@ class ApiClient {
       ? CampusDirect.I.ecard()
       : _call('GET', '/api/campus-open/ecard');
 
+  /// 校园卡充值下单（自动提交的支付宝 H5 表单）。仅直连模式；
+  /// ⚠️ 每次调用都会新建一张未付款订单，调用方只提交一次、不自动重试。
+  Future<Map<String, dynamic>> ecardRecharge(num amount) {
+    if (!_useDirect) throw ApiError(coreT('campus.ecard.rechargeUnsupported'));
+    return CampusDirect.I.ecardRecharge(amount);
+  }
+
   Future<Map<String, dynamic>> electricityQuery() async {
     if (_useDirect) return CampusDirect.I.electricityQuery();
     final cached = await _cached('electricity');

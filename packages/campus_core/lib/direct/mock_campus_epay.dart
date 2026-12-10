@@ -20,7 +20,9 @@ extension MockCampusEpayRoutes on MockCampusServer {
       } catch (_) {
         return _json(res, {'retcode': '-2', 'retmsg': '支付密码解密失败'});
       }
-      if (pwd != MockCampusServer.payPassword) return _json(res, {'retcode': '-1', 'retmsg': '支付密码错误'});
+      if (pwd != MockCampusServer.payPassword) {
+        return _json(res, {'retcode': '-1', 'retmsg': '支付密码错误'});
+      }
       s.epayToken = 'mock-token-${DateTime.now().microsecondsSinceEpoch}';
       return _json(res, {
         'retcode': '0',
@@ -93,11 +95,56 @@ extension MockCampusEpayRoutes on MockCampusServer {
           },
         });
 
+      case '/openservice/miniprogram/getbanks':
+        return _json(res, {
+          'retcode': '0',
+          'data': {
+            'retcode': 0,
+            'retmsg': '查询成功',
+            'data': [
+              {
+                'bankid': 11,
+                'bankcode': 'alipay',
+                'bankname': '支付宝',
+                'useflag': true,
+                'payflag': true,
+              },
+            ],
+          },
+        });
+
+      case '/openservice/miniprogram/alipaycharge':
+        final fen = (json['amount'] as num?)?.toInt() ?? 0;
+        if (fen <= 0) {
+          return _json(res, {'retcode': '-1', 'retmsg': '金额必须大于 0'});
+        }
+        if ('${json['paymethod']}' != 'h5') {
+          return _json(res, {'retcode': '-1', 'retmsg': '不支持的支付方式'});
+        }
+        s.pendingBillno = 'MOCK${DateTime.now().millisecondsSinceEpoch}';
+        final amountText = (fen / 100).toStringAsFixed(2);
+        return _json(res, {
+          'retcode': '0',
+          'retmsg': '成功',
+          'data': {
+            'retcode': 0,
+            'retmsg': 'SUCCESS',
+            'refno': s.pendingBillno,
+            'data':
+                '<form name="punchout_form" method="post" '
+                'action="https://openapi.alipay.com/gateway.do">'
+                '<input type="hidden" name="biz_content" '
+                'value="{\\"total_amount\\":\\"$amountText\\"}">'
+                '<script>document.forms[0].submit();</script></form>',
+          },
+        });
+
       case '/openservice/miniprogram/offline':
         return _json(res, {
           'retcode': '0',
           'data': {
-            'qrcode': 'MOCK|${MockCampusServer.studentId}|${DateTime.now().millisecondsSinceEpoch ~/ 1000}',
+            'qrcode':
+                'MOCK|${MockCampusServer.studentId}|${DateTime.now().millisecondsSinceEpoch ~/ 1000}',
           },
         });
     }

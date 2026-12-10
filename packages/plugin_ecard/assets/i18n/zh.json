@@ -16,6 +16,20 @@
   },
   "action": {
     "refreshing": "刷新中…",
-    "refreshNow": "立即刷新"
+    "refreshNow": "立即刷新",
+    "recharge": "充值"
+  },
+  "recharge": {
+    "title": "校园卡充值",
+    "balance": "当前余额",
+    "amount": "充值金额",
+    "custom": "其它金额",
+    "customHint": "输入金额（元）",
+    "note": "将在支付宝里完成付款；未支付的订单 5 分钟后自动失效，不会扣钱",
+    "pay": "去支付宝支付",
+    "paying": "正在下单…",
+    "badAmount": "请输入正确的金额",
+    "tooLarge": "单次最多 500 元",
+    "noWebview": "WebView 内核不可用，无法打开支付宝收银台"
   }
 }

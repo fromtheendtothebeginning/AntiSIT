@@ -23,6 +23,10 @@ abstract class WebViewCapability extends PluginCapability {
   ///
   /// [proxy] 非空时这一页的流量走它（http://host:port）：服务器模式下校内网页
   /// （融合门户这类只有内网能到的站点）得经校园隧道容器出去，空 = 直连。
+  ///
+  /// [treatAsWeb] 为真时，[html] 仍按「网址型」处理导航：http(s) 留在 WebView 里、
+  /// 应用 scheme 交给系统。用于「html 只是跳转载体」的场景（例如支付宝充值表单），
+  /// 默认 false 保持拓展内联页的既有边界（外链交系统浏览器、应用 scheme 一律拦）。
   Future<void> openPage(
     BuildContext context, {
     String? url,
@@ -30,6 +34,7 @@ abstract class WebViewCapability extends PluginCapability {
     String title = '',
     WebBridge? bridge,
     String proxy = '',
+    bool treatAsWeb = false,
   });
 
   /// 建一个**可编程**的网页视图（见 [WebViewHost]），默认实现返回 null。

@@ -217,6 +217,32 @@ void main() {
       expect(after['balance'], 73.45); // 电费到账
     });
 
+    test('校园卡充值：下单拿回支付宝表单与订单号（金额按分提交）', () async {
+      final c = EpayClient(mock.baseUrl);
+      addTearDown(c.dispose);
+      final order = await c.alipayCharge(
+        MockCampusServer.studentId,
+        MockCampusServer.realName,
+        MockCampusServer.payPassword,
+        20,
+      );
+      expect(order['amount'], 20);
+      expect('${order['refno']}', startsWith('MOCK'));
+      expect('${order['html']}', contains('openapi.alipay.com'));
+      expect('${order['html']}', contains('document.forms[0].submit()'));
+      expect('${order['html']}', contains('20.00'));
+    });
+
+    test('校园卡充值：金额必须大于 0', () async {
+      final c = EpayClient(mock.baseUrl);
+      addTearDown(c.dispose);
+      await expectLater(
+        () => c.alipayCharge(MockCampusServer.studentId,
+            MockCampusServer.realName, MockCampusServer.payPassword, 0),
+        throwsA(isA<ApiError>()),
+      );
+    });
+
     test('支付密码错误 / 寝室不存在 → 学校原文提示', () async {
       final c = EpayClient(mock.baseUrl);
       addTearDown(c.dispose);

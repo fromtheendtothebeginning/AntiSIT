@@ -753,7 +753,8 @@ class _FakeWebViewCapability extends WebViewCapability {
       String? html,
       String title = '',
       WebBridge? bridge,
-      String proxy = ''}) async {
+      String proxy = '',
+      bool treatAsWeb = false}) async {
     onOpen(url);
   }
 }
