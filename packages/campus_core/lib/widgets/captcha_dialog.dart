@@ -10,18 +10,31 @@ import '../plugins/plugin.dart';
 import '../plugins/registry.dart';
 import 'common.dart';
 
-/// 弹窗串行队列：同一时刻只允许一个验证码弹窗，后到的排队等前一个关掉。
+/// 验证码处理串行队列：同一时刻只允许一个验证码流程（AI 识别 + 弹窗），后到的排队
+/// 等前一个结束——避免两个系统同时登录时弹窗叠着弹、AI 尝试次数互相干扰。
 Future<void> _dialogQueue = Future.value();
 
-/// 把任务排进弹窗队列依次执行。
+/// 把任务排进队列依次执行。
 Future<T> _serial<T>(Future<T> Function() task) {
   final r = _dialogQueue.then((_) => task());
   _dialogQueue = r.then((_) {}, onError: (_) {});
   return r;
 }
 
-/// 注入验证码输入弹窗（App 启动时调用一次）：直连与服务器模式共用。
-/// AI 识别与手输并发，用户没动手时自动填入并提交；一次登录最多让 AI 试 [maxAiTries] 次。
+/// 测试用：把验证码流程恢复干净（串行队列 + AI 尝试计数）。
+///
+/// 队列是进程级 Future，而 widget 测试每个用例跑在自己的 fake-async zone 里：
+/// 上个用例 zone 里完成的 Future 会让下个用例的 `then` 一直排在队列里等下去。
+@visibleForTesting
+void resetCaptchaPromptStateForTests() {
+  _dialogQueue = Future.value();
+  _aiTries = 0;
+}
+
+/// 注入验证码处理（App 启动时调用一次）：直连与服务器模式共用。
+///
+/// 先让 AI 静默识码：认出来直接返回，**不弹窗**；AI 没开启 / 没配模型 / 识别失败才
+/// 弹出输入框让用户手输。一次登录最多让 AI 试 [maxAiTries] 次。
 void installDirectCaptchaPrompt() {
   CampusDirect.I.captchaPrompt = (image, hint, refresh, {error}) =>
       _serial(() => _aiThenManual(image, hint, refresh, error));
@@ -29,11 +42,11 @@ void installDirectCaptchaPrompt() {
       _serial(() => _aiThenManual(image, hint, refresh, error));
 }
 
-/// 一次登录流程里最多让 AI 试几次（含首次）。
+/// 一次登录流程里最多让 AI 试几次（含首次）；用尽后一律手输。
 const int maxAiTries = 2;
 int _aiTries = 0;
 
-/// 按错误类型决定要不要再让 AI 试一次，然后弹框（AI 结果后台并发给出）。
+/// 先让 AI 静默识码；没认出来才弹手动输入框。
 Future<String?> _aiThenManual(
   Uint8List image,
   String hint,
@@ -49,22 +62,30 @@ Future<String?> _aiThenManual(
   }
   // 密码类错误说明验证码本来就是对的，别再折腾 AI。
   final captchaWrong = error != null && error.contains('验证码');
-  if (!((ai?.available ?? false) &&
+  final aiAllowed =
+      (ai?.available ?? false) &&
       _aiTries < maxAiTries &&
-      (noError || captchaWrong))) {
-    return _showCaptcha(image, hint, refresh, error);
-  }
-  final attempt = ++_aiTries;
-  final pending = () async {
-    final text = await ai!.solveCaptcha(image);
-    if (text != null && text.isNotEmpty) {
-      debugPrint('[AI] 自动识别验证码（$hint，第 $attempt 次）：$text');
+      (noError || captchaWrong);
+  if (aiAllowed) {
+    final attempt = ++_aiTries;
+    String? text;
+    try {
+      text = await ai!.solveCaptcha(image);
+    } catch (e) {
+      // 识图失败不该拦住登录：记一条日志，退到手动输入
+      debugPrint('[AI] 验证码识别失败，回退手动输入：$e');
+      text = null;
     }
-    return text;
-  }();
-  // 界面弹不出来时（后台取数触发登录）只能等 AI 结果。
-  if (navKey.currentContext == null) return pending;
-  return _showCaptcha(image, hint, refresh, error, ai: pending);
+    final code = text?.trim() ?? '';
+    if (code.isNotEmpty) {
+      debugPrint('[AI] 自动识别验证码（$hint，第 $attempt 次）：$code');
+      return code; // 静默过码：这一步不弹窗
+    }
+    debugPrint('[AI] 未识别出验证码（$hint，第 $attempt 次），转为手动输入');
+  }
+  // 后台取数触发登录时没有界面可弹（navKey 无 context）：只能靠 AI，认不出来就按
+  // 用户取消处理——不能把后台任务永远挂在这里。
+  return _showCaptcha(image, hint, refresh, error, aiFailed: aiAllowed);
 }
 
 /// 弹出验证码输入框（没有可用的 Navigator 时返回 null）。
@@ -73,7 +94,7 @@ Future<String?> _showCaptcha(
   String hint,
   Future<Uint8List> Function() refresh,
   String? error, {
-  Future<String?>? ai,
+  bool aiFailed = false,
 }) {
   final ctx = navKey.currentContext;
   if (ctx == null) return Future.value(null);
@@ -85,12 +106,12 @@ Future<String?> _showCaptcha(
       hint: hint,
       onRefresh: refresh,
       error: error,
-      ai: ai,
+      aiFailed: aiFailed,
     ),
   );
 }
 
-/// 验证码输入弹窗：显示验证码图片，支持换图与后台 AI 识别。
+/// 验证码输入弹窗：显示验证码图片，支持换图；AI 已经试过并失败时提示手输。
 class CaptchaDialog extends StatefulWidget {
   const CaptchaDialog({
     super.key,
@@ -98,7 +119,7 @@ class CaptchaDialog extends StatefulWidget {
     required this.hint,
     required this.onRefresh,
     this.error,
-    this.ai,
+    this.aiFailed = false,
   });
 
   final Uint8List image;
@@ -108,8 +129,8 @@ class CaptchaDialog extends StatefulWidget {
   /// 上一次提交失败的原因（如「验证码错误」），首次弹出为 null。
   final String? error;
 
-  /// 后台并发跑的 AI 识别结果；null = 这次没让 AI 试。
-  final Future<String?>? ai;
+  /// AI 试过但没认出来：给一句「请手动输入」，免得用户以为还能自动过。
+  final bool aiFailed;
 
   @override
   State<CaptchaDialog> createState() => _CaptchaDialogState();
@@ -119,31 +140,7 @@ class _CaptchaDialogState extends State<CaptchaDialog> {
   final _ctrl = TextEditingController();
   late Uint8List _image = widget.image;
   bool _refreshing = false;
-  bool _aiPending = false;
   String? _refreshError;
-
-  /// 用户换过图：AI 认的是上一张，结果不能再采用。
-  bool _stale = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final ai = widget.ai;
-    if (ai == null) return;
-    _aiPending = true;
-    ai.then((text) {
-      if (!mounted) return;
-      final useIt =
-          text != null &&
-          text.isNotEmpty &&
-          !_stale &&
-          _ctrl.text.trim().isEmpty;
-      setState(() => _aiPending = false);
-      if (!useIt) return;
-      _ctrl.text = text;
-      _submit();
-    });
-  }
 
   @override
   void dispose() {
@@ -155,7 +152,6 @@ class _CaptchaDialogState extends State<CaptchaDialog> {
   Future<void> _refresh() async {
     setState(() {
       _refreshing = true;
-      _stale = true;
       _refreshError = null;
     });
     try {
@@ -256,30 +252,15 @@ class _CaptchaDialogState extends State<CaptchaDialog> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          if (_aiPending)
+          if (widget.aiFailed)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  const SizedBox(
-                    width: 12,
-                    height: 12,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      coreT('captcha.aiHint'),
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: SemColors.textMuted,
-                      ),
-                    ),
-                  ),
-                ],
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                coreT('captcha.aiFailed'),
+                style: TextStyle(fontSize: 11.5, color: SemColors.textMuted),
               ),
             ),
+          const SizedBox(height: 12),
           GlassField(
             label: coreT('captcha.label'),
             controller: _ctrl,
