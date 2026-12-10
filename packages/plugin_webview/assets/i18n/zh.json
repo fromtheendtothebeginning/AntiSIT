@@ -8,6 +8,16 @@
     "forward": "前进",
     "badUrl": "网址格式不对：{0}",
     "openFailed": "打不开这个链接：{0}",
+    "openAppFailed": "打不开 {0}：手机里没有能处理这个链接的应用",
+    "payConfirmTitle": "打开{0}？",
+    "payConfirmFrom": "来自 {0}",
+    "payAppAlipay": "支付宝",
+    "payAppWechat": "微信",
+    "payAppUnionPay": "云闪付",
+    "payAppOther": "外部应用",
+    "openAction": "打开",
+    "cancelAction": "取消",
+    "thisPage": "当前网页",
     "fileType": "文件"
   },
   "bridge": {

@@ -68,6 +68,9 @@ class _WebViewPageState extends State<WebViewPage>
   /// 为 true 时系统返回先让网页回退栈内页面，栈空才关整页。
   bool _hasStackPage = false;
 
+  /// 本页已经确认过的「支付 scheme + 发起站点」：收银台会重定向反复触发，一次确认就够。
+  final Set<String> _confirmedSchemes = <String>{};
+
   /// WebView 的浏览历史还有没有上一页 / 下一页：只驱动工具栏的前后按钮，
   /// **不参与返回键判定**（登录站点的历史永远非空，按它拦返回键就退不出去）。
   /// 必须记成状态：按钮的可用性要在 build 里同步读，拿不到 `canGoBack()` 的异步结果。
@@ -94,7 +97,11 @@ class _WebViewPageState extends State<WebViewPage>
         NavigationDelegate(
           onProgress: (p) =>
               mounted ? setState(() => _progress = p / 100) : null,
-          onPageStarted: (url) => _currentUrl = url,
+          onPageStarted: (url) {
+            _currentUrl = url;
+            // 上一页的错误（含「打不开外部应用」）不该挂在新页面上。
+            if (_error != null && mounted) setState(() => _error = null);
+          },
           onUrlChange: (change) {
             _currentUrl = change.url;
             _refreshHistory();
@@ -269,7 +276,8 @@ class _WebViewPageState extends State<WebViewPage>
     );
   }
 
-  /// 导航守卫：内联页里的外链不在这儿加载，交给系统浏览器。
+  /// 导航守卫：内联页里的外链不在这儿加载，交给系统浏览器；
+  /// 网址页点到应用 scheme（支付宝 / 微信支付 …）也不在这儿加载，交给系统拉起对应 App。
   Future<NavigationDecision> _onNavigationRequest(NavigationRequest req) async {
     switch (decideMainFrameNavigation(
       req.url,
@@ -279,24 +287,79 @@ class _WebViewPageState extends State<WebViewPage>
       case NavAction.allow:
         return NavigationDecision.navigate;
       case NavAction.openExternal:
-        await _openExternally(req.url);
+        final uri = Uri.tryParse(req.url.trim());
+        if (uri == null || uri.scheme.isEmpty) {
+          return NavigationDecision.prevent;
+        }
+        if (isPaymentScheme(req.url) && !await _confirmOpenPayment(uri)) {
+          return NavigationDecision.prevent;
+        }
+        await _openExternally(uri);
         return NavigationDecision.prevent;
       case NavAction.block:
         return NavigationDecision.prevent;
     }
   }
 
-  /// 用系统浏览器打开（不是应用内）——内联页不做浏览器。
-  Future<void> _openExternally(String url) async {
-    final uri = Uri.tryParse(url.trim());
-    if (uri == null) return;
+  /// 用系统打开（不是应用内）：http(s) 交给浏览器，应用 scheme 交给对应的 App。
+  /// 打不开时区分文案——手机里没装支付宝，和链接本身失效，不是一件事。
+  Future<void> _openExternally(Uri uri) async {
     var ok = false;
     try {
       ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
       ok = false;
     }
-    if (!ok && mounted) setState(() => _error = wv('page.openFailed', [url]));
+    if (ok || !mounted) return;
+    final scheme = uri.scheme.toLowerCase();
+    setState(
+      () => _error = scheme == 'http' || scheme == 'https'
+          ? wv('page.openFailed', [uri.toString()])
+          : wv('page.openAppFailed', [scheme]),
+    );
+  }
+
+  /// 支付类 scheme 跳出去之前确认一次（每页每种 scheme 只问一次）：
+  /// 网页能静默把支付宝 / 微信顶到前台，这一个确认让它变成用户看得见的动作。
+  Future<bool> _confirmOpenPayment(Uri uri) async {
+    final scheme = uri.scheme.toLowerCase();
+    // 来源写发起这一跳的页面域名：收银台可能已经跳到第三方网关，
+    // 用户看到的是页面上那个站，`_currentUrl` 才对得上。
+    final from = Uri.tryParse(_currentUrl ?? '')?.host ?? '';
+    // 确认按「scheme + 发起站点」记：换了站点的页面要重新确认一次。
+    final key = '$scheme|$from';
+    if (_confirmedSchemes.contains(key)) return true;
+    if (!mounted) return false;
+    final app = switch (scheme) {
+      'alipays' || 'alipay' => wv('page.payAppAlipay'),
+      'weixin' || 'wechat' => wv('page.payAppWechat'),
+      'unionpay' || 'upwallet' => wv('page.payAppUnionPay'),
+      _ => wv('page.payAppOther'),
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(wv('page.payConfirmTitle', [app])),
+        content: Text(
+          wv('page.payConfirmFrom', [
+            from.isEmpty ? wv('page.thisPage') : from,
+          ]),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(wv('page.cancelAction')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(wv('page.openAction')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return false;
+    _confirmedSchemes.add(key);
+    return true;
   }
 
   /// 网页里的 `<input type=file>`：Android 走系统文件选择器，选完把文件 URI 交回 WebView。

@@ -1,36 +1,101 @@
-/// 内核里纯逻辑的两件事：主框架导航怎么判、桥垫片怎么进页面。
+/// 内核里纯逻辑的三件事：主框架导航怎么判、支付类 scheme 要不要确认、桥垫片怎么进页面。
 /// 单独放一个文件是为了能单测——「什么链接该拦、拦了之后干什么」是纯字符串判断。
 library;
 
 /// 一次主框架导航的处理方式。
 enum NavAction {
-  /// 放行：页面自己走（同文档锚点、`data:` / `blob:` / `about:`、iframe 子框架）。
+  /// 放行：页面自己走（同文档锚点、`http(s):` / `data:` / `blob:` / `about:`、iframe 子框架）。
   allow,
 
-  /// 拦下，交给系统浏览器打开——外链不该在带通道的页面里加载。
+  /// 拦下，交给系统打开：浏览器（http(s) 外链）或已安装的应用（`alipays:` / `weixin:` …）。
   openExternal,
 
   /// 拦下且不打开（`file:` / `intent:` 这类网页里不该出现的方案）。
   block,
 }
 
-/// 主框架导航判定：子框架一律放行；网址形态正常浏览。
-/// 内联 html（压缩包拓展）只允许本地方案——主框架跳走即「用户点了外链」，拦下交系统浏览器，
-/// 否则内核每次 onPageFinished 重注入的垫片会连带交给外部站点。
+/// 合法 scheme：RFC 3986 的 letter *( letter / digit / "+" / "-" / "." )，最长 32 个字符。
+final RegExp _schemePattern = RegExp(r'^[a-z][a-z0-9+.-]{1,31}$');
+
+/// 网页自己走的方案：WebView 认识它们，不需要 App 插手。
+const Set<String> _webSchemes = {
+  '',
+  'http',
+  'https',
+  'about',
+  'data',
+  'blob',
+  'javascript',
+};
+
+/// 网页里不该出现的方案：拦下且不打开。
+/// `intent:` 能带 extras 启动任意组件（口径同 `ExtAppLaunch._blockedSchemes`）；
+/// `file:` / `content:` 是本机文件，`chrome:` 是浏览器私有页；
+/// `ws:` / `ftp:` 作为主文档导航没有意义。
+const Set<String> _blockedSchemes = {
+  'file',
+  'content',
+  'intent',
+  'chrome',
+  'ws',
+  'wss',
+  'ftp',
+  'ftps',
+};
+
+/// 要用户点一次确认才跳出去的应用 scheme。
+/// 网页可以静默把支付宝 / 微信顶到前台，一次确认把「静默拉起支付页」变成看得见的动作；
+/// 其余应用 scheme（`tel:` / `mailto:` / `mqq:` …）与系统浏览器一致，直接交系统。
+const Set<String> _paymentSchemes = {
+  'alipays',
+  'alipay',
+  'weixin',
+  'wechat',
+  'unionpay',
+  'upwallet',
+};
+
+/// 取 URL 的 scheme（小写）；解析不了按空串算。
+String _schemeOf(String url) =>
+    (Uri.tryParse(url.trim())?.scheme ?? '').toLowerCase();
+
+/// 是不是支付类应用 scheme：页面用它决定跳转前要不要弹确认。
+bool isPaymentScheme(String url) => _paymentSchemes.contains(_schemeOf(url));
+
+/// 主框架导航判定：子框架一律放行。
+///
+/// **内联 html**（压缩包拓展）是拓展自己的页面，只许留在本地方案里：http(s) 外链交系统浏览器，
+/// 应用 scheme 一律拦——拓展要跳外部应用请显式调 `ctx.app.openExternal`（受 `open` 权限门
+/// 约束，动作可审计），否则内核每次 onPageFinished 重注入的垫片会连带交给外部站点。
+///
+/// **网址形态**是别人家的站点：点到应用 scheme（`alipays:` / `weixin:` …）交给系统拉起，
+/// 否则 WebView 只会报 `net::ERR_UNKNOWN_URL_SCHEME`——付费网站的收银台点「支付宝支付」
+/// 永远停在原页。
 NavAction decideMainFrameNavigation(
   String url, {
   required bool isMainFrame,
   required bool fromInlineHtml,
 }) {
   if (!isMainFrame) return NavAction.allow;
-  if (!fromInlineHtml) return NavAction.allow;
 
-  final scheme = (Uri.tryParse(url.trim())?.scheme ?? '').toLowerCase();
-  return switch (scheme) {
-    '' || 'about' || 'data' || 'blob' || 'javascript' => NavAction.allow,
-    'http' || 'https' => NavAction.openExternal,
-    _ => NavAction.block,
-  };
+  // 解析不了的地址（非法 scheme、控制字符…）：WebView 只会把它当加载失败，
+  // 交给系统解析也一样，直接拦下。
+  final parsed = Uri.tryParse(url.trim());
+  if (parsed == null) return NavAction.block;
+
+  final scheme = parsed.scheme.toLowerCase();
+  if (fromInlineHtml) {
+    return switch (scheme) {
+      '' || 'about' || 'data' || 'blob' || 'javascript' => NavAction.allow,
+      'http' || 'https' => NavAction.openExternal,
+      _ => NavAction.block,
+    };
+  }
+
+  if (_blockedSchemes.contains(scheme)) return NavAction.block;
+  if (_webSchemes.contains(scheme)) return NavAction.allow;
+  if (!_schemePattern.hasMatch(scheme)) return NavAction.block;
+  return NavAction.openExternal;
 }
 
 /// 返回**系统返回键 / 侧滑**时要做什么。
@@ -89,6 +154,8 @@ String injectBridgeShim(String html, String shim) {
     r'<!doctype[^>]*>',
     caseSensitive: false,
   ).firstMatch(html);
-  if (doctype != null) return html.replaceRange(doctype.end, doctype.end, script);
+  if (doctype != null) {
+    return html.replaceRange(doctype.end, doctype.end, script);
+  }
   return '$script$html';
 }

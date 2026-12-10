@@ -644,6 +644,11 @@ await ctx.app.openMiniProgram({
   两者都失败会 reject，拓展要自己提示「确认已安装微信」。
 * 跳出去之后由系统 / 微信接管；App 不再知道用户点了什么，也拿不到返回结果。
 * 市场拓展请把 `minAppVersion` 设为 `1.48.3` 或更高。
+* **网址型页面里网页自己发起的应用 scheme 也会交给系统**：付费网站收银台点「支付宝支付 /
+  微信支付」时，页面里的 `alipays://` / `weixin://wap/pay` 会拉起对应 App（同一个页面里每种
+  支付 scheme 第一次跳转弹一次确认，避免网页静默把支付页顶到前台）；`file:` / `content:` /
+  `intent:` / `chrome:` 与 `ws:` / `wss:` / `ftp:` 仍拦下不打开。内联 html 拓展页不受影响——
+  那里的应用 scheme 一律拦下，要跳请显式调 `ctx.app.openExternal`。
 
 ## 课表接口与情侣课表
 
