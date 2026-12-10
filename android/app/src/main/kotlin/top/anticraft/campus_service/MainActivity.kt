@@ -73,6 +73,8 @@ class MainActivity : FlutterActivity() {
         ).register()
         // WebView 进程级代理：服务器模式的评教页经校园隧道打开
         WebViewProxyBridge(this, flutterEngine.dartExecutor.binaryMessenger).register()
+        // 网页里的应用 scheme（收银台拉起支付宝 / 微信）：WebView 不认，交给系统
+        AppLaunchBridge(this, flutterEngine.dartExecutor.binaryMessenger).register()
         // 语音输入：系统 SpeechRecognizer → 拓展输入框（录音不落盘）
         voiceBridge = VoiceInputBridge(this, flutterEngine.dartExecutor.binaryMessenger)
             .also { it.register() }

@@ -645,10 +645,12 @@ await ctx.app.openMiniProgram({
 * 跳出去之后由系统 / 微信接管；App 不再知道用户点了什么，也拿不到返回结果。
 * 市场拓展请把 `minAppVersion` 设为 `1.48.3` 或更高。
 * **网址型页面里网页自己发起的应用 scheme 也会交给系统**：付费网站收银台点「支付宝支付 /
-  微信支付」时，页面里的 `alipays://` / `weixin://wap/pay` 会拉起对应 App（同一个页面里每种
-  支付 scheme 第一次跳转弹一次确认，避免网页静默把支付页顶到前台）。收银台的几种常见写法都兜住：
-  主框架跳转、`window.open(…)`、隐藏 iframe 赋 `src`；`intent://…#Intent;scheme=alipays;end`
-  会先还原成 `alipays://…` 再交系统。`file:` / `content:` / `chrome:` 与 `ws:` / `wss:` /
+  微信支付」时，`alipays://` / `weixin://wap/pay` 会拉起对应 App（同一个页面里每种支付 scheme
+  第一次跳转弹一次确认，避免网页静默把支付页顶到前台）。Android 侧走原生 `antisit/app_launch`：
+  `ACTION_VIEW + CATEGORY_BROWSABLE`（知道包名就指定），`intent://…#Intent;scheme=alipays;end`
+  用 `Intent.parseUri` 解析，失败再退 `S.browser_fallback_url`。收银台的几种写法都兜住：主框架
+  跳转、`window.open(…)`、隐藏 iframe 赋 `src`，以及 iframe 里跳失败后从
+  `ERR_UNKNOWN_URL_SCHEME` 捡回来的那一跳。`file:` / `content:` / `chrome:` 与 `ws:` / `wss:` /
   `ftp:` 仍拦下不打开。内联 html 拓展页不受影响——那里的应用 scheme 一律拦下，要跳请显式调
   `ctx.app.openExternal`。
 

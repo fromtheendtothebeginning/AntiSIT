@@ -123,6 +123,40 @@ void main() {
     });
   });
 
+  group('交给系统', () {
+    test('应用 scheme 认得出，web / 危险方案不认', () {
+      expect(isAppSchemeUrl('alipays://x'), isTrue);
+      expect(isAppSchemeUrl('weixin://wap/pay?x=1'), isTrue);
+      expect(isAppSchemeUrl('tel:10086'), isTrue);
+      expect(isAppSchemeUrl('https://a.com/x'), isFalse);
+      expect(isAppSchemeUrl('file:///etc/passwd'), isFalse);
+      expect(isAppSchemeUrl('intent://x#Intent;scheme=alipays;end'), isFalse);
+      expect(isAppSchemeUrl(''), isFalse);
+    });
+
+    test('支付类按 scheme 判定（intent 还原之后用得上）', () {
+      expect(isPaymentSchemeOf('alipays'), isTrue);
+      expect(isPaymentSchemeOf('WEIXIN'), isTrue);
+      expect(isPaymentSchemeOf('taobao'), isFalse);
+      expect(isPaymentSchemeOf(''), isFalse);
+    });
+
+    test('WebAppLaunch：应用 scheme 交给系统，坏地址不打开', () async {
+      final opened = <String>[];
+      WebAppLaunch.debugLaunch = (url) async {
+        opened.add(url);
+        return true;
+      };
+      addTearDown(() => WebAppLaunch.debugLaunch = null);
+      expect(
+        await WebAppLaunch.open('alipays://platformapi/startapp?x=1'),
+        isTrue,
+      );
+      expect(opened, ['alipays://platformapi/startapp?x=1']);
+      expect(await WebAppLaunch.open(''), isFalse);
+    });
+  });
+
   group('收银台的拉起写法', () {
     test('intent:// 还原成应用 scheme（支付宝 / 微信）', () {
       expect(

@@ -1,6 +1,7 @@
 /// webview 插件包：宿主与测试只通过这个 barrel 认识它。
 library;
 
+export 'web_app_launch.dart';
 export 'webview_capability_impl.dart';
 export 'webview_host.dart';
 export 'webview_page.dart';

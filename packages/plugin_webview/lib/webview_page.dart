@@ -4,12 +4,12 @@ import 'dart:convert';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'web_app_launch.dart';
 import 'webview_policy.dart';
 import 'webview_scheme_shim.dart';
 import 'webview_text.dart';
@@ -72,6 +72,9 @@ class _WebViewPageState extends State<WebViewPage>
   /// 本页已经确认过的「支付 scheme + 发起站点」：收银台会重定向反复触发，一次确认就够。
   final Set<String> _confirmedSchemes = <String>{};
 
+  /// 本页已经从加载错误里捡起来过的 scheme 地址：同一处失败只拉一次，换页时清空。
+  final Set<String> _schemeUrlsSeen = <String>{};
+
   /// WebView 的浏览历史还有没有上一页 / 下一页：只驱动工具栏的前后按钮，
   /// **不参与返回键判定**（登录站点的历史永远非空，按它拦返回键就退不出去）。
   /// 必须记成状态：按钮的可用性要在 build 里同步读，拿不到 `canGoBack()` 的异步结果。
@@ -100,7 +103,9 @@ class _WebViewPageState extends State<WebViewPage>
               mounted ? setState(() => _progress = p / 100) : null,
           onPageStarted: (url) {
             _currentUrl = url;
-            // 上一页的错误（含「打不开外部应用」）不该挂在新页面上。
+            // 上一页的错误（含「打不开外部应用」）不该挂在新页面上；
+            // 捡过的子框架 scheme 也清空，刷新后同一处失败还能再拉一次。
+            _schemeUrlsSeen.clear();
             if (_error != null && mounted) setState(() => _error = null);
           },
           onUrlChange: (change) {
@@ -115,6 +120,18 @@ class _WebViewPageState extends State<WebViewPage>
           },
           onNavigationRequest: _onNavigationRequest,
           onWebResourceError: (e) {
+            // 子框架里的 scheme 跳转（收银台常把支付按钮放 iframe）不走导航守卫，
+            // 只会以 ERR_UNKNOWN_URL_SCHEME 回到这里：照样交给系统，不再弹加载错误。
+            if (e.errorType == WebResourceErrorType.unsupportedScheme &&
+                !(e.isForMainFrame ?? false)) {
+              final failing = e.url;
+              if (failing != null &&
+                  isAppSchemeUrl(failing) &&
+                  _schemeUrlsSeen.add(failing)) {
+                unawaited(_handOff(failing));
+                return;
+              }
+            }
             // 主文档失败才提示；子资源（图片等）失败不打扰。
             if (e.isForMainFrame ?? false) {
               if (mounted) setState(() => _error = e.description);
@@ -295,42 +312,44 @@ class _WebViewPageState extends State<WebViewPage>
         // intent:// 是收银台拉起 App 的写法之一：能还原成 scheme 就照样交给系统。
         // 内联拓展页不还原（那条边界只认 ctx.app.openExternal）。
         final appUrl = schemeUrlFromIntent(req.url, fromInlineHtml: _inline);
-        if (appUrl != null) await _handOff(appUrl);
+        if (appUrl != null) {
+          await _handOff(req.url, schemeHint: Uri.tryParse(appUrl)?.scheme);
+        }
         return NavigationDecision.prevent;
     }
   }
 
   /// 把一条应用 scheme 交给系统：支付类先确认，其余直接拉起。
   /// 取消或打不开都不会让网页停在这一跳上（调用方一律 prevent）。
-  Future<void> _handOff(String url) async {
-    final uri = Uri.tryParse(url.trim());
-    if (uri == null || uri.scheme.isEmpty) return;
-    if (isPaymentScheme(url) && !await _confirmOpenPayment(uri)) return;
-    await _openExternally(uri);
+  ///
+  /// [schemeHint] 给 `intent://` 用：还原出来的才是真正要打开的方案
+  /// （`intent://…#Intent;scheme=alipays;end` 的 scheme 是 intent，不是 alipays）。
+  Future<void> _handOff(String raw, {String? schemeHint}) async {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null) return;
+    final scheme = (schemeHint ?? uri.scheme).toLowerCase();
+    if (scheme.isEmpty) return;
+    if (isPaymentSchemeOf(scheme) && !await _confirmOpenPayment(scheme)) return;
+    await _openExternally(raw, scheme: scheme);
   }
 
   /// 用系统打开（不是应用内）：http(s) 交给浏览器，应用 scheme 交给对应的 App。
+  /// 应用 scheme 走原生 `antisit/app_launch`（CATEGORY_BROWSABLE + 包名 / Intent.parseUri），
+  /// 没有原生桥时（测试 / 其它平台）退回 url_launcher。
   /// 打不开时区分文案——手机里没装支付宝，和链接本身失效，不是一件事。
-  Future<void> _openExternally(Uri uri) async {
-    var ok = false;
-    try {
-      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      ok = false;
-    }
+  Future<void> _openExternally(String raw, {required String scheme}) async {
+    final ok = await WebAppLaunch.open(raw);
     if (ok || !mounted) return;
-    final scheme = uri.scheme.toLowerCase();
     setState(
       () => _error = scheme == 'http' || scheme == 'https'
-          ? wv('page.openFailed', [uri.toString()])
+          ? wv('page.openFailed', [raw])
           : wv('page.openAppFailed', [scheme]),
     );
   }
 
   /// 支付类 scheme 跳出去之前确认一次（每页每种 scheme 只问一次）：
   /// 网页能静默把支付宝 / 微信顶到前台，这一个确认让它变成用户看得见的动作。
-  Future<bool> _confirmOpenPayment(Uri uri) async {
-    final scheme = uri.scheme.toLowerCase();
+  Future<bool> _confirmOpenPayment(String scheme) async {
     // 来源写发起这一跳的页面域名：收银台可能已经跳到第三方网关，
     // 用户看到的是页面上那个站，`_currentUrl` 才对得上。
     final from = Uri.tryParse(_currentUrl ?? '')?.host ?? '';

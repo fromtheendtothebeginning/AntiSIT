@@ -60,7 +60,22 @@ String _schemeOf(String url) =>
     (Uri.tryParse(url.trim())?.scheme ?? '').toLowerCase();
 
 /// 是不是支付类应用 scheme：页面用它决定跳转前要不要弹确认。
-bool isPaymentScheme(String url) => _paymentSchemes.contains(_schemeOf(url));
+bool isPaymentScheme(String url) => isPaymentSchemeOf(_schemeOf(url));
+
+/// 是不是支付类 scheme（按 scheme 判断：`intent://` 还原后再确认时用得上）。
+bool isPaymentSchemeOf(String scheme) =>
+    _paymentSchemes.contains(scheme.trim().toLowerCase());
+
+/// 是不是「网页里可以交给系统」的应用 scheme：非 web 方案、非危险方案。
+/// 子框架里的 scheme 跳转只能从加载错误里捡回来，用它判断值不值得捡。
+bool isAppSchemeUrl(String url) {
+  final scheme = _schemeOf(url);
+  if (scheme.isEmpty) return false;
+  if (_webSchemes.contains(scheme) || _blockedSchemes.contains(scheme)) {
+    return false;
+  }
+  return _schemePattern.hasMatch(scheme);
+}
 
 /// 把 Android 的 `intent://` 链接还原成可以直接交给系统的 scheme URL。
 ///
