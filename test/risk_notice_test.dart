@@ -37,10 +37,7 @@ void main() {
     );
   });
 
-  tearDown(() async {
-    AppState.I.demo = false;
-    await AppState.I.setNavOpacity(1.0); // 本文件的卡片测试会临时调低
-  });
+  tearDown(() => AppState.I.demo = false);
 
   Future<void> pumpPage(WidgetTester tester, Widget page,
       {Size size = const Size(1080, 2200)}) async {
@@ -316,52 +313,5 @@ void main() {
         reason: '切换途中高度卡在两端之间 —— 是高度过渡而不是瞬变');
 
     await closePage(tester);
-  });
-
-  group('条款卡片跟随底栏不透明度', () {
-    /// 条款页第一张卡的卡面（AppCard 里第一个 DecoratedBox 就是卡面）。
-    BoxDecoration firstCardDecoration(WidgetTester tester) {
-      final box = tester.widget<DecoratedBox>(
-        find
-            .descendant(
-              of: find.byType(AppCard),
-              matching: find.byType(DecoratedBox),
-            )
-            .first,
-      );
-      return box.decoration as BoxDecoration;
-    }
-
-    testWidgets('条款卡片用「跟随底栏」的卡面', (tester) async {
-      await pumpPage(tester, const RiskNoticePage());
-      final cards = tester.widgetList<AppCard>(find.byType(AppCard)).toList();
-      expect(cards, isNotEmpty);
-      expect(
-        cards.every((c) => c.followNavOpacity),
-        isTrue,
-        reason: '条款正文要读得清，卡面跟底栏同一套',
-      );
-      await closePage(tester);
-    });
-
-    testWidgets('底栏不透明度调低，条款卡片面同步变透', (tester) async {
-      SemColors.p = GlassPalette.light;
-      await pumpPage(tester, const RiskNoticePage());
-      double faceAlpha() =>
-          (firstCardDecoration(tester).gradient! as LinearGradient)
-              .colors
-              .last
-              .a;
-
-      final before = faceAlpha();
-      await AppState.I.setNavOpacity(0.4);
-      await tester.pump();
-      final after = faceAlpha();
-
-      expect(after, lessThan(before), reason: '底栏调透，卡片跟着透');
-      expect(after, closeTo(GlassPalette.light.nav.face.a * 0.4, 0.01));
-
-      await closePage(tester);
-    });
   });
 }

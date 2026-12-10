@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../app_state.dart';
 import 'theme_palette.dart';
 
 // 输入控件与分段滑块拆到同目录文件，这里 re-export 保持 glass_widgets.dart 的出口不变。
@@ -94,7 +93,6 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.radius,
     this.bottomGap = 16,
-    this.followNavOpacity = false,
   });
 
   final Widget child;
@@ -105,46 +103,12 @@ class AppCard extends StatelessWidget {
   /// 卡片底部的留白（列表里当卡片间距用）；网格里传 0 才能让高度精确等于网格单元。
   final double bottomGap;
 
-  /// 卡面是否跟随底栏「不透明度」：true 时面 / 顶光 / 描边取底栏同一套 [NavSkin]，
-  /// 并按 [AppState.navOpacity] 缩放（条款页这类需要更实、且要跟底栏联动的卡片用）。
-  final bool followNavOpacity;
-
   @override
   Widget build(BuildContext context) {
     final r = radius ?? cardRadius;
-    if (!followNavOpacity) {
-      final base = SemColors.card;
-      // 顶边白色高光渐变（CSS: 白 10% → 透明 50%），合成进同一渐变。
-      final top = Color.alphaBlend(Colors.white.withValues(alpha: 0.10), base);
-      return _surface(
-        radius: r,
-        top: top,
-        face: base,
-        border: SemColors.border,
-      );
-    }
-    // 换主题 / 切深浅色 / 拖底栏不透明度滑块都要重画，所以自己订阅这两条。
-    return ListenableBuilder(
-      listenable: Listenable.merge([SemColors.palette, AppState.I]),
-      builder: (context, _) {
-        final skin = SemColors.p.nav.withOpacity(AppState.I.navOpacity);
-        return _surface(
-          radius: r,
-          top: skin.faceTop,
-          face: skin.face,
-          border: skin.border,
-        );
-      },
-    );
-  }
-
-  /// 卡面外壳：投影 / 渐变 / 描边 / 点击态。颜色由调用方按是否跟随底栏决定。
-  Widget _surface({
-    required double radius,
-    required Color top,
-    required Color face,
-    required Color border,
-  }) {
+    final base = SemColors.card;
+    // 顶边白色高光渐变（CSS: 白 10% → 透明 50%），合成进同一渐变。
+    final top = Color.alphaBlend(Colors.white.withValues(alpha: 0.10), base);
     return Padding(
       padding: EdgeInsets.only(bottom: bottomGap),
       child: CustomPaint(
@@ -154,26 +118,26 @@ class AppCard extends StatelessWidget {
         // 所以投影层不能垫在卡面下面，而是用「卡片形状取反」的区域裁掉卡内部分。
         painter: _OutsideShadowPainter(
           color: SemColors.shadow,
-          radius: radius,
+          radius: r,
           offset: const Offset(0, 8),
           blurRadius: 24,
         ),
         child: DecoratedBox(
           // 卡面（渐变 + 描边）；不再带 boxShadow。
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(radius),
+            borderRadius: BorderRadius.circular(r),
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [top, face],
+              colors: [top, base],
               stops: const [0, 0.5],
             ),
-            border: Border.all(color: border),
+            border: Border.all(color: SemColors.border),
           ),
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(radius),
+              borderRadius: BorderRadius.circular(r),
               onTap: onTap,
               child: Padding(
                 padding: padding ?? const EdgeInsets.all(16),
@@ -271,12 +235,11 @@ class BrandLogo extends StatelessWidget {
         child: Text(
           _badgeText(initial),
           style: TextStyle(
-            fontSize: size * 0.46,
-            fontWeight: FontWeight.w700,
-            height: 1,
-            letterSpacing: -0.2,
-            color: SemColors.textSecondary,
-          ),
+              fontSize: size * 0.46,
+              fontWeight: FontWeight.w700,
+              height: 1,
+              letterSpacing: -0.2,
+              color: SemColors.textSecondary),
         ),
       );
     }
@@ -290,9 +253,7 @@ class BrandLogo extends StatelessWidget {
 
   /// 徽章文字：取名称里前两位拉丁字母 / 数字（GLM→GL），否则用首字。
   static String _badgeText(String label) {
-    final alnum = RegExp(
-      r'[A-Za-z0-9]',
-    ).allMatches(label).map((m) => m.group(0)!).join();
+    final alnum = RegExp(r'[A-Za-z0-9]').allMatches(label).map((m) => m.group(0)!).join();
     if (alnum.isNotEmpty) {
       final n = alnum.length >= 2 ? 2 : 1;
       return alnum.substring(0, n).toUpperCase();
@@ -318,14 +279,9 @@ class PageNotes extends StatelessWidget {
           for (final line in lines)
             Padding(
               padding: const EdgeInsets.only(bottom: 3),
-              child: Text(
-                line,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: SemColors.textMuted,
-                  height: 1.6,
-                ),
-              ),
+              child: Text(line,
+                  style: TextStyle(
+                      fontSize: 11, color: SemColors.textMuted, height: 1.6)),
             ),
         ],
       ),
@@ -335,13 +291,7 @@ class PageNotes extends StatelessWidget {
 
 /// 30px/600 大数字统计（网站 .cs-stat）。
 class BigStat extends StatelessWidget {
-  const BigStat({
-    super.key,
-    required this.label,
-    required this.value,
-    this.suffix,
-    this.color,
-  });
+  const BigStat({super.key, required this.label, required this.value, this.suffix, this.color});
 
   final String label;
   final String value;
@@ -360,25 +310,16 @@ class BigStat extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 30,
-                fontWeight: FontWeight.w600,
-                height: 1.1,
-                color: color ?? SemColors.textPrimary,
-              ),
-            ),
+            Text(value,
+                style: TextStyle(
+                    fontSize: 30, fontWeight: FontWeight.w600, height: 1.1,
+                    color: color ?? SemColors.textPrimary)),
             if (suffix != null) ...[
               const SizedBox(width: 4),
-              Text(
-                suffix!,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: SemColors.textSecondary,
-                ),
-              ),
+              Text(suffix!,
+                  style: TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700,
+                      color: SemColors.textSecondary)),
             ],
           ],
         ),

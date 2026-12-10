@@ -183,9 +183,7 @@ class RiskNotice extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final c in RiskTerms.clauses) ...[
-          // 条款正文要读得清：卡面跟随底栏不透明度（与底栏同一套面），不再用 55% 的玻璃面。
           AppCard(
-            followNavOpacity: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
