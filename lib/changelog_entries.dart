@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.5-dev.1',
+    date: '2026-12-10',
+    notes: [
+      '修：拓展里的付费网站点「支付宝支付」完全没反应——收银台用 window.open、隐藏 iframe 或 intent:// 拉起支付宝时，现在都能跳转',
+      '应用链接改由系统 intent 打开（指定支付宝 / 微信包名），没装对应 App 时给出提示，不再点了没反应',
+      '每种支付方式仍只确认一次；内联 html 拓展页的应用链接照旧一律拦截',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.4',
     date: '2026-12-10',
     notes: [
