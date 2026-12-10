@@ -86,8 +86,6 @@ class _TimetablePageState extends State<TimetablePage> {
   DateTime? _lastNavTap; // 上次点击周次标题的时间：500ms 内点两次回今天
   bool _dayView = false;
   bool _booting = true;
-  final Set<int> _loadingWeeks = {};
-  List<Map<String, dynamic>>? _terms; // 成绩接口返回的学期列表（登录后）
   Timer? _tick;
 
   /// 待跳的周视图页码（null = 没有待办）：等 PageView 挂上后由 [_applyPendingWeek] 消费。
@@ -139,7 +137,6 @@ class _TimetablePageState extends State<TimetablePage> {
     AppState.I.addListener(_onAppChange);
     // 提醒插件的启停决定 AppBar 上那颗铃铛在不在，跟着注册表一起刷新
     PluginRegistry.I.addListener(_onAppChange);
-    _wasLoggedIn = AppState.I.loggedIn;
     _init();
   }
 
@@ -158,16 +155,10 @@ class _TimetablePageState extends State<TimetablePage> {
     });
   }
 
-  bool _wasLoggedIn = false;
-
   void _onAppChange() {
     if (!mounted) return;
-    final loggedIn = AppState.I.loggedIn;
-    final changed = loggedIn != _wasLoggedIn;
-    _wasLoggedIn = loggedIn;
+    // 只重建界面（登录态 / 课表设置 / 提醒插件启停）：课表不因登录态变化去学校补拉。
     setState(() {});
-    // 只在登录态变化时补拉本周；否则 saveLogin 的通知会引起 401→续期→再拉 的循环
-    if (changed && loggedIn && !_booting) _ensureWeek(_shownWeek);
   }
 
   @override
@@ -183,10 +174,13 @@ class _TimetablePageState extends State<TimetablePage> {
 
   /// 初始化：载入本地 store、同步云端、定位到今天的周/日。
   ///
-  /// **本地数据就绪就立刻下壳**：云端合并与本周拉取都放到后台跑，有结果再通知重建。
+  /// **课表不再在进入时向学校要数据**：教务课表只由用户手动「教务导入课表」拉取
+  /// （见 timetable_import.dart）。这里只剩本机读盘与服务器模式的云端合并。
+  ///
+  /// **本地数据就绪就立刻下壳**：云端合并放到后台跑，有结果再通知重建。
   /// 以前这里要 await 完 syncCloud()（服务器模式是一次真网络往返，最坏 60s 超时）
   /// 才把 _booting 置 false，于是启动动画放完了课表页还在转圈——启动页读到的本机
-  /// 课表其实早已就位，那段「课表刷新」等的是这两步网络。
+  /// 课表其实早已就位，那段「课表刷新」等的是网络。
   Future<void> _init({bool keepSemester = false}) async {
     if (mounted) setState(() => _booting = true);
     // 启动页已经读过本机课表（见 TimetableStore.load 的一次性守卫），这里不再重复解析
@@ -203,18 +197,17 @@ class _TimetablePageState extends State<TimetablePage> {
     // 就是 issue #13 那个分裂。
     _shownDay = DateTime.now().weekday - 1;
     if (mounted) setState(() => _booting = false);
-    // 先把本周这一页跳过去：教务数据稍后补进来时 _ensureWeek 会 onChanged → setState，
-    // 网格自己重画，跳页没必要排在网络后面。
+    // 先把本周这一页跳过去：本机数据已在内存里，后面的云同步有结果再 setState 重画。
     _jumpTo(_todayWeek ?? 1, animate: false);
-    unawaited(_refreshInBackground(keepSemester: keepSemester));
+    unawaited(_syncCloudInBackground(keepSemester: keepSemester));
   }
 
-  /// 首屏可见之后的后台刷新：先合并云端，再按需拉本周教务数据。
+  /// 首屏可见之后的后台云同步（服务器模式；直连模式在这里直接返回）。
   ///
-  /// 不在 [_init] 里 await 是有意的：这两步都可能慢（云端往返最坏 60s，教务拉周还要
-  /// 先建校园网隧道），但结果都能靠 setState 增量呈现；中途抛错也不能把页面永远
-  /// 卡在转圈态，所以这里只记日志。
-  Future<void> _refreshInBackground({bool keepSemester = false}) async {
+  /// 不在 [_init] 里 await 是有意的：云端往返最坏 60s，但结果能靠 setState 增量呈现；
+  /// 中途抛错也不能把页面永远卡在转圈态，所以这里只记日志。
+  /// **这里不碰学校系统**：教务课表只由用户手动导入拉取。
+  Future<void> _syncCloudInBackground({bool keepSemester = false}) async {
     try {
       final adopted = await TimetableStore.instance.syncCloud();
       if (mounted && adopted && !keepSemester) {
@@ -231,8 +224,6 @@ class _TimetablePageState extends State<TimetablePage> {
     } catch (e) {
       debugPrint('[课表] 云端同步失败：$e');
     }
-    if (!mounted || !AppState.I.loggedIn) return;
-    await _ensureWeek(_todayWeek ?? 1);
   }
 
   void _fixWeekCount() => fixSemesterWeekCount(tt);
@@ -288,20 +279,6 @@ class _TimetablePageState extends State<TimetablePage> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _ensureWeek(int zs, {bool force = false}) => ensureSemesterWeek(
-    context,
-    xnm: xnm,
-    xqm: xqm,
-    tt: tt,
-    week: zs,
-    maxWeeks: _maxZs,
-    loadingWeeks: _loadingWeeks,
-    onChanged: () {
-      if (mounted) setState(() {});
-    },
-    force: force,
-  );
-
   Future<void> _importAll() async {
     final lastWeek = await importSemesterCourses(
       context,
@@ -331,13 +308,7 @@ class _TimetablePageState extends State<TimetablePage> {
 
   /// 切换学期：选完重载课表（新建学期则再进学期设置）。
   Future<void> _pickSemester() async {
-    final choice = await showSemesterPicker(
-      context,
-      xnm: xnm,
-      xqm: xqm,
-      terms: _terms,
-      onTermsLoaded: (t) => _terms = t,
-    );
+    final choice = await showSemesterPicker(context, xnm: xnm, xqm: xqm);
     if (!mounted || choice == null) return;
     if (choice.isNew) {
       await _newSemester();
@@ -497,7 +468,6 @@ class _TimetablePageState extends State<TimetablePage> {
             onToggleView: _toggleView,
             reminder: _reminder,
             onToggleReminder: _toggleReminder,
-            loggedIn: AppState.I.loggedIn,
             onMenuSelected: _onMenu,
           ),
           body: buildTimetableBody(
@@ -582,8 +552,6 @@ class _TimetablePageState extends State<TimetablePage> {
         _openSettings();
       case 'switch':
         _pickSemester();
-      case 'refresh':
-        _ensureWeek(_shownWeek, force: true);
     }
   }
 
@@ -591,10 +559,7 @@ class _TimetablePageState extends State<TimetablePage> {
   Widget _weekPager() => buildWeekPager(
     controller: _pc,
     weekCount: _weekCount,
-    onPageChanged: (i) {
-      setState(() => _shownWeek = i + 1);
-      _ensureWeek(i + 1);
-    },
+    onPageChanged: (i) => setState(() => _shownWeek = i + 1),
     gridBuilder: (week) => buildWeekGrid(
       tt: tt,
       week: week,
@@ -602,7 +567,6 @@ class _TimetablePageState extends State<TimetablePage> {
       allCourses: _allCourses,
       loggedIn: AppState.I.loggedIn,
       directMode: AppState.I.direct,
-      loading: _loadingWeeks.contains(week),
       onCourseTap: _showCourseDetail,
       onEventTap: _showEventDetail,
     ),
@@ -622,7 +586,6 @@ class _TimetablePageState extends State<TimetablePage> {
         _shownWeek = idx ~/ 7 + 1;
         _shownDay = idx % 7;
       });
-      _ensureWeek(_shownWeek);
     },
     bodyBuilder: _dayBody,
   );

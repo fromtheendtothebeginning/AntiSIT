@@ -113,6 +113,10 @@ class MockCampusServer {
   /// 测试用：登录页不放统一认证入口，且 SSO 兜底路径 404（学校未开 SSO）。
   bool debugJwxtNoSsoEntry = false;
 
+  /// 测试用：本次 start() 之后收到的请求（`METHOD path`）。直连客户端的每个学校
+  /// 请求都经这里，用来断言「进入页面 / 翻周时没向学校发请求」。
+  final List<String> debugRequests = [];
+
   bool get running => _server != null;
   Uri get baseUri => Uri.parse('http://127.0.0.1:$_port');
   String get baseUrl => baseUri.toString();
@@ -137,6 +141,7 @@ class MockCampusServer {
     for (final p in _ports) {
       try {
         final s = await HttpServer.bind(InternetAddress.loopbackIPv4, p);
+        debugRequests.clear();
         s.listen(_handle);
         _server = s;
         _port = p;
@@ -192,6 +197,7 @@ class MockCampusServer {
   Future<void> _handle(HttpRequest req) async {
     final res = req.response;
     final path = req.uri.path;
+    debugRequests.add('${req.method} $path');
     try {
       final raw = await utf8.decoder.bind(req).join();
       final isJson = (req.headers.contentType?.mimeType ?? '').contains('json');

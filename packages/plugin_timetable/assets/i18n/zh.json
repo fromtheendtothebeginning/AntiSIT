@@ -34,8 +34,7 @@
     "exams": "导入考试安排",
     "ical": "导出 / 导入日历",
     "settings": "课程表设置",
-    "switch": "切换学期",
-    "refresh": "刷新本周"
+    "switch": "切换学期"
   },
   "reminder": {
     "on": "上课提醒已开启（课前 {0} 分钟）",
@@ -46,6 +45,7 @@
     "empty": "还没有课程",
     "emptyDirect": "点右上角 + 手动添加，或在连接设置填好凭据后从教务导入",
     "emptyServer": "点右上角 + 手动添加，或登录后从教务导入",
+    "emptyImported": "用「更多 → 教务导入课表」导入本学期，或点右上角 + 手动添加",
     "morning": "上午",
     "afternoon": "下午",
     "evening": "晚上"

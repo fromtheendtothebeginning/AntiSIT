@@ -71,9 +71,8 @@ void main() {
     );
     expect(find.byType(AppBar), findsOneWidget, reason: '课表页骨架应当已经画出来');
 
-    // 收尾：后台那两段网络各自挂着 60s 超时定时器（课堂测试时钟是假的，必须把它们
-    // 走完，否则测试框架会报「还有 Timer 没结束」）。
-    await tester.pump(const Duration(seconds: 61));
+    // 收尾：后台的云端同步挂着 60s 超时定时器（课堂测试时钟是假的，必须把它走完，
+    // 否则测试框架会报「还有 Timer 没结束」）。课表页本身不再拉学校数据。
     await tester.pump(const Duration(seconds: 61));
     await tester.pump(const Duration(seconds: 61));
   });

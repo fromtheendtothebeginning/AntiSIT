@@ -135,7 +135,6 @@ List<Widget> buildTimetableActions({
   required VoidCallback onToggleView,
   required ReminderCapability? reminder,
   required VoidCallback onToggleReminder,
-  required bool loggedIn,
   required ValueChanged<String> onMenuSelected,
 }) {
   return [
@@ -234,16 +233,6 @@ List<Widget> buildTimetableActions({
               dense: true,
             ),
           ),
-          if (loggedIn)
-            PopupMenuItem(
-              value: 'refresh',
-              child: ListTile(
-                leading: Icon(Icons.refresh),
-                title: Text(tts('menu.refresh')),
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-              ),
-            ),
         ],
       ),
     ),

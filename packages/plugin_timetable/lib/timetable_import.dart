@@ -23,40 +23,8 @@ bool ensureLoggedIn(BuildContext context) {
   return false;
 }
 
-/// 拉取某周教务课表并入本地 store（未登录、已缓存且非强制、正在加载时都跳过）。
-Future<void> ensureSemesterWeek(
-  BuildContext context, {
-  required String xnm,
-  required String xqm,
-  required SemesterTt tt,
-  required int week,
-  required int maxWeeks,
-  required Set<int> loadingWeeks,
-  required VoidCallback onChanged,
-  bool force = false,
-}) async {
-  if (week < 1 || week > maxWeeks) return;
-  if (!AppState.I.loggedIn) return;
-  if (!force &&
-      (tt.jwxtWeeks.containsKey('$week') || loadingWeeks.contains(week))) {
-    return;
-  }
-  loadingWeeks.add(week);
-  onChanged();
-  try {
-    final resp = await ApiClient.I.timetableWeek(xnm, xqm, week);
-    storeSemesterWeek(tt, week, resp);
-  } on ApiError catch (e) {
-    if (!e.message.contains('没有课表') && context.mounted) {
-      showErr(context, e, title: tts('import.loadFailed'));
-    }
-  } catch (e) {
-    if (context.mounted) showErr(context, e, title: tts('import.loadFailed'));
-  } finally {
-    loadingWeeks.remove(week);
-    onChanged();
-  }
-}
+// 拉取某周教务课表并入本地 store 的唯一入口是 importSemesterCourses：
+// 课表**不再**在进入页面 / 翻周时自动补拉，学校请求只由用户手动导入触发。
 
 /// 把一周的教务响应并入本地 store：课程、学期起点（第 1 周）与年级。
 void storeSemesterWeek(SemesterTt tt, int week, Map<String, dynamic> resp) {
@@ -243,20 +211,10 @@ Future<({String xnm, String xqm, bool isNew})?> showSemesterPicker(
   BuildContext context, {
   required String xnm,
   required String xqm,
-  required List<Map<String, dynamic>>? terms,
-  required ValueChanged<List<Map<String, dynamic>>?> onTermsLoaded,
 }) async {
-  var known = terms;
-  if (AppState.I.loggedIn && known == null) {
-    try {
-      final r = await ApiClient.I.grades();
-      known = ((r['data'] as Map?)?['terms'] as List?)
-          ?.cast<Map<String, dynamic>>();
-      onTermsLoaded(known);
-    } catch (_) {}
-  }
-  // 选项 = 成绩学期列表 + 推断的当前学期 + 本地已有数据的学期
-  // （成绩列表里没有当前学期，否则切走后就回不来了）
+  // 选项 = 推断的当前学期 + 本地已有数据的学期。
+  // 教务的学期列表（成绩接口）要联网，而课表只允许「手动导入」联网，所以这里不读；
+  // 教务里有、本机还没有的学期走「新建学期」（选学年 + 学期码）再导入。
   final opts = <(String xnm, String xqm, String label)>[];
   void addOpt(String xn, String xq, {String? label}) {
     if (xn.isEmpty || xq.isEmpty) return;
@@ -281,9 +239,6 @@ Future<({String xnm, String xqm, bool isNew})?> showSemesterPicker(
 
   final inferred = AppState.inferSemester(DateTime.now());
   addOpt(inferred.$1, inferred.$2);
-  for (final t in known ?? const <Map<String, dynamic>>[]) {
-    addOpt('${t['xnm']}', '${t['xqm']}', label: '${t['xnmmc']} ${t['xqmmc']}');
-  }
   for (final k in TimetableStore.instance.semesters.keys) {
     final p = k.split('-');
     if (p.length == 2) addOpt(p[0], p[1]);

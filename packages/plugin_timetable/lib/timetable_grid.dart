@@ -16,7 +16,6 @@ Widget buildWeekGrid({
   required List<TtCourse> allCourses,
   required bool loggedIn,
   required bool directMode,
-  required bool loading,
   required void Function(TtCourse course, int week) onCourseTap,
   required ValueChanged<TtEvent> onEventTap,
 }) {
@@ -24,10 +23,9 @@ Widget buildWeekGrid({
   final todayIdx = todayWeek == week ? DateTime.now().weekday - 1 : -1;
   final shown = tt.events;
   final hasAny = allCourses.isNotEmpty || shown.isNotEmpty;
-  if (!hasAny && loading) {
-    return const Center(child: CircularProgressIndicator());
-  }
-  if (!hasAny && !loggedIn && week == 1) {
+  // 课表不在进入 / 翻周时自动拉取，所以「没有数据」就是真的没有：
+  // 未登录时提示去登录后导入，已登录时提示手动导入（不再有「正在拉这一周」的转圈）。
+  if (!hasAny && week == 1) {
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -41,7 +39,11 @@ Widget buildWeekGrid({
           Text(tts('grid.empty'), style: TextStyle(color: SemColors.textMuted)),
           const SizedBox(height: 4),
           Text(
-            tts(directMode ? 'grid.emptyDirect' : 'grid.emptyServer'),
+            tts(
+              loggedIn
+                  ? 'grid.emptyImported'
+                  : (directMode ? 'grid.emptyDirect' : 'grid.emptyServer'),
+            ),
             style: TextStyle(fontSize: 12, color: SemColors.textMuted),
           ),
           const SizedBox(height: 60),
