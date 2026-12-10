@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.5-dev.2',
+    date: '2026-12-10',
+    notes: [
+      '校园码页余额旁新增「充值」：选 20 / 50 / 100 / 200 或自己填金额，下单后跳支付宝付款；付完回到校园码会重新取一次余额',
+      '修：设备时钟比学校服务器慢几秒时，校园卡接口会报「登录已失效」，现在会等令牌生效再发请求',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.5-dev.1',
     date: '2026-12-10',
     notes: [
