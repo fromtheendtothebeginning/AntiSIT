@@ -86,37 +86,12 @@ bool isAppSchemeUrl(String url) => isAppSchemeOf(_schemeOf(url));
 bool shouldConfirmPaymentApp({required String scheme, required bool cashier}) =>
     !cashier && isPaymentSchemeOf(scheme);
 
-/// 收银台「拉起支付 App → 回到本 App 就关掉这一页」的状态机。
+/// 收银台模式下，这一次跳转是不是交给支付 App「那一跳」（拉起成功就该关掉收银台页）。
 ///
-/// 只在**先离开过后台**再回前台时才认这一次返回：某些 ROM 拉起别的 App 时会先抖一次
-/// 假 resume，光看 resumed 会把收银台页直接关掉。每次 [arm] 只报一次关页。
-class PaymentReturnGate {
-  bool _armed = false;
-  bool _leftApp = false;
-
-  /// 是否正在等「离开 → 回来」。
-  bool get armed => _armed;
-
-  /// 拉起支付 App 成功后调用。
-  void arm() {
-    _armed = true;
-    _leftApp = false;
-  }
-
-  /// 生命周期变化：[background] 为真表示 App 去了后台（hidden / paused）。
-  /// 返回 true = 这一次回到前台该关掉收银台页（并自动复位，下次拉起重新 arm）。
-  bool note({required bool background}) {
-    if (!_armed) return false;
-    if (background) {
-      _leftApp = true;
-      return false;
-    }
-    if (!_leftApp) return false;
-    _armed = false;
-    _leftApp = false;
-    return true;
-  }
-}
+/// `intent://` 本身被算作危险方案，但原生解析同样会拉起支付宝，所以单独放行这一支。
+bool isPaymentHandoff({required String scheme, required bool cashier}) =>
+    cashier &&
+    (isAppSchemeOf(scheme) || scheme.trim().toLowerCase() == 'intent');
 
 /// 把 Android 的 `intent://` 链接还原成可以直接交给系统的 scheme URL。
 ///

@@ -87,8 +87,8 @@ class _WebViewPageState extends State<WebViewPage>
   /// 本页已经从加载错误里捡起来过的 scheme 地址：同一处失败只拉一次，换页时清空。
   final Set<String> _schemeUrlsSeen = <String>{};
 
-  /// 收银台模式：拉起支付 App 成功后，等一次「离开 → 回来」就关掉本页。
-  final PaymentReturnGate _paymentReturn = PaymentReturnGate();
+  /// 收银台模式：拉起支付 App 成功后的关页计时器（页面已经没用了，见 [_closeCashierSoon]）。
+  Timer? _cashierClose;
 
   /// WebView 的浏览历史还有没有上一页 / 下一页：只驱动工具栏的前后按钮，
   /// **不参与返回键判定**（登录站点的历史永远非空，按它拦返回键就退不出去）。
@@ -210,6 +210,7 @@ class _WebViewPageState extends State<WebViewPage>
 
   @override
   void dispose() {
+    _cashierClose?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     SemColors.palette.removeListener(_onPaletteChanged);
     widget.bridge?.attachEventSink(null);
@@ -353,36 +354,42 @@ class _WebViewPageState extends State<WebViewPage>
       return;
     }
     final opened = await _openExternally(raw, scheme: scheme);
-    // 收银台：支付 App 已经顶到前台了，这一次「回来」就该关掉本页（回到发起页）。
-    // intent:// 的原生解析也会拉起支付宝，但它本身被算作危险方案，单独放行这一支。
-    if (opened &&
-        widget.cashier &&
-        (isAppSchemeOf(scheme) || scheme == 'intent')) {
-      _armPaymentReturn();
+    // 收银台：支付 App 已经顶到前台了，这一页的使命就结束了。
+    if (opened && isPaymentHandoff(scheme: scheme, cashier: widget.cashier)) {
+      _closeCashierSoon();
     }
   }
 
-  /// 开始等「离开 App → 回到 App」：回来时自动关页（见 [PaymentReturnGate]）。
-  void _armPaymentReturn() {
-    if (_paymentReturn.armed) return;
-    _paymentReturn.arm();
+  /// 收银台：拉起支付 App 成功后**尽快关掉本页**，付完款回到 App 就直接落在发起页。
+  ///
+  /// 不能等「回到前台」再关：这一页留在栈里只会在后台继续加载支付网关 / 回跳页，
+  /// 用户回来时看到的是「无权限访问」这类中间页（2026-12-11 实测），而不是校园码。
+  /// 有两条触发线，谁先到就关：
+  /// * 系统报「切到后台」（hidden / paused）——正常路径，立即关；
+  /// * 计时器兜底——某些 ROM 拉起别的 App 只报 inactive、或者计时器先到。
+  /// 稍等一下再关是为了让支付 App 的窗口先盖住我们，别让用户看见页面在后台被关掉。
+  void _closeCashierSoon() {
+    if (_cashierClose != null) return;
+    _cashierClose = Timer(const Duration(milliseconds: 500), _popCashierPage);
     WidgetsBinding.instance.addObserver(this);
   }
 
-  /// 收银台模式的生命周期钩子：去过后台再回来 = 用户从支付 App 回来了。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final background =
-        state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
-    if (state != AppLifecycleState.resumed && !background) return;
-    if (!_paymentReturn.note(background: background)) return;
-    // 下一帧再动导航栈：生命周期回调里直接 pop 容易和当前帧的重建撞上。
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      // 上面还压着别的页面时不动：那是另一条路径的事，用户自己会返回。
-      if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
-      Navigator.of(context).pop();
-    });
+    if (_cashierClose == null) return;
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      _popCashierPage();
+    }
+  }
+
+  /// 关掉收银台页（只关一次；上面还压着别的页面时不动，让用户自己返回）。
+  void _popCashierPage() {
+    _cashierClose?.cancel();
+    _cashierClose = null;
+    if (!mounted) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    Navigator.of(context).pop();
   }
 
   /// 用系统打开（不是应用内）：http(s) 交给浏览器，应用 scheme 交给对应的 App。

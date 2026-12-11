@@ -43,7 +43,7 @@ class EcardPage extends StatefulWidget {
   State<EcardPage> createState() => _EcardPageState();
 }
 
-class _EcardPageState extends State<EcardPage> {
+class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
   Map<String, dynamic>? _data;
   String? _err;
   bool _loading = false;
@@ -62,6 +62,7 @@ class _EcardPageState extends State<EcardPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.activeTab?.addListener(_onTabChanged);
     PluginRegistry.I.addListener(_onRegistryChanged);
     AppState.I.addListener(_onSettingsChanged);
@@ -98,6 +99,15 @@ class _EcardPageState extends State<EcardPage> {
         ),
       );
     }
+  }
+
+  /// 从别的 App 回到前台（例如在支付宝里付完款回来）：立刻换一张码，
+  /// 别让屏幕上停着离开前那张旧码和旧余额。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    if (!_active || _blocked || _loading) return;
+    _fetch();
   }
 
   void _onTabChanged() {
@@ -148,6 +158,7 @@ class _EcardPageState extends State<EcardPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.activeTab?.removeListener(_onTabChanged);
     PluginRegistry.I.removeListener(_onRegistryChanged);
     AppState.I.removeListener(_onSettingsChanged);

@@ -369,39 +369,25 @@ void main() {
       }
     });
 
-    group('PaymentReturnGate：拉起支付 App 后，回到 App 才关页', () {
-      test('没离开过 App（拉起瞬间的假 resume）不关', () {
-        final gate = PaymentReturnGate()..arm();
-        expect(gate.armed, isTrue);
-        expect(
-          gate.note(background: false),
-          isFalse,
-          reason: '只看 resumed 会把收银台页直接关掉',
-        );
-      });
-
-      test('离开 → 回来：关一次，且只关一次', () {
-        final gate = PaymentReturnGate()..arm();
-        expect(gate.note(background: true), isFalse);
-        expect(gate.note(background: false), isTrue);
-        expect(gate.note(background: false), isFalse, reason: '同一次返回只关一次');
-        expect(gate.armed, isFalse, reason: '关过就复位');
-      });
-
-      test('没 arm 时怎么回前台都不关', () {
-        final gate = PaymentReturnGate();
-        expect(gate.note(background: true), isFalse);
-        expect(gate.note(background: false), isFalse);
-      });
-
-      test('关过一次后重新 arm 仍可用（第二次拉起）', () {
-        final gate = PaymentReturnGate()..arm();
-        expect(gate.note(background: true), isFalse);
-        expect(gate.note(background: false), isTrue);
-        gate.arm();
-        expect(gate.note(background: true), isFalse);
-        expect(gate.note(background: false), isTrue);
-      });
+    test('isPaymentHandoff：拉起支付 App 那一跳才关收银台页', () {
+      expect(isPaymentHandoff(scheme: 'alipays', cashier: true), isTrue);
+      expect(isPaymentHandoff(scheme: 'weixin', cashier: true), isTrue);
+      expect(
+        isPaymentHandoff(scheme: 'intent', cashier: true),
+        isTrue,
+        reason: 'intent:// 的原生解析同样会拉起支付宝',
+      );
+      expect(
+        isPaymentHandoff(scheme: 'tel', cashier: true),
+        isTrue,
+        reason: '收银台里交给系统的应用跳转，都说明这一页该让位了',
+      );
+      expect(isPaymentHandoff(scheme: 'https', cashier: true), isFalse);
+      expect(
+        isPaymentHandoff(scheme: 'alipays', cashier: false),
+        isFalse,
+        reason: '普通网页照旧留在原页',
+      );
     });
   });
 }
