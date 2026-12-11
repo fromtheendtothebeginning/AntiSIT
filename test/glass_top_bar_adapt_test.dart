@@ -401,4 +401,104 @@ void main() {
       expect(padTop(), 20, reason: '关掉悬浮顶栏后留白要归零');
     });
   });
+
+  group('顶部切换器跟主导航栏同一套玻璃面', () {
+    /// 切换器 + 够长可滚的内容；胶囊面是这里唯一带线性渐变的 Container。
+    Widget tabsHost() => MaterialApp(
+      home: Scaffold(
+        body: FloatingTabsHeader(
+          topInset: 0,
+          header: GlassTabs(
+            flat: true,
+            labels: const ['活动广场', '我的报名'],
+            index: 0,
+            onChanged: (_) {},
+          ),
+          child: ListView(children: const [SizedBox(height: 2000)]),
+        ),
+      ),
+    );
+
+    Finder pillFace() => find
+        .descendant(
+          of: find.byType(FloatingTabsHeader),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.decoration is BoxDecoration &&
+                (w.decoration! as BoxDecoration).gradient is LinearGradient,
+          ),
+        )
+        .first;
+
+    LinearGradient faceGradient(WidgetTester tester) =>
+        ((tester.widget<Container>(pillFace())).decoration! as BoxDecoration)
+                .gradient!
+            as LinearGradient;
+
+    testWidgets('胶囊面取主导航栏的面：100% 时不透正文，调低不透明度一起变透', (tester) async {
+      SemColors.p = GlassPalette.light;
+      addTearDown(() async {
+        await AppState.I.setNavOpacity(1.0);
+        SemColors.p = GlassPalette.light;
+      });
+      await tester.pumpWidget(tabsHost());
+      await tester.pumpAndSettle();
+
+      final nav = GlassPalette.light.nav;
+      var gradient = faceGradient(tester);
+      expect(gradient.colors.first, nav.faceTop);
+      expect(gradient.colors.last, nav.face);
+      expect(
+        gradient.colors.last.a,
+        greaterThan(0.9),
+        reason: '不再用 55% 的卡面，下面的卡片正文不会透上来',
+      );
+
+      // 拖「导航栏不透明度」：面 / 描边按同一比例淡出，和首页底栏行为一致。
+      await AppState.I.setNavOpacity(0.5);
+      await tester.pump();
+      gradient = faceGradient(tester);
+      final faded = nav.withOpacity(0.5);
+      expect(gradient.colors.first, faded.faceTop);
+      expect(gradient.colors.last, faded.face);
+    });
+
+    testWidgets('胶囊里的选中滑块取导航栏描边（白面白滑块靠淡墨线分界）', (tester) async {
+      SemColors.p = GlassPalette.light;
+      addTearDown(() => SemColors.p = GlassPalette.light);
+      await tester.pumpWidget(tabsHost());
+      await tester.pumpAndSettle();
+
+      final thumb = find.byWidgetPredicate((w) {
+        if (w is! Container) return false;
+        final d = w.decoration;
+        if (d is! BoxDecoration) return false;
+        final b = d.border;
+        return b is Border && b.top.color == GlassPalette.light.nav.thumbBorder;
+      });
+      expect(thumb, findsOneWidget, reason: '滑块没跟主导航栏那套描边');
+    });
+
+    testWidgets('深色：胶囊面与滑块描边都取深色主导航栏', (tester) async {
+      SemColors.p = GlassPalette.dark;
+      addTearDown(() => SemColors.p = GlassPalette.light);
+      await tester.pumpWidget(tabsHost());
+      await tester.pumpAndSettle();
+
+      final dark = GlassPalette.dark.nav;
+      final gradient = faceGradient(tester);
+      expect(gradient.colors.first, dark.faceTop);
+      expect(gradient.colors.last, dark.face);
+
+      final thumb = find.byWidgetPredicate((w) {
+        if (w is! Container) return false;
+        final d = w.decoration;
+        if (d is! BoxDecoration) return false;
+        final b = d.border;
+        return b is Border && b.top.color == dark.thumbBorder;
+      });
+      expect(thumb, findsOneWidget);
+    });
+  });
 }

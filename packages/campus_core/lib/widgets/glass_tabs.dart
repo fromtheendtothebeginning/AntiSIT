@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
+import '../app_state.dart';
 import 'theme_palette.dart';
 
 /// 「外观」滑块的连续位置 → 整站该暗到什么程度（0 = 全浅、1 = 全深）。
@@ -46,15 +47,21 @@ class GlassTabs extends StatefulWidget {
   State<GlassTabs> createState() => _GlassTabsState();
 }
 
-class _GlassTabsState extends State<GlassTabs> with SingleTickerProviderStateMixin {
+class _GlassTabsState extends State<GlassTabs>
+    with SingleTickerProviderStateMixin {
   // unbounded：set value 不被默认 [0,1] 钳制，拖拽边界由自身 clamp 管理。
   late final AnimationController _ctrl = AnimationController.unbounded(
-      vsync: this, duration: const Duration(milliseconds: 600))
-    ..value = widget.index.toDouble();
+    vsync: this,
+    duration: const Duration(milliseconds: 600),
+  )..value = widget.index.toDouble();
   int _target = -1;
 
   /// 欠阻尼弹簧：轻微过冲的回弹手感。
-  static final _spring = SpringDescription.withDampingRatio(mass: 1, stiffness: 260, ratio: 0.72);
+  static final _spring = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 260,
+    ratio: 0.72,
+  );
 
   /// 弹到目标段（可带初速度）。
   void _springTo(double target, [double velocity = 0]) {
@@ -103,7 +110,22 @@ class _GlassTabsState extends State<GlassTabs> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    // flat = 顶栏悬浮切换器里的那一条。它的滑块与描边取主导航栏那一套：
+    // 胶囊面已经提到 94% 白，原来的「白 85% 滑块 + 白 95% 描边」几乎分不出选中的是哪段。
+    // 不透明度与色板都要即时生效，这里自己订阅一次（外层重建时传进来的是同一个
+    // header 实例，不会替它重建）。
+    if (!widget.flat) return _buildTabs();
+    return ListenableBuilder(
+      listenable: Listenable.merge([SemColors.palette, AppState.I]),
+      builder: (context, _) => _buildTabs(),
+    );
+  }
+
+  Widget _buildTabs() {
     final n = widget.labels.length;
+    final navSkin = widget.flat
+        ? SemColors.p.nav.withOpacity(AppState.I.navOpacity)
+        : null;
     return Container(
       padding: widget.flat ? EdgeInsets.zero : const EdgeInsets.all(3),
       decoration: widget.flat
@@ -123,7 +145,10 @@ class _GlassTabsState extends State<GlassTabs> with SingleTickerProviderStateMix
               animation: drag == null ? _ctrl : Listenable.merge([_ctrl, drag]),
               builder: (context, _) {
                 // 页面区域拖动中滑块跟手（调用方给的位置）；否则用自身的弹簧位置。
-                final pos = (drag?.value ?? _ctrl.value).clamp(0.0, (n - 1).toDouble());
+                final pos = (drag?.value ?? _ctrl.value).clamp(
+                  0.0,
+                  (n - 1).toDouble(),
+                );
                 final visual = pos.round().clamp(0, n - 1);
                 return Stack(
                   children: [
@@ -134,20 +159,32 @@ class _GlassTabsState extends State<GlassTabs> with SingleTickerProviderStateMix
                       height: widget.height,
                       child: Container(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(widget.height / 2),
+                          borderRadius: BorderRadius.circular(
+                            widget.height / 2,
+                          ),
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [
-                              Color.alphaBlend(
-                                  Colors.white.withValues(alpha: 0.25), SemColors.thumb),
-                              SemColors.thumb,
-                            ],
+                            colors: navSkin == null
+                                ? [
+                                    Color.alphaBlend(
+                                      Colors.white.withValues(alpha: 0.25),
+                                      SemColors.thumb,
+                                    ),
+                                    SemColors.thumb,
+                                  ]
+                                : [navSkin.thumbTop, navSkin.thumb],
                           ),
-                          border: Border.all(color: SemColors.borderStrong),
+                          border: Border.all(
+                            color:
+                                navSkin?.thumbBorder ?? SemColors.borderStrong,
+                          ),
                           boxShadow: [
                             BoxShadow(
-                                color: SemColors.shadow, offset: const Offset(0, 2), blurRadius: 8),
+                              color: SemColors.shadow,
+                              offset: const Offset(0, 2),
+                              blurRadius: 8,
+                            ),
                           ],
                         ),
                       ),
@@ -166,17 +203,24 @@ class _GlassTabsState extends State<GlassTabs> with SingleTickerProviderStateMix
                                 }
                               },
                               onHorizontalDragStart: (_) => _ctrl.stop(),
-                              onHorizontalDragUpdate: (d) =>
-                                  _ctrl.value = (_ctrl.value + d.primaryDelta! / segW)
-                                      .clamp(0.0, (n - 1).toDouble()),
+                              onHorizontalDragUpdate: (d) => _ctrl.value =
+                                  (_ctrl.value + d.primaryDelta! / segW).clamp(
+                                    0.0,
+                                    (n - 1).toDouble(),
+                                  ),
                               onHorizontalDragEnd: (d) {
                                 // 速度按「段/秒」，并先饱和，避免估计值爆炸。
-                                final v =
-                                    (d.velocity.pixelsPerSecond.dx / segW).clamp(-8.0, 8.0);
+                                final v = (d.velocity.pixelsPerSecond.dx / segW)
+                                    .clamp(-8.0, 8.0);
                                 // 慢速拖拽就近落段；快速甩动（flick）借动量多滑 1 段。
-                                var target = _ctrl.value.round().clamp(0, n - 1);
+                                var target = _ctrl.value.round().clamp(
+                                  0,
+                                  n - 1,
+                                );
                                 final next = target + (v > 0 ? 1 : -1);
-                                if (v.abs() >= 5.0 && next >= 0 && next <= n - 1) {
+                                if (v.abs() >= 5.0 &&
+                                    next >= 0 &&
+                                    next <= n - 1) {
                                   target = next;
                                 }
                                 _springTo(target.toDouble(), v);
@@ -192,9 +236,12 @@ class _GlassTabsState extends State<GlassTabs> with SingleTickerProviderStateMix
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: widget.fontSize,
-                                    fontWeight: i == visual ? FontWeight.w600 : FontWeight.w500,
-                                    color:
-                                        i == visual ? SemColors.textPrimary : SemColors.textMuted,
+                                    fontWeight: i == visual
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: i == visual
+                                        ? SemColors.textPrimary
+                                        : SemColors.textMuted,
                                   ),
                                 ),
                               ),

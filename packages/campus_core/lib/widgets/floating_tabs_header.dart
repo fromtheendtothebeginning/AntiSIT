@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_state.dart';
 import 'theme_palette.dart';
 
 /// 带「悬浮分段切换器」的页面容器：切换器钉在玻璃顶栏下方，页面下滑时收起、上滑时展开。
@@ -126,26 +127,32 @@ class _FloatingTabsHeaderState extends State<FloatingTabsHeader> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(_radius),
-                      // 和首页底栏同一套玻璃面（不做实时模糊，见 issue #20）。
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(_radius),
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Color.alphaBlend(
-                                Colors.white.withValues(alpha: 0.10),
-                                SemColors.card,
+                      // 和首页底栏同一套玻璃面（不做实时模糊，见 issue #20）：
+                      // 面 / 描边 / 不透明度都取主导航栏那一套（可调），卡片正文不会透上来。
+                      child: ListenableBuilder(
+                        listenable: Listenable.merge([
+                          SemColors.palette,
+                          AppState.I,
+                        ]),
+                        builder: (context, _) {
+                          final skin = SemColors.p.nav.withOpacity(
+                            AppState.I.navOpacity,
+                          );
+                          return Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(_radius),
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [skin.faceTop, skin.face],
+                                stops: const [0, 0.5],
                               ),
-                              SemColors.card,
-                            ],
-                            stops: const [0, 0.5],
-                          ),
-                          border: Border.all(color: SemColors.border),
-                        ),
-                        child: widget.header,
+                              border: Border.all(color: skin.border),
+                            ),
+                            child: widget.header,
+                          );
+                        },
                       ),
                     ),
                   ),
