@@ -35,7 +35,7 @@ export 'mcp/mcp_store.dart';
 export 'market/market_installer.dart';
 export 'market/market_source.dart';
 export 'market/market_sources.dart';
-export 'market/market_sources_view.dart';
+export 'market/market_sources_page.dart';
 export 'market/market_view.dart';
 export 'publish/publish_models.dart';
 export 'publish/publish_page.dart';

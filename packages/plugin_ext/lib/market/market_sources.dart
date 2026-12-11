@@ -42,6 +42,27 @@ class ExtSource {
   /// [publicKey] 的指纹，给用户核对（作者公布的也是它）。
   String get fingerprint => keyFingerprintOf(publicKey);
 
+  /// 分享给别人用的源地址：优先回放用户当初输入的写法（`所有者/仓库` 更好读，也和
+  /// 作者公布的一致）；旧数据 / http 地址退回已经解析好的 [base]。
+  String get shareRepo {
+    final raw = input.trim();
+    if (raw.startsWith('https://') ||
+        RegExp(r'^[\w.-]+/[\w.-]+$').hasMatch(raw)) {
+      return raw;
+    }
+    return base;
+  }
+
+  /// 「第三方源安装码」再过一遍：别人用扫一扫加源时读的就是这段（格式见
+  /// `docs/extensions.md`）。与发布页的 `PublishResult.sourceCode` 同形；带上添加时
+  /// 固定的公钥指纹，扫码端会先拉目录核对指纹，一致才让人确认添加。
+  String get shareCode => jsonEncode({
+    'antisit': 'source',
+    'repo': shareRepo,
+    'fingerprint': fingerprint,
+    'name': label,
+  });
+
   Map<String, Object?> toJson() => {
     'id': id,
     'input': input,

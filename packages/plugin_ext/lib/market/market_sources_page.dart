@@ -4,37 +4,93 @@ import 'package:campus_core/campus_core.dart';
 
 import 'market_entry.dart';
 import 'market_source.dart';
+import 'market_source_share_sheet.dart';
 import 'market_sources.dart';
 import '../ext_text.dart';
 
-/// 第三方源的界面零件：「源」面板、添加源、添加前确认指纹。
+/// 「插件源」页：官方目录 / 第三方源 / 指纹 / 添加 / 删除 / 刷新 / 扫码添加。
 ///
 /// 重点是**指纹**：目录公钥是源自报的，App 只能保证「加进来之后不被换」，
 /// 「第一次这个源是不是作者的」只能靠用户拿指纹和作者公布的那串对照。
-Future<void> showSourceSheet(
-  BuildContext context, {
-  void Function(String message)? onMessage,
-}) async {
-  final official = MarketSource.I;
-  final sources = ExtSourceStore.I;
-  final scan = PluginRegistry.I.capability<ScanCapability>(PluginIds.scan);
+class MarketSourcesPage extends StatefulWidget {
+  const MarketSourcesPage({super.key});
 
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    builder: (sheetCtx) => StatefulBuilder(
-      builder: (sheetCtx, setSheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, 24),
+  @override
+  State<MarketSourcesPage> createState() => _MarketSourcesPageState();
+}
+
+class _MarketSourcesPageState extends State<MarketSourcesPage> {
+  MarketSource get _official => MarketSource.I;
+  ExtSourceStore get _sources => ExtSourceStore.I;
+
+  void _say(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message, style: const TextStyle(fontSize: 13)),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  Future<void> _remove(ExtSource src) async {
+    final ok = await confirmRemoveSource(context, src);
+    if (ok != true) return;
+    await _sources.remove(src.id);
+    _say(etx('ext.market.sourcesView.sourceRemoved', [src.label]));
+  }
+
+  Future<void> _scanToAdd(ScanCapability scan) async {
+    final outcome = await scan.open(context, mode: ScanMode.addExtension);
+    if (!mounted) return;
+    if (outcome is ScanSourceOutcome) {
+      await addScannedSource(context, outcome, onMessage: _say);
+    } else if (outcome != null) {
+      _say(etx('ext.market.sourcesView.scannedWrong'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 整页监听 AppState：悬浮顶栏开关改完要连 Scaffold 一起重建。
+    return ListenableBuilder(
+      listenable: AppState.I,
+      builder: (context, _) {
+        // 顶栏留白要在建 Scaffold 之前算（body 里的 MediaQuery 已被扣掉状态栏）。
+        final topInset = glassTopInset(context);
+        return Scaffold(
+          extendBodyBehindAppBar: glassTopBarEnabled,
+          appBar: glassAppBar(
+            context,
+            title: Text(etx('ext.market.sourcesView.header')),
+          ),
+          body: GlassFadedBody(
+            barHeight: topInset,
+            child: ListenableBuilder(
+              // 官方目录 / 第三方源状态变化（刷新、增删）都就地重画。
+              listenable: Listenable.merge([_official, _sources]),
+              builder: (context, _) => _body(topInset),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _body(double topInset) {
+    final official = _official;
+    final sources = _sources;
+    final scan = PluginRegistry.I.capability<ScanCapability>(PluginIds.scan);
+    return ListView(
+      // 顶部让出悬浮顶栏
+      padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
+      children: [
+        AppCard(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                etx('ext.market.sourcesView.header'),
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
               Text(
                 etx('ext.market.sourcesView.intro'),
                 style: TextStyle(
@@ -43,7 +99,7 @@ Future<void> showSourceSheet(
                   height: 1.6,
                 ),
               ),
-              SizedBox(height: 14),
+              const SizedBox(height: 14),
               _tile(
                 title: etx('ext.market.sourcesView.officialTitle'),
                 fingerprint: etx('ext.market.sourcesView.builtinKey'),
@@ -72,67 +128,39 @@ Future<void> showSourceSheet(
                           (sources.entriesBySource[src.id] ?? []).length,
                           src.base,
                         ]),
-                  onRemove: () async {
-                    Navigator.pop(sheetCtx);
-                    final ok = await confirmRemoveSource(context, src);
-                    if (ok == true) {
-                      await sources.remove(src.id);
-                      onMessage?.call(
-                        etx('ext.market.sourcesView.sourceRemoved', [
-                          src.label,
-                        ]),
-                      );
-                    }
-                  },
+                  onShare: () => showSourceShareSheet(context, src),
+                  onRemove: () => _remove(src),
                 ),
-              SizedBox(height: 10),
+            ],
+          ),
+        ),
+        AppCard(
+          child: Column(
+            children: [
               Row(
                 children: [
                   Expanded(
                     child: FilledButton.tonal(
-                      onPressed: () {
-                        Navigator.pop(sheetCtx);
-                        addSourceFlow(context, onMessage: onMessage);
-                      },
+                      onPressed: () => addSourceFlow(context, onMessage: _say),
                       child: Text(etx('ext.market.sourcesView.addThirdParty')),
                     ),
                   ),
                   if (sources.sources.isNotEmpty) ...[
-                    SizedBox(width: 8),
+                    const SizedBox(width: 8),
                     OutlinedButton(
-                      onPressed: () =>
-                          sources.refresh().then((_) => setSheet(() {})),
+                      onPressed: () => sources.refresh(),
                       child: Text(etx('ext.market.sourcesView.refresh')),
                     ),
                   ],
                 ],
               ),
               if (scan != null) ...[
-                SizedBox(height: 8),
+                const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton.icon(
-                    onPressed: () async {
-                      Navigator.pop(sheetCtx);
-                      if (!context.mounted) return;
-                      final outcome = await scan.open(
-                        context,
-                        mode: ScanMode.addExtension,
-                      );
-                      if (!context.mounted) return;
-                      if (outcome is ScanSourceOutcome) {
-                        await addScannedSource(
-                          context,
-                          outcome,
-                          onMessage: onMessage,
-                        );
-                      } else if (outcome != null) {
-                        onMessage?.call(
-                          etx('ext.market.sourcesView.scannedWrong'),
-                        );
-                      }
-                    },
-                    icon: Icon(Icons.qr_code_scanner_outlined, size: 18),
+                    onPressed: () => _scanToAdd(scan),
+                    icon: const Icon(Icons.qr_code_scanner_outlined, size: 18),
                     label: Text(etx('ext.market.sourcesView.scanToAdd')),
                   ),
                 ),
@@ -140,12 +168,12 @@ Future<void> showSourceSheet(
             ],
           ),
         ),
-      ),
-    ),
-  );
+      ],
+    );
+  }
 }
 
-/// 输入地址 → 拉取预览 → 指纹确认 → 添加。失败时把原因交给 [onMessage]。
+/// 输入地址 → 拉取预览 → 指纹确认 → 添加。失败时把原因交给 `onMessage`。
 Future<void> addSourceFlow(
   BuildContext context, {
   void Function(String message)? onMessage,
@@ -229,6 +257,7 @@ Widget _tile({
   required String title,
   required String subtitle,
   required String fingerprint,
+  VoidCallback? onShare,
   Future<void> Function()? onRemove,
 }) => Padding(
   padding: EdgeInsets.only(bottom: 10),
@@ -264,6 +293,13 @@ Widget _tile({
           ],
         ),
       ),
+      if (onShare != null)
+        IconButton(
+          tooltip: etx('ext.market.sourcesView.shareTooltip'),
+          visualDensity: VisualDensity.compact,
+          onPressed: onShare,
+          icon: Icon(Icons.qr_code_2, size: 18, color: SemColors.textMuted),
+        ),
       if (onRemove != null)
         IconButton(
           tooltip: etx('ext.market.sourcesView.removeTooltip'),

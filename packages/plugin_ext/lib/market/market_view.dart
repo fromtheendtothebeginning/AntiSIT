@@ -12,7 +12,7 @@ import 'market_entry.dart';
 import 'market_installer.dart';
 import 'market_source.dart';
 import 'market_sources.dart';
-import 'market_sources_view.dart';
+import 'market_sources_page.dart';
 import 'market_view_tiles.dart';
 import '../ext_text.dart';
 
@@ -497,7 +497,9 @@ class _MarketViewState extends State<MarketView> {
         Row(
           children: [
             TextButton.icon(
-              onPressed: () => showSourceSheet(context, onMessage: _say),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MarketSourcesPage()),
+              ),
               icon: Icon(Icons.dns_outlined, size: 16),
               label: Text(
                 _sources.sources.isEmpty

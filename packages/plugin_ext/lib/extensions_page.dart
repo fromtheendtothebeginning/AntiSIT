@@ -17,7 +17,7 @@ import 'extensions_page_dialogs.dart';
 import 'market/market_installer.dart';
 import 'market/market_source.dart';
 import 'market/market_sources.dart';
-import 'market/market_sources_view.dart';
+import 'market/market_sources_page.dart';
 import 'ext_text.dart';
 
 /// 「拓展」页：网页形态的小功能，用户自己加进来。
