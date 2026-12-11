@@ -5,30 +5,46 @@ import '../direct/campus_direct.dart';
 import '../widgets/common.dart';
 import 'connect_common.dart';
 
-/// 直连模式的「校园凭据」卡（默认展开）：学号 / 密码 / 支付密码 / 寝室 / 姓名 / 年级。
+/// 校园凭据卡（默认展开）：学号 / 密码 / 支付密码 / 寝室 / 姓名 / 年级。
+///
+/// 直连模式用全套；服务器模式只填校付宝那几项（[showAuthPassword]、[showGrade] 关掉），
+/// 标题与说明用 [title] / [hint] 换掉，卡片本体仍是同一个。
 class ConnectCredentialsCard extends StatefulWidget {
   const ConnectCredentialsCard({
     super.key,
     required this.sid,
-    required this.pwd,
     required this.payPwd,
     required this.dormBuilding,
     required this.dormRoom,
     required this.realName,
-    required this.grade,
     required this.testing,
     required this.probes,
     required this.onSave,
     required this.onTest,
-  });
+    this.pwd,
+    this.grade,
+    this.title,
+    this.hint,
+    this.testLabel,
+    this.showAuthPassword = true,
+    this.showGrade = true,
+  }) : assert(
+         showAuthPassword == false || pwd != null,
+         '显示统一身份认证密码框时必须给 pwd 控制器',
+       ),
+       assert(showGrade == false || grade != null, '显示年级框时必须给 grade 控制器');
 
   final TextEditingController sid;
-  final TextEditingController pwd;
   final TextEditingController payPwd;
   final TextEditingController dormBuilding;
   final TextEditingController dormRoom;
   final TextEditingController realName;
-  final TextEditingController grade;
+
+  /// 统一身份认证密码（服务器模式不显示，可不给）。
+  final TextEditingController? pwd;
+
+  /// 年级（服务器模式不显示，可不给）。
+  final TextEditingController? grade;
 
   /// 正在测试连接（按钮显示转圈）。
   final bool testing;
@@ -37,6 +53,21 @@ class ConnectCredentialsCard extends StatefulWidget {
   final List<ProbeResult>? probes;
   final VoidCallback onSave;
   final VoidCallback onTest;
+
+  /// 卡片标题；null = 「校园凭据」。
+  final String? title;
+
+  /// 卡片底部说明；null = 不显示。
+  final String? hint;
+
+  /// 测试按钮文案；null = 「测试连接」。
+  final String? testLabel;
+
+  /// 是否显示「统一身份认证密码」（服务器模式没有这一项）。
+  final bool showAuthPassword;
+
+  /// 是否显示「年级」（服务器模式用不到）。
+  final bool showGrade;
 
   @override
   State<ConnectCredentialsCard> createState() => _ConnectCredentialsCardState();
@@ -51,7 +82,7 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
   Widget build(BuildContext context) {
     return ConnectCollapsibleCard(
       icon: Icons.badge_outlined,
-      title: coreT('connect.creds.title'),
+      title: widget.title ?? coreT('connect.creds.title'),
       open: _open,
       onToggle: () => setState(() => _open = !_open),
       content: Column(
@@ -63,21 +94,23 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
             controller: widget.sid,
             prefixIcon: const Icon(Icons.badge_outlined),
           ),
-          const SizedBox(height: 10),
-          GlassField(
-            label: coreT('connect.creds.password'),
-            controller: widget.pwd,
-            obscureText: _hidePwd,
-            prefixIcon: const Icon(Icons.lock_outline),
-            suffixIcon: IconButton(
-              onPressed: () => setState(() => _hidePwd = !_hidePwd),
-              icon: Icon(
-                _hidePwd
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
+          if (widget.showAuthPassword) ...[
+            const SizedBox(height: 10),
+            GlassField(
+              label: coreT('connect.creds.password'),
+              controller: widget.pwd, // assert 保证非空
+              obscureText: _hidePwd,
+              prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(
+                onPressed: () => setState(() => _hidePwd = !_hidePwd),
+                icon: Icon(
+                  _hidePwd
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
               ),
             ),
-          ),
+          ],
           const SizedBox(height: 10),
           GlassField(
             label: coreT('connect.creds.payPassword'),
@@ -121,12 +154,14 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
             controller: widget.realName,
             prefixIcon: const Icon(Icons.person_outline),
           ),
-          const SizedBox(height: 10),
-          GlassField(
-            label: coreT('connect.creds.grade'),
-            controller: widget.grade,
-            prefixIcon: const Icon(Icons.school_outlined),
-          ),
+          if (widget.showGrade) ...[
+            const SizedBox(height: 10),
+            GlassField(
+              label: coreT('connect.creds.grade'),
+              controller: widget.grade, // assert 保证非空
+              prefixIcon: const Icon(Icons.school_outlined),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [
@@ -146,11 +181,22 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
                           height: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : Text(coreT('connect.test')),
+                      : Text(widget.testLabel ?? coreT('connect.test')),
                 ),
               ),
             ],
           ),
+          if (widget.hint != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              widget.hint!,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.6,
+                color: SemColors.textMuted,
+              ),
+            ),
+          ],
           if (widget.probes != null) ...[
             const SizedBox(height: 10),
             for (final p in widget.probes!)

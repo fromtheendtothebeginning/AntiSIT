@@ -26,7 +26,10 @@ typedef CaptchaPrompt =
       String? error,
     });
 
-/// 直连模式总控：App 用校园凭据直接访问学校系统（教务 / 学工 / 校付宝），需设备在校园网或校内 VPN。
+/// 直连模式总控：App 用校园凭据直接访问学校系统（教务 / 学工），需设备在校园网或校内 VPN。
+///
+/// 校付宝（[EpayClient]）那半套是**公网接口**，两种模式共用：服务器模式下校园码 /
+/// 电费查询与充值 / 校园卡充值也在这里发起，不经过服务器（只有电费历史还取服务器）。
 class CampusDirect {
   static final CampusDirect I = CampusDirect._();
   CampusDirect._();
@@ -96,8 +99,11 @@ class CampusDirect {
 
   EpayClient get _epayClient {
     _syncClients();
+    final base = AppState.I.school.ecardBase.trim();
+    // 服务器模式也用本机学校档案里的校付宝地址：空地址时别建一个 host 为空的客户端。
+    if (base.isEmpty) throw ApiError(coreT('campus.ecard.noBase'));
     return _epay ??= EpayClient(
-      AppState.I.school.ecardBase,
+      base,
       allowSelfSigned: AppState.I.school.allowSelfSigned,
     );
   }
@@ -134,6 +140,17 @@ class CampusDirect {
   void _requireCreds() {
     if (!_cred.hasLogin) {
       throw ApiError(coreT('campus.direct.noCreds'));
+    }
+  }
+
+  /// 校付宝凭据（校园码 / 电费 / 校园卡充值）：只要学号 + 支付密码，两种模式同一套。
+  /// 服务器模式没有统一身份认证密码，所以不能按 [_requireCreds] 的口径卡。
+  void _requireEcardCreds() {
+    if (_cred.studentId.trim().isEmpty) {
+      throw ApiError(coreT('campus.ecard.noStudentId'));
+    }
+    if (_cred.payPassword.isEmpty) {
+      throw ApiError(coreT('campus.ecard.noPayPassword'));
     }
   }
 
@@ -313,25 +330,41 @@ class CampusDirect {
     Future<void> Function() login,
   ) => _withReloginT(run, login);
 
-  /// 校付宝登录用的真实姓名：优先用填写值，其次查学工补全。
+  /// 校付宝登录用的真实姓名：填写值 → 进程内缓存 → 学工快照（服务器模式的分数接口
+  /// 带回来的学籍节点）→ 直连模式查学工补全。
+  ///
+  /// 服务器模式**不查学工**：没有统一身份认证密码，也未必在校园网里，那一步只会
+  /// 变成一次注定失败的登录。
   Future<String> _realName() async {
     final filled = _cred.realName.trim();
     if (filled.isNotEmpty) return filled;
     if (_realNameCache.isNotEmpty) return _realNameCache;
-    try {
-      final s = await _withRelogin(() async {
-        await _ensureXg();
-        return _xg!.score(_cred.studentId);
-      }, _ensureXg);
-      final xm = ((s['student'] as Map?)?['xm'] ?? '').toString().trim();
-      if (xm.isNotEmpty) {
-        _realNameCache = xm;
-        _cred.realName = xm;
-        await AppState.I.persistDirect();
-        return xm;
-      }
-    } catch (_) {}
+    final snapshot = (AppState.I.studentInfo?['xm'] ?? '').toString().trim();
+    if (snapshot.isNotEmpty) {
+      await _rememberRealName(snapshot);
+      return snapshot;
+    }
+    if (AppState.I.direct && _cred.hasLogin) {
+      try {
+        final s = await _withRelogin(() async {
+          await _ensureXg();
+          return _xg!.score(_cred.studentId);
+        }, _ensureXg);
+        final xm = ((s['student'] as Map?)?['xm'] ?? '').toString().trim();
+        if (xm.isNotEmpty) {
+          await _rememberRealName(xm);
+          return xm;
+        }
+      } catch (_) {}
+    }
     throw ApiError(coreT('campus.direct.needRealName'));
+  }
+
+  /// 把查到的姓名写回凭据（校付宝登录用，下次不必再查）。
+  Future<void> _rememberRealName(String name) async {
+    _realNameCache = name;
+    _cred.realName = name;
+    await AppState.I.persistDirect();
   }
 
   Future<Map<String, dynamic>> status() async {
@@ -512,7 +545,9 @@ class CampusDirect {
         return _jwxt!.selectedCourses(scope);
       }, _ensureJwxt);
 
+  /// 校园码（校付宝公网直连，两种模式共用）：码值 + 校园卡余额。
   Future<Map<String, dynamic>> ecard() async {
+    _requireEcardCreds();
     final name = await _realName();
     final code = (await _epayClient.qrcode(
       _cred.studentId,
@@ -531,8 +566,10 @@ class CampusDirect {
   }
 
   /// 校园卡充值下单：拿回自动提交的支付宝 H5 表单，交给 WebView 打开。
+  /// 校付宝公网直连，两种模式共用。
   /// ⚠️ 每次调用都会新建一张未付款订单，调用方只提交一次、不自动重试。
   Future<Map<String, dynamic>> ecardRecharge(num amount) async {
+    _requireEcardCreds();
     final name = await _realName();
     final order = await _epayClient.alipayCharge(
       _cred.studentId,
@@ -547,7 +584,9 @@ class CampusDirect {
     if (!_cred.hasDorm) throw ApiError(coreT('campus.direct.noDorm'));
   }
 
+  /// 宿舍电费余额（校付宝公网直连，两种模式共用）。
   Future<Map<String, dynamic>> electricityQuery() async {
+    _requireEcardCreds();
     _requireDorm();
     final name = await _realName();
     final data = await _epayClient.queryElectricity(
@@ -564,8 +603,9 @@ class CampusDirect {
     return {'ok': true, 'data': data};
   }
 
-  /// ⚠️ 扣款：只调用一次，绝不自动重试。
+  /// ⚠️ 扣款：只调用一次，绝不自动重试（校付宝公网直连，两种模式共用）。
   Future<Map<String, dynamic>> electricityRecharge(num amount) async {
+    _requireEcardCreds();
     _requireDorm();
     final name = await _realName();
     final r = await _epayClient.rechargeElectricity(

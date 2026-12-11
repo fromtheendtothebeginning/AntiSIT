@@ -113,6 +113,8 @@
 | 直连类（校付宝公网） | `ecard` / `electricity/query` / `electricity/history` / `electricity/recharge` | 不占 VPN，隧道断开也能用，**绝不返回 202** |
 | 本地状态 | `status` / `disconnect` | 不触上游 |
 
+**客户端实现说明（App 1.48.5-dev.3 起）**：`ecard` / `electricity/query` / `electricity/recharge` 是校付宝公网接口，App 在**两种模式**下都由本机直连校付宝——学号 / 真实姓名 / 支付密码 / 寝室在「我的 → 连接设置 → 校园卡凭据」填写，只存本机，不再调用本节这三个接口（它们保留给网页端与自托管服务端）。**只有电费历史（§3.10）在服务器模式仍取服务器**：服务端每晚 22:00 自动采集，历史照常增长。校园卡充值（支付宝 H5 下单）也只有 App 本机直连这一条路径。
+
 **接入流程**：
 
 ```
@@ -560,6 +562,8 @@
 
 `GET /api/campus-open/ecard`（Bearer，**直连类**）
 
+> App 端已改为本机直连校付宝（见 §3.0 客户端实现说明），本节接口供网页端与自托管服务端使用。
+
 ```json
 {
   "ok": true,
@@ -580,6 +584,8 @@
 ### 3.9 电费余额查询
 
 `POST /api/campus-open/electricity/query`（Bearer，**直连类**，无请求体）
+
+> App 端已改为本机直连校付宝（见 §3.0 客户端实现说明）；充值后的历史点仍由 §3.10 从服务器读取。
 
 ```json
 { "ok": true, "data": { "balance": 23.45, "card_balance": 56.7, "remain": null, "dorm": "X31-123" } }
@@ -610,6 +616,8 @@
 ### 3.11 电费充值
 
 `POST /api/campus-open/electricity/recharge`（Bearer，直连类）
+
+> App 端已改为本机直连校付宝（见 §3.0 客户端实现说明），同样只提交一次、绝不自动重试。
 
 ```json
 { "amount": 50 }

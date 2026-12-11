@@ -45,7 +45,14 @@ Future<List<ProbeResult>> testDirectConnection() async {
       }
     }),
   );
-  out.add(
+  out.addAll(await testEcardReachability());
+  return out;
+}
+
+/// 只探校园卡（校付宝公网）：服务器模式的「测试校园卡」用这一项，其余系统由服务器代连。
+Future<List<ProbeResult>> testEcardReachability() async {
+  final s = AppState.I.school;
+  return [
     await _probe(coreT('connect.school.ecard'), () async {
       final c = EpayClient(s.ecardBase, allowSelfSigned: s.allowSelfSigned);
       try {
@@ -54,8 +61,7 @@ Future<List<ProbeResult>> testDirectConnection() async {
         c.dispose();
       }
     }),
-  );
-  return out;
+  ];
 }
 
 Future<ProbeResult> _probe(String name, Future<String?> Function() run) async {

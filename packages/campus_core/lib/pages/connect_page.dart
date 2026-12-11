@@ -10,6 +10,7 @@ import '../direct/campus_direct.dart';
 import '../direct/epay.dart';
 import '../direct/mock_campus_server.dart';
 import '../direct/school.dart';
+import '../json_num.dart';
 import '../widgets/common.dart';
 import '../widgets/floating_tabs_header.dart';
 import 'connect_credentials_card.dart';
@@ -71,6 +72,14 @@ class _ConnectPageState extends State<ConnectPage> {
   final _realName = TextEditingController();
   final _grade = TextEditingController();
 
+  // 服务器模式的校园卡凭据（校付宝本机直连）。**不复用直连那一组控制器**：两套面板
+  // 同时在树里，同一个 TextEditingController 挂两个输入框会串光标与选区。
+  final _serverSid = TextEditingController();
+  final _serverPayPwd = TextEditingController();
+  final _serverDormBuilding = TextEditingController();
+  final _serverDormRoom = TextEditingController();
+  final _serverRealName = TextEditingController();
+
   bool _testing = false;
   List<ProbeResult>? _probes;
   String? _error;
@@ -83,15 +92,29 @@ class _ConnectPageState extends State<ConnectPage> {
     final st = AppState.I;
     _server.text = st.serverUrl;
     _loadSchool(st.school);
-    _sid.text = st.creds.studentId;
-    _pwd.text = st.creds.password;
-    _payPwd.text = st.creds.payPassword;
-    final dorm = splitDorm(st.creds.dorm);
+    _reloadCreds();
+    unawaited(_loadStatus());
+  }
+
+  /// 把本机校园凭据灌进两套面板的输入框。
+  ///
+  /// 切换模式时也要重灌：两套面板编辑的是同一份 [CampusCreds]，不重灌的话「在另一套里
+  /// 改了并保存」之后，这一套的旧值一保存就会把新值盖回去。
+  void _reloadCreds() {
+    final c = AppState.I.creds;
+    final dorm = splitDorm(c.dorm);
+    _sid.text = c.studentId;
+    _pwd.text = c.password;
+    _payPwd.text = c.payPassword;
     _dormBuilding.text = dorm.building;
     _dormRoom.text = dorm.room;
-    _realName.text = st.creds.realName;
-    _grade.text = st.creds.grade;
-    unawaited(_loadStatus());
+    _realName.text = c.realName;
+    _grade.text = c.grade;
+    _serverSid.text = c.studentId;
+    _serverPayPwd.text = c.payPassword;
+    _serverDormBuilding.text = dorm.building;
+    _serverDormRoom.text = dorm.room;
+    _serverRealName.text = c.realName;
   }
 
   /// 把学校档案写进表单。
@@ -133,6 +156,11 @@ class _ConnectPageState extends State<ConnectPage> {
       _dormRoom,
       _realName,
       _grade,
+      _serverSid,
+      _serverPayPwd,
+      _serverDormBuilding,
+      _serverDormRoom,
+      _serverRealName,
     ]) {
       c.dispose();
     }
@@ -149,6 +177,8 @@ class _ConnectPageState extends State<ConnectPage> {
       _error = null;
       _ok = null;
     });
+    // 换到另一套面板：按当前凭据重灌，别让陈旧输入在下次保存时盖掉新值。
+    _reloadCreds();
   }
 
   /// 切模式：两套设置的重心与「服务状态」卡内容都跟着当前模式走。
@@ -289,6 +319,23 @@ class _ConnectPageState extends State<ConnectPage> {
     serverUrl: st.serverUrl,
     remember: st.remember,
     onRememberChanged: (v) => st.setRemember(v),
+    // 校园码 / 电费 / 校园卡充值走校付宝公网直连，服务器模式也要填这份凭据。
+    campusCard: ConnectCredentialsCard(
+      title: coreT('connect.creds.cardTitle'),
+      hint: coreT('connect.creds.ecardHint'),
+      testLabel: coreT('connect.creds.ecardTest'),
+      showAuthPassword: false,
+      showGrade: false,
+      sid: _serverSid,
+      payPwd: _serverPayPwd,
+      dormBuilding: _serverDormBuilding,
+      dormRoom: _serverDormRoom,
+      realName: _serverRealName,
+      testing: _testing,
+      probes: _probes,
+      onSave: _save,
+      onTest: _testEcard,
+    ),
   );
 
   /// 直连模式段。
@@ -361,6 +408,58 @@ class _ConnectPageState extends State<ConnectPage> {
       if (mounted) setState(() => _error = e.toString());
     } finally {
       await AppState.I.setSchool(original);
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  /// 服务器模式的「测试校园卡」：先探校付宝可达性，再用表单里的凭据真登录取一次码。
+  /// 只读（不写任何数据）；用完还原凭据——点「测试」不等于「保存」。
+  Future<void> _testEcard() async {
+    final st = AppState.I;
+    final backup = CampusCreds.fromJson(st.creds.toJson());
+    setState(() {
+      _testing = true;
+      _probes = null;
+      _error = null;
+    });
+    st.creds
+      ..studentId = _serverSid.text.trim()
+      ..payPassword = _serverPayPwd.text
+      ..dorm = composeDorm(
+        _serverDormBuilding.text.trim(),
+        _serverDormRoom.text.trim(),
+      )
+      ..realName = _serverRealName.text.trim();
+    CampusDirect.I.forgetLoginState();
+    try {
+      final probes = await testEcardReachability();
+      try {
+        final r = await ApiClient.I.ecard();
+        final balance = asDouble((r['data'] as Map?)?['card_balance']);
+        probes.add((
+          name: coreT('connect.creds.ecardTest'),
+          ok: true,
+          detail: balance == null
+              ? coreT('campus.probe.reachable')
+              : coreT('campus.ecard.balanceOk', [balance.toStringAsFixed(2)]),
+        ));
+      } on ApiError catch (e) {
+        probes.add((
+          name: coreT('connect.creds.ecardTest'),
+          ok: false,
+          detail: e.message,
+        ));
+      } catch (e) {
+        probes.add((
+          name: coreT('connect.creds.ecardTest'),
+          ok: false,
+          detail: '$e',
+        ));
+      }
+      if (mounted) setState(() => _probes = probes);
+    } finally {
+      st.creds = backup;
+      CampusDirect.I.forgetLoginState();
       if (mounted) setState(() => _testing = false);
     }
   }
@@ -513,8 +612,23 @@ class _ConnectPageState extends State<ConnectPage> {
       _ok = null;
     });
     if (_mode == AppMode.server) {
+      // 校付宝本机直连用的凭据（学号 / 支付密码 / 寝室 / 姓名）：服务器模式不再从服务器读。
+      final dormBuilding = _serverDormBuilding.text.trim();
+      final dormRoom = _serverDormRoom.text.trim();
+      if (dormBuilding.isEmpty != dormRoom.isEmpty) {
+        setState(() => _error = coreT('connect.page.dormPair'));
+        return;
+      }
       await st.setServer(_server.text);
       await st.setMode(AppMode.server);
+      st.creds
+        ..studentId = _serverSid.text.trim()
+        ..payPassword = _serverPayPwd.text
+        ..dorm = composeDorm(dormBuilding, dormRoom)
+        ..realName = _serverRealName.text.trim();
+      // 凭据换了：校付宝令牌与 Cookie 作废，下次查询重新登录。
+      CampusDirect.I.forgetLoginState();
+      await st.persistDirect();
       st.statusInfo = null;
       st.studentInfo = null;
       if (mounted) {

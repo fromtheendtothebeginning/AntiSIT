@@ -16,8 +16,10 @@ export 'api_error.dart';
 
 /// 统一 API 客户端，按「连接设置」的数据来源模式分流：
 /// - 服务器模式：账号 JWT 鉴权；401 先 refresh 再用记住的密码重登；隧道类接口全局串行
-///   （学校侧单 VPN 隧道约束）；202 = 建隧道中，等 retry_after 秒重试；充值 once=true 绝不重试。
+///   （学校侧单 VPN 隧道约束）；202 = 建隧道中，等 retry_after 秒重试；once=true 绝不重试。
 /// - 直连模式：App 直接用校园凭据访问学校系统（CampusDirect），不走服务器。
+/// - 与模式无关：校园码 / 电费查询与充值 / 校园卡充值走校付宝公网直连（两种模式同一个
+///   实现）；只有电费历史在服务器模式仍取服务器。
 class ApiClient {
   static final ApiClient I = ApiClient._();
   ApiClient._();
@@ -689,25 +691,34 @@ class ApiClient {
     return CampusDirect.I.selectedCourses(scope);
   }
 
-  Future<Map<String, dynamic>> ecard() => _useDirect
-      ? CampusDirect.I.ecard()
-      : _call('GET', '/api/campus-open/ecard');
+  // ── 校付宝（校园码 / 电费 / 校园卡充值）──
+  // 校付宝是**公网接口**，两种模式都本机直连（[CampusDirect]，不需要校园网，不经过服务器）：
+  // 服务器模式只保留「电费历史」这条真正需要长年记录的数据走服务器。
+  // 演示模式仍走假数据，别让它去打真实校付宝。
 
-  /// 校园卡充值下单（自动提交的支付宝 H5 表单）。仅直连模式；
+  Future<Map<String, dynamic>> ecard() {
+    if (AppState.I.demo) return _call('GET', '/api/campus-open/ecard');
+    return CampusDirect.I.ecard();
+  }
+
+  /// 校园卡充值下单（自动提交的支付宝 H5 表单），两种模式都本机直连。
   /// ⚠️ 每次调用都会新建一张未付款订单，调用方只提交一次、不自动重试。
   Future<Map<String, dynamic>> ecardRecharge(num amount) {
-    if (!_useDirect) throw ApiError(coreT('campus.ecard.rechargeUnsupported'));
+    if (AppState.I.demo) {
+      throw ApiError(coreT('campus.ecard.rechargeUnsupported'));
+    }
     return CampusDirect.I.ecardRecharge(amount);
   }
 
-  Future<Map<String, dynamic>> electricityQuery() async {
-    if (_useDirect) return CampusDirect.I.electricityQuery();
-    final cached = await _cached('electricity');
-    if (cached != null) return cached;
-    return _call('POST', '/api/campus-open/electricity/query');
+  Future<Map<String, dynamic>> electricityQuery() {
+    if (AppState.I.demo) {
+      return _call('POST', '/api/campus-open/electricity/query');
+    }
+    return CampusDirect.I.electricityQuery();
   }
 
-  /// 电费历史：服务器模式取站内记录，直连模式取本机记录（均升序，recharge>0 = 当天有充值）。
+  /// 电费历史：服务器模式取站内记录（服务端每晚 22:00 自动采集），直连模式取本机记录
+  /// （均升序，recharge>0 = 当天有充值）。
   Future<Map<String, dynamic>> electricityHistory({int days = 90}) => _useDirect
       ? CampusDirect.I.electricityHistory(days: days)
       : _call(
@@ -717,16 +728,16 @@ class ApiClient {
         );
 
   /// ⚠️ 扣款接口：单次调用绝不重试；超时后请先查余额确认。
-  Future<Map<String, dynamic>> electricityRecharge(num amount) async {
-    if (_useDirect) return CampusDirect.I.electricityRecharge(amount);
-    final r = await _call(
-      'POST',
-      '/api/campus-open/electricity/recharge',
-      body: {'amount': amount},
-      once: true,
-    );
-    invalidateSnapshot();
-    return r;
+  Future<Map<String, dynamic>> electricityRecharge(num amount) {
+    if (AppState.I.demo) {
+      return _call(
+        'POST',
+        '/api/campus-open/electricity/recharge',
+        body: {'amount': amount},
+        once: true,
+      );
+    }
+    return CampusDirect.I.electricityRecharge(amount);
   }
 
   /// 课程表云端存储（站内接口，与网站共用同一份数据）；直连模式静默降级为本地。

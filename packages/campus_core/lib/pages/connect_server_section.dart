@@ -42,6 +42,7 @@ class ConnectServerSection extends StatelessWidget {
     required this.serverUrl,
     required this.remember,
     required this.onRememberChanged,
+    this.campusCard,
   });
 
   final TextEditingController server;
@@ -63,6 +64,9 @@ class ConnectServerSection extends StatelessWidget {
   /// 是否记住密码并自动重登（只有服务器模式有这个开关）。
   final bool remember;
   final ValueChanged<bool> onRememberChanged;
+
+  /// 校园卡凭据卡（校付宝本机直连用）；null = 不显示。
+  final Widget? campusCard;
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +201,7 @@ class ConnectServerSection extends StatelessWidget {
             ],
           ),
         ),
+        if (campusCard != null) ...[const SizedBox(height: 10), campusCard!],
         const SizedBox(height: 10),
         const ConnectSelfHostCard(),
       ],

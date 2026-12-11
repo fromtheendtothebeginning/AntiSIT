@@ -5,11 +5,15 @@ import 'package:campus_core/campus_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// `once: true` 的写操作（电费充值 / 断隧道）碰到 202 不能当成功。
+/// `once: true` 的请求碰到 202 不能当成功、也不能重发。
 ///
 /// 服务器回 202 = 「校园网隧道还在建，请求没被处理」。202 落在 2xx 区间，
-/// 旧实现会带着 `{"retry_after":5}` 原样返回，充值调用方看到「没抛异常」
-/// 就提示充值成功——实际一分钱没充。
+/// 旧实现会带着 `{"retry_after":5}` 原样返回，调用方看到「没抛异常」就当成功。
+///
+/// 2026-12-11 起电费查询 / 充值改成 App 本机直连校付宝，不再走服务器的
+/// `/electricity/*`，所以这里改用剩下的 `once: true` 调用（断开隧道）继续守住
+/// 「写操作绝不重发」这条底线；`writeOutcomeUncertain` 对 202 的口径另有单测
+/// （test/write_outcome_test.dart）。
 void main() {
   late HttpServer server;
   late int port;
@@ -36,12 +40,16 @@ void main() {
       if (mode == 'zeroRetry') {
         // retry_after = 0：旧实现无延时紧密重试（死循环打爆服务器）
         req.response.statusCode = 202;
-        req.response.write(jsonEncode({'vpn_connecting': true, 'retry_after': 0}));
+        req.response.write(
+          jsonEncode({'vpn_connecting': true, 'retry_after': 0}),
+        );
       } else if (mode == 'ok') {
         req.response.write(jsonEncode({'ok': true, 'data': {}}));
       } else {
         req.response.statusCode = 202;
-        req.response.write(jsonEncode({'vpn_connecting': true, 'retry_after': 1}));
+        req.response.write(
+          jsonEncode({'vpn_connecting': true, 'retry_after': 1}),
+        );
       }
       await req.response.close();
     });
@@ -52,21 +60,10 @@ void main() {
     await server.close(force: true);
   });
 
-  test('充值（once=true）遇 202：抛错而不是当成功返回', () async {
-    await expectLater(
-      ApiClient.I.electricityRecharge(10),
-      throwsA(isA<ApiError>().having((e) => e.code, 'code', 202)),
-    );
+  test('断开隧道（once=true）遇 202：不当成功、只打一次', () async {
+    await ApiClient.I.disconnect();
     expect(hits, 1, reason: '写操作绝不重发');
-  });
-
-  test('充值遇 202：错误被标成「确定没执行」，可以放心提示重试', () async {
-    try {
-      await ApiClient.I.electricityRecharge(10);
-      fail('应该抛错');
-    } on ApiError catch (e) {
-      expect(writeOutcomeUncertain(e), isFalse);
-    }
+    expect(ApiClient.tunnelWarmup.value, 0, reason: '冷却计数要收干净');
   });
 
   test('retry_after = 0 不会被夹成 0 秒：重试间隔至少 1 秒', () async {

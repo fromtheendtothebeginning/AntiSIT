@@ -79,13 +79,15 @@ class ConnectServiceCard extends StatelessWidget {
                   coreT('connect.service.readyJwxt'),
                   status?['jwxt_ready'] as bool?,
                 ),
+                // 支付密码 / 寝室现在都是**本机**凭据（校园码与电费走本机直连校付宝，
+                // 服务器模式不再从服务器读这两项），所以不看服务端 status。
                 _ReadyChip(
                   coreT('connect.service.readyPayPassword'),
-                  status?['has_pay_password'] as bool?,
+                  st.creds.hasPay,
                 ),
                 _ReadyChip(
                   coreT('connect.service.readyDorm'),
-                  status?['has_dorm'] as bool?,
+                  st.creds.hasDorm,
                 ),
               ],
             ),

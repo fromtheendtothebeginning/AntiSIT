@@ -343,8 +343,8 @@ class _EcardPageState extends State<EcardPage> {
                   _loading ? ec('action.refreshing') : ec('action.refreshNow'),
                 ),
               ),
-              // 充值只在直连模式有：走校付宝的支付宝 H5 下单。
-              if (AppState.I.direct) ...[
+              // 充值走校付宝的支付宝 H5 下单（本机直连，两种模式都有）；演示模式不发起真实请求。
+              if (!AppState.I.demo) ...[
                 const SizedBox(width: 8),
                 FilledButton.tonal(
                   onPressed: _loading ? null : _openRecharge,
