@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.5-dev.3',
+    date: '2026-12-11',
+    notes: [
+      '服务器模式新增「校园卡凭据」：学号、姓名、校园卡支付密码与寝室号（只存本机；校园码与电费要用它）',
+      '校园码与电费查询、充值改由本机直连校付宝：两种模式一致，不需要校园网，也不再经过服务器；需要补填一次凭据，电费历史仍从服务器读取',
+      '服务器模式的校园码页也能给校园卡充值了（支付宝 H5）',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.5-dev.2',
     date: '2026-12-10',
     notes: [
