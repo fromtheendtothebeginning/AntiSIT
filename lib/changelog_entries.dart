@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.5-dev.4',
+    date: '2026-12-11',
+    notes: [
+      '校园卡充值点「去支付宝支付」直接跳转支付宝，不再先问一次「打开支付宝？」',
+      '付完款回到 App 自动关掉收银台与充值页，直接落在校园码并刷新余额',
+      '其它网页（拓展、扫一扫打开的网址）点「支付宝支付」仍会先确认一次',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.5-dev.3',
     date: '2026-12-11',
     notes: [
