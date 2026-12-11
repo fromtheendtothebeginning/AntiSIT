@@ -19,6 +19,25 @@ double? rechargeAmountOf({required String custom, required int preset}) {
 bool rechargeAmountAllowed(double? amount) =>
     amount != null && amount > 0 && amount <= ecardRechargeMax;
 
+/// 打开支付宝收银台：校付宝给的表单自动提交到支付宝网关，网关再用 `alipays://` 拉起 App。
+///
+/// 走内核的**收银台模式**（[WebViewCapability.openPage] 的 `cashier`）：拉起支付宝时
+/// 不再弹「打开支付宝？」（这一页是自家下单接口拿回来的表单，不是别人的网页），
+/// 并且付完款回到 App 时内核会自动关掉收银台页——本页的 `await` 随即返回、pop 回校园码。
+@visibleForTesting
+Future<void> openAlipayCashier(
+  BuildContext context,
+  WebViewCapability kernel, {
+  required String html,
+  required String title,
+}) => kernel.openPage(
+  context,
+  html: html,
+  title: title,
+  treatAsWeb: true,
+  cashier: true,
+);
+
 /// 校园卡充值：选金额 → 向校园卡系统下单 → 用 WebView 打开支付宝收银台。
 ///
 /// 下单接口每调一次就多一张**未付款**订单（5 分钟自动失效、不扣钱），所以只提交一次、
@@ -91,12 +110,13 @@ class _EcardRechargePageState extends State<EcardRechargePage> {
       setState(() => _err = ec('recharge.noWebview'));
       return;
     }
-    // 收银台放在 WebView 里：表单自动提交到支付宝，点「打开支付宝」由内核拉起 App。
-    await kernel.openPage(
+    // 收银台放在 WebView 里：表单自动提交到支付宝，支付宝网关直接用 alipays:// 拉起 App；
+    // 收银台模式不弹确认，付完款回来内核自动关页（见 openAlipayCashier）。
+    await openAlipayCashier(
       context,
+      kernel,
       html: html,
       title: ec('recharge.title'),
-      treatAsWeb: true,
     );
     if (!mounted) return;
     // 回来就把校园码页的余额刷一遍（付没付由用户自己看结果）。

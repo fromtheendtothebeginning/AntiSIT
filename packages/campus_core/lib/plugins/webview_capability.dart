@@ -27,6 +27,12 @@ abstract class WebViewCapability extends PluginCapability {
   /// [treatAsWeb] 为真时，[html] 仍按「网址型」处理导航：http(s) 留在 WebView 里、
   /// 应用 scheme 交给系统。用于「html 只是跳转载体」的场景（例如支付宝充值表单），
   /// 默认 false 保持拓展内联页的既有边界（外链交系统浏览器、应用 scheme 一律拦）。
+  ///
+  /// [cashier] 为真时按「本 App 自己发起的收银台」处理，只给自家支付表单页用：拉起
+  /// 支付类应用（支付宝 / 微信 / 云闪付）前**不再二次确认**（页面是 App 自己拼的，
+  /// 不存在网页静默顶起支付 App 的风险），并且拉起成功后等一次「离开 App → 回到 App」，
+  /// 回来时自动关掉这一页——于是付完款直接落回发起页。任意网页不要开这个口子：
+  /// 默认 false 才有那道「打开支付宝？」的确认闸。
   Future<void> openPage(
     BuildContext context, {
     String? url,
@@ -35,6 +41,7 @@ abstract class WebViewCapability extends PluginCapability {
     WebBridge? bridge,
     String proxy = '',
     bool treatAsWeb = false,
+    bool cashier = false,
   });
 
   /// 建一个**可编程**的网页视图（见 [WebViewHost]），默认实现返回 null。

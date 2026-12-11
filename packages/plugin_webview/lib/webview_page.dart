@@ -26,6 +26,7 @@ class WebViewPage extends StatefulWidget {
     this.bridge,
     this.proxy = '',
     this.treatAsWeb = false,
+    this.cashier = false,
   });
 
   /// 二选一：[url] 优先；都为空就是空白页。
@@ -44,12 +45,18 @@ class WebViewPage extends StatefulWidget {
   /// http(s) 留在 WebView 里、应用 scheme 交系统，而不是把外链甩给系统浏览器。
   final bool treatAsWeb;
 
+  /// 本 App 自己发起的收银台页：拉起支付类应用不二次确认，拉起成功后等一次
+  /// 「离开 App → 回到 App」，回来就自动关掉这一页（于是付完款直接落回发起页）。
+  /// 任意网页都不要开：默认 false 才保留「打开支付宝？」的确认闸。
+  final bool cashier;
+
   @override
   State<WebViewPage> createState() => _WebViewPageState();
 }
 
 /// 网页里的接口垫片由 [kWebViewBridgeShim] 提供；内核只在加载前后负责注入与回填。
 class _WebViewPageState extends State<WebViewPage>
+    with WidgetsBindingObserver
     implements WebBridgeEventSink {
   late final WebViewController _controller;
   double _progress = 0; // 0 = 没在加载
@@ -79,6 +86,9 @@ class _WebViewPageState extends State<WebViewPage>
 
   /// 本页已经从加载错误里捡起来过的 scheme 地址：同一处失败只拉一次，换页时清空。
   final Set<String> _schemeUrlsSeen = <String>{};
+
+  /// 收银台模式：拉起支付 App 成功后，等一次「离开 → 回来」就关掉本页。
+  final PaymentReturnGate _paymentReturn = PaymentReturnGate();
 
   /// WebView 的浏览历史还有没有上一页 / 下一页：只驱动工具栏的前后按钮，
   /// **不参与返回键判定**（登录站点的历史永远非空，按它拦返回键就退不出去）。
@@ -200,6 +210,7 @@ class _WebViewPageState extends State<WebViewPage>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     SemColors.palette.removeListener(_onPaletteChanged);
     widget.bridge?.attachEventSink(null);
     widget.bridge?.attachBackGuard(null);
@@ -337,22 +348,58 @@ class _WebViewPageState extends State<WebViewPage>
     if (uri == null) return;
     final scheme = (schemeHint ?? uri.scheme).toLowerCase();
     if (scheme.isEmpty) return;
-    if (isPaymentSchemeOf(scheme) && !await _confirmOpenPayment(scheme)) return;
-    await _openExternally(raw, scheme: scheme);
+    if (shouldConfirmPaymentApp(scheme: scheme, cashier: widget.cashier) &&
+        !await _confirmOpenPayment(scheme)) {
+      return;
+    }
+    final opened = await _openExternally(raw, scheme: scheme);
+    // 收银台：支付 App 已经顶到前台了，这一次「回来」就该关掉本页（回到发起页）。
+    // intent:// 的原生解析也会拉起支付宝，但它本身被算作危险方案，单独放行这一支。
+    if (opened &&
+        widget.cashier &&
+        (isAppSchemeOf(scheme) || scheme == 'intent')) {
+      _armPaymentReturn();
+    }
+  }
+
+  /// 开始等「离开 App → 回到 App」：回来时自动关页（见 [PaymentReturnGate]）。
+  void _armPaymentReturn() {
+    if (_paymentReturn.armed) return;
+    _paymentReturn.arm();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// 收银台模式的生命周期钩子：去过后台再回来 = 用户从支付 App 回来了。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final background =
+        state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+    if (state != AppLifecycleState.resumed && !background) return;
+    if (!_paymentReturn.note(background: background)) return;
+    // 下一帧再动导航栈：生命周期回调里直接 pop 容易和当前帧的重建撞上。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // 上面还压着别的页面时不动：那是另一条路径的事，用户自己会返回。
+      if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+      Navigator.of(context).pop();
+    });
   }
 
   /// 用系统打开（不是应用内）：http(s) 交给浏览器，应用 scheme 交给对应的 App。
   /// 应用 scheme 走原生 `antisit/app_launch`（CATEGORY_BROWSABLE + 包名 / Intent.parseUri），
   /// 没有原生桥时（测试 / 其它平台）退回 url_launcher。
   /// 打不开时区分文案——手机里没装支付宝，和链接本身失效，不是一件事。
-  Future<void> _openExternally(String raw, {required String scheme}) async {
+  /// 返回是否真的交给了系统（收银台据此决定要不要等用户回来）。
+  Future<bool> _openExternally(String raw, {required String scheme}) async {
     final ok = await WebAppLaunch.open(raw);
-    if (ok || !mounted) return;
+    if (ok) return true;
+    if (!mounted) return false;
     setState(
       () => _error = scheme == 'http' || scheme == 'https'
           ? wv('page.openFailed', [raw])
           : wv('page.openAppFailed', [scheme]),
     );
+    return false;
   }
 
   /// 支付类 scheme 跳出去之前确认一次（每页每种 scheme 只问一次）：

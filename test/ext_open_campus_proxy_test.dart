@@ -28,6 +28,7 @@ class _RecordingKernel extends WebViewCapability {
     WebBridge? bridge,
     String proxy = '',
     bool treatAsWeb = false,
+    bool cashier = false,
   }) async {
     urls.add(url);
     proxies.add(proxy);

@@ -66,15 +66,56 @@ bool isPaymentScheme(String url) => isPaymentSchemeOf(_schemeOf(url));
 bool isPaymentSchemeOf(String scheme) =>
     _paymentSchemes.contains(scheme.trim().toLowerCase());
 
-/// 是不是「网页里可以交给系统」的应用 scheme：非 web 方案、非危险方案。
+/// 这个 scheme 是不是「网页里可以交给系统」的应用方案：非 web、非危险、写法合法。
+/// `intent://` 还原之后只看还原出来的 scheme，用它是顺手的那个入口。
+bool isAppSchemeOf(String scheme) {
+  final s = scheme.trim().toLowerCase();
+  if (s.isEmpty) return false;
+  if (_webSchemes.contains(s) || _blockedSchemes.contains(s)) return false;
+  return _schemePattern.hasMatch(s);
+}
+
+/// 是不是「网页里可以交给系统」的应用 scheme URL。
 /// 子框架里的 scheme 跳转只能从加载错误里捡回来，用它判断值不值得捡。
-bool isAppSchemeUrl(String url) {
-  final scheme = _schemeOf(url);
-  if (scheme.isEmpty) return false;
-  if (_webSchemes.contains(scheme) || _blockedSchemes.contains(scheme)) {
-    return false;
+bool isAppSchemeUrl(String url) => isAppSchemeOf(_schemeOf(url));
+
+/// 这一次应用 scheme 跳转要不要先弹确认。
+///
+/// 网页能静默把支付宝 / 微信顶到前台，默认口径是确认一次；App 自己发起的收银台页
+/// （[cashier]）不确认——那一页是自家下单接口拿回来的支付表单，不是别人的网页。
+bool shouldConfirmPaymentApp({required String scheme, required bool cashier}) =>
+    !cashier && isPaymentSchemeOf(scheme);
+
+/// 收银台「拉起支付 App → 回到本 App 就关掉这一页」的状态机。
+///
+/// 只在**先离开过后台**再回前台时才认这一次返回：某些 ROM 拉起别的 App 时会先抖一次
+/// 假 resume，光看 resumed 会把收银台页直接关掉。每次 [arm] 只报一次关页。
+class PaymentReturnGate {
+  bool _armed = false;
+  bool _leftApp = false;
+
+  /// 是否正在等「离开 → 回来」。
+  bool get armed => _armed;
+
+  /// 拉起支付 App 成功后调用。
+  void arm() {
+    _armed = true;
+    _leftApp = false;
   }
-  return _schemePattern.hasMatch(scheme);
+
+  /// 生命周期变化：[background] 为真表示 App 去了后台（hidden / paused）。
+  /// 返回 true = 这一次回到前台该关掉收银台页（并自动复位，下次拉起重新 arm）。
+  bool note({required bool background}) {
+    if (!_armed) return false;
+    if (background) {
+      _leftApp = true;
+      return false;
+    }
+    if (!_leftApp) return false;
+    _armed = false;
+    _leftApp = false;
+    return true;
+  }
 }
 
 /// 把 Android 的 `intent://` 链接还原成可以直接交给系统的 scheme URL。

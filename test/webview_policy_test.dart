@@ -304,4 +304,104 @@ void main() {
       expect(injectBridgeShim('<h1>x</h1>', '  '), '<h1>x</h1>');
     });
   });
+
+  group('收银台模式（本 App 自己发起的支付表单页）', () {
+    test('支付类默认要确认，收银台不再确认', () {
+      for (final scheme in [
+        'alipays',
+        'alipay',
+        'weixin',
+        'wechat',
+        'unionpay',
+      ]) {
+        expect(
+          shouldConfirmPaymentApp(scheme: scheme, cashier: false),
+          isTrue,
+          reason: '$scheme：网页能静默拉起支付 App，默认要确认一次',
+        );
+        expect(
+          shouldConfirmPaymentApp(scheme: scheme, cashier: true),
+          isFalse,
+          reason: '$scheme：收银台是自家表单，不再询问',
+        );
+      }
+    });
+
+    test('非支付类两种模式都不弹确认', () {
+      for (final scheme in ['tel', 'mailto', 'mqq', 'https', '']) {
+        expect(
+          shouldConfirmPaymentApp(scheme: scheme, cashier: false),
+          isFalse,
+          reason: scheme,
+        );
+        expect(
+          shouldConfirmPaymentApp(scheme: scheme, cashier: true),
+          isFalse,
+          reason: scheme,
+        );
+      }
+    });
+
+    test('isAppSchemeOf：应用方案认得出，web / 危险 / 非法不认', () {
+      for (final scheme in [
+        'alipays',
+        'weixin',
+        'unionpay',
+        'tel',
+        'ALIPAYS',
+      ]) {
+        expect(isAppSchemeOf(scheme), isTrue, reason: scheme);
+      }
+      for (final scheme in [
+        '',
+        'http',
+        'https',
+        'about',
+        'data',
+        'blob',
+        'javascript',
+        'intent',
+        'file',
+        'content',
+        '1x',
+      ]) {
+        expect(isAppSchemeOf(scheme), isFalse, reason: scheme);
+      }
+    });
+
+    group('PaymentReturnGate：拉起支付 App 后，回到 App 才关页', () {
+      test('没离开过 App（拉起瞬间的假 resume）不关', () {
+        final gate = PaymentReturnGate()..arm();
+        expect(gate.armed, isTrue);
+        expect(
+          gate.note(background: false),
+          isFalse,
+          reason: '只看 resumed 会把收银台页直接关掉',
+        );
+      });
+
+      test('离开 → 回来：关一次，且只关一次', () {
+        final gate = PaymentReturnGate()..arm();
+        expect(gate.note(background: true), isFalse);
+        expect(gate.note(background: false), isTrue);
+        expect(gate.note(background: false), isFalse, reason: '同一次返回只关一次');
+        expect(gate.armed, isFalse, reason: '关过就复位');
+      });
+
+      test('没 arm 时怎么回前台都不关', () {
+        final gate = PaymentReturnGate();
+        expect(gate.note(background: true), isFalse);
+        expect(gate.note(background: false), isFalse);
+      });
+
+      test('关过一次后重新 arm 仍可用（第二次拉起）', () {
+        final gate = PaymentReturnGate()..arm();
+        expect(gate.note(background: true), isFalse);
+        expect(gate.note(background: false), isTrue);
+        gate.arm();
+        expect(gate.note(background: true), isFalse);
+        expect(gate.note(background: false), isTrue);
+      });
+    });
+  });
 }

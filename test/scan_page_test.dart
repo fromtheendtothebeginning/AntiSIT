@@ -754,7 +754,8 @@ class _FakeWebViewCapability extends WebViewCapability {
       String title = '',
       WebBridge? bridge,
       String proxy = '',
-      bool treatAsWeb = false}) async {
+      bool treatAsWeb = false,
+      bool cashier = false}) async {
     onOpen(url);
   }
 }

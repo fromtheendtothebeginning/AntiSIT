@@ -52,6 +52,7 @@ class WebViewCapabilityImpl extends WebViewCapability {
     WebBridge? bridge,
     String proxy = '',
     bool treatAsWeb = false,
+    bool cashier = false,
   }) {
     return Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute(
@@ -62,6 +63,7 @@ class WebViewCapabilityImpl extends WebViewCapability {
           bridge: bridge,
           proxy: proxy,
           treatAsWeb: treatAsWeb,
+          cashier: cashier,
         ),
       ),
     );
