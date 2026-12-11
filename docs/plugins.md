@@ -184,9 +184,17 @@ packages/plugin_timetable/
 生成不出来的人话细节（手写）：
 
 - 课表相关的设置收在「课程表设置」二级页（`plugin_timetable` 的 `TimetableSettingsPage`）：
-  课表自己的「学期设置 / 调休设置 / 上完的课淡化显示」写死在页面里，`reminder` 用
+  课表自己的「学期设置 / 上课时间 / 背景 / 上完的课淡化显示」写死在页面里，`reminder` 用
   `timetableSettingsTiles` 贡献「上课提醒」那两行。入口两处——课表页右上角菜单、
   「我的 → 配置 → 课程表设置」——进的是同一页；两处宿主共用一套排序（`settingsOrder`）。
+- **设置类面板一律是二级页，不是底部弹层**：学期设置（`TimetableSemesterPage`）、上课时间
+  （`TimetableSlotTimesPage`）、课表背景（`TimetableBackgroundPage`）从「课程表设置」各行推开；
+  课程通知方式（`CourseNotifyPage`，`plugin_course_cloud`）与插件源（`MarketSourcesPage`，
+  `plugin_ext`）也是整页。纯选择器（日期 / 时间 / 主题 / 刷新间隔）、操作菜单、详情、确认与
+  进度仍用底部弹层 / 弹窗，别把「看一眼就走」的也改成页面。
+- **调休设置不再放在「课程表设置」里**：它是课表页右上角「更多 → 调休设置」直接推开的
+  独立二级页（`TimetableAdjustPage`，与「课程表设置」共用 `timetableTargetSemester`
+  定位学期），手动增删规则与「从校历图片识别」都在这一页，改完即时写盘、没有保存按钮。
 - `score` 的工具卡片顺带缓存学籍给二课达标线默认年级用；`tools` 的底栏页在没有工具启用时自动隐藏。
 - `plugin_grades` 一个文件夹贡献两个 id：`grades`（成绩单）与 `gpa_calculator`（绩点计算器）。
   **计算器依附于成绩单**（硬依赖 `grades`）：工具宫格里没有它的卡片，入口只有成绩单页

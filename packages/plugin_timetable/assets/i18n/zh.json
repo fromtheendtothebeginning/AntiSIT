@@ -30,6 +30,7 @@
     "more": "更多",
     "addCourse": "添加课程",
     "addEvent": "添加日程",
+    "adjust": "调休设置",
     "import": "教务导入课表",
     "exams": "导入考试安排",
     "ical": "导出 / 导入日历",
@@ -184,7 +185,6 @@
     "adjust": "调休设置",
     "needStart": "请先在「学期设置」里设定学期起点，调休规则才能对应到周次。",
     "none": "暂无调休规则",
-    "noneCount": "未设置放假 / 调课规则",
     "adjustCount": "{0} 条调休规则",
     "aiFailed": "没能从图片里识别出调休安排，换个更清晰的校历截图试试",
     "aiDone": "已识别 {0} 条并写入规则",
@@ -198,10 +198,16 @@
     "offShort": "放假",
     "followShort": "调课"
   },
+  "adjust": {
+    "rules": "调休规则",
+    "aiHint": "选一张校历截图，AI 会提取放假 / 调课日期并写入规则",
+    "aiPick": "选择校历截图",
+    "added": "已添加 {0} 条调休规则",
+    "delete": "删除这条规则"
+  },
   "settings": {
     "title": "课程表设置",
     "semester": "学期设置",
-    "adjust": "调休设置",
     "slotTimes": "上课时间",
     "background": "课表背景",
     "bgDefault": "默认（跟随主题底色）",

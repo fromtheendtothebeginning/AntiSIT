@@ -5,10 +5,12 @@ import 'package:campus_core/campus_core.dart';
 import 'timetable_text.dart';
 
 import 'timetable_background.dart';
-import 'timetable_display_sheets.dart';
-import 'timetable_semester_sheets.dart';
+import 'timetable_background_page.dart';
+import 'timetable_semester_page.dart';
+import 'timetable_slot_times_page.dart';
 
-/// 「课程表设置」二级页：学期 / 调休 / 上课时间 / 背景，后面是各插件贡献的条目。
+/// 「课程表设置」二级页：学期 / 上课时间 / 背景，后面是各插件贡献的条目。
+/// 调休规则单独一页（课表页右上角「更多 → 调休设置」），这里不再重复入口。
 /// 插件停用或从清单删掉，对应条目自动消失。
 class TimetableSettingsPage extends StatefulWidget {
   const TimetableSettingsPage({super.key, this.semesterKey});
@@ -21,14 +23,13 @@ class TimetableSettingsPage extends StatefulWidget {
 }
 
 class _TimetableSettingsPageState extends State<TimetableSettingsPage> {
-  /// 该改哪个学期：课表页进来时用它在显示的那个；从「我的」进来用课表最近显示过的
-  /// （课表页每次切换学期都会写进 [TimetableStore.active]），都没有才按今天推断。
-  (String, String) get _target {
-    final p = (widget.semesterKey ?? TimetableStore.instance.active).split('-');
-    if (p.length == 2 && p[0].isNotEmpty && p[1].isNotEmpty) {
-      return (p[0], p[1]);
-    }
-    return AppState.inferSemester(DateTime.now());
+  /// 该改哪个学期：课表页进来时用它在显示的那个；从「我的」进来用课表最近显示过的。
+  (String, String) get _target => timetableTargetSemester(widget.semesterKey);
+
+  /// 设置子页（学期 / 上课时间 / 背景）：回来时刷新行摘要。
+  Future<void> _open(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    if (mounted) setState(() {});
   }
 
   @override
@@ -74,31 +75,8 @@ class _TimetableSettingsPageState extends State<TimetableSettingsPage> {
                       style: const TextStyle(fontSize: 12),
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => showSemesterSettingsSheet(
-                      context,
-                      xnm,
-                      xqm,
-                      onSaved: () => setState(() {}),
-                    ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.swap_horiz_rounded),
-                    title: Text(tts('settings.adjust')),
-                    subtitle: Text(
-                      tt.adjustments.isEmpty
-                          ? tts('semester.noneCount')
-                          : tts('semester.adjustCount', [
-                              tt.adjustments.length,
-                            ]),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => showAdjustSettingsSheet(
-                      context,
-                      xnm,
-                      xqm,
-                      onSaved: () => setState(() {}),
-                    ),
+                    onTap: () =>
+                        _open(TimetableSemesterPage(xnm: xnm, xqm: xqm)),
                   ),
                   ListTile(
                     leading: const Icon(Icons.schedule_outlined),
@@ -113,10 +91,7 @@ class _TimetableSettingsPageState extends State<TimetableSettingsPage> {
                       style: const TextStyle(fontSize: 12),
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => showSlotTimesSheet(
-                      context,
-                      onSaved: () => setState(() {}),
-                    ),
+                    onTap: () => _open(const TimetableSlotTimesPage()),
                   ),
                   ListTile(
                     leading: const Icon(Icons.wallpaper_outlined),
@@ -130,10 +105,7 @@ class _TimetableSettingsPageState extends State<TimetableSettingsPage> {
                       style: const TextStyle(fontSize: 12),
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => showBackgroundSettingsSheet(
-                      context,
-                      onSaved: () => setState(() {}),
-                    ),
+                    onTap: () => _open(const TimetableBackgroundPage()),
                   ),
                   // 由各插件贡献（上课提醒 / 上完的课淡化显示）
                   ...PluginRegistry.I.timetableSettingsTiles(context),

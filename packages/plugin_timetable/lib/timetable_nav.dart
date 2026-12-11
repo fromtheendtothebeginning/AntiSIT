@@ -188,6 +188,16 @@ List<Widget> buildTimetableActions({
               dense: true,
             ),
           ),
+          // 调休规则直接从这里进二级页：不再绕「课程表设置 → 调休设置 → 弹层」三步。
+          PopupMenuItem(
+            value: 'adjust',
+            child: ListTile(
+              leading: Icon(Icons.swap_horiz_rounded),
+              title: Text(tts('menu.adjust')),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+            ),
+          ),
           PopupMenuItem(
             value: 'import',
             child: ListTile(

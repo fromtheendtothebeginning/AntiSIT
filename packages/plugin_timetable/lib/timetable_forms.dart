@@ -6,7 +6,6 @@ import 'timetable_geometry.dart';
 import 'timetable_config.dart';
 import 'timetable_text.dart';
 import 'timetable_segment_editor.dart';
-import 'timetable_semester_sheets.dart';
 
 /// 课程表单：新增 / 编辑；教务课程保存后转为手动课程（并移除对应的教务片段）。
 /// 返回是否保存成功，由宿主刷新界面。

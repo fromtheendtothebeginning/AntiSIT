@@ -1,0 +1,409 @@
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'package:campus_core/campus_core.dart';
+
+import 'timetable_text.dart';
+
+import 'timetable_semester_page.dart';
+
+/// 「调休设置」二级页：放假 / 调课规则清单 + 手动添加 + 从校历图片识别。
+///
+/// 入口在课表页右上角「更多 → 调休设置」。规则一改就写盘（与以前的弹层一致，
+/// 没有「保存」按钮），返回课表时由课表页重画。
+class TimetableAdjustPage extends StatefulWidget {
+  const TimetableAdjustPage({super.key, this.semesterKey});
+
+  /// 目标学期（`学年-学期码`，如 `2026-3`）。留空时用课表最近显示过的学期。
+  final String? semesterKey;
+
+  @override
+  State<TimetableAdjustPage> createState() => _TimetableAdjustPageState();
+}
+
+class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
+  SemesterTt get _tt {
+    final (xnm, xqm) = timetableTargetSemester(widget.semesterKey);
+    return TimetableStore.instance.semester(xnm, xqm);
+  }
+
+  /// 待添加的日期区间与类型（只在本页有效）。
+  DateTime? _date;
+  DateTime? _endDate;
+  String _type = 'off'; // off=放假 / follow=按周 X 上课
+  int _day = 0; // follow 时被借的星期（0=周一）
+
+  /// 从校历图片识别的临时状态。
+  bool _aiBusy = false;
+  String? _aiMsg;
+  bool _aiOk = false;
+
+  String _desc(TtAdjust a) => a.type == 'off'
+      ? tts('semester.off')
+      : tts('semester.follow', [tts('week.dayNames')[a.day.clamp(0, 6)]]);
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg, style: const TextStyle(fontSize: 13)),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+  }
+
+  /// 删一条：按日期主键删，立即写盘（调休规则没有草稿态）。
+  void _deleteRule(TtAdjust a) {
+    setState(() => _tt.adjustments.removeWhere((x) => x.date == a.date));
+    TimetableStore.instance.save();
+  }
+
+  Future<void> _pickDate({required bool end}) async {
+    final now = DateTime.now();
+    final picked = await showGlassDatePicker(
+      context,
+      initialDate: (end ? (_endDate ?? _date) : _date) ?? now,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 1),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (end) {
+        _endDate = picked;
+      } else {
+        _date = picked;
+      }
+    });
+  }
+
+  /// 把选中的日期区间展开成逐日规则；同一天已有的规则按日期覆盖。
+  void _addRange() {
+    final start = _date;
+    if (start == null) return;
+    final entries =
+        TimetableStore.expandDateRange(
+              TimetableStore.iso(start),
+              _endDate == null ? null : TimetableStore.iso(_endDate!),
+            )
+            .map(
+              (d) =>
+                  TtAdjust(date: TimetableStore.iso(d), type: _type, day: _day),
+            )
+            .toList();
+    setState(() {
+      _tt.adjustments = TimetableStore.mergeAdjustments(
+        _tt.adjustments,
+        entries,
+      );
+      _date = null;
+      _endDate = null;
+    });
+    TimetableStore.instance.save();
+    _toast(tts('adjust.added', [entries.length]));
+  }
+
+  /// 从校历截图识别调休（需先在「我的 → AI 设置」配识图模型）。
+  Future<void> _pickHolidayImage() async {
+    final ai = PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
+    if (ai == null) return;
+    final tt = _tt;
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    if (!mounted) return;
+    setState(() {
+      _aiBusy = true;
+      _aiMsg = null;
+      _aiOk = false;
+    });
+    try {
+      final rules = await ai.parseHolidayImage(
+        bytes,
+        startDate: tt.startDate,
+        weekCount: tt.weekCount,
+        mime: picked.mimeType ?? 'image/png',
+      );
+      if (!mounted) return;
+      if (rules.isEmpty) {
+        setState(() {
+          _aiMsg = tts('semester.aiFailed');
+          _aiOk = false;
+        });
+        return;
+      }
+      final entries = [
+        for (final r in rules)
+          TtAdjust(date: r.date, type: r.type, day: r.day ?? 0),
+      ];
+      setState(() {
+        tt.adjustments = TimetableStore.mergeAdjustments(
+          tt.adjustments,
+          entries,
+        );
+        _aiMsg = tts('semester.aiDone', [rules.length]);
+        _aiOk = true;
+      });
+      TimetableStore.instance.save();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _aiMsg = e is ApiError ? e.message : '$e';
+        _aiOk = false;
+      });
+    } finally {
+      if (mounted) setState(() => _aiBusy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // 整页监听 AppState：顶栏样式开关改完要连 Scaffold 一起重建。
+    return ListenableBuilder(
+      listenable: AppState.I,
+      builder: (context, _) {
+        // 顶栏留白要在建 Scaffold 之前算（body 里的 MediaQuery 已被扣掉状态栏）。
+        final topInset = glassTopInset(context);
+        return Scaffold(
+          extendBodyBehindAppBar: glassTopBarEnabled,
+          appBar: glassAppBar(context, title: Text(tts('semester.adjust'))),
+          body: GlassFadedBody(barHeight: topInset, child: _body(topInset)),
+        );
+      },
+    );
+  }
+
+  Widget _body(double topInset) {
+    final tt = _tt;
+    final ai = PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
+    final noStart = tt.startDate.isEmpty;
+    // AI 按钮：没装 / 没配模型 / 没设学期起点都不点（旧弹层在 ai 缺失时会空指针）。
+    final aiReady = ai != null && ai.available && !noStart && !_aiBusy;
+    return ListView(
+      // 顶部让出悬浮顶栏
+      padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
+      children: [
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tts('adjust.rules'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    tts('semester.adjustCount', [tt.adjustments.length]),
+                    style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+                  ),
+                ],
+              ),
+              if (noStart) ...[
+                const SizedBox(height: 6),
+                Text(
+                  tts('semester.needStart'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.5,
+                    color: SemColors.warning,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 4),
+              if (tt.adjustments.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Center(
+                    child: Text(
+                      tts('semester.none'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: SemColors.textMuted,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                for (final a in tt.adjustments)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(_desc(a), style: const TextStyle(fontSize: 14)),
+                    subtitle: Text(
+                      a.date,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: SemColors.textMuted,
+                      ),
+                    ),
+                    trailing: IconButton(
+                      tooltip: tts('adjust.delete'),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        size: 20,
+                        color: SemColors.textMuted,
+                      ),
+                      onPressed: () => _deleteRule(a),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tts('semester.addRule'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => _pickDate(end: false),
+                    child: Text(
+                      _date == null
+                          ? tts('semester.pickDate')
+                          : TimetableStore.iso(_date!),
+                    ),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _pickDate(end: true),
+                    child: Text(
+                      _endDate == null
+                          ? tts('semester.endDateOptional')
+                          : '~ ${TimetableStore.iso(_endDate!)}',
+                    ),
+                  ),
+                  GlassTabs(
+                    labels: [
+                      tts('semester.offShort'),
+                      tts('semester.followShort'),
+                    ],
+                    index: _type == 'follow' ? 1 : 0,
+                    onChanged: (i) =>
+                        setState(() => _type = i == 1 ? 'follow' : 'off'),
+                  ),
+                  if (_type == 'follow')
+                    DropdownButton<int>(
+                      value: _day,
+                      items: [
+                        for (var i = 0; i < 7; i++)
+                          DropdownMenuItem(
+                            value: i,
+                            child: Text(
+                              tts('week.dayName', [tts('week.dayNames')[i]]),
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) => setState(() => _day = v!),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  onPressed: _date == null ? null : _addRange,
+                  child: Text(tts('semester.addRule')),
+                ),
+              ),
+            ],
+          ),
+        ),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tts('semester.aiFromImage'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                tts('adjust.aiHint'),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.6,
+                  color: SemColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: aiReady ? _pickHolidayImage : null,
+                icon: _aiBusy
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.image_search_outlined, size: 18),
+                label: Text(
+                  _aiBusy ? tts('semester.aiBusy') : tts('adjust.aiPick'),
+                ),
+              ),
+              if (ai == null || !ai.available) ...[
+                const SizedBox(height: 6),
+                Text(
+                  tts('semester.aiNoConfig'),
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.5,
+                    color: SemColors.textMuted,
+                  ),
+                ),
+              ],
+              if (_aiMsg != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _aiOk ? SemColors.successSoft : SemColors.dangerSoft,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _aiMsg!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: _aiOk ? SemColors.success : SemColors.danger,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Text(
+            tts('semester.renderNote'),
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.6,
+              color: SemColors.textMuted,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

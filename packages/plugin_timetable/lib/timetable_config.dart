@@ -130,3 +130,9 @@ class TtConfig {
   @visibleForTesting
   static void reset() => _current = defaults;
 }
+
+/// 学期周数上限：学期设置滑块、教务导入与课表网格都按它截断。
+///
+/// 取的是 [TtConfig.maxSemesterWeeks]（随 `assets/config.json` 可调）；放在这一层是为了
+/// 让教务导入 / 表单这些「只想要个上限」的地方不用 import 设置页。
+int get kMaxSemesterWeeks => TtConfig.value.maxSemesterWeeks;

@@ -7,7 +7,7 @@ import 'package:campus_core/campus_core.dart';
 
 import 'timetable_text.dart';
 
-import 'timetable_semester_sheets.dart';
+import 'timetable_config.dart';
 
 /// 需要登录的功能先过这一关：未登录时给一句提示并返回 false。
 bool ensureLoggedIn(BuildContext context) {

@@ -8,15 +8,17 @@ import 'package:campus_core/campus_core.dart';
 
 import 'timetable_text.dart';
 
+import 'timetable_adjust_page.dart';
 import 'timetable_background.dart';
 import 'timetable_cards.dart';
+import 'timetable_config.dart';
 import 'timetable_detail_sheets.dart';
 import 'timetable_forms.dart';
 import 'timetable_grid.dart';
 import 'timetable_ics_page.dart';
 import 'timetable_import.dart';
 import 'timetable_nav.dart';
-import 'timetable_semester_sheets.dart';
+import 'timetable_semester_page.dart';
 import 'timetable_settings_page.dart';
 import 'timetable_shell.dart';
 
@@ -339,15 +341,27 @@ class _TimetablePageState extends State<TimetablePage> {
     if (mounted) _semSettings(); // 新建后立刻到学期设置（设起点 / 周数）
   }
 
-  /// 学期设置弹窗（弹窗实现在 timetable_semester_sheets.dart，课表页与设置页共用）。
-  Future<void> _semSettings() => showSemesterSettingsSheet(
-    context,
-    xnm,
-    xqm,
-    onSaved: () => setState(() {}),
-  );
+  /// 学期设置二级页（起点 / 周数）：课表页与「课程表设置」共用，回来时刷一次。
+  Future<void> _semSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TimetableSemesterPage(xnm: xnm, xqm: xqm),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
 
-  /// 「课程表设置」二级页（学期 / 调休 / 上课提醒 / 淡化显示），回来时刷一次。
+  /// 「调休设置」二级页（放假 / 调课规则 + 校历识图），回来时刷一次。
+  Future<void> _openAdjust() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TimetableAdjustPage(semesterKey: '$xnm-$xqm'),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// 「课程表设置」二级页（学期 / 上课时间 / 背景 + 插件条目），回来时刷一次。
   Future<void> _openSettings() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -542,6 +556,8 @@ class _TimetablePageState extends State<TimetablePage> {
         _courseFormAdd();
       case 'addEvent':
         _eventForm();
+      case 'adjust':
+        _openAdjust();
       case 'import':
         _importAll();
       case 'exams':
