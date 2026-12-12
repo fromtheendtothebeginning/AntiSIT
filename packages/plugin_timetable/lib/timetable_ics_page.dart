@@ -9,6 +9,8 @@ import 'timetable_text.dart';
 
 import 'timetable_ics_service.dart';
 
+import 'timetable_calendar.dart';
+
 /// 「导出 / 导入日历」页：把课表（与日程）导出成 iCalendar（`.ics`，RFC 5545），
 /// 或把别的日历文件导进来当日程；格式与取舍见 [TimetableIcs]。
 class TimetableIcsPage extends StatefulWidget {
@@ -119,6 +121,33 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
       } else {
         if (mounted) showErr(context, e, title: tts('icsExport.failed'));
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 交给系统日历打开：写一份 .ics，唤起设备上的日历 App 自己导入。
+  Future<void> _openInCalendar() async {
+    final items = _preview;
+    if (items.isEmpty) {
+      _toast(tts('icsExport.empty'));
+      return;
+    }
+    if (!SystemCalendarOpen.supported) {
+      _toast(tts('icsExport.calendarUnsupported'));
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final ok = await SystemCalendarOpen.open(_buildIcs(), _fileName);
+      if (!mounted) return;
+      _toast(
+        ok
+            ? tts('icsExport.calendarHanded', [items.length])
+            : tts('icsExport.calendarNoApp'),
+      );
+    } catch (e) {
+      if (mounted) showErr(context, e, title: tts('icsExport.calendarFailed'));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -309,6 +338,31 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                           ),
                         ],
                       ),
+                      if (SystemCalendarOpen.supported) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.tonalIcon(
+                            onPressed: _busy || items.isEmpty
+                                ? null
+                                : _openInCalendar,
+                            icon: const Icon(
+                              Icons.event_available_outlined,
+                              size: 18,
+                            ),
+                            label: Text(tts('icsExport.openInCalendar')),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tts('icsExport.calendarHelp'),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            height: 1.6,
+                            color: SemColors.textMuted,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

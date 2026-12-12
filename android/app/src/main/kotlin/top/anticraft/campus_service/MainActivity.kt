@@ -47,6 +47,9 @@ class MainActivity : FlutterActivity() {
     /** 语音输入：麦克风运行时权限的回调要从这里转给桥。 */
     private var voiceBridge: VoiceInputBridge? = null
 
+    /** 课表导出的 .ics 交给系统日历打开：只借 FileProvider 生成 content://。 */
+    private var calendarFileBridge: CalendarFileBridge? = null
+
     /** Android 17 / ColorOS 17 的返回桥：把系统手势事件转发给 Flutter。 */
     private var flutterEngineRef: FlutterEngine? = null
     private var android17BackCallback: OnBackAnimationCallback? = null
@@ -77,6 +80,9 @@ class MainActivity : FlutterActivity() {
         AppLaunchBridge(this, flutterEngine.dartExecutor.binaryMessenger).register()
         // 语音输入：系统 SpeechRecognizer → 拓展输入框（录音不落盘）
         voiceBridge = VoiceInputBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+            .also { it.register() }
+        // 课表导出：.ics 经 FileProvider 交给系统日历 App 导入（不申请日历权限）
+        calendarFileBridge = CalendarFileBridge(this, flutterEngine.dartExecutor.binaryMessenger)
             .also { it.register() }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .also { ch ->
@@ -177,6 +183,7 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 37) uninstallAndroid17BackBridge()
         voiceBridge = null
+        calendarFileBridge = null
         super.onDestroy()
     }
 
