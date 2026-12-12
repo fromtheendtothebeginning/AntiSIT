@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.6-dev.2',
+    date: '2026-12-12',
+    notes: [
+      '课程表「导出 / 导入日历」新增「用系统日历打开」：直接生成 .ics 交给系统日历 App，由它自己弹导入页，不用再存文件、再从分享面板里找日历',
+      '这条路不需要日历读写权限，也不在应用内解析导入；设备上没有能打开日历文件的 App 时会提示改用「导出并分享」',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.6-dev.1',
     date: '2026-12-11',
     notes: [
