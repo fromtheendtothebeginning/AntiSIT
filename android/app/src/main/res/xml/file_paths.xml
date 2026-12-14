@@ -4,4 +4,6 @@
     <cache-path name="update" path="update/" />
     <!-- 课表导出：.ics 写在 cacheDir/calendar/，经 FileProvider 交给系统日历打开 -->
     <cache-path name="calendar" path="calendar/" />
+    <!-- 拓展拍照的临时照片：给相机 App 一个可写 URI，拍完立即删除、不进相册。 -->
+    <cache-path name="capture" path="capture/" />
 </paths>

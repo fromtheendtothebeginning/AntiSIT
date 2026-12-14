@@ -14,6 +14,7 @@ import 'ext_bridge_consent.dart';
 import 'ext_bridge_notifications.dart';
 import 'ext_bridge_theme.dart';
 import 'ext_bridge_workshop.dart';
+import 'ext_camera.dart';
 import 'ext_couple.dart';
 import 'ext_files.dart';
 import 'ext_icon.dart';
@@ -166,6 +167,12 @@ class ExtBridge extends WebBridge {
       // 调起原生相机扫码页，把二维码原文交给拓展（情侣课表配对等）
       case 'scan.open':
         return _openScan();
+      // 调起系统相机拍一张，压缩后的 JPEG 交给拓展（扫描件：自动裁边 + 导出 PDF）
+      case 'camera.capture':
+        return ExtCameraService.I.capture(args);
+      // 有没有可用的相机入口：拓展据此决定要不要显示「拍照」
+      case 'camera.available':
+        return ExtCameraService.I.available();
       // 课表接口：只读当前学期课程 / 日程 / 作息
       case 'timetable.get':
         return ExtTimetable.snapshot(args);

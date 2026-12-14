@@ -9,6 +9,7 @@ export 'couple_p2p.dart';
 export 'ext_app_launch.dart';
 export 'ext_bridge.dart';
 export 'ext_background.dart';
+export 'ext_camera.dart';
 export 'ext_couple.dart';
 export 'ext_consent.dart';
 export 'ext_cookie_bridge.dart';

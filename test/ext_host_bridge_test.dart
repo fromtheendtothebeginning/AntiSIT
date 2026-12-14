@@ -303,4 +303,30 @@ void main() {
       throwsA(predicate((e) => '$e'.contains('没有声明'))),
     );
   });
+
+  group('拍照（camera.capture）', () {
+    test('权限表：拍照和扫码共用 camera 权限', () {
+      expect(kMethodPermissions['camera.capture'], 'camera');
+      expect(kMethodPermissions['camera.available'], 'camera');
+      expect(kServicePermissions['camera'], 'camera');
+      expect(kSensitivePermissions, contains('camera'));
+    });
+
+    testWidgets('没声明 camera 的拓展调不动拍照', (tester) async {
+      final bridge = await bridgeFor(tester, permissions: const ['files']);
+      await expectLater(
+        bridge.call('camera.capture', const {}),
+        throwsA(predicate((e) => '$e'.contains('没有声明'))),
+      );
+    });
+
+    test('没有原生快门的环境给出明确错误，而不是静默返回 null', () async {
+      // 桌面 / 测试环境（以及 iOS）没有原生相机入口：宁可 reject 让拓展提示，
+      // 也不要回一个 null 让调用方误以为「用户取消了」。
+      await expectLater(
+        ExtCameraService.I.capture(const <String, Object?>{}),
+        throwsA(isA<ArgumentError>()),
+      );
+    });
+  });
 }

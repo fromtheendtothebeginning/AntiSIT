@@ -378,6 +378,13 @@ String buildCordisBootstrap({
         /** 打开原生扫码页；取消返回 null，成功返回 {text}。 */
         open() { return call('scan.open', {}); }
       }
+      class Camera extends Service {
+        constructor(c) { super(c, 'camera'); }
+        /** 拉起系统相机拍一张：{base64, mime, width, height, size}；用户取消返回 null。 */
+        capture(options) { return call('camera.capture', options || {}); }
+        /** 这台设备有没有可用的相机入口（没有就隐藏拍照按钮）。 */
+        available() { return call('camera.available', {}); }
+      }
       class Timetable extends Service {
         constructor(c) { super(c, 'timetable'); }
         /** 只读课表快照：课程 / 日程 / 作息 / 当前周。 */
@@ -479,6 +486,7 @@ String buildCordisBootstrap({
       await ctx.plugin(Permissions);
       await ctx.plugin(App);
       await ctx.plugin(Scan);
+      await ctx.plugin(Camera);
       await ctx.plugin(Timetable);
       await ctx.plugin(Couple);
       await ctx.plugin(Workshop);

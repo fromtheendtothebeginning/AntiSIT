@@ -21,7 +21,7 @@ const Set<String> kSensitivePermissions = {
   'files',
   // 语音输入：系统识别器要录音权限（用户点麦克风时才申请，识别结果只回填输入框）
   'voice',
-  // 相机扫码：打开原生扫一扫页（取景 / 相册识码），码值交给拓展
+  // 相机：扫码（取景 / 相册识码）与拍照（拍一张压缩后交给拓展）
   'camera',
   // 课表：只读当前学期课程名 / 时间 / 地点 / 老师，不含成绩与学籍
   'timetable',
@@ -89,6 +89,9 @@ const Map<String, String> kMethodPermissions = {
   'voice.cancel': 'voice',
   'voice.available': 'voice',
   'scan.open': 'camera',
+  // 拍照（同理走 camera 权限：都是一次明确按下快门）
+  'camera.capture': 'camera',
+  'camera.available': 'camera',
   'timetable.get': 'timetable',
   'couple.status': 'couple',
   'couple.invite': 'couple',
@@ -112,6 +115,7 @@ const Map<String, String> kServicePermissions = {
   'ai': 'ai',
   'voice': 'voice',
   'scan': 'camera',
+  'camera': 'camera',
   'timetable': 'timetable',
   'couple': 'couple',
 };

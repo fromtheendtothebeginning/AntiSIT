@@ -44,6 +44,9 @@ class MainActivity : FlutterActivity() {
     /** 拓展文件保存：ACTION_CREATE_DOCUMENT 的结果从这里转回 Dart。 */
     private var extFilesBridge: ExtFilesBridge? = null
 
+    /** 拓展拍照：系统相机的结果与相机权限都从这里转回 Dart。 */
+    private var extCameraBridge: ExtCameraBridge? = null
+
     /** 语音输入：麦克风运行时权限的回调要从这里转给桥。 */
     private var voiceBridge: VoiceInputBridge? = null
 
@@ -67,6 +70,9 @@ class MainActivity : FlutterActivity() {
         ExtBackgroundBridge(this, flutterEngine.dartExecutor.binaryMessenger).register()
         // 拓展文件保存：系统「保存到」选择器（无存储权限）
         extFilesBridge = ExtFilesBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+            .also { it.register() }
+        // 拓展拍照：拉起系统相机，降采样压缩后把 JPEG 交给拓展（扫描件用）
+        extCameraBridge = ExtCameraBridge(this, flutterEngine.dartExecutor.binaryMessenger)
             .also { it.register() }
         // 网页下载：把 WebView 的下载链接交给系统 DownloadManager
         ExtWebViewFilesBridge(
@@ -172,10 +178,12 @@ class MainActivity : FlutterActivity() {
         val granted = grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED
         voiceBridge?.onRequestPermissionsResult(requestCode, granted)
+        extCameraBridge?.onRequestPermissionsResult(requestCode, granted)
     }
 
-    /** 拓展文件保存（ACTION_CREATE_DOCUMENT）的结果：交给 ExtFilesBridge 回填 Dart。 */
+    /** 拓展拍照（ACTION_IMAGE_CAPTURE）的结果：交给 ExtCameraBridge 回填 Dart。 */
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (extCameraBridge?.handleActivityResult(requestCode, resultCode, data) == true) return
         if (extFilesBridge?.handleActivityResult(requestCode, resultCode, data) == true) return
         super.onActivityResult(requestCode, resultCode, data)
     }

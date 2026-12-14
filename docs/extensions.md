@@ -216,6 +216,8 @@ export default {
 | | `openExternal(url)` | 交给系统打开链接 / Deep Link（外部应用）；需 `open` 权限 |
 | | `openMiniProgram({scheme})` / `openMiniProgram({appid, path, query?, envVersion?, urlLink?})` | 打开微信小程序；需 `open` 权限 |
 | `ctx.scan` | `open()` | 打开原生扫一扫页（相机取景 + 相册识码），识到第一枚码就关页返回 `{text}`；用户取消返回 `null`；需 `camera` 权限 |
+| `ctx.camera` | `capture({maxSide?, quality?})` | 拉起系统相机拍一张，返回 `{base64, mime, width, height, size}`（默认最长边 2000px、JPEG 质量 85）；用户取消返回 `null`；需 `camera` 权限，仅 Android |
+| | `available()` | 这台设备有没有可用的相机入口（没有就隐藏「拍照」按钮） |
 | `ctx.timetable` | `get({semester?})` | 只读课表快照：当前学期课程 / 日程 / 作息 / 当前周；需 `timetable` 权限 |
 | `ctx.couple` | `status()` / `invite()` / `join(code)` / `sync(data?)` / `leave()` | 情侣课表配对：同一 Wi-Fi / 热点下设备直连，只传课表快照；需 `couple` 权限 |
 | `ctx.workshop` | `list` / `create` / `deleteDraft` / `files` / `read` / `write` / `remove` / `validate` / `install` / `preview` / `publish` | **只给内置「拓展工坊」**，其他拓展调用会被拒。`read` 返回 `{content, version}`；`write` / `remove` 要带 `expectedVersion`（读后写）；`publish` 打开原生发布页 |
@@ -425,7 +427,8 @@ const full = await ctx.ai.chatToolsStream({
 `ctx.ui.push` / `ctx.notify` 是 **1.34.0** 起的新接口；`ctx.files` 与 AntiUI 是
 **1.40.2** 起的新接口（主题 / 夜间模式实时同步是 **1.40.3** 起）。`ctx.scan` /
 `ctx.timetable` / `ctx.couple` / `ctx.ui.qr` / `ctx.app.openExternal` /
-`openMiniProgram` 是 **1.48.3** 起的新接口。要发到市场的拓展请把 `ext.json` 的 `minAppVersion` 设为
+`openMiniProgram` 是 **1.48.3** 起的新接口；`ctx.camera` 是 **1.48.6** 起的新接口。
+要发到市场的拓展请把 `ext.json` 的 `minAppVersion` 设为
 用到的最高版本，旧版 App 会提示升级而不是运行到一半报「未知接口」。
 
 ## 权限
@@ -445,7 +448,7 @@ const full = await ctx.ai.chatToolsStream({
 | `login` | 打开可见登录页并读取拓展声明域名的 Cookie；打开前会再弹一次确认 |
 | `background` | 在后台保持运行（前台服务 + 常驻通知）；开启前会再弹一次确认 |
 | `voice` | 语音输入（`ctx.voice.*`）：用户点麦克风时申请录音权限，识别结果只回填输入框，录音不落盘 |
-| `camera` | 调用摄像头扫码（`ctx.scan.open`）：打开原生扫一扫页，识到的码值交给拓展 |
+| `camera` | 调用摄像头：扫码（`ctx.scan.open`，识到的码值交给拓展）或拍照（`ctx.camera.capture`，压缩后的照片交给拓展） |
 | `timetable` | 读取你的课表（`ctx.timetable.get`）：当前学期课程名 / 时间 / 地点 / 老师，不含成绩与学籍 |
 | `couple` | 情侣课表配对（`ctx.couple.*`）：在同一 Wi-Fi / 热点下把你的课表直接传给对方，不经过服务器 |
 | `open` | 跳转到外部应用 / 微信小程序 / 浏览器（`ctx.app.openExternal` / `openMiniProgram`） |
@@ -611,6 +614,31 @@ const { cookieHeader } = await ctx.login.open({
 * 仅 Android。
 * 这是**前台**能力：页面打开时才能发请求。App 不提供"插件在后台自己跑"的轮询；
   到点提醒请用 `ctx.notify.schedule`（本地通知，App 没开也能弹）。
+
+### 拍照
+
+`ctx.camera.capture()` 给「把纸上的东西变成扫描件」这类需求一个原生快门：拉起系统相机
+拍一张，**在原生侧就降采样压成 JPEG** 再交给拓展，所以拿到的直接是能画进 canvas 的尺寸：
+
+```js
+const shot = await ctx.camera.capture({ maxSide: 2000, quality: 85 });
+if (!shot) return;                       // 用户取消，不是错误
+const img = new Image();
+img.src = 'data:' + shot.mime + ';base64,' + shot.base64;
+await img.decode();
+// img.naturalWidth / naturalHeight ≈ shot.width / shot.height
+```
+
+* 只有 **Android** 有原生快门（iOS 请走 `ctx.files.pick({accept: ['image/*'], encoding: 'base64'})` 从相册取图）；
+* 照片**不落盘、不进相册**：临时文件在应用缓存目录，回传后立即删除；
+* 清单里声明了 CAMERA 的机器上，Android 要求调用相机前自己持有该权限，所以第一次会弹系统授权；
+  拒绝后调用会 reject（文案已经是「没有相机权限：请在系统设置里允许 AntiSIT 使用相机」）；
+* 参数容错：`maxSide` 夹在 640–4096、`quality` 夹在 40–100，给字符串也不算错；
+* 一次只能拍一张（相机是独占的），同时调第二次会 reject `busy`。
+
+市场拓展 **「扫描件」**（`sit.doc-scan`）就是这套接口的完整示例：拍照 / 相册取图 →
+自动识别纸张四角并做透视校正 → 去阴影 / 去彩色笔迹 / 去彩色水印 → 多页导出为 JPG 或 PDF
+（源码在 `AntiSIT-market/ext/sit.doc-scan/`，纯 JS，不联网）。
 
 ## 跳转外部应用与微信小程序
 
