@@ -140,16 +140,17 @@ jobs:
           set -o pipefail
           LOG=build/gradle-ci.log
           mkdir -p build
-          for attempt in 1 2 3; do
+          # 重试间隔递增：429 限流是按时间窗放开的，连续打只会继续撞。
+          for attempt in 1 2 3 4; do
             echo "--- 第 $attempt 次构建 ---"
             if flutter build apk --release 2>&1 | tee "$LOG"; then
               exit 0
             fi
             echo "=== 本次失败的 Gradle 错误摘要 ==="
             grep -nE "(FAILURE|What went wrong|error:|e: |Could not|Couldn't|Unresolved|Execution failed|> Task .*FAILED)" "$LOG" | tail -40 || tail -60 "$LOG"
-            sleep 20
+            sleep $((attempt * 30))
           done
-          echo "连续 3 次构建失败，请看上面的 Gradle 日志定位原因" >&2
+          echo "连续 4 次构建失败，请看上面的 Gradle 日志定位原因" >&2
           exit 1
       - name: 失败时把构建日志推到 ci-logs 分支
         # 开发者本机常常连不上 github.com，读不到 Actions 日志（API 也要鉴权）。

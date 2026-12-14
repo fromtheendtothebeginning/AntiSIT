@@ -10,6 +10,8 @@ allprojects {
             maven("https://maven.aliyun.com/repository/gradle-plugin")
         }
         google()
+        // 同 settings.gradle.kts：CI 上 Central 429 时先用 Google 的官方镜像。
+        if (onCi) maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         // 与 settings.gradle.kts 同理：官方源被限流（429）时用镜像兜底。
         if (onCi) {

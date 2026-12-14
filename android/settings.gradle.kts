@@ -22,6 +22,11 @@ pluginManagement {
             maven("https://maven.aliyun.com/repository/gradle-plugin")
         }
         google()
+        // GitHub runner 上 Maven Central 会间歇性 429 Too Many Requests（2026-12-14 dev.4
+        // 连续三次发布都挂在这），Gradle 对 429 是直接失败、不会自动换下一个仓库——
+        // 所以 CI 上把 Google 官方的 Central 镜像排在 mavenCentral 前面；它和 Central
+        // 是同一份构件，官方源正常时本机（不走这条）不受影响。
+        if (onCi) maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
         // CI 上官方源也会抽风：2026-11-28 dev.12 那次 Maven Central 直接回
