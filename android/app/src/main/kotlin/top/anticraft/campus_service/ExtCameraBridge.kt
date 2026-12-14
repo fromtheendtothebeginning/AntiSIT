@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.hardware.camera2.CameraManager
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore as MediaStoreProvider
@@ -40,6 +41,8 @@ class ExtCameraBridge(
         val result: MethodChannel.Result,
         val maxSide: Int,
         val quality: Int,
+        /** 0 = 系统相机（ACTION_IMAGE_CAPTURE），1 = 自绘取景框的文档相机。 */
+        val mode: Int,
     )
 
     private val channel = MethodChannel(messenger, "antisit/ext_camera")
@@ -49,8 +52,9 @@ class ExtCameraBridge(
     fun register() {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "available" -> result.success(hasCameraApp())
+                "available" -> result.success(hasCameraApp() || hasCameraHardware())
                 "capture" -> capture(call, result)
+                "scan" -> scan(call, result)
                 else -> result.notImplemented()
             }
         }
@@ -61,6 +65,12 @@ class ExtCameraBridge(
         activity.packageManager
             .queryIntentActivities(Intent(MediaStoreProvider.ACTION_IMAGE_CAPTURE), 0)
             .isNotEmpty()
+    }.getOrDefault(false)
+
+    /** 有没有相机硬件：scan 走 Camera2，不依赖「系统相机 App 是否存在」。 */
+    private fun hasCameraHardware(): Boolean = runCatching {
+        val manager = activity.getSystemService(Activity.CAMERA_SERVICE) as? CameraManager
+        manager?.cameraIdList?.isNotEmpty() == true
     }.getOrDefault(false)
 
     private fun capture(call: MethodCall, result: MethodChannel.Result) {
@@ -76,9 +86,10 @@ class ExtCameraBridge(
             .coerceIn(MIN_MAX_SIDE, MAX_MAX_SIDE)
         val quality = (call.argument<Int>("quality") ?: DEFAULT_QUALITY)
             .coerceIn(40, 100)
+        val request = Pending(result, maxSide, quality, MODE_CAPTURE)
         if (!hasCameraPermission()) {
             // 授权后要接着开相机：把这次请求记住，权限回调里再走一遍。
-            pending = Pending(result, maxSide, quality)
+            pending = request
             ActivityCompat.requestPermissions(
                 activity,
                 arrayOf(Manifest.permission.CAMERA),
@@ -86,7 +97,49 @@ class ExtCameraBridge(
             )
             return
         }
-        launch(Pending(result, maxSide, quality))
+        launch(request)
+    }
+
+    /**
+     * 扫文档：打开自绘预览 + 取景框的 [DocCameraActivity]，拍完带回取景框矩形。
+     *
+     * Camera2 在这台机器上用不起来时（极老的 ROM / 相机被占用）它会回 FALLBACK，
+     * 这里接着走系统相机——没有框，但至少能拍。
+     */
+    private fun scan(call: MethodCall, result: MethodChannel.Result) {
+        if (pending != null) {
+            result.error("busy", "正在拍另一张，请先完成或取消", null)
+            return
+        }
+        val maxSide = (call.argument<Int>("maxSide") ?: DEFAULT_MAX_SIDE)
+            .coerceIn(MIN_MAX_SIDE, MAX_MAX_SIDE)
+        val quality = (call.argument<Int>("quality") ?: DEFAULT_QUALITY)
+            .coerceIn(40, 100)
+        val request = Pending(result, maxSide, quality, MODE_SCAN)
+        if (!hasCameraPermission()) {
+            pending = request
+            ActivityCompat.requestPermissions(
+                activity,
+                arrayOf(Manifest.permission.CAMERA),
+                REQ_CAMERA_PERMISSION,
+            )
+            return
+        }
+        launchScan(request)
+    }
+
+    private fun launchScan(request: Pending) {
+        pending = request
+        pendingFile = null
+        try {
+            activity.startActivityForResult(
+                Intent(activity, DocCameraActivity::class.java),
+                REQ_SCAN,
+            )
+        } catch (e: Exception) {
+            clearPending()
+            request.result.error("start_failed", e.message ?: "打不开相机", null)
+        }
     }
 
     private fun launch(request: Pending) {
@@ -128,12 +181,13 @@ class ExtCameraBridge(
             request.result.error("denied", "没有相机权限：请在系统设置里允许 AntiSIT 使用相机", null)
             return true
         }
-        launch(request)
+        if (request.mode == MODE_SCAN) launchScan(request) else launch(request)
         return true
     }
 
     /** MainActivity.onActivityResult 转发进来；返回 true = 这条结果由本通道消费。 */
     fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == REQ_SCAN) return handleScanResult(resultCode, data)
         if (requestCode != REQ_CAPTURE) return false
         val request = pending ?: return true
         val file = pendingFile
@@ -160,6 +214,65 @@ class ExtCameraBridge(
             file.delete()
         }
         return true
+    }
+
+    /** 文档相机的结果：成功带回 {path, frame}；FALLBACK 转系统相机；其余按取消 / 报错。 */
+    private fun handleScanResult(resultCode: Int, data: Intent?): Boolean {
+        val request = pending ?: return true
+        when (resultCode) {
+            Activity.RESULT_OK -> {
+                clearPending()
+                val path = data?.getStringExtra(DocCameraActivity.EXTRA_PATH)
+                val file = if (path == null) null else File(path)
+                if (file == null || !file.exists() || file.length() <= 0L) {
+                    request.result.error("empty", "相机没有返回照片", null)
+                    return true
+                }
+                val frame = data?.getFloatArrayExtra(DocCameraActivity.EXTRA_FRAME)
+                try {
+                    val shot = encode(file, request.maxSide, request.quality)
+                        ?: throw IllegalStateException("照片解码失败")
+                    val result = HashMap<String, Any>(shot)
+                    if (frame != null && frame.size >= 4) {
+                        result["frame"] = mapOf(
+                            "x" to frame[0].toDouble(),
+                            "y" to frame[1].toDouble(),
+                            "w" to (frame[2] - frame[0]).toDouble(),
+                            "h" to (frame[3] - frame[1]).toDouble(),
+                        )
+                    }
+                    request.result.success(result)
+                } catch (e: Exception) {
+                    request.result.error("decode_failed", e.message ?: "照片解码失败", null)
+                } catch (e: OutOfMemoryError) {
+                    request.result.error("oom", "照片太大，内存不足：请降低像素后重试", null)
+                } finally {
+                    file.delete()
+                }
+                return true
+            }
+            DocCameraActivity.RESULT_FALLBACK -> {
+                // Camera2 不可用：接着走系统相机（没有取景框，但功能不丢）。
+                if (!hasCameraApp()) {
+                    clearPending()
+                    request.result.error("no_camera_app", "这台设备没有可用的相机应用", null)
+                    return true
+                }
+                launch(request.copy(mode = MODE_CAPTURE))
+                return true
+            }
+            DocCameraActivity.RESULT_FAILED -> {
+                clearPending()
+                val message = data?.getStringExtra(DocCameraActivity.EXTRA_MESSAGE)
+                request.result.error("camera_failed", message ?: "拍照失败", null)
+                return true
+            }
+            else -> {
+                clearPending()
+                request.result.success(null)
+                return true
+            }
+        }
     }
 
     /** 解码 → 按 EXIF 摆正 → 缩到最长边 maxSide → 压 JPEG → base64。 */
@@ -238,7 +351,10 @@ class ExtCameraBridge(
 
     private companion object {
         const val REQ_CAPTURE = 0x5A21
+        const val REQ_SCAN = 0x5A22
         const val REQ_CAMERA_PERMISSION = 4452
+        const val MODE_CAPTURE = 0
+        const val MODE_SCAN = 1
         const val DEFAULT_MAX_SIDE = 2000
         const val MIN_MAX_SIDE = 640
         const val MAX_MAX_SIDE = 4096

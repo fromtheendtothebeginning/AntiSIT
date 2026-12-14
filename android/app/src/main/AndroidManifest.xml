@@ -107,6 +107,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- 拓展拍照的「文档取景」页：Camera2 自绘预览 + A4 取景框，拍完把框在照片里的
+             归一化矩形一起带回拓展（扫描件用它做裁边先验）。Camera2 不可用时自己回落到
+             系统相机，不把用户晾在黑屏上。 -->
+        <activity
+            android:name=".DocCameraActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/DocCameraTheme" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

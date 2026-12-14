@@ -15,4 +15,8 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- 文档取景页：全屏黑底，避免打开/关闭时闪一下系统底色。 -->
+    <style name="DocCameraTheme" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">#000000</item>
+    </style>
 </resources>

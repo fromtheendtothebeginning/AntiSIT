@@ -64,6 +64,54 @@ class ExtCameraService {
     };
   }
 
+  /// `camera.scan({maxSide?, quality?, guide?})`：原生**实时取景 + 取景框**的拍照页。
+  ///
+  /// 和 [capture] 的区别就是那个框：用户在取景时能看见纸张该放在哪，拍完还会把
+  /// 框在照片里的位置（归一化 0..1 的矩形）带回来，拓展可以据此做裁边先验。
+  /// 相机内核用不起来时原生侧会自己回落到系统相机——那就没有 `frame` 字段。
+  /// 用户取消返回 **null**。
+  Future<Map<String, Object?>?> scan(Object? args) async {
+    if (!Platform.isAndroid) {
+      throw ArgumentError(etx('ext.camera.unsupported'));
+    }
+    final a = args is Map ? args : const <String, Object?>{};
+    final maxSide = _clampInt(a['maxSide'], 640, 4096, 2000);
+    final quality = _clampInt(a['quality'], 40, 100, 85);
+    final Map<Object?, Object?>? shot;
+    try {
+      shot = await _channel.invokeMethod<Map<Object?, Object?>>('scan', {
+        'maxSide': maxSide,
+        'quality': quality,
+        // 目前只有 A4 一种取景框；参数位留着，将来加「整幅 / 名片」不用改接口。
+        'guide': '${a['guide'] ?? 'a4'}',
+      });
+    } on MissingPluginException {
+      throw ArgumentError(etx('ext.camera.unsupported'));
+    } on PlatformException catch (e) {
+      throw ArgumentError(e.message ?? etx('ext.camera.failed'));
+    }
+    if (shot == null) return null;
+    final raw = '${shot['base64'] ?? ''}';
+    if (raw.isEmpty) throw ArgumentError(etx('ext.camera.empty'));
+    final result = <String, Object?>{
+      'base64': raw,
+      'mime': '${shot['mime'] ?? 'image/jpeg'}',
+      'width': _asInt(shot['width']),
+      'height': _asInt(shot['height']),
+      'size': _asInt(shot['size']),
+    };
+    final frame = shot['frame'];
+    if (frame is Map) {
+      result['frame'] = {
+        'x': _asDouble(frame['x']),
+        'y': _asDouble(frame['y']),
+        'w': _asDouble(frame['w']),
+        'h': _asDouble(frame['h']),
+      };
+    }
+    return result;
+  }
+
   /// 参数容错：网页给字符串 / 小数 / 越界值都不该让拍照整个失败。
   static int _clampInt(Object? raw, int min, int max, int fallback) {
     final value = raw is num
@@ -75,5 +123,10 @@ class ExtCameraService {
   static int _asInt(Object? raw) {
     if (raw is num) return raw.round();
     return int.tryParse('${raw ?? ''}'.trim()) ?? 0;
+  }
+
+  static double _asDouble(Object? raw) {
+    if (raw is num) return raw.toDouble();
+    return double.tryParse('${raw ?? ''}'.trim()) ?? 0;
   }
 }

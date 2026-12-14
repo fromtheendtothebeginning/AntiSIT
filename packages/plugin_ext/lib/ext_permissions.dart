@@ -91,6 +91,7 @@ const Map<String, String> kMethodPermissions = {
   'scan.open': 'camera',
   // 拍照（同理走 camera 权限：都是一次明确按下快门）
   'camera.capture': 'camera',
+  'camera.scan': 'camera',
   'camera.available': 'camera',
   'timetable.get': 'timetable',
   'couple.status': 'couple',

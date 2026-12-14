@@ -217,6 +217,7 @@ export default {
 | | `openMiniProgram({scheme})` / `openMiniProgram({appid, path, query?, envVersion?, urlLink?})` | 打开微信小程序；需 `open` 权限 |
 | `ctx.scan` | `open()` | 打开原生扫一扫页（相机取景 + 相册识码），识到第一枚码就关页返回 `{text}`；用户取消返回 `null`；需 `camera` 权限 |
 | `ctx.camera` | `capture({maxSide?, quality?})` | 拉起系统相机拍一张，返回 `{base64, mime, width, height, size}`（默认最长边 2000px、JPEG 质量 85）；用户取消返回 `null`；需 `camera` 权限，仅 Android |
+| | `scan({maxSide?, quality?, guide?})` | 原生**实时取景 + 取景框**拍照页（竖屏、后置相机）：返回字段同上，另加 `frame: {x, y, w, h}` —— 取景框在照片里的归一化矩形（0..1），可当裁边先验；相机内核用不起来时自动回落系统相机（那时没有 `frame`） |
 | | `available()` | 这台设备有没有可用的相机入口（没有就隐藏「拍照」按钮） |
 | `ctx.timetable` | `get({semester?})` | 只读课表快照：当前学期课程 / 日程 / 作息 / 当前周；需 `timetable` 权限 |
 | `ctx.couple` | `status()` / `invite()` / `join(code)` / `sync(data?)` / `leave()` | 情侣课表配对：同一 Wi-Fi / 热点下设备直连，只传课表快照；需 `couple` 权限 |
@@ -635,6 +636,24 @@ await img.decode();
   拒绝后调用会 reject（文案已经是「没有相机权限：请在系统设置里允许 AntiSIT 使用相机」）；
 * 参数容错：`maxSide` 夹在 640–4096、`quality` 夹在 40–100，给字符串也不算错；
 * 一次只能拍一张（相机是独占的），同时调第二次会 reject `busy`。
+
+要「取景时就看见取景框」，用 `ctx.camera.scan()`：App 自己画一路 Camera2 预览（竖屏、
+后置相机），叠一个 A4 比例的框，拍完把这个框在照片里的位置一起带回来：
+
+```js
+const shot = await ctx.camera.scan({ maxSide: 2000, quality: 92 });
+if (!shot) return;
+// shot.frame = { x, y, w, h }（0..1），拍不到框时没有这个字段
+const quad = shot.frame
+  ? [[shot.frame.x, shot.frame.y], [shot.frame.x + shot.frame.w, shot.frame.y],
+     [shot.frame.x + shot.frame.w, shot.frame.y + shot.frame.h], [shot.frame.x, shot.frame.y + shot.frame.h]]
+  : null;                       // 只当先验：后面再用边缘检测精修
+```
+
+* 相机内核（Camera2）用不起来时会自动回落到系统相机，这时只有 `capture()` 那套字段、没有
+  `frame`——调用方要能接受「这次没有先验」；
+* 预览与照片同比例（4:3 一档），`frame` 的归一化坐标在两者之间一一对应；
+* 取景框目前只有 A4 一种（`guide` 参数留着，将来加别的版式不用改接口）。
 
 市场拓展 **「扫描件」**（`sit.doc-scan`）就是这套接口的完整示例：拍照 / 相册取图 →
 自动识别纸张四角并做透视校正 → 去阴影 / 去彩色笔迹 / 去彩色水印 → 多页导出为 JPG 或 PDF

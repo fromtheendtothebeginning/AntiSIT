@@ -307,6 +307,7 @@ void main() {
   group('拍照（camera.capture）', () {
     test('权限表：拍照和扫码共用 camera 权限', () {
       expect(kMethodPermissions['camera.capture'], 'camera');
+      expect(kMethodPermissions['camera.scan'], 'camera');
       expect(kMethodPermissions['camera.available'], 'camera');
       expect(kServicePermissions['camera'], 'camera');
       expect(kSensitivePermissions, contains('camera'));

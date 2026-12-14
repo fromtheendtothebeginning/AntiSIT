@@ -382,6 +382,8 @@ String buildCordisBootstrap({
         constructor(c) { super(c, 'camera'); }
         /** 拉起系统相机拍一张：{base64, mime, width, height, size}；用户取消返回 null。 */
         capture(options) { return call('camera.capture', options || {}); }
+        /** 原生实时取景 + A4 取景框：多一个 frame（框在照片里的归一化矩形）。 */
+        scan(options) { return call('camera.scan', options || {}); }
         /** 这台设备有没有可用的相机入口（没有就隐藏拍照按钮）。 */
         available() { return call('camera.available', {}); }
       }
