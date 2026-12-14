@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
@@ -16,6 +18,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.params.MeteringRectangle
 import android.media.ImageReader
 import android.os.Bundle
 import android.os.Handler
@@ -23,6 +26,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.util.Size
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
@@ -37,30 +41,38 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * 文档取景拍照页（不带界面跳转的「扫描相机」）。
+ * 文档取景拍照页（「扫描件」拓展的原生快门）。
  *
- * 为什么要有这一页：系统相机（ACTION_IMAGE_CAPTURE）给不了取景框——用户在取景时看不到
- * 「纸张该放在哪」，拍完才知道裁歪了。这里用 Camera2 自己画一路预览，叠一个 A4 比例的
- * 取景框，拍完把**取景框在照片里的归一化矩形**一并带回去，拓展据此做裁边先验。
+ * 三件事：
+ * 1. **镜头跟着手机转**：Activity 用 fullSensor，预览矩阵按当前 displayRotation 通用化
+ *    （0/90/180/270），照片的 JPEG_ORIENTATION 用同一个角度，所以屏幕归一化坐标和照片
+ *    归一化坐标始终一一对应。
+ * 2. **取景框自由框选**：四角可单独拖动、框内可整体平移、双击复位成 A4；用户拖成什么
+ *    形状就回传什么四边形——拓展拿它当裁边先验，比固定 A4 框准得多。
+ * 3. **点按对焦**：点画面触发一次 AF（带测光区），拍出来的纸更实，后续边缘检测更稳。
  *
  * 约定：
- * - 只选后置相机、竖屏；预览与照片同比例，取景框矩形在两套坐标系里一一对应；
- * - 照片写 cacheDir/capture/doc-*.jpg，由 ExtCameraBridge 读出来压缩再交给拓展，拍完即删；
+ * - 只选后置相机；照片写 cacheDir/capture/doc-*.jpg，由 ExtCameraBridge 压缩后交给拓展，拍完即删；
  * - 任何相机相关的失败都回 RESULT_FALLBACK，由桥回落到系统相机，不让用户卡在黑屏。
  */
 class DocCameraActivity : Activity() {
     companion object {
-        /** 这台机器的 Camera2 用不起来：桥应当回落到系统相机。 */
         const val RESULT_FALLBACK = Activity.RESULT_FIRST_USER
-        /** 明确的失败（没权限 / 用户可见的错误）。 */
         const val RESULT_FAILED = Activity.RESULT_FIRST_USER + 1
         const val EXTRA_PATH = "path"
+        /** 归一化四角，TL,TR,BR,BL 各 x,y 共 8 个 float。 */
+        const val EXTRA_QUAD = "quad"
+        /** 兼容旧拓展：四角的外接矩形（x,y,w,h）。 */
         const val EXTRA_FRAME = "frame"
         const val EXTRA_MESSAGE = "message"
 
         private const val REQ_PERM = 4471
         /** A4 长宽比（竖放）：高 / 宽。 */
         private const val A4 = 1.4142f
+        /** 角点之间至少留这么多（相对内容区短边），防拖成一条线。 */
+        private const val MIN_GAP = 0.06f
+        /** 手指离角点多近算抓住它（dp）。 */
+        private const val HANDLE_DP = 36f
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -76,16 +88,22 @@ class DocCameraActivity : Activity() {
     private var camera: CameraDevice? = null
     private var session: CameraCaptureSession? = null
     private var reader: ImageReader? = null
+    private var previewSurface: Surface? = null
     private var previewSize: Size? = null
     private var jpegSize: Size? = null
     private var sensorOrientation = 90
+    private var activeArray: Rect? = null
     private var cameraId = "0"
     private var torchOn = false
     private var capturing = false
     private var finished = false
 
+    /** 转屏重建时接回来的四角（归一化 8 个 float）。 */
+    private var pendingQuad: FloatArray? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingQuad = savedInstanceState?.getFloatArray(EXTRA_QUAD)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
         if (!ensurePermission()) return
@@ -117,7 +135,6 @@ class DocCameraActivity : Activity() {
             ),
         )
 
-        // 顶部：取消。返回键同样退回（结果按「用户取消」处理）。
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val cancel = pillText("取消")
         cancel.setOnClickListener { finishCanceled() }
@@ -134,7 +151,7 @@ class DocCameraActivity : Activity() {
         hint = TextView(this).apply {
             setTextColor(0xFFEDEDED.toInt())
             textSize = 13f
-            text = "把纸张放进框内，尽量铺平"
+            text = "拖动四角框住纸张 · 双击复位 · 点画面对焦"
             setShadowLayer(6f, 0f, 2f, Color.BLACK)
         }
         root.addView(
@@ -143,7 +160,7 @@ class DocCameraActivity : Activity() {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
-            ).also { it.setMargins(0, 0, 0, dp(150)) },
+            ).also { it.setMargins(0, 0, 0, dp(146)) },
         )
 
         val bottom = LinearLayout(this).apply {
@@ -168,7 +185,6 @@ class DocCameraActivity : Activity() {
             LinearLayout.LayoutParams(dp(72), dp(72)).also { it.setMargins(dp(28), 0, dp(28), 0) },
         )
 
-        // 右下角占位：与左侧「闪光灯」等宽，保证快门居中
         val spacer = TextView(this).apply {
             text = "     "
             textSize = 13f
@@ -180,12 +196,20 @@ class DocCameraActivity : Activity() {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
-            ).also { it.setMargins(0, 0, 0, dp(52)) },
+            ).also { it.setMargins(0, 0, 0, dp(48)) },
         )
 
         texture.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             overlay.content.set(l.toFloat(), t.toFloat(), r.toFloat(), b.toFloat())
-            overlay.rebuild()
+            // 转屏后 Activity 会重建：把用户拖好的框从 Bundle 里接回来，别让他白拖。
+            val saved = pendingQuad
+            if (saved != null) {
+                overlay.setQuad(saved)
+                pendingQuad = null
+            } else {
+                overlay.resetToA4()
+            }
+            applyPreviewTransform()
         }
 
         setContentView(root)
@@ -211,7 +235,7 @@ class DocCameraActivity : Activity() {
     private fun setBusy(busy: Boolean) {
         shutter.isEnabled = !busy
         shutter.alpha = if (busy) 0.4f else 1f
-        hint.text = if (busy) "正在保存…" else "把纸张放进框内，尽量铺平"
+        hint.text = if (busy) "正在保存…" else "拖动四角框住纸张 · 双击复位 · 点画面对焦"
     }
 
     // ---------------- 权限 ----------------
@@ -252,6 +276,7 @@ class DocCameraActivity : Activity() {
             val characteristics = manager.getCameraCharacteristics(cameraId)
             sensorOrientation =
                 characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            activeArray = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
             val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             if (map == null) {
                 fallback()
@@ -288,6 +313,17 @@ class DocCameraActivity : Activity() {
         override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
     }
 
+    /** 后置相机：优先 LENS_FACING_BACK；设备没有后置时退回第一颗。 */
+    private fun pickBackCamera(manager: CameraManager): String {
+        val ids = manager.cameraIdList
+        for (id in ids) {
+            val facing = manager.getCameraCharacteristics(id)
+                .get(CameraCharacteristics.LENS_FACING)
+            if (facing == CameraCharacteristics.LENS_FACING_BACK) return id
+        }
+        return ids.firstOrNull() ?: "0"
+    }
+
     private fun startCameraIfNeeded() {
         if (finished || camera != null) return
         val manager = getSystemService(CAMERA_SERVICE) as? CameraManager ?: return
@@ -295,6 +331,7 @@ class DocCameraActivity : Activity() {
         val st = texture.surfaceTexture ?: return
         st.setDefaultBufferSize(size.width, size.height)
         val surface = Surface(st)
+        previewSurface = surface
         reader = ImageReader.newInstance(
             jpegSize!!.width,
             jpegSize!!.height,
@@ -329,22 +366,11 @@ class DocCameraActivity : Activity() {
         }
     }
 
-    /** 后置相机：优先 LENS_FACING_BACK；设备没有后置时退回第一颗。 */
-    private fun pickBackCamera(manager: CameraManager): String {
-        val ids = manager.cameraIdList
-        for (id in ids) {
-            val facing = manager.getCameraCharacteristics(id)
-                .get(CameraCharacteristics.LENS_FACING)
-            if (facing == CameraCharacteristics.LENS_FACING_BACK) return id
-        }
-        return ids.firstOrNull() ?: "0"
-    }
-
-    private fun createSession(device: CameraDevice, previewSurface: Surface) {
+    private fun createSession(device: CameraDevice, surface: Surface) {
         val imageReader = reader ?: run { fallback(); return }
         try {
             device.createCaptureSession(
-                listOf(previewSurface, imageReader.surface),
+                listOf(surface, imageReader.surface),
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(s: CameraCaptureSession) {
                         session = s
@@ -352,7 +378,7 @@ class DocCameraActivity : Activity() {
                             val request = device
                                 .createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
                                 .apply {
-                                    addTarget(previewSurface)
+                                    addTarget(surface)
                                     set(
                                         CaptureRequest.CONTROL_AF_MODE,
                                         CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE,
@@ -413,7 +439,6 @@ class DocCameraActivity : Activity() {
             }
         }
         if (best != null) return best
-        // 没有同比例的：退到最接近预览比例的一档，取景框先验会略微失真但不致命。
         var closest = sizes[0]
         var delta = Double.MAX_VALUE
         for (size in sizes) {
@@ -427,7 +452,26 @@ class DocCameraActivity : Activity() {
         return closest
     }
 
-    /** 把预览画面按传感器方向摆正：竖屏下把横向帧旋转 90°，并让画面正好铺满 TextureView。 */
+    // ---------------- 旋转 ----------------
+
+    /** 当前 display 旋转（0/90/180/270）。 */
+    private fun displayDegrees(): Int = when (windowManager.defaultDisplay.rotation) {
+        Surface.ROTATION_90 -> 90
+        Surface.ROTATION_180 -> 180
+        Surface.ROTATION_270 -> 270
+        else -> 0
+    }
+
+    /** 让画面摆正需要顺时针转的角度（后置相机），照片的 JPEG_ORIENTATION 也用这个值。 */
+    private fun rotationDegrees(): Int = ((sensorOrientation - displayDegrees()) % 360 + 360) % 360
+
+    /**
+     * 预览矩阵：把「传感器横向帧」顺时针转 rotation 度后正好铺满 TextureView。
+     *
+     * 推导：TextureView 先把帧拉伸到视图（S = diag(Vw/pw, Vh/ph)），要得到
+     * 「绕中心转 R 并保持真实比例」的效果，矩阵 = T(c) · R · S⁻¹ · T(-c)；
+     * 视图比例取「旋转后的帧比例」时不需要额外缩放，画面正好铺满、不留边。
+     */
     private fun applyPreviewTransform() {
         val size = previewSize ?: return
         val w = texture.width.toFloat()
@@ -435,62 +479,131 @@ class DocCameraActivity : Activity() {
         if (w <= 0f || h <= 0f) return
         val pw = size.width.toFloat()
         val ph = size.height.toFloat()
-        val rotation = sensorOrientation
-        val matrix = Matrix()
-        matrix.postTranslate(-w / 2f, -h / 2f)
+        val rotation = rotationDegrees()
+        val sx = w / pw
+        val sy = h / ph
+        val a = Matrix()
         when (rotation) {
-            90 -> {
-                val a = Matrix()
-                a.setValues(
-                    floatArrayOf(
-                        0f, -ph / pw, 0f,
-                        pw / ph, 0f, 0f,
-                        0f, 0f, 1f,
-                    ),
-                )
-                matrix.postConcat(a)
-            }
+            90 -> a.setValues(
+                floatArrayOf(
+                    0f, -1f / sy, 0f,
+                    1f / sx, 0f, 0f,
+                    0f, 0f, 1f,
+                ),
+            )
 
-            270 -> {
-                val a = Matrix()
-                a.setValues(
-                    floatArrayOf(
-                        0f, ph / pw, 0f,
-                        -pw / ph, 0f, 0f,
-                        0f, 0f, 1f,
-                    ),
-                )
-                matrix.postConcat(a)
-            }
+            180 -> a.setValues(
+                floatArrayOf(
+                    -1f / sx, 0f, 0f,
+                    0f, -1f / sy, 0f,
+                    0f, 0f, 1f,
+                ),
+            )
 
-            180 -> matrix.postRotate(180f)
-            else -> {
-            }
+            270 -> a.setValues(
+                floatArrayOf(
+                    0f, 1f / sy, 0f,
+                    -1f / sx, 0f, 0f,
+                    0f, 0f, 1f,
+                ),
+            )
+
+            else -> a.setValues(
+                floatArrayOf(
+                    1f / sx, 0f, 0f,
+                    0f, 1f / sy, 0f,
+                    0f, 0f, 1f,
+                ),
+            )
         }
-        matrix.postTranslate(w / 2f, h / 2f)
+        val cx = w / 2f
+        val cy = h / 2f
+        val matrix = Matrix()
+        matrix.postTranslate(-cx, -cy)
+        matrix.postConcat(a)
+        matrix.postTranslate(cx, cy)
         texture.setTransform(matrix)
         overlay.rebuild()
     }
 
     private fun layoutTexture(size: Size) {
-        val rootWidth = root.width
-        if (rootWidth <= 0) {
+        if (root.width <= 0 || root.height <= 0) {
             root.post { layoutTexture(size) }
             return
         }
-        // 竖屏（传感器 90 / 270）时画面是旋转后的比例：宽:高 = 短边:长边。
-        val portrait = sensorOrientation == 90 || sensorOrientation == 270
-        val aspect = if (portrait) {
-            size.height.toFloat() / size.width
-        } else {
-            size.width.toFloat() / size.height
+        // 视图比例 = 摆正后的帧比例：90/270 时横竖互换。
+        val swap = rotationDegrees() == 90 || rotationDegrees() == 270
+        val uprightW = if (swap) size.height.toFloat() else size.width.toFloat()
+        val uprightH = if (swap) size.width.toFloat() else size.height.toFloat()
+        val aspect = uprightW / uprightH
+        val maxWidth = root.width
+        val maxHeight = root.height
+        var width = maxWidth
+        var height = (width / aspect).toInt()
+        if (height > maxHeight) {
+            height = maxHeight
+            width = (height * aspect).toInt()
         }
-        val width = rootWidth
-        val height = (width / aspect).toInt()
-        val params = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
-        texture.layoutParams = params
+        texture.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
         texture.requestLayout()
         overlay.rebuild()
+        root.post { applyPreviewTransform() }
+    }
+
+    // ---------------- 对焦 / 闪光 ----------------
+
+    /** 点画面：把点击位置换算成传感器坐标的测光区，触发一次 AF。 */
+    private fun autoFocus(nx: Float, ny: Float) {
+        val device = camera ?: return
+        val active = activeArray ?: return
+        val surface = previewSurface ?: return
+        val region = afRegion(nx, ny, active)
+        try {
+            val trigger = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                addTarget(surface)
+                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO)
+                if (region != null) {
+                    set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(region))
+                    set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(region))
+                }
+                set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START)
+            }.build()
+            session?.capture(trigger, null, bg)
+            // 触发后回到连续对焦，否则下一次拍摄可能停在锁定状态。
+            val resume = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                addTarget(surface)
+                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                if (region != null) {
+                    set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(region))
+                    set(CaptureRequest.CONTROL_AE_REGIONS, arrayOf(region))
+                }
+                set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL)
+            }.build()
+            session?.capture(resume, null, bg)
+        } catch (e: Exception) {
+            // 对焦失败不影响拍照，静默忽略。
+        }
+    }
+
+    /** 屏幕归一化点 → 传感器 active array 里的正方形测光区。 */
+    private fun afRegion(nx: Float, ny: Float, active: Rect): MeteringRectangle? {
+        if (active.width() <= 0 || active.height() <= 0) return null
+        val u = nx.coerceIn(0f, 1f)
+        val v = ny.coerceIn(0f, 1f)
+        // 反向旋转：屏幕（摆正）坐标 → 传感器坐标
+        val s = when (rotationDegrees()) {
+            90 -> Pair(v, 1f - u)
+            180 -> Pair(1f - u, 1f - v)
+            270 -> Pair(1f - v, u)
+            else -> Pair(u, v)
+        }
+        val side = (Math.min(active.width(), active.height()) * 0.18f).toInt().coerceAtLeast(40)
+        if (active.width() <= side * 2 || active.height() <= side * 2) return null
+        val cx = active.left + (s.first * active.width()).toInt()
+        val cy = active.top + (s.second * active.height()).toInt()
+        val left = (cx - side / 2).coerceIn(active.left, active.right - side)
+        val top = (cy - side / 2).coerceIn(active.top, active.bottom - side)
+        return MeteringRectangle(left, top, side, side, MeteringRectangle.METERING_WEIGHT_MAX)
     }
 
     private fun toggleTorch() {
@@ -503,16 +616,6 @@ class DocCameraActivity : Activity() {
             torchOn = false
             torchButton.text = "闪光灯"
         }
-    }
-
-    private fun jpegOrientation(): Int {
-        val displayRotation = when (windowManager.defaultDisplay.rotation) {
-            Surface.ROTATION_90 -> 90
-            Surface.ROTATION_180 -> 180
-            Surface.ROTATION_270 -> 270
-            else -> 0
-        }
-        return (sensorOrientation + displayRotation) % 360
     }
 
     private fun capture() {
@@ -531,7 +634,7 @@ class DocCameraActivity : Activity() {
                         CaptureRequest.CONTROL_AF_MODE,
                         CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE,
                     )
-                    set(CaptureRequest.JPEG_ORIENTATION, jpegOrientation())
+                    set(CaptureRequest.JPEG_ORIENTATION, rotationDegrees())
                     if (torchOn) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
                 }.build()
             activeSession.capture(request, null, bg)
@@ -558,8 +661,9 @@ class DocCameraActivity : Activity() {
             val dir = File(cacheDir, "capture").apply { mkdirs() }
             val file = File(dir, "doc-" + System.currentTimeMillis() + ".jpg")
             FileOutputStream(file).use { out -> out.write(bytes) }
+            val quad = overlay.quadNormalized()
             val frame = overlay.frameNormalized()
-            main.post { finishWithPath(file, frame) }
+            main.post { finishWithPath(file, quad, frame) }
         } catch (e: Exception) {
             main.post { fail("保存照片失败：" + (e.message ?: "写不进缓存")) }
         } finally {
@@ -569,10 +673,11 @@ class DocCameraActivity : Activity() {
 
     // ---------------- 结果 ----------------
 
-    private fun finishWithPath(file: File, frame: FloatArray?) {
+    private fun finishWithPath(file: File, quad: FloatArray?, frame: FloatArray?) {
         if (finished) return
         finished = true
         val data = Intent().putExtra(EXTRA_PATH, file.absolutePath)
+        if (quad != null) data.putExtra(EXTRA_QUAD, quad)
         if (frame != null) data.putExtra(EXTRA_FRAME, frame)
         setResult(RESULT_OK, data)
         finish()
@@ -613,6 +718,12 @@ class DocCameraActivity : Activity() {
         if (camera == null && texture.isAvailable && previewSize != null) startCameraIfNeeded()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val quad = overlay.takeIf { ::overlay.isInitialized }?.quadNormalized()
+        if (quad != null) outState.putFloatArray(EXTRA_QUAD, quad)
+    }
+
     override fun onDestroy() {
         closeCamera()
         bgThread?.quitSafely()
@@ -636,91 +747,323 @@ class DocCameraActivity : Activity() {
         } catch (e: Exception) {
         }
         reader = null
+        previewSurface = null
         capturing = false
     }
 
-    /** 取景框：A4 竖放比例，居中，最多占内容区 88% 宽 / 80% 高。 */
+    // ---------------- 取景框（自由四角） ----------------
+
     private inner class GuideOverlay : View(this@DocCameraActivity) {
         val content = RectF()
-        private val frame = RectF()
+        /** 归一化四角：TL,TR,BR,BL → x0,y0,x1,y1,...（相对 content）。 */
+        private val quad = FloatArray(8)
+        private var dragCorner = -1
+        private var dragWhole = false
+        private var lastX = 0f
+        private var lastY = 0f
+        private var downX = 0f
+        private var downY = 0f
+        private var moved = false
+        private var lastTapAt = 0L
+
         private val dim = Paint().apply { color = 0x8C000000.toInt() }
         private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFF2F2F2.toInt()
             style = Paint.Style.STROKE
-            strokeWidth = dpFloat(2.5f)
+            strokeWidth = dpFloat(2f)
         }
-        private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x4DFFFFFF
-            style = Paint.Style.STROKE
-            strokeWidth = dpFloat(1f)
-        }
-        private val corner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt()
+        }
+        private val handleRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF7C5CFF.toInt()
             style = Paint.Style.STROKE
-            strokeWidth = dpFloat(4f)
-            strokeCap = Paint.Cap.ROUND
+            strokeWidth = dpFloat(3f)
+        }
+        private val dimPath = Path()
+        private val quadPath = Path()
+
+        init {
+            isClickable = true
         }
 
-        fun rebuild() {
-            computeFrame()
-            invalidate()
-        }
-
-        private fun computeFrame() {
-            if (content.width() <= 0f || content.height() <= 0f) {
-                frame.setEmpty()
-                return
-            }
-            var w = content.width() * 0.88f
+        fun resetToA4() {
+            if (content.width() <= 0f || content.height() <= 0f) return
+            var w = content.width() * 0.86f
             var h = w * A4
-            val maxHeight = content.height() * 0.80f
+            val maxHeight = content.height() * 0.78f
             if (h > maxHeight) {
                 h = maxHeight
                 w = h / A4
             }
             val cx = content.centerX()
             val cy = content.centerY()
-            frame.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+            val l = cx - w / 2f
+            val r = cx + w / 2f
+            val t = cy - h / 2f
+            val b = cy + h / 2f
+            val pts = floatArrayOf(l, t, r, t, r, b, l, b)
+            for (i in 0 until 4) {
+                quad[i * 2] = ((pts[i * 2] - content.left) / content.width()).coerceIn(0f, 1f)
+                quad[i * 2 + 1] = ((pts[i * 2 + 1] - content.top) / content.height()).coerceIn(0f, 1f)
+            }
+            invalidate()
+        }
+
+        fun rebuild() {
+            invalidate()
+        }
+
+        /** 从 Bundle 恢复的四角（顺序 TL/TR/BR/BL，各 x,y）。 */
+        fun setQuad(source: FloatArray) {
+            if (source.size < 8) return
+            System.arraycopy(source, 0, quad, 0, 8)
+            invalidate()
+        }
+
+        private fun screenPoint(i: Int, out: FloatArray) {
+            out[0] = content.left + quad[i * 2] * content.width()
+            out[1] = content.top + quad[i * 2 + 1] * content.height()
+        }
+
+        fun quadNormalized(): FloatArray? {
+            if (content.width() <= 0f || content.height() <= 0f) return null
+            val copy = quad.copyOf()
+            for (i in 0 until 4) {
+                copy[i * 2] = copy[i * 2].coerceIn(0f, 1f)
+                copy[i * 2 + 1] = copy[i * 2 + 1].coerceIn(0f, 1f)
+            }
+            return if (Math.abs(signedArea(copy)) < 0.008f) null else copy
         }
 
         fun frameNormalized(): FloatArray? {
-            if (content.width() <= 0f || content.height() <= 0f || frame.isEmpty) return null
-            val left = (frame.left - content.left) / content.width()
-            val top = (frame.top - content.top) / content.height()
-            val right = (frame.right - content.left) / content.width()
-            val bottom = (frame.bottom - content.top) / content.height()
-            if (right <= left || bottom <= top) return null
-            return floatArrayOf(left, top, right, bottom)
+            val q = quadNormalized() ?: return null
+            var minX = 1f
+            var minY = 1f
+            var maxX = 0f
+            var maxY = 0f
+            for (i in 0 until 4) {
+                val x = q[i * 2]
+                val y = q[i * 2 + 1]
+                minX = Math.min(minX, x)
+                minY = Math.min(minY, y)
+                maxX = Math.max(maxX, x)
+                maxY = Math.max(maxY, y)
+            }
+            return floatArrayOf(minX, minY, maxX - minX, maxY - minY)
+        }
+
+        private fun signedArea(q: FloatArray): Float {
+            var sum = 0f
+            for (i in 0 until 4) {
+                val j = (i + 1) % 4
+                sum += q[i * 2] * q[j * 2 + 1] - q[j * 2] * q[i * 2 + 1]
+            }
+            return sum / 2f
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (capturing || finished) return false
+            if (content.width() <= 0f || content.height() <= 0f) return false
+            val x = event.x
+            val y = event.y
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = x
+                    downY = y
+                    moved = false
+                    val handle = 44f * resources.displayMetrics.density
+                    val pt = FloatArray(2)
+                    var nearest = -1
+                    var best = handle
+                    for (i in 0 until 4) {
+                        screenPoint(i, pt)
+                        val d = Math.hypot((x - pt[0]).toDouble(), (y - pt[1]).toDouble()).toFloat()
+                        if (d < best) {
+                            best = d
+                            nearest = i
+                        }
+                    }
+                    if (nearest >= 0) {
+                        dragCorner = nearest
+                        dragWhole = false
+                    } else if (insideQuad(x, y)) {
+                        dragCorner = -1
+                        dragWhole = true
+                        lastX = x
+                        lastY = y
+                    } else if (content.contains(x, y)) {
+                        // 画面空白处：交给「点按对焦」，但不拖框
+                        dragCorner = -1
+                        dragWhole = false
+                    } else {
+                        return false
+                    }
+                    return true
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (Math.abs(x - downX) > dp(6) || Math.abs(y - downY) > dp(6)) moved = true
+                    if (dragCorner >= 0) {
+                        moveCorner(dragCorner, x, y)
+                        invalidate()
+                    } else if (dragWhole) {
+                        moveWhole(x - lastX, y - lastY)
+                        lastX = x
+                        lastY = y
+                        invalidate()
+                    }
+                    return true
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastTapAt < 320L) {
+                            resetToA4()
+                            lastTapAt = 0L
+                        } else {
+                            lastTapAt = now
+                            autoFocus(
+                                ((x - content.left) / content.width()).coerceIn(0f, 1f),
+                                ((y - content.top) / content.height()).coerceIn(0f, 1f),
+                            )
+                        }
+                    }
+                    dragCorner = -1
+                    dragWhole = false
+                    return true
+                }
+
+                MotionEvent.ACTION_CANCEL -> {
+                    dragCorner = -1
+                    dragWhole = false
+                    return true
+                }
+            }
+            return false
+        }
+
+        private fun insideQuad(x: Float, y: Float): Boolean {
+            val pt = FloatArray(2)
+            val px = FloatArray(4)
+            val py = FloatArray(4)
+            for (i in 0 until 4) {
+                screenPoint(i, pt)
+                px[i] = pt[0]
+                py[i] = pt[1]
+            }
+            // 凹四边形也按「同侧」判断；本页只允许凸，所以够用。
+            var positive = 0
+            var negative = 0
+            for (i in 0 until 4) {
+                val j = (i + 1) % 4
+                val cross = (px[j] - px[i]) * (y - py[i]) - (py[j] - py[i]) * (x - px[i])
+                if (cross > 0) positive++ else if (cross < 0) negative++
+            }
+            return positive == 0 || negative == 0
+        }
+
+        private fun moveCorner(index: Int, x: Float, y: Float) {
+            val nx = ((x - content.left) / content.width()).coerceIn(0f, 1f)
+            val ny = ((y - content.top) / content.height()).coerceIn(0f, 1f)
+            val minGapX = MIN_GAP * content.height() / content.width()
+            val minGapY = MIN_GAP
+            val prev = (index + 3) % 4
+            val next = (index + 1) % 4
+            var cx = nx
+            var cy = ny
+            // 保持与两个相邻角的最小距离，避免拖成自交 / 一条线
+            cx = keepDistance(cx, cy, quad[prev * 2], quad[prev * 2 + 1], minGapX, minGapY, true, false)
+            cx = keepDistance(cx, cy, quad[next * 2], quad[next * 2 + 1], minGapX, minGapY, true, true)
+            cy = keepDistance(cx, cy, quad[prev * 2], quad[prev * 2 + 1], minGapX, minGapY, false, false)
+            cy = keepDistance(cx, cy, quad[next * 2], quad[next * 2 + 1], minGapX, minGapY, false, true)
+            quad[index * 2] = cx
+            quad[index * 2 + 1] = cy
+        }
+
+        /** 只调一个轴，避免把另一个轴也拽走；越界就夹到最小间距。 */
+        private fun keepDistance(
+            x: Float,
+            y: Float,
+            ox: Float,
+            oy: Float,
+            minGapX: Float,
+            minGapY: Float,
+            horizontal: Boolean,
+            forward: Boolean,
+        ): Float {
+            if (horizontal) {
+                if (Math.abs(y - oy) >= minGapY) return x
+                return if (forward) Math.max(x, ox + minGapX) else Math.min(x, ox - minGapX)
+            }
+            if (Math.abs(x - ox) >= minGapX) return y
+            return if (forward) Math.max(y, oy + minGapY) else Math.min(y, oy - minGapY)
+        }
+
+        private fun moveWhole(dx: Float, dy: Float) {
+            val nx = dx / content.width()
+            val ny = dy / content.height()
+            var minX = 1f
+            var minY = 1f
+            var maxX = 0f
+            var maxY = 0f
+            for (i in 0 until 4) {
+                minX = Math.min(minX, quad[i * 2])
+                minY = Math.min(minY, quad[i * 2 + 1])
+                maxX = Math.max(maxX, quad[i * 2])
+                maxY = Math.max(maxY, quad[i * 2 + 1])
+            }
+            val shiftX = nx.coerceIn(-minX, 1f - maxX)
+            val shiftY = ny.coerceIn(-minY, 1f - maxY)
+            for (i in 0 until 4) {
+                quad[i * 2] = (quad[i * 2] + shiftX).coerceIn(0f, 1f)
+                quad[i * 2 + 1] = (quad[i * 2 + 1] + shiftY).coerceIn(0f, 1f)
+            }
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            if (frame.isEmpty) return
-            // 框外压暗：四块矩形，比整屏半透明再挖洞更省事，也不用 BlendMode。
-            canvas.drawRect(0f, 0f, width.toFloat(), frame.top, dim)
-            canvas.drawRect(0f, frame.bottom, width.toFloat(), height.toFloat(), dim)
-            canvas.drawRect(0f, frame.top, frame.left, frame.bottom, dim)
-            canvas.drawRect(frame.right, frame.top, width.toFloat(), frame.bottom, dim)
-
-            canvas.drawRect(frame, border)
-            // 三分线：对齐纸张时的参照
-            for (i in 1..2) {
-                val x = frame.left + frame.width() * i / 3f
-                val y = frame.top + frame.height() * i / 3f
-                canvas.drawLine(x, frame.top, x, frame.bottom, grid)
-                canvas.drawLine(frame.left, y, frame.right, y, grid)
+            if (content.isEmpty || quad[2] <= quad[0]) return
+            quadPath.reset()
+            val pt = FloatArray(2)
+            for (i in 0 until 4) {
+                screenPoint(i, pt)
+                if (i == 0) quadPath.moveTo(pt[0], pt[1]) else quadPath.lineTo(pt[0], pt[1])
             }
-            // 四角加粗的角标（CS 扫描王那种引导感）
-            val arm = Math.min(frame.width(), frame.height()) * 0.14f
-            drawCorner(canvas, frame.left, frame.top, arm, 1f, 1f)
-            drawCorner(canvas, frame.right, frame.top, arm, -1f, 1f)
-            drawCorner(canvas, frame.left, frame.bottom, arm, 1f, -1f)
-            drawCorner(canvas, frame.right, frame.bottom, arm, -1f, -1f)
-        }
+            quadPath.close()
 
-        private fun drawCorner(canvas: Canvas, x: Float, y: Float, arm: Float, sx: Float, sy: Float) {
-            canvas.drawLine(x, y, x + arm * sx, y, corner)
-            canvas.drawLine(x, y, x, y + arm * sy, corner)
+            // 框外压暗：外框 + 内框，EVEN_ODD 挖洞
+            dimPath.reset()
+            dimPath.fillType = Path.FillType.EVEN_ODD
+            dimPath.addRect(content, Path.Direction.CW)
+            dimPath.addPath(quadPath)
+            canvas.drawPath(dimPath, dim)
+
+            canvas.drawPath(quadPath, border)
+
+            // 每条边三等分的小刻度：对齐纸边时好估位置
+            val tick = Paint(handleFill)
+            tick.color = 0xCCFFFFFF.toInt()
+            val radius = dpFloat(2.5f)
+            for (i in 0 until 4) {
+                screenPoint(i, pt)
+                val ax = pt[0]
+                val ay = pt[1]
+                screenPoint((i + 1) % 4, pt)
+                val bx = pt[0]
+                val by = pt[1]
+                for (k in 1..2) {
+                    val f = k / 3f
+                    canvas.drawCircle(ax + (bx - ax) * f, ay + (by - ay) * f, radius, tick)
+                }
+            }
+
+            for (i in 0 until 4) {
+                screenPoint(i, pt)
+                canvas.drawCircle(pt[0], pt[1], dpFloat(13f), handleFill)
+                canvas.drawCircle(pt[0], pt[1], dpFloat(13f), handleRing)
+            }
         }
 
         private fun dpFloat(value: Float): Float = value * resources.displayMetrics.density

@@ -100,6 +100,18 @@ class ExtCameraService {
       'height': _asInt(shot['height']),
       'size': _asInt(shot['size']),
     };
+    // 用户在取景页自由拖出来的四角（归一化 0..1，顺序 TL/TR/BR/BL）；
+    // 比 frame 那个外接矩形准得多，拓展应优先用它当裁边先验。
+    final quad = shot['quad'];
+    if (quad is List && quad.length >= 4) {
+      final points = <Map<String, double>>[];
+      for (final raw in quad.take(4)) {
+        if (raw is Map) {
+          points.add({'x': _asDouble(raw['x']), 'y': _asDouble(raw['y'])});
+        }
+      }
+      if (points.length == 4) result['quad'] = points;
+    }
     final frame = shot['frame'];
     if (frame is Map) {
       result['frame'] = {

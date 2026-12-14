@@ -229,10 +229,19 @@ class ExtCameraBridge(
                     return true
                 }
                 val frame = data?.getFloatArrayExtra(DocCameraActivity.EXTRA_FRAME)
+                val quad = data?.getFloatArrayExtra(DocCameraActivity.EXTRA_QUAD)
                 try {
                     val shot = encode(file, request.maxSide, request.quality)
                         ?: throw IllegalStateException("照片解码失败")
                     val result = HashMap<String, Any>(shot)
+                    if (quad != null && quad.size >= 8) {
+                        result["quad"] = listOf(
+                            mapOf("x" to quad[0].toDouble(), "y" to quad[1].toDouble()),
+                            mapOf("x" to quad[2].toDouble(), "y" to quad[3].toDouble()),
+                            mapOf("x" to quad[4].toDouble(), "y" to quad[5].toDouble()),
+                            mapOf("x" to quad[6].toDouble(), "y" to quad[7].toDouble()),
+                        )
+                    }
                     if (frame != null && frame.size >= 4) {
                         result["frame"] = mapOf(
                             "x" to frame[0].toDouble(),
