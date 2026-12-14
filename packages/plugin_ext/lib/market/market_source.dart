@@ -19,11 +19,12 @@ const Map<String, String> kMarketPublicKeys = {
 
 /// 目录的镜像（依次尝试，谁先给出**验签通过**的目录就用谁）。
 ///
-/// 只用公开源，不再依赖自建镜像：
-/// * jsDelivr 国内可达性好，但对 `@main` 分支路径有长缓存；
-/// * raw.githubusercontent 作为兜底，分支缓存较短。
+/// 官方源放在自建站 anticraft.top/market（直接推、no-cache，发完立刻生效）：
+/// * jsDelivr 国内可达性好，但对 `@main` 分支路径有长缓存，作为兜底；
+/// * raw.githubusercontent 作为最后兜底，分支缓存较短。
 /// 「刷新源」会带 `?t=<毫秒>` 与 `Cache-Control: no-cache` 强制重拉。
 const List<String> kMarketMirrors = [
+  'https://anticraft.top/market/',
   'https://cdn.jsdelivr.net/gh/fromtheendtothebeginning/AntiSIT-market@main/',
   'https://raw.githubusercontent.com/fromtheendtothebeginning/AntiSIT-market/main/',
 ];
@@ -287,7 +288,7 @@ class MarketSource extends ChangeNotifier {
     await sp.setInt(_kAt, DateTime.now().millisecondsSinceEpoch);
   }
 
-  /// 镜像尝试顺序：**固定按内置顺序**（jsDelivr → raw），不记住上次成功的那个。
+  /// 镜像尝试顺序：**固定按内置顺序**（anticraft.top → jsDelivr → raw），不记住上次成功的那个。
   ///
   /// 记住上次镜像会让一次 CDN 长缓存长期生效，新发的条目在刷新后仍可能看不到；
   /// 目录加载每次按固定顺序重试，下载仍优先用本次目录的镜像。

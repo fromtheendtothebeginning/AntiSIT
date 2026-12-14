@@ -216,10 +216,10 @@ void main() {
       expect(MarketSource.I.status, MarketStatus.failed);
     });
 
-    test('只使用公开源：jsDelivr 第一、GitHub raw 兜底，不再依赖自建镜像', () {
-      expect(kMarketMirrors.first, contains('cdn.jsdelivr.net'));
+    test('官方源以 anticraft.top 为主镜像，jsDelivr 与 GitHub raw 兜底', () {
+      expect(kMarketMirrors.first, 'https://anticraft.top/market/');
+      expect(kMarketMirrors, contains(contains('cdn.jsdelivr.net')));
       expect(kMarketMirrors, contains(contains('raw.githubusercontent.com')));
-      expect(kMarketMirrors, isNot(contains(contains('anticraft.top'))));
     });
 
     test('每次拉目录都带缓存戳（否则边缘缓存会把新版本藏 12 小时）', () async {
