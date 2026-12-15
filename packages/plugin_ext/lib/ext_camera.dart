@@ -172,17 +172,7 @@ class ExtCameraService {
   Future<bool> setGuide(Object? args) async {
     if (!Platform.isAndroid) return false;
     final a = args is Map ? args : const <String, Object?>{};
-    final raw = a['quad'];
-    List<Map<String, double>>? quad;
-    if (raw is List && raw.length >= 4) {
-      final pts = <Map<String, double>>[];
-      for (final p in raw.take(4)) {
-        if (p is Map) {
-          pts.add({'x': _asDouble(p['x']), 'y': _asDouble(p['y'])});
-        }
-      }
-      if (pts.length == 4) quad = pts;
-    }
+    final quad = parseGuideQuad(a['quad']);
     try {
       return await _channel.invokeMethod<bool>('setGuide', {'quad': quad}) ?? false;
     } on MissingPluginException {
@@ -190,6 +180,21 @@ class ExtCameraService {
     } on PlatformException {
       return false;
     }
+  }
+
+  /// 解析 camera.setGuide 的 quad：网页里的四边形通常是 [[x,y]×4]（文档写法），
+  /// 也兼容 [{x,y}×4] 对象写法；不足 4 个有效点返回 null（按清空处理）。
+  static List<Map<String, double>>? parseGuideQuad(Object? raw) {
+    if (raw is! List || raw.length < 4) return null;
+    final pts = <Map<String, double>>[];
+    for (final p in raw.take(4)) {
+      if (p is List && p.length >= 2) {
+        pts.add({'x': _asDouble(p[0]), 'y': _asDouble(p[1])});
+      } else if (p is Map) {
+        pts.add({'x': _asDouble(p['x']), 'y': _asDouble(p['y'])});
+      }
+    }
+    return pts.length == 4 ? pts : null;
   }
 
   /// 参数容错：网页给字符串 / 小数 / 越界值都不该让拍照整个失败。

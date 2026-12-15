@@ -128,6 +128,7 @@ class DocCameraActivity : Activity() {
     private var analysisHandler: Handler? = null
     @Volatile private var streamActive = false
     @Volatile private var streamRequested = false
+    private var analysisFailed = false
     private var streamMaxSide = DEFAULT_STREAM_MAX_SIDE
     private var streamIntervalMs = DEFAULT_STREAM_INTERVAL_MS.toLong()
     private var frameSeq = 0
@@ -506,7 +507,7 @@ class DocCameraActivity : Activity() {
             manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
                 override fun onOpened(device: CameraDevice) {
                     camera = device
-                    createSession(device, surface, analysisReader != null)
+                    createSession(device, surface)
                 }
 
                 override fun onDisconnected(device: CameraDevice) {
@@ -525,26 +526,29 @@ class DocCameraActivity : Activity() {
         }
     }
 
-    private fun createSession(device: CameraDevice, surface: Surface, withAnalysis: Boolean) {
+    private fun createSession(device: CameraDevice, surface: Surface) {
         val imageReader = reader ?: run { fallback(); return }
-        val analysis = if (withAnalysis) analysisReader else null
-        val outputs = ArrayList<Surface>(3)
+        val analysis = if (streamRequested && !analysisFailed) analysisReader else null
+        // 只开两路输出：串流时 = 预览 + YUV（拍静帧前再切到 预览 + JPEG）；
+        // 不串流 / YUV 不可用时 = 预览 + JPEG（所有 Camera2 机型都保证支持）。
+        // 以前三路（预览 + JPEG + YUV）在部分机型上整条会话配置失败，导致没有串流也没有自动切边。
+        val usingAnalysis = analysis != null
+        val outputs = ArrayList<Surface>(2)
         outputs.add(surface)
-        outputs.add(imageReader.surface)
-        if (analysis != null) outputs.add(analysis.surface)
+        outputs.add(if (usingAnalysis) analysis!!.surface else imageReader.surface)
         try {
             device.createCaptureSession(
                 outputs,
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(s: CameraCaptureSession) {
                         session = s
-                        streamActive = analysis != null
+                        streamActive = usingAnalysis
                         try {
                             val request = device
                                 .createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
                                 .apply {
                                     addTarget(surface)
-                                    if (analysis != null) addTarget(analysis.surface)
+                                    if (usingAnalysis) addTarget(analysis!!.surface)
                                     set(
                                         CaptureRequest.CONTROL_AF_MODE,
                                         CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE,
@@ -561,12 +565,13 @@ class DocCameraActivity : Activity() {
                     }
 
                     override fun onConfigureFailed(s: CameraCaptureSession) {
-                        if (analysis != null) {
-                            // 部分设备不支持 预览 + JPEG + YUV 三路输出：退回两路，串流关闭，手动取景照常
+                        if (usingAnalysis) {
+                            // 这台设备不支持 预览 + YUV 两路：改用 预览 + JPEG，串流关闭，手动取景照常
+                            analysisFailed = true
                             streamActive = false
                             try { s.close() } catch (_: Exception) {}
                             main.post { updateHintText() }
-                            createSession(device, surface, false)
+                            createSession(device, surface)
                         } else {
                             main.post { fallback() }
                         }
@@ -575,9 +580,10 @@ class DocCameraActivity : Activity() {
                 bg,
             )
         } catch (e: Exception) {
-            if (analysis != null) {
+            if (usingAnalysis) {
+                analysisFailed = true
                 streamActive = false
-                try { createSession(device, surface, false) } catch (e2: Exception) { fallback() }
+                try { createSession(device, surface) } catch (e2: Exception) { fallback() }
             } else {
                 fallback()
             }
@@ -904,6 +910,15 @@ class DocCameraActivity : Activity() {
         val imageReader = reader ?: return
         capturing = true
         setBusy(true)
+        // 串流模式的会话只有 预览 + YUV，没有 JPEG 输出：先切到 预览 + JPEG 两路再拍静帧
+        if (streamActive) {
+            startStillSession(device)
+            return
+        }
+        sendStillCapture(device, activeSession, imageReader)
+    }
+
+    private fun sendStillCapture(device: CameraDevice, activeSession: CameraCaptureSession, imageReader: ImageReader) {
         try {
             val request = device
                 .createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
@@ -924,12 +939,81 @@ class DocCameraActivity : Activity() {
         }
     }
 
+    /** 串流会话（预览+YUV）切到「预览+JPEG」两路，配置好后立刻发静帧拍照请求。 */
+    private fun startStillSession(device: CameraDevice) {
+        val surface = previewSurface
+        val imageReader = reader
+        if (surface == null || imageReader == null) {
+            capturing = false
+            setBusy(false)
+            fail("拍照失败：相机不响应")
+            return
+        }
+        try {
+            try { session?.close() } catch (_: Exception) {}
+            session = null
+            streamActive = false
+            val outputs = listOf(surface, imageReader.surface)
+            device.createCaptureSession(
+                outputs,
+                object : CameraCaptureSession.StateCallback() {
+                    override fun onConfigured(s: CameraCaptureSession) {
+                        session = s
+                        try {
+                            val previewRequest = device
+                                .createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+                                .apply {
+                                    addTarget(surface)
+                                    set(
+                                        CaptureRequest.CONTROL_AF_MODE,
+                                        CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE,
+                                    )
+                                    if (torchOn) set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+                                }.build()
+                            s.setRepeatingRequest(previewRequest, null, bg)
+                            main.post { applyPreviewTransform() }
+                            sendStillCapture(device, s, imageReader)
+                        } catch (e: Exception) {
+                            main.post {
+                                capturing = false
+                                setBusy(false)
+                                fail("拍照失败：" + (e.message ?: "相机不响应"))
+                            }
+                        }
+                    }
+
+                    override fun onConfigureFailed(s: CameraCaptureSession) {
+                        main.post {
+                            capturing = false
+                            setBusy(false)
+                            fail("拍照失败：相机不响应")
+                        }
+                    }
+                },
+                bg,
+            )
+        } catch (e: Exception) {
+            capturing = false
+            setBusy(false)
+            fail("拍照失败：" + (e.message ?: "相机不响应"))
+        }
+    }
+
+    /** 静帧没拿成（极少数机型）时把会话切回串流模式，别让实时切边就此消失。 */
+    private fun resumeStreamingIfNeeded() {
+        if (finished || !streamRequested || analysisFailed || streamActive) return
+        val device = camera ?: return
+        val surface = previewSurface ?: return
+        createSession(device, surface)
+    }
+
     private fun onJpegReady(imageReader: ImageReader) {
         val image = imageReader.acquireNextImage()
         if (image == null) {
             main.post {
                 capturing = false
                 setBusy(false)
+                resumeStreamingIfNeeded()
             }
             return
         }
@@ -1037,6 +1121,7 @@ class DocCameraActivity : Activity() {
         }
         analysisReader = null
         streamActive = false
+        analysisFailed = false
         dragActive = false
         lastLiveQuad = null
         lastLiveAt = 0L

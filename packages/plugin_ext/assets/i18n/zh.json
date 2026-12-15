@@ -176,6 +176,7 @@
       "miniProgramQueryTooLong": "小程序 query 最多 512 个字符",
       "badMiniProgramEnv": "envVersion 只能是 release / trial / develop",
       "scanUnavailable": "扫一扫插件没启用，无法调用摄像头",
+      "cameraDisabled": "摄像头插件已停用，请在「插件管理」里开启后重试",
       "coupleCodeBad": "配对码格式不对（6 位大写字母 / 数字）",
       "coupleNoLan": "没找到可用的局域网地址：两台手机要先连同一个 Wi-Fi 或热点",
       "coupleNotFound": "没找到这个配对码：确认两台手机在同一个 Wi-Fi / 热点下，且路由器没有开启设备隔离",

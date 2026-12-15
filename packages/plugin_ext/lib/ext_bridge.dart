@@ -168,20 +168,25 @@ class ExtBridge extends WebBridge {
       case 'scan.open':
         return _openScan();
       // 调起系统相机拍一张，压缩后的 JPEG 交给拓展（扫描件：自动裁边 + 导出 PDF）
+      // 摄像头插件在「插件管理」里停用后，所有 ctx.camera.* 都不可用（和扫一扫共用同一开关）。
       case 'camera.capture':
+        _ensureCameraEnabled();
         return ExtCameraService.I.capture(args);
       // 原生实时取景 + 取景框：拍完把框在照片里的归一化矩形一起带回（扫描件用）；
       // stream 开启时把预览帧经 camera.frame 事件推给拓展，拓展再 setGuide 回来。
       case 'camera.scan':
+        _ensureCameraEnabled();
         return ExtCameraService.I.scan(
           args,
           onFrame: (frame) => _events?.emit('camera.frame', frame),
         );
       // 拓展检测到的纸边四边形实时画回取景页（null 清空）
       case 'camera.setGuide':
+        if (!_cameraEnabled()) return false;
         return ExtCameraService.I.setGuide(args);
       // 有没有可用的相机入口：拓展据此决定要不要显示「拍照」
       case 'camera.available':
+        if (!_cameraEnabled()) return false;
         return ExtCameraService.I.available();
       // 课表接口：只读当前学期课程 / 日程 / 作息
       case 'timetable.get':
@@ -341,6 +346,16 @@ class ExtBridge extends WebBridge {
     item: item,
     capability: capability,
   );
+
+  /// 摄像头插件是否启用：能力注册表按插件 id 判断，停用（或被 EXCLUDE_CAMERA 编译掉）都返回 null。
+  bool _cameraEnabled() =>
+      PluginRegistry.I.capability<CameraCapability>(PluginIds.camera) != null;
+
+  void _ensureCameraEnabled() {
+    if (!_cameraEnabled()) {
+      throw ArgumentError(etx('ext.bridge.cameraDisabled'));
+    }
+  }
 
   /// 打开原生扫一扫页（相机 / 相册识码），识到第一枚就关页把原文带回。
   /// 扫码插件没装或被停用时按「不可用」报错，不让页面停在无反馈的等待里。

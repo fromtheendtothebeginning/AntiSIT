@@ -330,4 +330,84 @@ void main() {
       );
     });
   });
+
+  group('摄像头插件开关与实时串流', () {
+    test('camera.setGuide：网页的 [[x,y]×4] 四边形能转成原生要的 {x,y} 点', () {
+      final quad = ExtCameraService.parseGuideQuad([
+        [0.1, 0.2],
+        [0.9, 0.1],
+        [0.8, 0.8],
+        [0.2, 0.9],
+      ]);
+      expect(quad, isNotNull);
+      expect(quad, hasLength(4));
+      expect(quad![0]['x'], closeTo(0.1, 1e-9));
+      expect(quad[0]['y'], closeTo(0.2, 1e-9));
+      expect(quad[2]['x'], closeTo(0.8, 1e-9));
+      // 对象写法也兼容
+      final obj = ExtCameraService.parseGuideQuad([
+        {'x': 0.1, 'y': 0.2},
+        {'x': 0.9, 'y': 0.1},
+        {'x': 0.8, 'y': 0.8},
+        {'x': 0.2, 'y': 0.9},
+      ]);
+      expect(obj, isNotNull);
+      expect(obj![3]['y'], closeTo(0.9, 1e-9));
+      expect(ExtCameraService.parseGuideQuad(const []), isNull);
+      expect(ExtCameraService.parseGuideQuad(null), isNull);
+    });
+
+    testWidgets('停用摄像头插件后拓展的 ctx.camera.* 全部不可用', (tester) async {
+      final previous = PluginRegistry.I;
+      addTearDown(() { PluginRegistry.I = previous; });
+      PluginRegistry.I = PluginRegistry(
+        features: const [_FakeCameraPlugin()],
+        capabilities: const {PluginIds.camera: _FakeCameraCapability()},
+      );
+      final turned = await PluginRegistry.I.disable(PluginIds.camera);
+      expect(turned, contains(PluginIds.camera));
+      final bridge = await bridgeFor(tester, permissions: const ['camera']);
+      expect(await bridge.call('camera.available', {}), isFalse);
+      expect(await bridge.call('camera.setGuide', {'quad': null}), isFalse);
+      await expectLater(
+        bridge.call('camera.capture', const {}),
+        throwsA(predicate((e) => '$e'.contains('摄像头插件已停用'))),
+      );
+      await expectLater(
+        bridge.call('camera.scan', const {}),
+        throwsA(predicate((e) => '$e'.contains('摄像头插件已停用'))),
+      );
+      // 重新开启后门放开（测试环境没有原生相机通道，应落到「平台不支持」而不是插件停用）
+      await PluginRegistry.I.enable(PluginIds.camera);
+      await expectLater(
+        bridge.call('camera.scan', const {}),
+        throwsA(predicate((e) => '$e'.contains('当前平台不支持'))),
+      );
+    });
+  });
+}
+
+class _FakeCameraPlugin extends FeaturePlugin {
+  const _FakeCameraPlugin();
+  @override
+  String get id => PluginIds.camera;
+  @override
+  String get name => '摄像头';
+  @override
+  String get description => '测试用摄像头插件';
+  @override
+  bool get defaultEnabled => true;
+  @override
+  bool get removable => true;
+}
+
+class _FakeCameraCapability extends CameraCapability {
+  const _FakeCameraCapability();
+  @override
+  bool get available => true;
+  @override
+  CameraSession openSession({
+    required ValueChanged<String> onDetected,
+    Widget Function(CameraFailure failure)? errorBuilder,
+  }) => throw UnimplementedError();
 }
