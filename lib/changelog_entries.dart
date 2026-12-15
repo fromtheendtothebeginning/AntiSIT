@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.6-dev.7',
+    date: '2026-12-15',
+    notes: [
+      '底部主导航栏改为实时动态模糊：胶囊里的玻璃面会虚化后方经过的页面内容，导航栏不透明度越低模糊越强，文字保持清晰',
+      '「我的 → 外观 → 导航栏不透明度」拖动时，模糊强度同步变化；顶栏与底部操作条仍用原渐变遮罩',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.6-dev.2',
     date: '2026-12-12',
     notes: [
