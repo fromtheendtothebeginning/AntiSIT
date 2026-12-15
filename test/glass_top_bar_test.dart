@@ -141,7 +141,7 @@ void main() {
         ),
       ),
     );
-    // 圆钮 = 40 直径的更实一档玻璃面；BackdropFilter 只留给顶栏背景，再套一层会在 Impeller 下出椭圆光晕。
+    // 圆钮 = 40 直径的更实一档玻璃面；圆钮本身不叠模糊，多层 BackdropFilter 在 Impeller 下会出椭圆光晕。
     final face = find.ancestor(
       of: find.byTooltip('刷新'),
       matching: find.byType(Container),

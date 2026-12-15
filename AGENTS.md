@@ -63,8 +63,10 @@ AntiXiaoYing/
 4. **文案**：主标题简洁客观，副标题只写当前状态，不解释组件；改写文案前先联网确认设计惯例。
 5. **写操作（报名 / 签到 / 充值）只提交一次、绝不自动重试**；超时 / 5xx / 连接重置一律按
    「结果未确认」提示用户先核实（`writeOutcomeUncertain`）。
-6. **不做实时模糊（BackdropFilter）**：顶栏 / 底栏 / 切换器都用渐变遮罩；实时模糊在转场与
-   滚动时是掉帧主因（issue #20）。`GlassFadedBody` 也是同色遮罩，不用 `ShaderMask`。
+6. **实时模糊（BackdropFilter）只留给底部主导航栏的胶囊**：顶栏 / 底部操作条 / 顶部切换器仍用
+   渐变遮罩（实时模糊在转场与滚动时是掉帧主因，issue #20）。导航栏模糊必须裁在胶囊内
+   （`ClipRRect` → `BackdropFilter`）、滤镜按强度复用，强度随「导航栏不透明度」动态变化。
+   `GlassFadedBody` 也是同色遮罩，不用 `ShaderMask`。
 7. **本机数据兼容**：`ai_config`、`class_reminder_on`、`campus_timetable`、`update_skipped_version`
    等键名不要改（改 = 丢用户数据）；要迁移就写一次性迁移逻辑。
 8. **直连模式修了校园数据 bug，服务器模式必须同步**：两种模式是**两条独立实现**

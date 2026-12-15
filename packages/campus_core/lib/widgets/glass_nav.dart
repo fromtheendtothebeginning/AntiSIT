@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
@@ -13,6 +15,14 @@ class GlassNavBarItem {
   final IconData icon;
   final IconData activeIcon;
   final String label;
+}
+
+/// 导航栏动态模糊的强度：随「导航栏不透明度」变化——越透模糊越强，
+/// 让从底下穿过的内容始终是柔焦；默认 100% 时保留一层轻模糊。
+@visibleForTesting
+double glassNavBlurSigma(double opacity) {
+  final t = ((opacity - 0.30) / 0.70).clamp(0.0, 1.0).toDouble();
+  return 18.0 - 8.0 * t; // 30% → 18，100% → 10
 }
 
 /// 液态玻璃底栏：thumb 可拖拽、带动量回弹；页面横滑时由外壳通过 [dragPosition] 驱动同一位置。
@@ -51,6 +61,8 @@ class _GlassNavBarState extends State<GlassNavBar>
     duration: const Duration(milliseconds: 600),
   )..value = widget.index.toDouble();
   int _target = -1;
+  double? _blurSigma;
+  ImageFilter? _blurFilter;
 
   /// 欠阻尼弹簧：轻微过冲的回弹手感。
   static final _spring = SpringDescription.withDampingRatio(
@@ -66,6 +78,16 @@ class _GlassNavBarState extends State<GlassNavBar>
   }
 
   void _publish() => widget.position?.value = _ctrl.value;
+
+  /// 复用同一强度的 [ImageFilter]：页面重建时不重复构造模糊滤镜。
+  ImageFilter _navBlur(double opacity) {
+    final sigma = glassNavBlurSigma(opacity);
+    if (_blurFilter == null || _blurSigma != sigma) {
+      _blurSigma = sigma;
+      _blurFilter = ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
+    }
+    return _blurFilter!;
+  }
 
   @override
   void initState() {
@@ -112,7 +134,8 @@ class _GlassNavBarState extends State<GlassNavBar>
       builder: (context, _) {
         final palette = SemColors.p;
         // 用户可调的不透明度（0.30–1.00）只淡「面 / 滑块 / 描边」，字色保持原样。
-        final skin = palette.nav.withOpacity(AppState.I.navOpacity);
+        final opacity = AppState.I.navOpacity;
+        final skin = palette.nav.withOpacity(opacity);
         return SafeArea(
           top: false,
           child: Padding(
@@ -130,12 +153,14 @@ class _GlassNavBarState extends State<GlassNavBar>
                   ),
                 ],
               ),
-              // 不做实时模糊（issue #20）：BackdropFilter 每帧都要把底栏下面那块内容
-              // 离屏重采样，页面横滑 / 转场时跟着动就是掉帧主因。玻璃面本身已足够遮住
-              // 穿过去的内容，观感几乎无差别，但少了整帧的一次 saveLayer。
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(22),
-                child: _face(skin, n),
+                // 动态模糊裁在胶囊里：只对胶囊后方的内容做实时采样，模糊强度随
+                // 不透明度变化（越透越糊）；滤镜按强度缓存，避免每帧重建。
+                child: BackdropFilter(
+                  filter: _navBlur(opacity),
+                  child: _face(skin, n),
+                ),
               ),
             ),
           ),

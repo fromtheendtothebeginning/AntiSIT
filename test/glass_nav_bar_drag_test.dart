@@ -1,9 +1,14 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 底栏滑块自身的拖拽：跟手 + 就近落格（页面区域横滑是另一套，见 home_swipe_test）。
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   Future<List<int>> pumpBar(
     WidgetTester tester, {
     ValueNotifier<double?>? dragPos,
@@ -97,5 +102,35 @@ void main() {
     expect(thumb, findsOneWidget);
     expect(tester.getSize(thumb).height, tester.getSize(stack).height,
         reason: '滑块比 Stack 高就会被裁掉底部，高度要由容器内区决定');
+  });
+
+  testWidgets('导航栏实时模糊：裁在胶囊内，强度跟着不透明度动态变化', (tester) async {
+    await pumpBar(tester);
+    final bar = find.byType(GlassNavBar);
+    final backdrop = find.descendant(
+      of: bar,
+      matching: find.byType(BackdropFilter),
+    );
+    expect(backdrop, findsOneWidget);
+    expect(
+      find.ancestor(of: backdrop, matching: find.byType(ClipRRect)),
+      findsAtLeastNWidgets(1),
+      reason: '模糊必须裁在胶囊圆角里，不能糊到屏幕两侧',
+    );
+    final fullSigma = glassNavBlurSigma(1.0);
+    final full = tester.widget<BackdropFilter>(backdrop).filter;
+    expect(
+      full,
+      equals(ImageFilter.blur(sigmaX: fullSigma, sigmaY: fullSigma)),
+    );
+
+    // 走真实的设置路径（含持久化），确认重建后模糊强度跟着变。
+    await AppState.I.setNavOpacity(0.3);
+    addTearDown(() => AppState.I.setNavOpacity(1.0));
+    await tester.pump();
+    final lowSigma = glassNavBlurSigma(0.3);
+    final low = tester.widget<BackdropFilter>(backdrop).filter;
+    expect(lowSigma, greaterThan(fullSigma), reason: '越透越要糊');
+    expect(low, equals(ImageFilter.blur(sigmaX: lowSigma, sigmaY: lowSigma)));
   });
 }
