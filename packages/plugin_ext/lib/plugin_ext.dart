@@ -7,6 +7,7 @@ export 'cordis_bundle.dart';
 export 'cordis_runtime.dart';
 export 'couple_p2p.dart';
 export 'ext_app_launch.dart';
+export 'ext_auto_refresh.dart';
 export 'ext_bridge.dart';
 export 'ext_background.dart';
 export 'ext_camera.dart';

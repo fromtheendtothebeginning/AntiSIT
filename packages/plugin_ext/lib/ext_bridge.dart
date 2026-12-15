@@ -39,6 +39,7 @@ class ExtBridge extends WebBridge {
     required this.extId,
     required this.context,
     this.item,
+    this.headless = false,
     ExtensionStore? store,
     WorkshopStore? workshop,
   }) : store = store ?? ExtensionStore.I,
@@ -53,6 +54,44 @@ class ExtBridge extends WebBridge {
   /// 这条拓展（权限门按它判断）。传 null / 非市场来源 = 全量放行。
   final ExtensionItem? item;
   final ExtensionStore store;
+
+  /// 无页面后台刷新：不弹任何界面、不弹运行时授权框、不启动前台保活。
+  final bool headless;
+
+  /// 隐藏页启动脚本在 apply() 完成后调 `autoRefresh.ready`。
+  final Completer<void> _ready = Completer<void>();
+  Future<void> get ready => _ready.future;
+
+  /// headless 下不允许的界面 / 外部副作用接口（由拓展在正常页面里才能调）。
+  static const Set<String> _headlessBlocked = {
+    'scan.open',
+    'camera.capture',
+    'camera.scan',
+    'camera.available',
+    'app.openExternal',
+    'app.openMiniProgram',
+    'login.open',
+    'login.clear',
+    'clipboard.read',
+    'clipboard.write',
+    'files.pick',
+    'files.save',
+    'voice.start',
+    'voice.stop',
+    'voice.cancel',
+    'voice.available',
+    'ai.chat',
+    'ai.chatTools',
+    'ai.chatToolsStream',
+    'ai.models',
+    'ai.current',
+    'ai.setModel',
+    'couple.status',
+    'couple.invite',
+    'couple.join',
+    'couple.sync',
+    'couple.leave',
+  };
 
   /// 工坊草稿工作区（只有 [workshopExtId] 能碰）。
   final WorkshopStore workshop;
@@ -73,11 +112,13 @@ class ExtBridge extends WebBridge {
     context: context,
     extId: extId,
     item: item,
+    headless: headless,
   );
   late final ExtPermissionChannel _permissions = ExtPermissionChannel(
     context: context,
     extId: extId,
     item: item,
+    headless: headless,
   );
   late final ExtAiChannel _ai = ExtAiChannel(events: () => _events);
   late final ExtVoiceChannel _voice = ExtVoiceChannel(events: () => _events);
@@ -129,7 +170,15 @@ class ExtBridge extends WebBridge {
   @override
   Future<Object?> call(String method, Object? args) async {
     _checkPermission(method);
+    if (method == 'autoRefresh.ready') {
+      if (!_ready.isCompleted) _ready.complete();
+      return true;
+    }
+    if (headless && _headlessBlocked.contains(method)) {
+      throw ArgumentError('headless 模式不能调用 $method');
+    }
     if (method.startsWith('workshop.')) {
+      if (headless) throw ArgumentError('headless 模式不能调用 $method');
       if (!_isWorkshop) {
         throw ArgumentError(etx('ext.bridge.workshopOnly'));
       }
@@ -143,9 +192,11 @@ class ExtBridge extends WebBridge {
       case 'theme':
         return extensionThemeJson();
       case 'toast':
+        if (headless) return true;
         _toast(args);
         return true;
       case 'close':
+        if (headless) return true;
         if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
         return true;
       case 'card.setName':
@@ -155,6 +206,7 @@ class ExtBridge extends WebBridge {
       case 'card.setIcon':
         return _setCard(args, field: 'icon');
       case 'ui.backDepth':
+        if (headless) return true;
         return _backDepth(args);
       // 拓展页里画二维码（配对码 / 分享链接）：只返回内联 SVG，不联网
       case 'ui.qr':
@@ -239,7 +291,8 @@ class ExtBridge extends WebBridge {
         if (args is! Map) throw ArgumentError(etx('ext.bridge.netRequestArgs'));
         return ExtNetService.I.request(
           Map<String, Object?>.from(args),
-          onHost: (host) => _ensureConsent('net.host:$host'),
+          onHost: (host) =>
+              _ensureConsent('net.host:$host', allowPrompt: !headless),
         );
       // 校内明文 http：教学站点多是 http://10.x / 210.x，默认通道一律拒
       case 'net.campus':
@@ -252,7 +305,8 @@ class ExtBridge extends WebBridge {
         }
         return ExtNetService.I.campusRequest(
           campusArgs,
-          onHost: (host) => _ensureConsent('net.host:$host'),
+          onHost: (host) =>
+              _ensureConsent('net.host:$host', allowPrompt: !headless),
         );
       // 剪贴板：读要逐次授权，写只要求静态 clipboard 权限
       case 'clipboard.read':
@@ -286,6 +340,7 @@ class ExtBridge extends WebBridge {
         );
       // 后台保活：前台服务 + 常驻通知（插件页自己的定时器继续跑）
       case 'background.keepAlive':
+        if (headless) return true;
         return backgroundKeepAlive(
           context: context,
           extId: extId,
@@ -340,12 +395,14 @@ class ExtBridge extends WebBridge {
     }
   }
 
-  Future<void> _ensureConsent(String capability) => ensureExtConsent(
-    context: context,
-    extId: extId,
-    item: item,
-    capability: capability,
-  );
+  Future<void> _ensureConsent(String capability, {bool allowPrompt = true}) =>
+      ensureExtConsent(
+        context: context,
+        extId: extId,
+        item: item,
+        capability: capability,
+        allowPrompt: allowPrompt,
+      );
 
   /// 摄像头插件是否启用：能力注册表按插件 id 判断，停用（或被 EXCLUDE_CAMERA 编译掉）都返回 null。
   bool _cameraEnabled() =>

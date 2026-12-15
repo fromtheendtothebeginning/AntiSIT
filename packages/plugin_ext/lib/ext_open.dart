@@ -5,6 +5,7 @@ import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 
 import 'cordis_bundle.dart';
+import 'ext_auto_refresh.dart';
 import 'ext_bridge.dart';
 import 'ext_bridge_consent.dart';
 import 'extension_item.dart';
@@ -68,14 +69,19 @@ Future<void> openExtension(
   // 与大物实验提醒同一个出口；直连模式 / 演示直接加载（那时手机本来就在校内网里）。
   final plan = await campusOpenPlan(e);
   if (!context.mounted) return;
-  await kernel.openPage(
-    context,
-    url: e.isCordis ? null : e.url,
-    html: html,
-    title: e.name,
-    bridge: ExtBridge(extId: e.id, context: context, item: e),
-    proxy: plan.proxy,
-  );
+  ExtAutoRefresh.I.markOpen(e.id);
+  try {
+    await kernel.openPage(
+      context,
+      url: e.isCordis ? null : e.url,
+      html: html,
+      title: e.name,
+      bridge: ExtBridge(extId: e.id, context: context, item: e),
+      proxy: plan.proxy,
+    );
+  } finally {
+    ExtAutoRefresh.I.markClosed(e.id);
+  }
   // 直连模式不挂代理也不提示：那时手机本来就在校内网（或用户自己负责网络）。
   if (plan.intranet && plan.proxy.isEmpty && !AppState.I.direct) {
     say(etx('ext.open.campusOnly', [e.name]));

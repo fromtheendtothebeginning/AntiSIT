@@ -11,6 +11,7 @@ String buildCordisBootstrap({
   required String mainJs,
   required String css,
   required String appVersion,
+  bool headless = false,
 }) {
   // 代码走 base64：不跟 <script> / JSON 转义打架，也不把源码直接摊在 HTML 里。
   final code = base64Encode(utf8.encode(mainJs));
@@ -39,6 +40,7 @@ String buildCordisBootstrap({
     'fromMarket': item.fromMarket,
     // 网络 / 下载钩子按「权限门是否生效」判断：扫码与压缩包导入的包同样受限
     'gated': item.gated,
+    'headless': headless,
   });
   return '''
 (function () {
@@ -62,6 +64,9 @@ String buildCordisBootstrap({
     box.textContent = UI.startFailed + '\\n\\n' + text;
     (root || document.body).appendChild(box);
     console.error('[Cordis]', e);
+    if (META.headless) {
+      try { call('autoRefresh.ready', { ok: false, error: text }).catch(function () {}); } catch (_) {}
+    }
   }
   function fmt(s, a) {
     return String(s).replace('{0}', a == null ? '' : a);
@@ -206,6 +211,7 @@ String buildCordisBootstrap({
           super(c, 'ui');
           this.root = root || document.body;
           this.theme = window.__antisitTheme || theme;
+          this.headless = !!META.headless;
           // 统一组件（anti_ui.js 注入）：按钮 / 卡片 / 弹层 / 空态都在这里
           this.kit = window.AntiUI || null;
         }
@@ -622,6 +628,9 @@ String buildCordisBootstrap({
       }
       if (boot) boot.remove();
       window.__antisitReady = true;
+      if (META.headless) {
+        try { call('autoRefresh.ready', { ok: true }).catch(function () {}); } catch (_) {}
+      }
       window.dispatchEvent(new CustomEvent('antisit-ready'));
     } catch (e) {
       fail(e);

@@ -93,11 +93,14 @@ class ExtConsentService {
     required String extId,
     required String extName,
     required String capability,
+    bool allowPrompt = true,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final key = _key(extId, capability);
     final saved = prefs.getBool(key);
     if (saved != null) return saved;
+    // 无页面后台刷新 / 后台定时器：只认已经存下的授权，绝不弹框、也不落拒绝记录。
+    if (!allowPrompt) return false;
 
     final pendingKey = '$extId|$capability';
     final existing = _pending[pendingKey];

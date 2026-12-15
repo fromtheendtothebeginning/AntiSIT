@@ -111,6 +111,7 @@ class FakeNotifier implements ExtNotificationService {
     required String title,
     String? body,
     bool popup = false,
+    bool allowPrompt = true,
   }) async {
     calls.add('show');
     this.popup = popup;
@@ -125,6 +126,7 @@ class FakeNotifier implements ExtNotificationService {
     String? body,
     required DateTime at,
     bool popup = false,
+    bool allowPrompt = true,
   }) async {
     calls.add('schedule');
     this.popup = popup;

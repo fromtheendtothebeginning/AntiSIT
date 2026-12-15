@@ -11,11 +11,13 @@ class ExtNotificationChannel {
     required this.context,
     required this.extId,
     required this.item,
+    this.headless = false,
   });
 
   final BuildContext context;
   final String extId;
   final ExtensionItem? item;
+  final bool headless;
 
   Future<Object?> show(Object? args) async {
     final popup = args is Map && args['popup'] == true;
@@ -27,6 +29,7 @@ class ExtNotificationChannel {
       title: _notifyTitle(args),
       body: _notifyBody(args),
       popup: popup,
+      allowPrompt: !headless,
     );
     return true;
   }
@@ -42,6 +45,7 @@ class ExtNotificationChannel {
       body: _notifyBody(args),
       at: _notifyAt(args),
       popup: popup,
+      allowPrompt: !headless,
     );
     return true;
   }
@@ -64,6 +68,7 @@ class ExtNotificationChannel {
     extId: extId,
     item: item,
     capability: capability,
+    allowPrompt: !headless,
   );
 
   /// 通知标题：必填，给个 200 字上限（系统通知栏也放不下更多）。

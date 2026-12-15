@@ -617,6 +617,19 @@ const { cookieHeader } = await ctx.login.open({
 * 这是**前台**能力：页面打开时才能发请求。App 不提供"插件在后台自己跑"的轮询；
   到点提醒请用 `ctx.notify.schedule`（本地通知，App 没开也能弹）。
 
+### 无页面自动刷新（autoRefresh）
+
+`ext.json` 声明 `"autoRefresh": true`，并且声明了 `background` 与 `notification` 权限的 Cordis
+拓展，宿主会在**打开 App、回到前台**时用隐藏 WebView 静默执行一次 `apply()`（前台常驻期间
+每 30 分钟补一轮；同一拓展最小间隔 10 分钟；可见拓展页开着时跳过）。
+
+* 隐藏页里 `ctx.ui.headless === true`：toast / `ctx.ui.push` 不显示，运行时授权框不弹且不写入
+  拒绝记录（只认已授权限，未授权调用直接拒绝）；`ctx.background.keepAlive` 不启动前台服务；
+  需要界面的外部动作（登录页、扫码、拍照、剪贴板、打开外部应用等）一律拒绝；
+* 每轮 `apply()` 完成后（`autoRefresh.ready`）宿主销毁隐藏页；失败时保留原通知排期；
+* 首次登录、域名授权、开启「弹窗通知」仍需用户打开拓展页完成；App 进程未启动 / 被杀时
+  不会联网轮询，到点提醒仍由 `ctx.notify.schedule` 排好的系统闹钟负责。
+
 ### 拍照
 
 `ctx.camera.capture()` 给「把纸上的东西变成扫描件」这类需求一个原生快门：拉起系统相机

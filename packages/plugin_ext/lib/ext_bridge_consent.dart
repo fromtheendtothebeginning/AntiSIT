@@ -15,11 +15,13 @@ Future<bool> askExtConsent({
   required String extId,
   required ExtensionItem? item,
   required String capability,
+  bool allowPrompt = true,
 }) => ExtConsentService.I.ensure(
   context,
   extId: extId,
   extName: item?.name ?? extId,
   capability: capability,
+  allowPrompt: allowPrompt,
 );
 
 /// 同 [askExtConsent]，用户拒绝时抛错回网页（调用方不应继续）。
@@ -28,12 +30,14 @@ Future<void> ensureExtConsent({
   required String extId,
   required ExtensionItem? item,
   required String capability,
+  bool allowPrompt = true,
 }) async {
   final allowed = await askExtConsent(
     context: context,
     extId: extId,
     item: item,
     capability: capability,
+    allowPrompt: allowPrompt,
   );
   if (!allowed) {
     throw ArgumentError(etx('ext.consent.api.notAllowed', [capability]));
@@ -46,11 +50,13 @@ class ExtPermissionChannel {
     required this.context,
     required this.extId,
     required this.item,
+    this.headless = false,
   });
 
   final BuildContext context;
   final String extId;
   final ExtensionItem? item;
+  final bool headless;
 
   static const Set<String> _simpleCapabilities = {
     'notification.popup',
@@ -82,6 +88,11 @@ class ExtPermissionChannel {
 
   Future<Object?> request(Object? args) async {
     final capability = _capabilityFromArgs(args);
+    if (headless) {
+      // 无页面后台刷新：不能弹授权框，也不写拒绝记录；只回报当前已存授权。
+      final grants = await ExtConsentService.I.grants(extId);
+      return {'name': capability, 'granted': grants[capability] == true};
+    }
     final granted = await askExtConsent(
       context: context,
       extId: extId,

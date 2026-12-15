@@ -162,9 +162,10 @@ class CordisBundleLoader {
   static Future<CordisPage> load(
     ExtensionItem item, {
     required String appVersion,
+    bool headless = false,
   }) async {
     if (item.url.startsWith('asset:')) {
-      return _loadAsset(item, appVersion);
+      return _loadAsset(item, appVersion, headless: headless);
     }
     final mainFile = File(item.url);
     final dir = mainFile.parent;
@@ -196,14 +197,16 @@ class CordisBundleLoader {
       css: css,
       allowNetwork: item.gated && item.permissions.contains('network'),
       appVersion: appVersion,
+      headless: headless,
     );
   }
 
   /// 内置 Cordis 拓展直接读 Flutter asset（`asset:<main.js 的 key>`）。
   static Future<CordisPage> _loadAsset(
     ExtensionItem item,
-    String appVersion,
-  ) async {
+    String appVersion, {
+    bool headless = false,
+  }) async {
     final mainKey = item.url.substring('asset:'.length);
     final dirKey = p.url.dirname(mainKey);
     final manifestKey = p.url.join(dirKey, 'ext.json');
@@ -231,6 +234,7 @@ class CordisBundleLoader {
       // 内置拓展只走 antiSIT 通道，不需要页面自己联网。
       allowNetwork: false,
       appVersion: appVersion,
+      headless: headless,
     );
   }
 

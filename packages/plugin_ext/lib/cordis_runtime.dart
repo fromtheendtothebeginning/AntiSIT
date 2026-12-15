@@ -48,6 +48,7 @@ class CordisRuntime {
     String css = '',
     required bool allowNetwork,
     required String appVersion,
+    bool headless = false,
   }) async {
     final runtime = await loadRuntime();
     final ui = await loadUiKit();
@@ -61,6 +62,7 @@ class CordisRuntime {
         mainJs: mainJs,
         css: css,
         appVersion: appVersion,
+        headless: headless,
       ),
       allowNetwork: allowNetwork,
     );

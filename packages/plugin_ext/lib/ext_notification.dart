@@ -36,6 +36,7 @@ abstract class ExtNotificationService {
     required String title,
     String? body,
     bool popup = false,
+    bool allowPrompt = true,
   });
 
   /// 到点再弹，App 没开也能收到（系统闹钟拉起）。
@@ -47,6 +48,7 @@ abstract class ExtNotificationService {
     String? body,
     required DateTime at,
     bool popup = false,
+    bool allowPrompt = true,
   });
 
   /// 撤掉一条（按拓展作者给的 key）。
@@ -181,6 +183,7 @@ class PlatformExtNotificationService
     required String title,
     String? body,
     bool popup = false,
+    bool allowPrompt = true,
   }) async {
     final id = _idFor(
       extId,
@@ -197,7 +200,7 @@ class PlatformExtNotificationService
     );
     await _ensureReady();
     try {
-      await _ensurePermission();
+      await _ensurePermission(allowPrompt: allowPrompt);
     } catch (_) {
       // 系统通知权限没给（或系统框弹不出来）：页内横幅已经弹过了，这次调用不算失败。
       // 早先这里直接抛错，插件以为「弹窗不可用」就把自己的开关关掉了。
@@ -228,10 +231,11 @@ class PlatformExtNotificationService
     String? body,
     required DateTime at,
     bool popup = false,
+    bool allowPrompt = true,
   }) async {
     final id = _idFor(extId, key);
     await _ensureReady();
-    await _ensurePermission();
+    await _ensurePermission(allowPrompt: allowPrompt);
     await _plugin.zonedSchedule(
       id,
       title,
@@ -319,14 +323,14 @@ class PlatformExtNotificationService
   }
 
   /// 第一次调用时申请系统通知权限（Android 13+ / iOS 都需要）。
-  Future<void> _ensurePermission() async {
+  Future<void> _ensurePermission({bool allowPrompt = true}) async {
     if (defaultTargetPlatform == TargetPlatform.android) {
       final android = _plugin
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >();
       var enabled = await android?.areNotificationsEnabled() ?? false;
-      if (!enabled) {
+      if (!enabled && allowPrompt) {
         enabled = await android?.requestNotificationsPermission() ?? false;
       }
       if (!enabled) {
@@ -341,6 +345,9 @@ class PlatformExtNotificationService
           >();
       final current = await ios?.checkPermissions();
       if (current?.isEnabled == true) return;
+      if (!allowPrompt) {
+        throw ArgumentError(etx('ext.notify.noPermission'));
+      }
       final granted = await ios?.requestPermissions(
         alert: true,
         badge: true,

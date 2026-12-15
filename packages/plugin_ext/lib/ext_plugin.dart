@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'ext_notification.dart';
+import 'ext_auto_refresh.dart';
 import 'extension_store.dart';
 import 'extensions_page.dart';
 import 'ext_text.dart';
@@ -54,6 +55,12 @@ class ExtPlugin extends FeaturePlugin {
       ExtNotificationService.instance.watchForeground();
     } catch (e) {
       debugPrint('[ext] 通知巡检启动失败：$e');
+    }
+    // 不打开拓展页也自动刷新：冷启动 / 回前台 / 前台常驻周期跑 headless 拓展。
+    try {
+      ExtAutoRefresh.I.start();
+    } catch (e) {
+      debugPrint('[ext] 自动刷新启动失败：$e');
     }
   }
 
