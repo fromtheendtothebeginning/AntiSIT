@@ -44,9 +44,10 @@ import java.io.FileOutputStream
  * 文档取景拍照页（「扫描件」拓展的原生快门）。
  *
  * 三件事：
- * 1. **镜头跟着手机转**：Activity 用 fullSensor，预览矩阵按当前 displayRotation 通用化
- *    （0/90/180/270），照片的 JPEG_ORIENTATION 用同一个角度，所以屏幕归一化坐标和照片
- *    归一化坐标始终一一对应。
+ * 1. **镜头跟着手机转**：Activity 用 fullSensor。TextureView 自己会按 SENSOR_ORIENTATION
+ *    把传感器帧转正，预览矩阵只补偿 displayRotation（0/90/180/270）与视图缩放，自然竖屏
+ *    时矩阵就是单位矩阵；照片的 JPEG_ORIENTATION 仍用「传感器方向 − 屏幕旋转」，所以屏幕
+ *    归一化坐标和照片归一化坐标始终一一对应。
  * 2. **取景框自由框选**：四角可单独拖动、框内可整体平移、双击复位成 A4；用户拖成什么
  *    形状就回传什么四边形——拓展拿它当裁边先验，比固定 A4 框准得多。
  * 3. **点按对焦**：点画面触发一次 AF（带测光区），拍出来的纸更实，后续边缘检测更稳。
@@ -466,11 +467,16 @@ class DocCameraActivity : Activity() {
     private fun rotationDegrees(): Int = ((sensorOrientation - displayDegrees()) % 360 + 360) % 360
 
     /**
-     * 预览矩阵：把「传感器横向帧」顺时针转 rotation 度后正好铺满 TextureView。
+     * 预览矩阵。
      *
-     * 推导：TextureView 先把帧拉伸到视图（S = diag(Vw/pw, Vh/ph)），要得到
-     * 「绕中心转 R 并保持真实比例」的效果，矩阵 = T(c) · R · S⁻¹ · T(-c)；
-     * 视图比例取「旋转后的帧比例」时不需要额外缩放，画面正好铺满、不留边。
+     * TextureView 自己会按 SENSOR_ORIENTATION 把传感器帧转正到设备自然方向
+     *（SurfaceTexture 的 buffer transform 已带上这个旋转，不用应用再转一次），
+     * 它不管的是「屏幕相对自然方向转了多少」和缩放。所以这里：
+     * 1) 先把 TextureView 默认的「拉伸到视图」S₀ = diag(Vw/cw, Vh/ch) 去掉；
+     *    其中 cw×ch 是转正后的内容尺寸（sensorOrientation 为 90/270 时宽高互换）；
+     * 2) 乘上显示方向补偿 R(displayDegrees)（自然竖屏时是 0，不再多转 90°）；
+     * 3) 乘上铺满视图所需的统一缩放 k，再绕视图中心旋转与平移。
+     * 合起来 M = T(c) · k·R·S₀⁻¹ · T(-c)；视图比例按摆正后的帧比例排版，正好铺满不留边。
      */
     private fun applyPreviewTransform() {
         val size = previewSize ?: return
@@ -479,39 +485,50 @@ class DocCameraActivity : Activity() {
         if (w <= 0f || h <= 0f) return
         val pw = size.width.toFloat()
         val ph = size.height.toFloat()
-        val rotation = rotationDegrees()
-        val sx = w / pw
-        val sy = h / ph
+        // TextureView 已按 sensorOrientation 转正的内容尺寸
+        val contentTurn = ((sensorOrientation % 360) + 360) % 360
+        val contentSwap = contentTurn == 90 || contentTurn == 270
+        val cw = if (contentSwap) ph else pw
+        val ch = if (contentSwap) pw else ph
+        // 只补偿屏幕相对自然方向的旋转：display 90 → 逆 90（顺时针 270），display 270 → 顺时针 90
+        val rotation = (360 - displayDegrees()) % 360
+        val rotatedSwap = rotation == 90 || rotation == 270
+        val rotW = if (rotatedSwap) ch else cw
+        val rotH = if (rotatedSwap) cw else ch
+        // 铺满视图的统一缩放（视图比例已按当前 display 摆正；max 兜住取整误差）
+        val k = maxOf(w / rotW, h / rotH)
+        val invSx = cw / w
+        val invSy = ch / h
         val a = Matrix()
         when (rotation) {
             90 -> a.setValues(
                 floatArrayOf(
-                    0f, -1f / sy, 0f,
-                    1f / sx, 0f, 0f,
+                    0f, -k * invSy, 0f,
+                    k * invSx, 0f, 0f,
                     0f, 0f, 1f,
                 ),
             )
 
             180 -> a.setValues(
                 floatArrayOf(
-                    -1f / sx, 0f, 0f,
-                    0f, -1f / sy, 0f,
+                    -k * invSx, 0f, 0f,
+                    0f, -k * invSy, 0f,
                     0f, 0f, 1f,
                 ),
             )
 
             270 -> a.setValues(
                 floatArrayOf(
-                    0f, 1f / sy, 0f,
-                    -1f / sx, 0f, 0f,
+                    0f, k * invSy, 0f,
+                    -k * invSx, 0f, 0f,
                     0f, 0f, 1f,
                 ),
             )
 
             else -> a.setValues(
                 floatArrayOf(
-                    1f / sx, 0f, 0f,
-                    0f, 1f / sy, 0f,
+                    k * invSx, 0f, 0f,
+                    0f, k * invSy, 0f,
                     0f, 0f, 1f,
                 ),
             )
