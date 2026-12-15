@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.6-dev.11',
+    date: '2026-12-15',
+    notes: [
+      '拓展支持无页面自动刷新：打开 App 或回到前台时，学习通截止提醒、大物实验提醒会在后台静默同步并重排提醒，不用点开拓展页（首次登录仍需在拓展页完成）',
+      '大物实验提醒新增「弹窗通知」开关：在账号卡里开启并授权后，到点用系统横幅弹出；两个拓展的通知改为差量更新，排期失败不会清掉已有提醒',
+      '需要到插件市场把「学习通截止提醒」更新到 1.6.0、「SIT大物实验提醒」更新到 1.1.0 后生效',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.6-dev.7',
     date: '2026-12-15',
     notes: [
