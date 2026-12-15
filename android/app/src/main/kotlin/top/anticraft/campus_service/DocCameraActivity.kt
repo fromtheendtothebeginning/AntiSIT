@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageFormat
@@ -26,6 +27,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Base64
 import android.util.Size
 import android.view.Gravity
 import android.view.MotionEvent
@@ -40,7 +42,9 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import android.graphics.drawable.GradientDrawable
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
+import java.lang.ref.WeakReference
 
 /**
  * 文档取景拍照页（「扫描件」拓展的原生快门）。
@@ -53,9 +57,10 @@ import java.io.FileOutputStream
  * 2. **取景框自由框选**：四角可单独拖动、框内可整体平移、双击复位成 A4；用户拖成什么
  *    形状就回传什么四边形——拓展拿它当裁边先验，比固定 A4 框准得多。
  * 3. **点按对焦**：点画面触发一次 AF（带测光区），拍出来的纸更实，后续边缘检测更稳。
- * 4. **实时切边**：另开一路低分辨率 YUV 预览帧送 [DocQuadDetector]，检测到的纸边四边形
- *    经 [QuadStabilizer] 时序平滑后实时画在取景叠层上；自动模式下它就是当前取景框，
- *    用户拖动四角后切到手动模式（仍用绿线实时显示检测到的纸边），双击恢复自动。
+ * 4. **串流给拓展**：拓展传 `stream=true` 时另开一路低分辨率 YUV 预览帧，摆正、降到
+ *    最长边不超过 streamMaxSide 后压成灰度 JPEG，按 streamIntervalMs 推给拓展；检测算法
+ *    放在拓展里，拓展用 `camera.setGuide` 把检测到的归一化四边形传回来，叠层实时画出
+ *    并自动跟随（拖动四角转手动并保留绿线，双击恢复自动）。不传 stream 时这一路不开启。
  *
  * 约定：
  * - 只选后置相机；照片写 cacheDir/capture/doc-*.jpg，由 ExtCameraBridge 压缩后交给拓展，拍完即删；
@@ -71,6 +76,10 @@ class DocCameraActivity : Activity() {
         /** 兼容旧拓展：四角的外接矩形（x,y,w,h）。 */
         const val EXTRA_FRAME = "frame"
         const val EXTRA_MESSAGE = "message"
+        /** 串流选项（Intent extras，来自 ctx.camera.scan 的 stream 参数）。 */
+        const val EXTRA_STREAM = "stream"
+        const val EXTRA_STREAM_MAX_SIDE = "streamMaxSide"
+        const val EXTRA_STREAM_INTERVAL_MS = "streamIntervalMs"
         /** 转屏重建时接回「是否仍在自动跟随实时切边」。 */
         private const val EXTRA_AUTO_FRAME = "autoFrame"
 
@@ -81,12 +90,23 @@ class DocCameraActivity : Activity() {
         private const val MIN_GAP = 0.06f
         /** 手指离角点多近算抓住它（dp）。 */
         private const val HANDLE_DP = 36f
-        /** 实时切边：预览帧分析间隔（ms）与送入检测器的最长边。 */
-        private const val ANALYSIS_INTERVAL_MS = 180L
-        private const val ANALYSIS_MAX_SIDE = 360
-        /** 实时结果只认足够可信的检测（低于它先保持上一帧、不画错框）。 */
-        private const val LIVE_MIN_SCORE = 0.45f
-        private const val LIVE_MIN_SUPPORT = 0.35f
+        const val DEFAULT_STREAM_MAX_SIDE = 320
+        const val DEFAULT_STREAM_INTERVAL_MS = 180
+        /** 拓展发帧的回调与当前取景页引用（ExtCameraBridge 注册/使用）。 */
+        @Volatile private var frameSink: ((Map<String, Any>) -> Unit)? = null
+        @Volatile private var activeRef: WeakReference<DocCameraActivity>? = null
+
+        fun setFrameSink(sink: ((Map<String, Any>) -> Unit)?) {
+            frameSink = sink
+        }
+
+        fun hasActive(): Boolean = activeRef?.get()?.let { !it.finished && !it.isFinishing } == true
+
+        /** 拓展检测到的四边形（归一化 TL,TR,BR,BL 各 x,y，屏幕/照片摆正方向）；null 清空。 */
+        fun pushExternalGuide(quad: FloatArray?) {
+            val a = activeRef?.get() ?: return
+            a.main.post { a.applyExternalGuide(quad) }
+        }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -106,10 +126,12 @@ class DocCameraActivity : Activity() {
     private var analysisSize: Size? = null
     private var analysisThread: HandlerThread? = null
     private var analysisHandler: Handler? = null
-    @Volatile private var analysisEnabled = false
+    @Volatile private var streamActive = false
+    @Volatile private var streamRequested = false
+    private var streamMaxSide = DEFAULT_STREAM_MAX_SIDE
+    private var streamIntervalMs = DEFAULT_STREAM_INTERVAL_MS.toLong()
+    private var frameSeq = 0
     @Volatile private var dragActive = false
-    @Volatile private var detector: DocQuadDetector? = null
-    private val stabilizer = QuadStabilizer()
     private var lastAnalyzeAt = 0L
     private var lastLiveAt = 0L
     private var lastLiveQuad: FloatArray? = null
@@ -131,6 +153,12 @@ class DocCameraActivity : Activity() {
         super.onCreate(savedInstanceState)
         pendingQuad = savedInstanceState?.getFloatArray(EXTRA_QUAD)
         autoFrame = savedInstanceState?.getBoolean(EXTRA_AUTO_FRAME, true) ?: true
+        streamRequested = intent?.getBooleanExtra(EXTRA_STREAM, false) == true
+        streamMaxSide = (intent?.getIntExtra(EXTRA_STREAM_MAX_SIDE, DEFAULT_STREAM_MAX_SIDE) ?: DEFAULT_STREAM_MAX_SIDE)
+            .coerceIn(160, 480)
+        streamIntervalMs = (intent?.getIntExtra(EXTRA_STREAM_INTERVAL_MS, DEFAULT_STREAM_INTERVAL_MS) ?: DEFAULT_STREAM_INTERVAL_MS)
+            .toLong().coerceIn(120L, 1000L)
+        activeRef = WeakReference(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
         if (!ensurePermission()) return
@@ -271,7 +299,7 @@ class DocCameraActivity : Activity() {
         if (!::hint.isInitialized) return
         hint.text = when {
             capturing -> "正在保存…"
-            !analysisEnabled -> "拖动四角框住纸张 · 双击复位 · 点画面对焦"
+            !streamRequested || !streamActive -> "拖动四角框住纸张 · 双击复位 · 点画面对焦"
             autoFrame -> if (overlay.isFollowingDetected()) "已自动切边 · 可拖四角手动调整 · 双击恢复自动" else "自动切边中 · 可拖四角手动调整 · 双击恢复自动"
             else -> "手动框选 · 双击恢复自动切边 · 点画面对焦"
         }
@@ -303,6 +331,48 @@ class DocCameraActivity : Activity() {
             overlay.resetToA4()
         }
         updateHintText()
+    }
+
+    /** 拓展通过 camera.setGuide 传来的四边形：上屏并（自动模式下）作为当前取景框。 */
+    private fun applyExternalGuide(raw: FloatArray?) {
+        if (finished) return
+        if (raw == null || raw.size < 8) {
+            lastLiveQuad = null
+            val changed = overlay.isFollowingDetected()
+            overlay.setFollowDetected(false)
+            if (!autoFrame) overlay.setLiveQuad(null)
+            if (changed) updateHintText()
+            return
+        }
+        val q = FloatArray(8)
+        for (i in 0 until 8) {
+            val v = raw[i]
+            if (v.isNaN() || v.isInfinite() || v < -0.001f || v > 1.001f) return
+            q[i] = v.coerceIn(0f, 1f)
+        }
+        if (Math.abs(signedAreaOf(q)) < 0.002f) return
+        lastLiveQuad = q
+        lastLiveAt = SystemClock.uptimeMillis()
+        if (autoFrame) {
+            if (!overlay.isDraggingQuad()) {
+                overlay.setQuad(q)
+                val changed = !overlay.isFollowingDetected()
+                overlay.setFollowDetected(true)
+                overlay.setLiveQuad(null)
+                if (changed) updateHintText()
+            }
+        } else {
+            overlay.setLiveQuad(q)
+        }
+    }
+
+    private fun signedAreaOf(q: FloatArray): Float {
+        var sum = 0f
+        for (i in 0 until 4) {
+            val j = (i + 1) % 4
+            sum += q[i * 2] * q[j * 2 + 1] - q[j * 2] * q[i * 2 + 1]
+        }
+        return sum / 2f
     }
 
     // ---------------- 权限 ----------------
@@ -358,11 +428,13 @@ class DocCameraActivity : Activity() {
             val chosen = choosePreview(previews)
             previewSize = chosen
             jpegSize = chooseJpeg(jpegs, chosen)
-            analysisSize = try {
-                chooseAnalysis(map.getOutputSizes(ImageFormat.YUV_420_888), chosen)
-            } catch (e: Exception) {
-                null
-            }
+            analysisSize = if (streamRequested) {
+                try {
+                    chooseAnalysis(map.getOutputSizes(ImageFormat.YUV_420_888), chosen)
+                } catch (e: Exception) {
+                    null
+                }
+            } else null
             layoutTexture(chosen)
             texture.surfaceTextureListener = surfaceListener
             if (texture.isAvailable) startCameraIfNeeded()
@@ -410,18 +482,17 @@ class DocCameraActivity : Activity() {
             ImageFormat.JPEG,
             2,
         ).also { r -> r.setOnImageAvailableListener({ onJpegReady(it) }, bg) }
-        // 实时切边的低分辨率 YUV 分析帧：用独立线程，不跟拍照/相机回调抢 bg 线程
-        if (analysisSize != null && analysisThread == null) {
+        // 串流用的低分辨率 YUV 预览帧：仅在拓展传 stream=true 时开启，独立线程取帧
+        if (streamRequested && analysisSize != null && analysisThread == null) {
             analysisThread = HandlerThread("doc-camera-live").also { it.start() }
             analysisHandler = Handler(analysisThread!!.looper)
         }
         val aSize = analysisSize
-        if (aSize != null && analysisReader == null) {
+        if (streamRequested && aSize != null && analysisReader == null) {
             try {
                 val ar = ImageReader.newInstance(aSize.width, aSize.height, ImageFormat.YUV_420_888, 2)
                 ar.setOnImageAvailableListener({ r -> onAnalysisImage(r) }, analysisHandler)
                 analysisReader = ar
-                if (detector == null) detector = DocQuadDetector()
             } catch (e: Exception) {
                 analysisReader = null
             }
@@ -467,7 +538,7 @@ class DocCameraActivity : Activity() {
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(s: CameraCaptureSession) {
                         session = s
-                        analysisEnabled = analysis != null
+                        streamActive = analysis != null
                         try {
                             val request = device
                                 .createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
@@ -491,8 +562,8 @@ class DocCameraActivity : Activity() {
 
                     override fun onConfigureFailed(s: CameraCaptureSession) {
                         if (analysis != null) {
-                            // 部分设备不支持 预览 + JPEG + YUV 三路输出：退回两路，实时切边关闭，手动取景照常
-                            analysisEnabled = false
+                            // 部分设备不支持 预览 + JPEG + YUV 三路输出：退回两路，串流关闭，手动取景照常
+                            streamActive = false
                             try { s.close() } catch (_: Exception) {}
                             main.post { updateHintText() }
                             createSession(device, surface, false)
@@ -505,7 +576,7 @@ class DocCameraActivity : Activity() {
             )
         } catch (e: Exception) {
             if (analysis != null) {
-                analysisEnabled = false
+                streamActive = false
                 try { createSession(device, surface, false) } catch (e2: Exception) { fallback() }
             } else {
                 fallback()
@@ -535,72 +606,65 @@ class DocCameraActivity : Activity() {
         return best
     }
 
-    /** 预览分析帧回调（分析线程）：只取 Y 平面、最近邻降到最长边 360px，送检测器。 */
+    /** 串流帧回调（分析线程）：取 Y 平面 → 摆正 + 降采样 → 灰度 JPEG base64 → 推给拓展。 */
     private fun onAnalysisImage(reader: ImageReader) {
         val image: Image = try { reader.acquireLatestImage() } catch (e: Exception) { null } ?: return
         try {
-            if (finished || capturing || dragActive) return
+            if (finished || capturing || dragActive || !streamRequested) return
             val now = SystemClock.uptimeMillis()
-            if (now - lastAnalyzeAt < ANALYSIS_INTERVAL_MS) return
+            if (now - lastAnalyzeAt < streamIntervalMs) return
             lastAnalyzeAt = now
-            val det = detector ?: return
             val w = image.width
             val h = image.height
             if (w <= 0 || h <= 0) return
-            val step = Math.max(1, Math.ceil(Math.max(w, h) / ANALYSIS_MAX_SIDE.toDouble()).toInt())
-            val dw = w / step
-            val dh = h / step
-            if (dw < 32 || dh < 32) return
             val plane = image.planes[0]
             val buf = plane.buffer
             val rowStride = plane.rowStride
             val pixelStride = plane.pixelStride
-            val gray = ByteArray(dw * dh)
+            val src = ByteArray(w * h)
             val limit = buf.limit()
-            for (y in 0 until dh) {
-                val rowStart = y * step * rowStride
-                val dstRow = y * dw
-                for (x in 0 until dw) {
-                    val idx = rowStart + x * step * pixelStride
-                    gray[dstRow + x] = if (idx < limit) buf.get(idx) else 0
+            if (pixelStride == 1) {
+                for (y in 0 until h) {
+                    val rowStart = y * rowStride
+                    val dst = y * w
+                    for (x in 0 until w) {
+                        val idx = rowStart + x
+                        src[dst + x] = if (idx < limit) buf.get(idx) else 0
+                    }
+                }
+            } else {
+                for (y in 0 until h) {
+                    val rowStart = y * rowStride
+                    val dst = y * w
+                    for (x in 0 until w) {
+                        val idx = rowStart + x * pixelStride
+                        src[dst + x] = if (idx < limit) buf.get(idx) else 0
+                    }
                 }
             }
-            val res = det.detect(gray, dw, dh)
-            val q = res.quad
-            val good = q != null && res.score >= LIVE_MIN_SCORE && res.support >= LIVE_MIN_SUPPORT
-            main.post { onAnalysisResult(if (good) q else null, res.score) }
+            val frame = DocFrameSampler.sampleUpright(src, w, h, rotationDegrees(), streamMaxSide)
+            val pixels = IntArray(frame.width * frame.height)
+            for (i in pixels.indices) {
+                val g = frame.gray[i].toInt() and 0xFF
+                pixels[i] = (0xFF shl 24) or (g shl 16) or (g shl 8) or g
+            }
+            val bmp = Bitmap.createBitmap(pixels, frame.width, frame.height, Bitmap.Config.ARGB_8888)
+            val out = ByteArrayOutputStream()
+            val ok = bmp.compress(Bitmap.CompressFormat.JPEG, 72, out)
+            bmp.recycle()
+            if (!ok) return
+            val bytes = out.toByteArray()
+            val payload = mapOf<String, Any>(
+                "width" to frame.width,
+                "height" to frame.height,
+                "mime" to "image/jpeg",
+                "base64" to Base64.encodeToString(bytes, Base64.NO_WRAP),
+                "seq" to frameSeq++, 
+            )
+            main.post { if (!finished) frameSink?.invoke(payload) }
         } catch (_: Exception) {
         } finally {
             try { image.close() } catch (_: Exception) {}
-        }
-    }
-
-    /** 主线程：传感器方向 → 屏幕/照片摆正方向的归一化四边形，再做时序平滑与叠层更新。 */
-    private fun onAnalysisResult(sensorQuad: FloatArray?, score: Float) {
-        if (finished) return
-        val now = SystemClock.uptimeMillis()
-        val upright = if (sensorQuad != null) QuadMath.transformSensorToUpright(sensorQuad, rotationDegrees()) else null
-        val smoothed = stabilizer.update(upright, now)
-        if (smoothed != null) {
-            lastLiveQuad = smoothed
-            lastLiveAt = now
-            if (autoFrame) {
-                if (!overlay.isDraggingQuad()) {
-                    overlay.setQuad(smoothed)
-                    val changed = !overlay.isFollowingDetected()
-                    overlay.setFollowDetected(true)
-                    overlay.setLiveQuad(null)
-                    if (changed) updateHintText()
-                }
-            } else {
-                overlay.setLiveQuad(smoothed)
-            }
-        } else {
-            lastLiveQuad = null
-            val changed = overlay.isFollowingDetected()
-            overlay.setFollowDetected(false)
-            if (!autoFrame) overlay.setLiveQuad(null)
-            if (changed) updateHintText()
         }
     }
 
@@ -947,6 +1011,7 @@ class DocCameraActivity : Activity() {
         analysisThread?.quitSafely()
         analysisThread = null
         analysisHandler = null
+        if (activeRef?.get() === this) activeRef = null
         super.onDestroy()
     }
 
@@ -971,9 +1036,8 @@ class DocCameraActivity : Activity() {
         } catch (e: Exception) {
         }
         analysisReader = null
-        analysisEnabled = false
+        streamActive = false
         dragActive = false
-        stabilizer.reset()
         lastLiveQuad = null
         lastLiveAt = 0L
         lastAnalyzeAt = 0L

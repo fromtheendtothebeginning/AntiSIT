@@ -170,9 +170,16 @@ class ExtBridge extends WebBridge {
       // 调起系统相机拍一张，压缩后的 JPEG 交给拓展（扫描件：自动裁边 + 导出 PDF）
       case 'camera.capture':
         return ExtCameraService.I.capture(args);
-      // 原生实时取景 + 取景框：拍完把框在照片里的归一化矩形一起带回（扫描件用）
+      // 原生实时取景 + 取景框：拍完把框在照片里的归一化矩形一起带回（扫描件用）；
+      // stream 开启时把预览帧经 camera.frame 事件推给拓展，拓展再 setGuide 回来。
       case 'camera.scan':
-        return ExtCameraService.I.scan(args);
+        return ExtCameraService.I.scan(
+          args,
+          onFrame: (frame) => _events?.emit('camera.frame', frame),
+        );
+      // 拓展检测到的纸边四边形实时画回取景页（null 清空）
+      case 'camera.setGuide':
+        return ExtCameraService.I.setGuide(args);
       // 有没有可用的相机入口：拓展据此决定要不要显示「拍照」
       case 'camera.available':
         return ExtCameraService.I.available();

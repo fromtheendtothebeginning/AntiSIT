@@ -382,8 +382,15 @@ String buildCordisBootstrap({
         constructor(c) { super(c, 'camera'); }
         /** 拉起系统相机拍一张：{base64, mime, width, height, size}；用户取消返回 null。 */
         capture(options) { return call('camera.capture', options || {}); }
-        /** 原生实时取景 + A4 取景框：多一个 frame（框在照片里的归一化矩形）。 */
+        /**
+         * 原生实时取景 + 取景框：多一个 frame（框在照片里的归一化矩形）。
+         * 传 `stream: true` 或 `{maxSide?, intervalMs?}` 时，取景期间通过
+         * `antiSIT.on('camera.frame', fn)` 推送摆正后的灰度 JPEG 预览帧
+         * `{width, height, mime, base64, seq}`；不传则只返回拍好的照片。
+         */
         scan(options) { return call('camera.scan', options || {}); }
+        /** 把拓展检测到的归一化四边形 TL,TR,BR,BL 实时画到取景页（`quad: null` 清空）。 */
+        setGuide(options) { return call('camera.setGuide', options || {}); }
         /** 这台设备有没有可用的相机入口（没有就隐藏拍照按钮）。 */
         available() { return call('camera.available', {}); }
       }

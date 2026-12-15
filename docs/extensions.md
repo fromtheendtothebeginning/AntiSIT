@@ -217,7 +217,8 @@ export default {
 | | `openMiniProgram({scheme})` / `openMiniProgram({appid, path, query?, envVersion?, urlLink?})` | 打开微信小程序；需 `open` 权限 |
 | `ctx.scan` | `open()` | 打开原生扫一扫页（相机取景 + 相册识码），识到第一枚码就关页返回 `{text}`；用户取消返回 `null`；需 `camera` 权限 |
 | `ctx.camera` | `capture({maxSide?, quality?})` | 拉起系统相机拍一张，返回 `{base64, mime, width, height, size}`（默认最长边 2000px、JPEG 质量 85）；用户取消返回 `null`；需 `camera` 权限，仅 Android |
-| | `scan({maxSide?, quality?, guide?})` | 原生**实时取景**拍照页（镜头跟手机方向转、点按对焦）：预览帧**实时检测纸张边缘并画出切边框**（自动跟随；拖动四角/框内平移后转手动，仍用绿线显示检测到的纸边；双击恢复自动，没检测到时回到 A4）；返回字段同上，另加 `quad: [[x,y]×4]`（TL/TR/BR/BL，归一化 0..1，四角先验）与 `frame: {x, y, w, h}`（四角外接矩形，旧版兼容）；相机内核用不起来时回落系统相机（两者都没有） |
+| | `scan({maxSide?, quality?, guide?, stream?})` | 原生**实时取景**拍照页（镜头跟手机方向转、点按对焦）：取景框四角可拖动/框内平移、双击复位 A4；返回字段同上，另加 `quad: [[x,y]×4]`（TL/TR/BR/BL，归一化 0..1，四角先验）与 `frame: {x, y, w, h}`（四角外接矩形，旧版兼容）；`stream: true` 或 `{maxSide?, intervalMs?}` 时取景期间经 `antiSIT.on('camera.frame', fn)` 推送**摆正后的灰度 JPEG 预览帧** `{width, height, mime, base64, seq}`（默认最长边 320、约 180ms 一帧），供拓展自己实时检测并调 `camera.setGuide` 把切边框画回预览（自动模式下即当前取景框；拖动四角转手动并保留绿线参考，双击恢复自动）；不传 `stream` 则只返回照片，不建 YUV 串流；相机内核用不起来时回落系统相机（两者都没有） |
+| | `setGuide({quad})` | 把拓展检测到的四边形（`[[x,y]×4]`，屏幕/照片摆正方向归一化，TL/TR/BR/BL）实时画到当前打开的取景页；`quad: null` 清空检测框；没有打开的取景页返回 `false` |
 | | `available()` | 这台设备有没有可用的相机入口（没有就隐藏「拍照」按钮） |
 | `ctx.timetable` | `get({semester?})` | 只读课表快照：当前学期课程 / 日程 / 作息 / 当前周；需 `timetable` 权限 |
 | `ctx.couple` | `status()` / `invite()` / `join(code)` / `sync(data?)` / `leave()` | 情侣课表配对：同一 Wi-Fi / 热点下设备直连，只传课表快照；需 `couple` 权限 |
@@ -428,7 +429,7 @@ const full = await ctx.ai.chatToolsStream({
 `ctx.ui.push` / `ctx.notify` 是 **1.34.0** 起的新接口；`ctx.files` 与 AntiUI 是
 **1.40.2** 起的新接口（主题 / 夜间模式实时同步是 **1.40.3** 起）。`ctx.scan` /
 `ctx.timetable` / `ctx.couple` / `ctx.ui.qr` / `ctx.app.openExternal` /
-`openMiniProgram` 是 **1.48.3** 起的新接口；`ctx.camera` 是 **1.48.6** 起的新接口。
+`openMiniProgram` 是 **1.48.3** 起的新接口；`ctx.camera` 是 **1.48.6** 起的新接口，其中取景页串流 `stream` / `camera.frame` 事件与 `camera.setGuide` 是 **1.48.6-dev.9** 起的新接口。
 要发到市场的拓展请把 `ext.json` 的 `minAppVersion` 设为
 用到的最高版本，旧版 App 会提示升级而不是运行到一半报「未知接口」。
 

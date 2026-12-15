@@ -43,6 +43,9 @@ class ExtCameraBridge(
         val quality: Int,
         /** 0 = 系统相机（ACTION_IMAGE_CAPTURE），1 = 自绘取景框的文档相机。 */
         val mode: Int,
+        val stream: Boolean = false,
+        val streamMaxSide: Int = DocCameraActivity.DEFAULT_STREAM_MAX_SIDE,
+        val streamIntervalMs: Int = DocCameraActivity.DEFAULT_STREAM_INTERVAL_MS,
     )
 
     private val channel = MethodChannel(messenger, "antisit/ext_camera")
@@ -50,11 +53,14 @@ class ExtCameraBridge(
     private var pendingFile: File? = null
 
     fun register() {
+        // 取景页把预览帧推给 Dart（再经事件通道推给拓展）
+        DocCameraActivity.setFrameSink { payload -> channel.invokeMethod("camera.frame", payload) }
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "available" -> result.success(hasCameraApp() || hasCameraHardware())
                 "capture" -> capture(call, result)
                 "scan" -> scan(call, result)
+                "setGuide" -> setGuide(call, result)
                 else -> result.notImplemented()
             }
         }
@@ -115,7 +121,12 @@ class ExtCameraBridge(
             .coerceIn(MIN_MAX_SIDE, MAX_MAX_SIDE)
         val quality = (call.argument<Int>("quality") ?: DEFAULT_QUALITY)
             .coerceIn(40, 100)
-        val request = Pending(result, maxSide, quality, MODE_SCAN)
+        val stream = call.argument<Boolean>("stream") == true
+        val streamMaxSide = (call.argument<Int>("streamMaxSide") ?: DocCameraActivity.DEFAULT_STREAM_MAX_SIDE)
+            .coerceIn(MIN_STREAM_MAX_SIDE, MAX_STREAM_MAX_SIDE)
+        val streamIntervalMs = (call.argument<Int>("streamIntervalMs") ?: DocCameraActivity.DEFAULT_STREAM_INTERVAL_MS)
+            .coerceIn(MIN_STREAM_INTERVAL_MS, MAX_STREAM_INTERVAL_MS)
+        val request = Pending(result, maxSide, quality, MODE_SCAN, stream, streamMaxSide, streamIntervalMs)
         if (!hasCameraPermission()) {
             pending = request
             ActivityCompat.requestPermissions(
@@ -132,8 +143,14 @@ class ExtCameraBridge(
         pending = request
         pendingFile = null
         try {
+            val intent = Intent(activity, DocCameraActivity::class.java)
+            if (request.stream) {
+                intent.putExtra(DocCameraActivity.EXTRA_STREAM, true)
+                intent.putExtra(DocCameraActivity.EXTRA_STREAM_MAX_SIDE, request.streamMaxSide)
+                intent.putExtra(DocCameraActivity.EXTRA_STREAM_INTERVAL_MS, request.streamIntervalMs)
+            }
             activity.startActivityForResult(
-                Intent(activity, DocCameraActivity::class.java),
+                intent,
                 REQ_SCAN,
             )
         } catch (e: Exception) {
@@ -267,7 +284,7 @@ class ExtCameraBridge(
                     request.result.error("no_camera_app", "这台设备没有可用的相机应用", null)
                     return true
                 }
-                launch(request.copy(mode = MODE_CAPTURE))
+                launch(request.copy(mode = MODE_CAPTURE, stream = false))
                 return true
             }
             DocCameraActivity.RESULT_FAILED -> {
@@ -349,6 +366,39 @@ class ExtCameraBridge(
         }.getOrDefault(bitmap)
     }
 
+    /** 拓展检测到的纸边四边形：转发给当前打开的 DocCameraActivity 叠画；没有取景页时返回 false。 */
+    private fun setGuide(call: MethodCall, result: MethodChannel.Result) {
+        if (!DocCameraActivity.hasActive()) {
+            result.success(false)
+            return
+        }
+        val args = call.arguments as? Map<*, *>
+        val raw = args?.get("quad") as? List<*>
+        if (raw == null) {
+            DocCameraActivity.pushExternalGuide(null)
+            result.success(true)
+            return
+        }
+        if (raw.size < 4) {
+            result.error("bad_quad", "quad 需要 4 个点", null)
+            return
+        }
+        val q = FloatArray(8)
+        for (i in 0 until 4) {
+            val p = raw[i] as? Map<*, *>
+            val x = (p?.get("x") as? Number)?.toFloat()
+            val y = (p?.get("y") as? Number)?.toFloat()
+            if (x == null || y == null) {
+                result.error("bad_quad", "quad 点缺少 x / y", null)
+                return
+            }
+            q[i * 2] = x
+            q[i * 2 + 1] = y
+        }
+        DocCameraActivity.pushExternalGuide(q)
+        result.success(true)
+    }
+
     private fun hasCameraPermission(): Boolean =
         ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
@@ -368,5 +418,9 @@ class ExtCameraBridge(
         const val MIN_MAX_SIDE = 640
         const val MAX_MAX_SIDE = 4096
         const val DEFAULT_QUALITY = 85
+        const val MIN_STREAM_MAX_SIDE = 160
+        const val MAX_STREAM_MAX_SIDE = 480
+        const val MIN_STREAM_INTERVAL_MS = 120
+        const val MAX_STREAM_INTERVAL_MS = 1000
     }
 }
