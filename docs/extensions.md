@@ -217,7 +217,7 @@ export default {
 | | `openMiniProgram({scheme})` / `openMiniProgram({appid, path, query?, envVersion?, urlLink?})` | 打开微信小程序；需 `open` 权限 |
 | `ctx.scan` | `open()` | 打开原生扫一扫页（相机取景 + 相册识码），识到第一枚码就关页返回 `{text}`；用户取消返回 `null`；需 `camera` 权限 |
 | `ctx.camera` | `capture({maxSide?, quality?})` | 拉起系统相机拍一张，返回 `{base64, mime, width, height, size}`（默认最长边 2000px、JPEG 质量 85）；用户取消返回 `null`；需 `camera` 权限，仅 Android |
-| | `scan({maxSide?, quality?, guide?})` | 原生**实时取景**拍照页（镜头跟手机方向转、点按对焦）：取景框**四角可自由拖动**、框内拖动平移、双击复位 A4；返回字段同上，另加 `quad: [[x,y]×4]`（TL/TR/BR/BL，归一化 0..1，四角先验）与 `frame: {x, y, w, h}`（四角外接矩形，旧版兼容）；相机内核用不起来时回落系统相机（两者都没有） |
+| | `scan({maxSide?, quality?, guide?})` | 原生**实时取景**拍照页（镜头跟手机方向转、点按对焦）：预览帧**实时检测纸张边缘并画出切边框**（自动跟随；拖动四角/框内平移后转手动，仍用绿线显示检测到的纸边；双击恢复自动，没检测到时回到 A4）；返回字段同上，另加 `quad: [[x,y]×4]`（TL/TR/BR/BL，归一化 0..1，四角先验）与 `frame: {x, y, w, h}`（四角外接矩形，旧版兼容）；相机内核用不起来时回落系统相机（两者都没有） |
 | | `available()` | 这台设备有没有可用的相机入口（没有就隐藏「拍照」按钮） |
 | `ctx.timetable` | `get({semester?})` | 只读课表快照：当前学期课程 / 日程 / 作息 / 当前周；需 `timetable` 权限 |
 | `ctx.couple` | `status()` / `invite()` / `join(code)` / `sync(data?)` / `leave()` | 情侣课表配对：同一 Wi-Fi / 热点下设备直连，只传课表快照；需 `couple` 权限 |
