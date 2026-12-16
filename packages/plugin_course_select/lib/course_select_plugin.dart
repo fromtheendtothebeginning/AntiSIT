@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'course_select_page.dart';
+import 'course_select_adapting_page.dart';
 import 'course_select_text.dart';
 
 /// 抢课：正方教务 9.0「学生选课」——选课轮次、课程余量、教学班展开与自动抢课。
@@ -11,6 +12,11 @@ class CourseSelectPlugin extends FeaturePlugin {
   const CourseSelectPlugin();
 
   static const pluginId = 'course_select';
+
+  /// 选课接口适配完成前，工具入口一律先进入适配提示页。
+  ///
+  /// 原来的页面与服务全部保留；适配完成后把这里改成 `true` 即可恢复。
+  static bool ready = false;
 
   @override
   String get id => pluginId;
@@ -36,7 +42,9 @@ class CourseSelectPlugin extends FeaturePlugin {
       color: Colors.orange,
       title: crs('tool.title'),
       subtitle: () => crs('tool.subtitle'),
-      open: () => const CourseSelectPage(),
+      open: () => CourseSelectPlugin.ready
+          ? const CourseSelectPage()
+          : const CourseSelectAdaptingPage(),
     ),
   ];
 }

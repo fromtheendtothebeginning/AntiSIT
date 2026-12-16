@@ -8,6 +8,7 @@
   },
   "page": {
     "title": "抢课",
+    "adapting": "正在适配中",
     "selectedTooltip": "已选课程",
     "refreshTooltip": "刷新",
     "emptyScopes": "当前没有开放的选课轮次",
