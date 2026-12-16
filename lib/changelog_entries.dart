@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.1',
+    date: '2026-12-16',
+    notes: [
+      '宿舍电费新增可用时间预测：按近 7 天余额消耗估算日均花费与「预计可用至」日期/时间，历史不足时提示暂无法预测',
+      '电费页右上角新增「电费提醒」：可开启低余额提醒并设置余额阈值（默认 10 元）与预计可用天数阈值（默认 5 天），跌破后发系统通知；同一段低值只提醒一次，充值回升后重新生效；Android 每小时后台检查一次',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.6',
     date: '2026-12-16',
     notes: [
