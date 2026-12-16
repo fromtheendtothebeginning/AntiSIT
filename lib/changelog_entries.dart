@@ -19,6 +19,13 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.48.6-dev.12',
+    date: '2026-12-16',
+    notes: [
+      '抢课入口暂时只显示「正在适配中」，适配完成后再恢复开放',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.48.6-dev.11',
     date: '2026-12-15',
     notes: [
