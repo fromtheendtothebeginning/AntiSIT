@@ -1,8 +1,5 @@
 {
-  "//": "宿舍电费的阈值与充值区间：改数值即改口径，不用动代码。",
-  "lowBalanceYuan": 10,
-  "warnDaysLeft": 5,
-  "usageWindowDays": 7,
+  "//": "宿舍电费的充值区间：改数值即改口径，不用动代码。余额阈值与预测窗口在 campus_core 的 config.json。",
   "recharge": {
     "min": 0.01,
     "max": 500

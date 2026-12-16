@@ -71,6 +71,19 @@ void main() {
       expect('${data['dorm']}', MockCampusServer.dorm);
     });
 
+    test('后台巡检可不写本机历史：recordHistory=false 不追加', () async {
+      Future<List<dynamic>> local() async {
+        final h = await CampusDirect.I.electricityHistory(days: 1);
+        return (h['records'] as List?) ?? const [];
+      }
+
+      expect(await local(), isEmpty);
+      await ApiClient.I.electricityQuery(recordHistory: false);
+      expect(await local(), isEmpty);
+      await ApiClient.I.electricityQuery();
+      expect(await local(), hasLength(1));
+    });
+
     test('电费充值：扣款走校园卡余额，到账后余额变化', () async {
       final r = await ApiClient.I.electricityRecharge(50);
       expect(r['ok'], isTrue);

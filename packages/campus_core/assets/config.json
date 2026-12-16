@@ -9,5 +9,11 @@
   },
   "activities": {
     "watchMaxSeen": 800
+  },
+  "electricity": {
+    "lowBalanceYuan": 10,
+    "warnDaysLeft": 5,
+    "usageWindowDays": 7,
+    "minForecastHours": 24
   }
 }

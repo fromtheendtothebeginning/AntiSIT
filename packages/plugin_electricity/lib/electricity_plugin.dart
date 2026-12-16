@@ -28,6 +28,7 @@ class ElectricityPlugin extends FeaturePlugin {
     await Future.wait([
       PluginI18n.load(kElectricityTextId),
       PluginConfig.load('plugin_electricity'),
+      ElectricityWatchService.I.load(),
     ]);
   }
 

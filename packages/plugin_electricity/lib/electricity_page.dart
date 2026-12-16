@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'electricity_reminder_page.dart';
 import 'electricity_text.dart';
 
 /// 电费：复刻网站「电费查询」排版（大数字余额 + 充值/刷新 + 历史余额折线图 + 充值弹窗）。
@@ -36,6 +37,7 @@ class _ElectricityPageState extends State<ElectricityPage> {
   @override
   void initState() {
     super.initState();
+    ElectricityWatchService.I.load();
     _restore();
   }
 
@@ -62,10 +64,33 @@ class _ElectricityPageState extends State<ElectricityPage> {
     await _refreshAll();
   }
 
-  Future<void> _refreshAll() => Future.wait([_load(), _loadHistory()]);
+  Future<void> _refreshAll() async {
+    final results = await Future.wait<bool>([
+      _load(),
+      _loadHistory().then((_) => true),
+    ]);
+    // 只有本次余额查询成功才评估提醒；保留缓存时不能拿旧余额再提醒一次。
+    if (mounted && results.first && _data != null) {
+      await _evaluateReminder();
+    }
+  }
 
-  Future<void> _load() async {
-    if (_loading && _data != null) return;
+  Future<void> _evaluateReminder() async {
+    final data = _data;
+    if (data == null) return;
+    await ElectricityWatchService.I.evaluate(data: data, history: _history);
+  }
+
+  Future<void> _openReminder() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const ElectricityReminderPage()));
+    // 从提醒页回来可能刚打开提醒或改了阈值，用当前数据立刻评估一次。
+    if (mounted && _data != null) await _evaluateReminder();
+  }
+
+  Future<bool> _load() async {
+    if (_loading && _data != null) return false;
     setState(() {
       _loading = true;
       _refreshFailed = false;
@@ -78,6 +103,7 @@ class _ElectricityPageState extends State<ElectricityPage> {
       ToolCache.electricity = ToolCache.electricityOf(data);
       _fromCache = false;
       await ToolPageCache.write(_queryKey, {'data': data});
+      return true;
     } catch (e) {
       // 有缓存时保留旧数据、只在顶部提示失败，不弹窗打断。
       if (_data == null) {
@@ -86,6 +112,7 @@ class _ElectricityPageState extends State<ElectricityPage> {
       } else {
         _refreshFailed = true;
       }
+      return false;
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -255,8 +282,9 @@ class _ElectricityPageState extends State<ElectricityPage> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      await _load(); // 刷新余额：确认到账，避免用户以为没充上而重复充值
+      final refreshed = await _load(); // 刷新余额：确认到账，避免用户以为没充上而重复充值
       if (mounted) await _loadHistory();
+      if (mounted && refreshed) await _evaluateReminder();
     } catch (e) {
       if (!mounted) return;
       final msg = e is ApiError ? e.message : e.toString();
@@ -290,59 +318,44 @@ class _ElectricityPageState extends State<ElectricityPage> {
     }
   }
 
-  /// 对齐网站：按近 7 天日均耗电（remain 度差值 / 天数）推算「预计可用天数」，低于 5 天预警。
-  (double avg, double daysLeft)? _usageStats() {
-    final remain = asDouble(_data?['remain']);
-    if (remain == null || _history.length < 2) return null;
-    final now = DateTime.now();
-    final windowDays = PluginConfig.intOf(
-      kElectricityTextId,
-      'usageWindowDays',
-      7,
-    );
-    final recent = _history.where((r) {
-      final t = DateTime.tryParse('${r['time']}');
-      return t != null && now.difference(t).inDays <= windowDays;
-    }).toList();
-    if (recent.length < 2) return null;
-    final first = DateTime.tryParse('${recent.first['time']}');
-    final last = DateTime.tryParse('${recent.last['time']}');
-    final r0 = asDouble(recent.first['remain']);
-    final r1 = asDouble(recent.last['remain']);
-    if (first == null || last == null || r0 == null || r1 == null) return null;
-    final days = last.difference(first).inDays;
-    if (days < 1) return null;
-    final avg = (r0 - r1) / days;
-    if (avg <= 0) return null;
-    return (avg, remain / avg);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final balance = asDouble(_data?['balance']);
-    final card = asDouble(_data?['card_balance']);
-    final remain = asDouble(_data?['remain']);
-    final lowBalanceYuan = PluginConfig.doubleOf(
-      kElectricityTextId,
-      'lowBalanceYuan',
-      10,
-    );
-    final warnDaysLeft = PluginConfig.doubleOf(
-      kElectricityTextId,
-      'warnDaysLeft',
-      5,
-    );
-    final low = balance != null && balance < lowBalanceYuan;
-    final usage = _usageStats();
-    // 整页监听 AppState：顶栏样式开关改完要连 Scaffold 一起重建。
+    // 整页监听 AppState 与电费提醒服务：顶栏样式/阈值变化要连 Scaffold 一起重建。
     return ListenableBuilder(
-      listenable: AppState.I,
+      listenable: Listenable.merge([AppState.I, ElectricityWatchService.I]),
       builder: (context, _) {
+        final svc = ElectricityWatchService.I;
+        final balance = asDouble(_data?['balance']);
+        final card = asDouble(_data?['card_balance']);
+        final remain = asDouble(_data?['remain']);
+        final lowBalanceYuan = svc.settings.lowBalanceYuan;
+        final warnDaysLeft = svc.settings.warnDaysLeft;
+        final low = balance != null && balance < lowBalanceYuan;
+        final forecast = forecastElectricity(
+          data: _data,
+          history: _history,
+          windowDays: ElectricityWatchService.usageWindowDays,
+          minForecastHours: ElectricityWatchService.minForecastHours,
+        );
         // 先算顶栏留白：body 里的 MediaQuery 已扣掉状态栏。
         final topInset = glassTopInset(context);
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
-          appBar: glassAppBar(context, title: Text(el('page.title'))),
+          appBar: glassAppBar(
+            context,
+            title: Text(el('page.title')),
+            actions: [
+              IconButton(
+                tooltip: el('page.reminder'),
+                onPressed: _openReminder,
+                icon: Icon(
+                  svc.enabled
+                      ? Icons.notifications_active_outlined
+                      : Icons.notifications_none_outlined,
+                ),
+              ),
+            ],
+          ),
           body: GlassFadedBody(
             barHeight: topInset,
             child: PageStateView(
@@ -406,7 +419,7 @@ class _ElectricityPageState extends State<ElectricityPage> {
                               ),
                               const SizedBox(width: 10),
                               OutlinedButton(
-                                onPressed: _loading ? null : _load,
+                                onPressed: _loading ? null : _refreshAll,
                                 style: OutlinedButton.styleFrom(
                                   visualDensity: VisualDensity.compact,
                                   padding: const EdgeInsets.symmetric(
@@ -431,23 +444,32 @@ class _ElectricityPageState extends State<ElectricityPage> {
                                 Capsule(el('page.dorm', [_data?['dorm']])),
                               if (remain != null)
                                 Capsule(el('page.remain', [remain])),
-                              if (usage != null)
+                              if (forecast != null)
                                 Capsule(
                                   el('page.dailyAvg', [
-                                    usage.$1.toStringAsFixed(1),
+                                    forecast.dailyCost.toStringAsFixed(2),
                                   ]),
                                 ),
-                              if (usage != null)
+                              if (forecast != null && forecast.daysLeft > 0)
                                 Capsule(
-                                  el('page.daysLeft', [
-                                    usage.$2 < 1
-                                        ? el('page.lessThanOneDay')
-                                        : usage.$2.round(),
+                                  el('page.forecastUntil', [
+                                    formatElectricityEmptyAt(
+                                      forecast.emptyAt,
+                                      DateTime.now(),
+                                    ),
+                                    electricityDaysLeftText(forecast.daysLeft),
                                   ]),
-                                  color: usage.$2 < warnDaysLeft
+                                  color: forecast.daysLeft < warnDaysLeft
                                       ? SemColors.danger
                                       : SemColors.success,
                                 ),
+                              if (forecast != null && forecast.daysLeft <= 0)
+                                Capsule(
+                                  el('page.usedUp'),
+                                  color: SemColors.danger,
+                                ),
+                              if (forecast == null)
+                                Capsule(el('page.forecastUnknown')),
                             ],
                           ),
                         ],

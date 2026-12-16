@@ -710,11 +710,11 @@ class ApiClient {
     return CampusDirect.I.ecardRecharge(amount);
   }
 
-  Future<Map<String, dynamic>> electricityQuery() {
+  Future<Map<String, dynamic>> electricityQuery({bool recordHistory = true}) {
     if (AppState.I.demo) {
       return _call('POST', '/api/campus-open/electricity/query');
     }
-    return CampusDirect.I.electricityQuery();
+    return CampusDirect.I.electricityQuery(recordHistory: recordHistory);
   }
 
   /// 电费历史：服务器模式取站内记录（服务端每晚 22:00 自动采集），直连模式取本机记录

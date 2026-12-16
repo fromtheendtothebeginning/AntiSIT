@@ -585,7 +585,12 @@ class CampusDirect {
   }
 
   /// 宿舍电费余额（校付宝公网直连，两种模式共用）。
-  Future<Map<String, dynamic>> electricityQuery() async {
+  ///
+  /// [recordHistory] 为 false 时只查不写本机历史：后台每小时巡检不能把历史刷成
+  /// 一堆同日记录；前台查询仍按原行为追加。
+  Future<Map<String, dynamic>> electricityQuery({
+    bool recordHistory = true,
+  }) async {
     _requireEcardCreds();
     _requireDorm();
     final name = await _realName();
@@ -595,11 +600,13 @@ class CampusDirect {
       _cred.payPassword,
       _cred.dorm,
     );
-    await appendElectricityHistory(
-      balance: (data['balance'] as num?)?.toDouble(),
-      remain: (data['remain'] as num?)?.toDouble(),
-      dorm: (data['dorm'] ?? _cred.dorm).toString(),
-    );
+    if (recordHistory) {
+      await appendElectricityHistory(
+        balance: (data['balance'] as num?)?.toDouble(),
+        remain: (data['remain'] as num?)?.toDouble(),
+        dorm: (data['dorm'] ?? _cred.dorm).toString(),
+      );
+    }
     return {'ok': true, 'data': data};
   }
 

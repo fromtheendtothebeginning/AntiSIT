@@ -6,6 +6,7 @@ import 'package:workmanager/workmanager.dart';
 import 'package:campus_core/campus_core.dart';
 
 /// 后台定时任务的唯一入口：由 main() 注册成一个常驻的 WorkManager 任务。
+/// 目前承担两件事：二课新活动检查与宿舍电费低余额提醒。
 ///
 /// 只在 Android 上真正跑（iOS 的周期任务由系统按使用习惯调度，本项目没发 iOS 包）；
 /// 桌面端没有 WorkManager，注册与检查都直接跳过。
@@ -27,12 +28,18 @@ void backgroundCallbackDispatcher() {
     try {
       final summary = await runActivityWatchInBackground();
       debugPrint('[后台] 二课活动检查：$summary');
-      return true;
     } catch (e, s) {
       // 返回 true：这是业务失败（网络 / 未登录），不该让系统无限重试同一轮。
       debugPrint('[后台] 二课活动检查失败：$e\n$s');
-      return true;
     }
+    try {
+      final summary = await runElectricityWatchInBackground();
+      debugPrint('[后台] 电费提醒检查：$summary');
+    } catch (e, s) {
+      debugPrint('[后台] 电费提醒检查失败：$e\n$s');
+    }
+    // 返回 true：业务失败（网络 / 未登录）不该让系统无限重试同一轮。
+    return true;
   });
 }
 
@@ -51,7 +58,7 @@ Future<void> startBackgroundTasks() async {
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     );
     final minutes = activityWatchInterval.inMinutes.toString();
-    debugPrint('[后台] 二课活动检查已注册：每 $minutes 分钟一次');
+    debugPrint('[后台] 定时检查（二课活动 / 电费提醒）已注册：每 $minutes 分钟一次');
   } catch (e) {
     debugPrint('[后台] 注册定时任务失败：$e');
   }

@@ -430,5 +430,23 @@
       "s7": "大四上",
       "s8": "大四下"
     }
+  },
+  "electricity": {
+    "watch": {
+      "channelName": "电费提醒",
+      "channelDesc": "余额或预计可用时间低于阈值时提醒",
+      "title": "宿舍电费提醒",
+      "balanceLow": "余额 ¥{0}，低于 {1} 元阈值",
+      "daysLow": "预计可用至 {0}（{1}）",
+      "daysValue": "约 {0} 天",
+      "lessThanOneDay": "不足 1 天",
+      "usedUp": "已用完",
+      "today": "今天 {0}",
+      "tomorrow": "明天 {0}",
+      "date": "{0}月{1}日",
+      "daysUnknown": "暂无可用时间预测",
+      "noBalance": "余额数据缺失",
+      "notificationFailed": "通知发送失败"
+    }
   }
 }
