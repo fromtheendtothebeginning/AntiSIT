@@ -26,7 +26,8 @@
     "days7": "7天",
     "days30": "30天",
     "days90": "90天",
-    "historyFooter": "每晚 22:00 自动查询并记录 · 绿点为当天有充值"
+    "historyFooter": "每晚 22:00 自动记录 · 每天取最低余额 · 无记录日沿用前值 · 绿点为当天有充值",
+    "historyFooterDirect": "每次查询自动记录 · 每天取最低余额 · 无记录日沿用前值 · 绿点为当天有充值"
   },
   "rechargeDialog": {
     "title": "电费充值",

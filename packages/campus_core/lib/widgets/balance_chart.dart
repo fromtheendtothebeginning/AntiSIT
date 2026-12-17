@@ -10,13 +10,18 @@ import '../json_num.dart';
 class BalanceChart extends StatelessWidget {
   const BalanceChart({super.key, required this.records, this.height = 170});
 
-  /// [{balance, recharge, time}]，时间升序。
+  /// 按日序列：[{balance, recharge, time}]，time（yyyy-MM-dd）升序，一天一个点。
+  /// 余额为空的记录会被忽略（不能当成 0 元画进曲线）。
   final List<Map<String, dynamic>> records;
   final double height;
 
   @override
   Widget build(BuildContext context) {
-    if (records.length < 2) {
+    final points = records.where((r) {
+      final b = asDouble(r['balance']);
+      return b != null && b.isFinite;
+    }).toList();
+    if (points.length < 2) {
       return SizedBox(
         height: 120,
         child: Center(
@@ -29,7 +34,7 @@ class BalanceChart extends StatelessWidget {
     }
     return SizedBox(
       height: height,
-      child: CustomPaint(size: Size.infinite, painter: _ChartPainter(records)),
+      child: CustomPaint(size: Size.infinite, painter: _ChartPainter(points)),
     );
   }
 }
@@ -48,7 +53,7 @@ class _ChartPainter extends CustomPainter {
     final plotH = size.height - _padT - _padB;
     if (plotW <= 0 || plotH <= 0) return;
 
-    final values = records.map((r) => asDouble(r['balance']) ?? 0.0).toList();
+    final values = records.map((r) => asDouble(r['balance'])!).toList();
     var lo = values.reduce(math.min);
     var hi = values.reduce(math.max);
     if (hi - lo < 1) hi = lo + 1;

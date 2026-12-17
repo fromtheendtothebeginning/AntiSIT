@@ -32,7 +32,9 @@ class _ElectricityPageState extends State<ElectricityPage> {
   bool _refreshFailed = false;
 
   static const _queryKey = 'electricity';
-  static String _historyKey(int days) => 'electricity.history.$days';
+
+  /// 只缓存一份 90 天原始记录；7/30/90 的窗口都在本地按日聚合出来。
+  static const _historyKey = 'electricity.history.90';
 
   @override
   void initState() {
@@ -44,7 +46,7 @@ class _ElectricityPageState extends State<ElectricityPage> {
   /// 先读本机缓存立即展示，再按「工具页自动刷新」设置决定是否后台拉新。
   Future<void> _restore() async {
     final cached = await ToolPageCache.read(_queryKey);
-    final cachedHistory = await ToolPageCache.read(_historyKey(_days));
+    final cachedHistory = await ToolPageCache.read(_historyKey);
     if (!mounted) return;
     final data = (cached?['data'] as Map?)?.cast<String, dynamic>();
     final history = ((cachedHistory?['records'] as List?) ?? const [])
@@ -119,48 +121,26 @@ class _ElectricityPageState extends State<ElectricityPage> {
   }
 
   Future<void> _loadHistory() async {
-    final days = _days;
     setState(() {
       _historyLoading = _history.isEmpty;
       _refreshFailed = false;
     });
     try {
-      final r = await ApiClient.I.electricityHistory(days: days);
-      if (_days != days) return; // 期间切了天数，别把旧请求的结果盖上去。
+      final r = await ApiClient.I.electricityHistory(days: 90);
       _history = ((r['records'] as List?) ?? const [])
           .cast<Map<String, dynamic>>();
-      await ToolPageCache.write(_historyKey(days), {'records': _history});
+      await ToolPageCache.write(_historyKey, {'records': _history});
     } catch (_) {
       // 历史拉取失败保留已有曲线（查余额本身不受影响）。
     } finally {
-      // 期间又切了天数就别动 loading：那是新请求的状态。
-      if (mounted && _days == days) {
-        setState(() => _historyLoading = false);
-      }
+      if (mounted) setState(() => _historyLoading = false);
     }
   }
 
-  /// 切天数：先切（让按钮立刻响应、旧曲线先清掉），再读该天数缓存，最后拉新。
-  /// 「期间又切了天数」的判断必须放在 [_days] 赋值之后，否则恒不成立、切换会被直接 return。
-  Future<void> _switchDays(int days) async {
+  /// 切天数：7/30/90 都是同一份 90 天原始记录在本地按日聚合，切换不需要联网。
+  void _switchDays(int days) {
     if (_days == days) return;
-    setState(() {
-      _days = days;
-      _history = const [];
-      _historyLoading = true;
-      _fromCache = false;
-      _refreshFailed = false;
-    });
-    final cached = await ToolPageCache.read(_historyKey(days));
-    if (!mounted || _days != days) return; // 期间又切了别的天数，丢弃这次结果。
-    final records = ((cached?['records'] as List?) ?? const [])
-        .cast<Map<String, dynamic>>();
-    setState(() {
-      _history = records;
-      _fromCache = records.isNotEmpty;
-      _historyLoading = records.isEmpty;
-    });
-    await _loadHistory();
+    setState(() => _days = days);
   }
 
   Future<void> _recharge() async {
@@ -337,6 +317,8 @@ class _ElectricityPageState extends State<ElectricityPage> {
           windowDays: ElectricityWatchService.usageWindowDays,
           minForecastHours: ElectricityWatchService.minForecastHours,
         );
+        // 图表只画按日聚合的曲线；预测 / 提醒仍用原始记录。
+        final chartSeries = buildElectricitySeries(_history, _days);
         // 先算顶栏留白：body 里的 MediaQuery 已扣掉状态栏。
         final topInset = glassTopInset(context);
         return Scaffold(
@@ -542,11 +524,15 @@ class _ElectricityPageState extends State<ElectricityPage> {
                               ),
                             )
                           else
-                            BalanceChart(records: _history),
+                            BalanceChart(records: chartSeries),
                           const SizedBox(height: 6),
                           Center(
                             child: Text(
-                              el('page.historyFooter'),
+                              el(
+                                AppState.I.direct
+                                    ? 'page.historyFooterDirect'
+                                    : 'page.historyFooter',
+                              ),
                               style: TextStyle(
                                 fontSize: 10.5,
                                 color: SemColors.textMuted,

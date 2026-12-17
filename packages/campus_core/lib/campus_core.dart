@@ -36,6 +36,7 @@ export 'direct/sm4.dart';
 export 'direct/tunnel.dart';
 export 'direct/xg.dart';
 export 'electricity_forecast.dart';
+export 'electricity_history.dart';
 export 'electricity_watch.dart';
 export 'host.dart';
 export 'json_num.dart';
