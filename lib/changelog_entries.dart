@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.4',
+    date: '2026-12-17',
+    notes: [
+      '待抢计划改为独立二级页面：顶部标准返回栏，底部固定「预览课表」与「批准并开始抢课」，从顶栏计划按钮和主页计划入口进入',
+      '同一门课有多个教师时合并为一张课程卡片，可在卡片内点选教师，切换后同步展示该教师的时间、容量与教学班',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0-dev.3',
     date: '2026-12-17',
     notes: [
