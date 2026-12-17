@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.8',
+    date: '2026-12-17',
+    notes: [
+      '插件市场支持主题：可按目录安装 / 更新 / 应用 / 卸载主题，失败或旧版 App 会安全跳过',
+      '「插件市场」新增「发布主题」：把本机自定义主题发布到自己的 GitHub / Gitee 签名源，别人添加源即可安装',
+      '电费历史折线图改为按日聚合：同一天取最低余额、无记录日沿用前值，空余额不再被画成 0 元；切换 7/30/90 天直接本地重算',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0-dev.7',
     date: '2026-12-17',
     notes: [
