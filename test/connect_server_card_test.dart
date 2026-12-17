@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 服务器模式的「校园卡凭据」卡：学号 / 校园卡支付密码 / 寝室 / 姓名，填完保存落盘。
+/// 服务器模式的「校园卡与抢课凭据」卡：学号 / 统一身份认证密码 / 校园卡支付密码 / 寝室 / 姓名，填完保存落盘。
 ///
 /// 服务器模式下校园码与电费由本机直连校付宝，这几项不再从服务器读，必须能在 App 里填。
 void main() {
@@ -41,28 +41,23 @@ void main() {
   );
 
   Finder campusCard() => find.ancestor(
-    of: find.text('校园卡凭据'),
+    of: find.text('校园卡与抢课凭据'),
     matching: find.byType(ConnectCollapsibleCard),
   );
 
-  testWidgets('服务器面板有校园卡凭据卡：只有校付宝那几项，没有统一身份认证密码 / 年级', (tester) async {
+  testWidgets('服务器面板有校园卡与抢课凭据卡：含统一身份认证密码，没有年级', (tester) async {
     await pumpConnect(tester);
 
-    expect(find.text('校园卡凭据'), findsOneWidget);
+    expect(find.text('校园卡与抢课凭据'), findsOneWidget);
     final card = campusCard();
     expect(card, findsOneWidget);
-    for (final label in ['学号', '校园卡支付密码', '楼号', '寝室号', '姓名']) {
+    for (final label in ['学号', '统一身份认证密码', '校园卡支付密码', '楼号', '寝室号', '姓名']) {
       expect(
         find.descendant(of: card, matching: find.text(label)),
         findsOneWidget,
-        reason: '服务器模式要填 $label（校付宝登录 / 电费查询要用）',
+        reason: '服务器模式要填 $label（校付宝 / 电费 / 服务器代理抢课要用）',
       );
     }
-    expect(
-      find.descendant(of: card, matching: find.text('统一身份认证密码')),
-      findsNothing,
-      reason: '服务器模式不需要校园网密码',
-    );
     expect(
       find.descendant(of: card, matching: find.text('年级')),
       findsNothing,
@@ -70,11 +65,12 @@ void main() {
     );
   });
 
-  testWidgets('填完点保存：校园卡凭据落盘，模式仍是服务器', (tester) async {
+  testWidgets('填完点保存：校园与抢课凭据落盘，模式仍是服务器', (tester) async {
     await pumpConnect(tester);
 
     final card = campusCard();
     await tester.enterText(fieldIn(card, '学号'), '25110001');
+    await tester.enterText(fieldIn(card, '统一身份认证密码'), 'unified-pw');
     await tester.enterText(fieldIn(card, '校园卡支付密码'), '888888');
     await tester.enterText(fieldIn(card, '楼号'), '24');
     await tester.enterText(fieldIn(card, '寝室号'), '1016');
@@ -86,15 +82,17 @@ void main() {
 
     final creds = AppState.I.creds;
     expect(creds.studentId, '25110001');
+    expect(creds.password, 'unified-pw');
     expect(creds.payPassword, '888888');
     expect(creds.dorm, '24号楼1016');
     expect(creds.realName, '张三');
-    expect(AppState.I.mode, AppMode.server, reason: '保存校园卡凭据不该把模式改成直连');
+    expect(AppState.I.mode, AppMode.server, reason: '保存服务器凭据不该把模式改成直连');
     expect(AppState.I.serverUrl, 'https://example.com');
 
     final stored =
         (SecureStore.I as MemorySecureStore).mem['direct_creds'] ?? '';
     expect(stored, contains('25110001'));
+    expect(stored, contains('unified-pw'), reason: '统一身份认证密码只进加密存储');
     expect(stored, contains('888888'), reason: '支付密码只进加密存储');
     expect(stored, contains('24号楼1016'));
   });
@@ -104,6 +102,7 @@ void main() {
 
     final card = campusCard();
     await tester.enterText(fieldIn(card, '学号'), '25110001');
+    await tester.enterText(fieldIn(card, '统一身份认证密码'), 'unified-pw');
     await tester.enterText(fieldIn(card, '校园卡支付密码'), '888888');
     await tester.enterText(fieldIn(card, '姓名'), '张三');
     await tester.pumpAndSettle();
@@ -121,5 +120,7 @@ void main() {
     expect(sid.controller?.text, '25110001');
     final pay = tester.widget<TextFormField>(fieldIn(directCard, '校园卡支付密码'));
     expect(pay.controller?.text, '888888');
+    final pwd = tester.widget<TextFormField>(fieldIn(directCard, '统一身份认证密码'));
+    expect(pwd.controller?.text, 'unified-pw');
   });
 }

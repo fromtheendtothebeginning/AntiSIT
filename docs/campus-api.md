@@ -558,6 +558,29 @@
 - 上游考试时间为 `kssj` 形如 `2026-01-12(8:00-9:40)`，服务端解析并**补零规范化**为 `date` + `start`/`end`（`HH:MM`）；解析失败的行被静默丢弃。
 - 字段含义：考试名次 ksmc / 地点 place / 座位号 seat / 考试方式 ksfs。
 
+### 3.7.1 抢课代理（正方 9.0 选课）
+
+服务器模式下的抢课不占用站内 `campus_creds`：App 在「连接设置」填写的学号 / 统一身份认证密码随请求发来，服务端只用它在隧道内登录教务，**不落库、不写日志**。表单参数由 App 按直连同款规则构造（`course_select.dart`），服务端只做透明转发与原始响应回传。
+
+请求体统一为 `{"student_id":"…","password":"…","params":{…}}`，6 个 `POST`（Bearer，隧道类，教务）：
+
+| 路径 | 上游 | 返回 |
+|---|---|---|
+| `/api/campus-open/course-select/scopes/index` | 选课首页 | `{ok, html, status}` |
+| `/api/campus-open/course-select/scopes/display` | 选课类别展示页 | `{ok, html, status}` |
+| `/api/campus-open/course-select/offers` | 课程列表 | `{ok, data}`（原始 JSON） |
+| `/api/campus-open/course-select/sections` | 教学班列表 | `{ok, data}`（原始 JSON） |
+| `/api/campus-open/course-select/selected` | 已选课程 | `{ok, data}`（原始 JSON） |
+| `/api/campus-open/course-select/select` | 提交选课（写操作） | `{ok, body, status}`（教务原文与状态码） |
+
+- 缺学号或密码返回 400；隧道未就绪返回 202（重试）；需要验证码返回 `need_captcha`（与其它接口共用 `/api/campus-open/captcha`，验证码沿用本次请求的学号 / 密码）。
+- 凭据与已登录客户端上的学号 / 密码不一致时先丢弃旧教务会话再登录；读接口遇登录态失效重登一次，**写操作 `select` 绝不自动重试**，网络异常返回 502（App 按「结果不确定」提示先核实）。
+
+```bash
+curl -s -X POST $BASE/api/campus-open/course-select/scopes/index -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"student_id":"学号","password":"***","params":{}}'
+```
+
 ### 3.8 校园码（付款码）
 
 `GET /api/campus-open/ecard`（Bearer，**直连类**）

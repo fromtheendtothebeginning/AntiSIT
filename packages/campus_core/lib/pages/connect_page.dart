@@ -75,6 +75,7 @@ class _ConnectPageState extends State<ConnectPage> {
   // 服务器模式的校园卡凭据（校付宝本机直连）。**不复用直连那一组控制器**：两套面板
   // 同时在树里，同一个 TextEditingController 挂两个输入框会串光标与选区。
   final _serverSid = TextEditingController();
+  final _serverPwd = TextEditingController();
   final _serverPayPwd = TextEditingController();
   final _serverDormBuilding = TextEditingController();
   final _serverDormRoom = TextEditingController();
@@ -111,6 +112,7 @@ class _ConnectPageState extends State<ConnectPage> {
     _realName.text = c.realName;
     _grade.text = c.grade;
     _serverSid.text = c.studentId;
+    _serverPwd.text = c.password;
     _serverPayPwd.text = c.payPassword;
     _serverDormBuilding.text = dorm.building;
     _serverDormRoom.text = dorm.room;
@@ -157,6 +159,7 @@ class _ConnectPageState extends State<ConnectPage> {
       _realName,
       _grade,
       _serverSid,
+      _serverPwd,
       _serverPayPwd,
       _serverDormBuilding,
       _serverDormRoom,
@@ -319,14 +322,16 @@ class _ConnectPageState extends State<ConnectPage> {
     serverUrl: st.serverUrl,
     remember: st.remember,
     onRememberChanged: (v) => st.setRemember(v),
-    // 校园码 / 电费 / 校园卡充值走校付宝公网直连，服务器模式也要填这份凭据。
+    // 校园码 / 电费 / 校园卡充值走校付宝公网直连；抢课通过服务器代理时也要用这份学号 /
+    // 统一身份认证密码登录教务，所以服务器模式也要填这两项。
     campusCard: ConnectCredentialsCard(
       title: coreT('connect.creds.cardTitle'),
       hint: coreT('connect.creds.ecardHint'),
       testLabel: coreT('connect.creds.ecardTest'),
-      showAuthPassword: false,
+      showAuthPassword: true,
       showGrade: false,
       sid: _serverSid,
+      pwd: _serverPwd,
       payPwd: _serverPayPwd,
       dormBuilding: _serverDormBuilding,
       dormRoom: _serverDormRoom,
@@ -623,6 +628,7 @@ class _ConnectPageState extends State<ConnectPage> {
       await st.setMode(AppMode.server);
       st.creds
         ..studentId = _serverSid.text.trim()
+        ..password = _serverPwd.text
         ..payPassword = _serverPayPwd.text
         ..dorm = composeDorm(dormBuilding, dormRoom)
         ..realName = _serverRealName.text.trim();

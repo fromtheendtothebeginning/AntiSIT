@@ -11,7 +11,8 @@ import 'course_ai_page.dart';
 part 'course_select_service.dart';
 
 /// 抢课：正方教务 9.0「学生选课」——选课轮次 → 课程列表（可搜索）→ 展开教学班 → 自动提交抢课。
-/// 选课是写操作，只支持直连模式；服务器模式的开放接口没有选课端点。
+/// 选课是写操作：直连模式由本机访问教务，服务器模式通过校园开放接口代理、
+/// 使用「连接设置」里填写的学号和统一身份认证密码登录教务。
 class CourseSelectPage extends StatefulWidget {
   const CourseSelectPage({super.key});
 
@@ -26,9 +27,13 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       ? null
       : _scopes[_scopeIndex];
 
-  /// 能拿选课数据：直连模式，或演示模式（演示走本地假数据）。
+  /// 能拿选课数据：演示 / 直连模式，或已配置服务器并填写学号和统一身份认证密码。
   @override
-  bool get _isDirect => AppState.I.direct || AppState.I.demo;
+  bool get _canSelect {
+    final st = AppState.I;
+    if (st.demo || st.direct) return true;
+    return st.serverUrl.isNotEmpty && st.creds.hasLogin;
+  }
 
   @override
   void initState() {
@@ -476,8 +481,8 @@ class _CourseSelectPageState extends State<CourseSelectPage>
           ),
           body: GlassFadedBody(
             barHeight: topInset,
-            child: !_isDirect
-                // 非直连时整块提示：用 Padding 顶出悬浮顶栏。
+            child: !_canSelect
+                // 服务器模式还没配置地址 / 凭据时整块提示：用 Padding 顶出悬浮顶栏。
                 ? Padding(
                     padding: EdgeInsets.only(top: topInset),
                     child: _modeGate(),
@@ -556,7 +561,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     );
   }
 
-  /// 非直连模式的说明与跳转。
+  /// 服务器模式未配置服务器或校园凭据时的说明与跳转。
   Widget _modeGate() => Center(
     child: Padding(
       padding: const EdgeInsets.all(32),
@@ -576,9 +581,13 @@ class _CourseSelectPageState extends State<CourseSelectPage>
           ),
           const SizedBox(height: 16),
           FilledButton.tonal(
-            onPressed: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const ConnectPage())),
+            onPressed: () async {
+              await Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const ConnectPage()));
+              // 在连接设置里填好服务器 / 学号密码返回后直接加载轮次，不用再手点重试。
+              if (mounted && _canSelect) await _loadScopes();
+            },
             child: Text(crs('gate.goConnect')),
           ),
         ],

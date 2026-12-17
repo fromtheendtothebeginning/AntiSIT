@@ -7,7 +7,7 @@ import 'connect_common.dart';
 
 /// 校园凭据卡（默认展开）：学号 / 密码 / 支付密码 / 寝室 / 姓名 / 年级。
 ///
-/// 直连模式用全套；服务器模式只填校付宝那几项（[showAuthPassword]、[showGrade] 关掉），
+/// 直连模式用全套；服务器模式填校付宝与抢课要用的几项（[showGrade] 关掉），
 /// 标题与说明用 [title] / [hint] 换掉，卡片本体仍是同一个。
 class ConnectCredentialsCard extends StatefulWidget {
   const ConnectCredentialsCard({
@@ -40,7 +40,7 @@ class ConnectCredentialsCard extends StatefulWidget {
   final TextEditingController dormRoom;
   final TextEditingController realName;
 
-  /// 统一身份认证密码（服务器模式不显示，可不给）。
+  /// 统一身份认证密码（直连与服务器模式抢课都会用到）。
   final TextEditingController? pwd;
 
   /// 年级（服务器模式不显示，可不给）。

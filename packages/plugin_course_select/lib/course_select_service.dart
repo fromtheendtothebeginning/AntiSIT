@@ -5,8 +5,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   /// 当前选课轮次（页面实现）。
   CourseScope? get _scope;
 
-  /// 能拿选课数据：直连或演示模式（页面实现）。
-  bool get _isDirect;
+  /// 当前模式能拿选课数据（页面实现）。
+  bool get _canSelect;
 
   bool _loadingScopes = true;
   String? _scopesErr;
@@ -95,7 +95,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   /// 加载选课轮次；成功后同时拉课程列表和全轮次已选状态。
   Future<void> _loadScopes() async {
-    if (!_isDirect) {
+    if (!_canSelect) {
       setState(() => _loadingScopes = false);
       return;
     }
@@ -133,7 +133,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   /// 刷新当前轮的课程与全部已选课程。
   Future<void> _refreshAll() async {
-    if (!_isDirect) return;
+    if (!_canSelect) return;
     await Future.wait([_loadOffers(reset: true), _loadSelectionState()]);
   }
 

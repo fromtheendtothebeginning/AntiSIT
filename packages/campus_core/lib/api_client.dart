@@ -625,20 +625,88 @@ class ApiClient {
     return _call('GET', '/api/campus-open/academic', tunnel: true);
   }
 
-  // ── 抢课（正方 9.0 选课）：暂只实现直连模式，开放接口还没有对应端点 ──
+  // ── 抢课（正方 9.0 选课）：直连本机访问教务，服务器模式走校园开放接口 ──
+  // 服务器模式使用「连接设置」里填写的学号和统一身份认证密码登录教务；
+  // 凭据随请求发到服务器，只用于本次会话，不落库。
 
-  void _requireDirectSelection() {
-    // 演示模式用本地假数据，不算「直连」，不拦
-    if (AppState.I.demo) return;
-    if (!_useDirect) {
-      throw ApiError(coreT('api.courseSelectDirectOnly'));
+  Map<String, dynamic> _courseCredsBody() {
+    final c = AppState.I.creds;
+    final sid = c.studentId.trim();
+    if (sid.isEmpty || c.password.isEmpty) {
+      throw ApiError(coreT('api.courseSelectNoCreds'));
     }
+    return {'student_id': sid, 'password': c.password};
+  }
+
+  Future<Map<String, dynamic>> _serverCourseCall(
+    String path, {
+    Map<String, String>? params,
+  }) {
+    return _call(
+      'POST',
+      path,
+      body: {..._courseCredsBody(), if (params != null) 'params': params},
+      tunnel: true,
+    );
+  }
+
+  Future<List<CourseScope>> _serverCourseScopes() async {
+    final r = await _serverCourseCall(
+      '/api/campus-open/course-select/scopes/index',
+    );
+    final html = (r['html'] ?? '').toString();
+    final hidden = parseZfHiddenFields(html);
+    final categories = parseZfCourseCategories(html, hidden);
+    if (categories.isEmpty && (hidden['xkxnm'] ?? '').trim().isEmpty) {
+      throw ApiError(coreT('campus.jwxt.noCourseEntry'));
+    }
+    if (categories.isEmpty) {
+      return [
+        CourseScope(
+          id: 'zf-default',
+          name: coreT('campus.jwxt.courseSelectName'),
+          params: hidden,
+        ),
+      ];
+    }
+    final scopes = <CourseScope>[];
+    for (var i = 0; i < categories.length; i++) {
+      final cat = categories[i];
+      final dr = await _serverCourseCall(
+        '/api/campus-open/course-select/scopes/display',
+        params: buildZfDisplayParams(hidden, cat),
+      );
+      final dhtml = (dr['html'] ?? '').toString();
+      final status = dr['status'] is num ? (dr['status'] as num).toInt() : 200;
+      if (status >= 400) {
+        throw ApiError(
+          coreT('campus.jwxt.scopeLoadFailed', [
+            cat.name.isEmpty ? cat.category : cat.name,
+            status,
+          ]),
+        );
+      }
+      final params = cat.merge(hidden, parseZfHiddenFields(dhtml));
+      final name = cat.name.isNotEmpty
+          ? cat.name
+          : ((params['kklxmc'] ?? '').trim().isNotEmpty
+                ? params['kklxmc']!.trim()
+                : cat.category);
+      scopes.add(
+        CourseScope(
+          id: 'zf-$i-${cat.category}',
+          name: name.isEmpty ? coreT('campus.jwxt.courseSelectName') : name,
+          params: params,
+        ),
+      );
+    }
+    return scopes;
   }
 
   Future<List<CourseScope>> courseScopes() {
     if (AppState.I.demo) return Future.value(DemoData.courseScopes());
-    _requireDirectSelection();
-    return CampusDirect.I.courseScopes();
+    if (_useDirect) return CampusDirect.I.courseScopes();
+    return _serverCourseScopes();
   }
 
   Future<List<CourseOffer>> courseOffers(
@@ -657,19 +725,38 @@ class ApiClient {
         ),
       );
     }
-    _requireDirectSelection();
-    return CampusDirect.I.courseOffers(
-      scope,
-      keyword: keyword,
-      start: start,
-      pageSize: pageSize,
+    if (_useDirect) {
+      return CampusDirect.I.courseOffers(
+        scope,
+        keyword: keyword,
+        start: start,
+        pageSize: pageSize,
+      );
+    }
+    return _serverCourseCall(
+      '/api/campus-open/course-select/offers',
+      params: buildZfCourseListParams(
+        scope.params,
+        keyword: keyword,
+        start: start,
+        pageSize: pageSize,
+      ),
+    ).then(
+      (r) => parseZfCourseOffers(
+        r['data'],
+        scopeId: scope.id,
+        scopeParams: scope.params,
+      ),
     );
   }
 
   Future<List<CourseSection>> courseSections(CourseOffer offer) {
     if (AppState.I.demo) return Future.value(DemoData.courseSections(offer));
-    _requireDirectSelection();
-    return CampusDirect.I.courseSections(offer);
+    if (_useDirect) return CampusDirect.I.courseSections(offer);
+    return _serverCourseCall(
+      '/api/campus-open/course-select/sections',
+      params: buildZfSectionParams(offer),
+    ).then((r) => parseZfCourseSections(r['data'], offer));
   }
 
   Future<CourseSelectResult> selectCourse(
@@ -679,16 +766,26 @@ class ApiClient {
     if (AppState.I.demo) {
       return Future.value(DemoData.selectCourse(offer, section));
     }
-    _requireDirectSelection();
-    return CampusDirect.I.selectCourse(offer, section);
+    if (_useDirect) return CampusDirect.I.selectCourse(offer, section);
+    return _serverCourseCall(
+      '/api/campus-open/course-select/select',
+      params: buildZfSelectParams(offer, section),
+    ).then((r) {
+      final body = '${r['body'] ?? ''}';
+      final status = r['status'] is num ? (r['status'] as num).toInt() : 200;
+      return parseZfSelectResponse(body, status);
+    });
   }
 
   Future<List<SelectedCourse>> selectedCourses(CourseScope scope) {
     if (AppState.I.demo) {
       return Future.value(DemoData.selectedCourses(scope));
     }
-    _requireDirectSelection();
-    return CampusDirect.I.selectedCourses(scope);
+    if (_useDirect) return CampusDirect.I.selectedCourses(scope);
+    return _serverCourseCall(
+      '/api/campus-open/course-select/selected',
+      params: buildZfSelectedParams(scope.params),
+    ).then((r) => parseZfSelectedCourses(r['data']));
   }
 
   // ── 校付宝（校园码 / 电费 / 校园卡充值）──
