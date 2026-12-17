@@ -22,6 +22,100 @@ class CourseGrabTarget {
   );
 }
 
+/// 同一门课在列表里的分组 key（同一 kch_id 的多位教师合并展示）。
+String courseGroupKey(CourseOffer offer) =>
+    '${offer.scopeId}|${offer.id.isNotEmpty ? offer.id : offer.name}';
+
+/// 教师字段拆成姓名列表（去重并保留顺序）。
+List<String> teacherNamesOf(String raw) {
+  final out = <String>[];
+  for (final part in raw.split(RegExp(r'[,，、;；/]+'))) {
+    final name = part.trim();
+    if (name.isNotEmpty && !out.contains(name)) out.add(name);
+  }
+  return out;
+}
+
+/// 课程组里的一个教师选项。
+class CourseTeacherOption {
+  const CourseTeacherOption({required this.name, required this.offer});
+
+  final String name;
+  final CourseOffer offer;
+}
+
+/// 同一门课的 offer 集合与可选的教师。
+class CourseOfferGroup {
+  const CourseOfferGroup({
+    required this.key,
+    required this.name,
+    required this.offers,
+    required this.teachers,
+  });
+
+  final String key;
+  final String name;
+  final List<CourseOffer> offers;
+  final List<CourseTeacherOption> teachers;
+}
+
+/// 按课程合并 offer，并按教师拆分选项。
+List<CourseOfferGroup> groupCourseOffers(List<CourseOffer> offers) {
+  final byKey = <String, List<CourseOffer>>{};
+  final order = <String>[];
+  for (final offer in offers) {
+    final key = courseGroupKey(offer);
+    final list = byKey.putIfAbsent(key, () {
+      order.add(key);
+      return <CourseOffer>[];
+    });
+    list.add(offer);
+  }
+  return [for (final key in order) _buildCourseGroup(key, byKey[key]!)];
+}
+
+CourseOfferGroup _buildCourseGroup(String key, List<CourseOffer> offers) {
+  final options = <CourseTeacherOption>[];
+  final seen = <String>{};
+  for (final offer in offers) {
+    final names = teacherNamesOf(offer.teacher);
+    if (names.isEmpty) {
+      if (seen.add('')) {
+        options.add(CourseTeacherOption(name: '', offer: offer));
+      }
+      continue;
+    }
+    for (final name in names) {
+      if (seen.add(name)) {
+        options.add(CourseTeacherOption(name: name, offer: offer));
+      }
+    }
+  }
+  if (options.isEmpty) {
+    options.add(CourseTeacherOption(name: '', offer: offers.first));
+  }
+  return CourseOfferGroup(
+    key: key,
+    name: offers.first.name,
+    offers: List.unmodifiable(offers),
+    teachers: List.unmodifiable(options),
+  );
+}
+
+/// 只保留选中教师的教学班；没有教师信息或匹配不到时返回全部。
+List<CourseSection> sectionsForTeacher(
+  List<CourseSection> sections,
+  String teacher,
+) {
+  final target = teacher.trim();
+  if (target.isEmpty) return sections;
+  final filtered = sections.where((s) {
+    if (teacherNamesOf(s.teacher).contains(target)) return true;
+    return s.teacher.trim().isNotEmpty && s.teacher.contains(target);
+  }).toList();
+  return filtered.isEmpty ? sections : filtered;
+}
+
 String _sectionKeyOf(SelectedCourse c) => c.sectionId.isNotEmpty
     ? c.sectionId
     : (c.id.isNotEmpty ? c.id : c.courseId);
@@ -70,6 +164,16 @@ CoursePlanEntry targetPlanEntry(
     meetings: parseCourseMeetings(rawTime),
     kind: CoursePlanKind.target,
   );
+}
+
+/// 冲突对方 → 「课程（时间、时间）」摘要。
+String courseConflictSummary(List<CourseConflict> cs, CoursePlanEntry self) {
+  final out = <String>{};
+  for (final c in cs) {
+    final other = c.a.key == self.key ? c.b : c.a;
+    out.add('${other.name}（${c.times.map(describeCourseMeeting).join('、')}）');
+  }
+  return out.join('、');
 }
 
 /// 一次已选状态读取的结果：任一轮次失败都算不完整（一键计划必须等它成功）。

@@ -7,6 +7,8 @@ import 'package:campus_core/campus_core.dart';
 import 'course_select_text.dart';
 import 'course_select_models.dart';
 import 'course_ai_page.dart';
+import 'course_plan_page.dart';
+import 'course_select_widgets.dart';
 
 part 'course_select_service.dart';
 
@@ -200,7 +202,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     padding: const EdgeInsets.only(bottom: 8),
     child: AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      onTap: _runActive ? null : _showPlan,
+      onTap: _runActive ? null : _openPlan,
       child: Row(
         children: [
           Icon(Icons.checklist_rounded, size: 18, color: SemColors.accent),
@@ -221,222 +223,24 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     ),
   );
 
-  /// 待抢计划面板：目标、冲突/警告、预览与一键批准。
-  Future<void> _showPlan() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setSheet) {
-          final v = _planValidation;
-          final blocked = !_canApprovePlan;
-          return SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(ctx).size.height * 0.82,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      crs('plan.title'),
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: SemColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      crs('plan.subtitle', [_selected.length, _targets.length]),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: SemColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (_targets.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 20),
-                        child: Center(
-                          child: Text(
-                            crs('plan.empty'),
-                            style: TextStyle(color: SemColors.textMuted),
-                          ),
-                        ),
-                      )
-                    else
-                      Flexible(
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: _targets.length,
-                          separatorBuilder: (_, __) =>
-                              Divider(height: 1, color: SemColors.border),
-                          itemBuilder: (_, i) {
-                            final t = _targets[i];
-                            final cs = v.conflicts
-                                .where(
-                                  (c) =>
-                                      c.a.key == t.entry.key ||
-                                      c.b.key == t.entry.key,
-                                )
-                                .toList();
-                            final line = t.entry.rawTime.isNotEmpty
-                                ? t.entry.rawTime
-                                : t.entry.meetings
-                                      .map(describeCourseMeeting)
-                                      .join('；');
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          t.entry.name +
-                                              (t.entry.sectionName.isEmpty
-                                                  ? ''
-                                                  : ' · ${t.entry.sectionName}'),
-                                          style: const TextStyle(
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        if (line.isNotEmpty ||
-                                            t.entry.teacher.isNotEmpty)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              top: 2,
-                                            ),
-                                            child: Text(
-                                              [
-                                                if (t.entry.teacher.isNotEmpty)
-                                                  t.entry.teacher,
-                                                if (line.isNotEmpty) line,
-                                              ].join(' · '),
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                color: SemColors.textMuted,
-                                              ),
-                                            ),
-                                          ),
-                                        if (cs.isNotEmpty)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              top: 3,
-                                            ),
-                                            child: Text(
-                                              crs('plan.conflictLine', [
-                                                _conflictSummary(cs, t.entry),
-                                              ]),
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                color: SemColors.danger,
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: crs('plan.remove'),
-                                    onPressed: _runActive
-                                        ? null
-                                        : () {
-                                            _removeTarget(t.entry.key);
-                                            setSheet(() {});
-                                          },
-                                    icon: const Icon(
-                                      Icons.remove_circle_outline,
-                                      size: 20,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    if (v.errors.isNotEmpty ||
-                        v.warnings.isNotEmpty ||
-                        !_selectedComplete)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6, bottom: 4),
-                        child: Text(
-                          [
-                            if (!_selectedComplete)
-                              crs('plan.selectionIncomplete', [
-                                _selectedErr ?? '',
-                              ]),
-                            ...v.errors,
-                            ...v.warnings,
-                          ].join('\n'),
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.5,
-                            color: v.errors.isNotEmpty || !_selectedComplete
-                                ? SemColors.danger
-                                : SemColors.info,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(sheetCtx).pop();
-                            _openPreview();
-                          },
-                          icon: const Icon(
-                            Icons.calendar_view_week_outlined,
-                            size: 18,
-                          ),
-                          label: Text(crs('plan.preview')),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: blocked || _runActive
-                                ? null
-                                : () {
-                                    Navigator.of(sheetCtx).pop();
-                                    _approvePlan();
-                                  },
-                            child: Text(crs('plan.approve', [_targets.length])),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (blocked && _targets.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          _runActive
-                              ? crs('plan.running')
-                              : crs('plan.blockedReason'),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: SemColors.textMuted,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
+  /// 打开待抢计划二级页；批准返回后再启动抢课，主页面负责展示进度。
+  Future<void> _openPlan() async {
+    if (_runActive) return;
+    final approved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => CoursePlanPage(
+          initialTargets: List<CourseGrabTarget>.from(_targets),
+          selected: List<CoursePlanEntry>.from(_selected),
+          selectedLoading: _selectedLoading,
+          selectedComplete: _selectedComplete,
+          selectedErr: _selectedErr,
+          onRemove: _removeTarget,
+          onPreview: _openPreview,
+        ),
       ),
     );
+    if (!mounted || approved != true) return;
+    _approvePlan();
   }
 
   @override
@@ -470,7 +274,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               ),
               IconButton(
                 tooltip: crs('page.planTooltip'),
-                onPressed: _runActive ? null : _showPlan,
+                onPressed: _runActive ? null : _openPlan,
                 icon: Badge(
                   isLabelVisible: _targets.isNotEmpty,
                   label: Text('${_targets.length}'),
@@ -541,7 +345,8 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                                 ),
                               ),
                             ),
-                          for (final offer in _offers) _offerCard(offer),
+                          for (final group in groupCourseOffers(_offers))
+                            _offerCard(group),
                           if (_hasMore)
                             Center(
                               child: TextButton(
@@ -719,15 +524,35 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     );
   }
 
-  /// 课程卡片：点开加载教学班并展开。
-  Widget _offerCard(CourseOffer offer) {
-    final key = _keyOf(offer);
+  /// 当前课程组选中的教师；未选或已失效时回退第一个选项。
+  CourseTeacherOption _selectedTeacherOf(CourseOfferGroup group) {
+    final name = _selectedTeacher[group.key];
+    for (final option in group.teachers) {
+      if (option.name == name) return option;
+    }
+    return group.teachers.first;
+  }
+
+  /// 课程卡片：点开加载教学班并展开；多位教师时先在卡片内选择教师。
+  Widget _offerCard(CourseOfferGroup group) {
+    final key = group.key;
     final expanded = _expanded == key;
     final sections = _sections[key];
     final loading = _loadingSections.contains(key);
     final sectionErr = _sectionErrors[key];
+    final selected = _selectedTeacherOf(group);
+    final offer = selected.offer;
     final rows = <Widget>[
-      if (offer.teacher.isNotEmpty) _row(crs('offer.teacher', [offer.teacher])),
+      if (group.teachers.length > 1)
+        CourseTeacherPicker(
+          teachers: [for (final t in group.teachers) t.name],
+          selected: selected.name,
+          onSelected: (name) {
+            setState(() => _selectedTeacher[key] = name);
+          },
+        )
+      else if (offer.teacher.isNotEmpty)
+        _row(crs('offer.teacher', [offer.teacher])),
       if (offer.time.isNotEmpty) _row(crs('offer.time', [offer.time])),
       if (offer.location.isNotEmpty)
         _row(crs('offer.location', [offer.location])),
@@ -747,7 +572,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             children: [
               Expanded(
                 child: Text(
-                  offer.name,
+                  group.name,
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -789,7 +614,8 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                 style: TextStyle(fontSize: 12, color: SemColors.textMuted),
               )
             else
-              for (final section in sections) _sectionRow(offer, section),
+              for (final section in sectionsForTeacher(sections, selected.name))
+                _sectionRow(offer, section),
           ],
         ],
       ),

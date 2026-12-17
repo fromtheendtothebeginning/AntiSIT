@@ -69,6 +69,8 @@
   },
   "offer": {
     "teacher": "教师：{0}",
+    "teacherLabel": "教师",
+    "teacherUnknown": "待定",
     "time": "时间：{0}",
     "location": "地点：{0}",
     "credit": "学分：{0}",

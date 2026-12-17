@@ -25,6 +25,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   final Set<String> _loadingSections = {};
   final Map<String, String> _sectionErrors = {};
   String? _expanded;
+  final Map<String, String> _selectedTeacher = {};
 
   List<CoursePlanEntry> _selected = [];
   bool _selectedLoading = false;
@@ -65,13 +66,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   ];
 
   CoursePlanValidation get _planValidation => validateCoursePlan(_planEntries);
-
-  bool get _canApprovePlan =>
-      !_runActive &&
-      !_selectedLoading &&
-      _selectedComplete &&
-      _targets.isNotEmpty &&
-      _planValidation.ok;
 
   CourseGrabTarget? get _currentRunTarget =>
       _runActive && _queueIndex >= 0 && _queueIndex < _queue.length
@@ -116,6 +110,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _sections.clear();
         _sectionErrors.clear();
         _expanded = null;
+        _selectedTeacher.clear();
       });
       if (scopes.isEmpty) {
         await _loadSelectionState();
@@ -151,6 +146,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _sections.clear();
         _sectionErrors.clear();
         _expanded = null;
+        _selectedTeacher.clear();
       }
     });
     try {
@@ -197,7 +193,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   }
 
   /// 课程在教学班缓存里的键（轮次 + 课程 id）。
-  String _keyOf(CourseOffer offer) => '${offer.scopeId}|${offer.id}';
+  String _keyOf(CourseOffer offer) => courseGroupKey(offer);
 
   /// 切换选课轮次：清空列表与教学班缓存后重新拉。
   void _switchScope(int index) {
@@ -210,6 +206,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _sections.clear();
       _sectionErrors.clear();
       _expanded = null;
+      _selectedTeacher.clear();
     });
     _loadOffers(reset: true);
   }
@@ -234,14 +231,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     });
   }
 
-  String _conflictSummary(List<CourseConflict> cs, CoursePlanEntry self) {
-    final out = <String>{};
-    for (final c in cs) {
-      final other = c.a.key == self.key ? c.b : c.a;
-      out.add('${other.name}（${c.times.map(describeCourseMeeting).join('、')}）');
-    }
-    return out.join('、');
-  }
+  String _conflictSummary(List<CourseConflict> cs, CoursePlanEntry self) =>
+      courseConflictSummary(cs, self);
 
   List<CourseConflict> _conflictsOf(CoursePlanEntry entry) {
     final all = [..._selected, ..._targets.map((t) => t.entry), entry];
