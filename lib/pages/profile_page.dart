@@ -7,7 +7,6 @@ import '../update_check.dart';
 import 'profile_dialogs.dart';
 import 'profile_sections.dart';
 import 'profile_settings_section.dart';
-import 'update_center_page.dart';
 
 /// 「我的」页：账号、插件管理入口与各项设置。
 class ProfilePage extends StatefulWidget {
@@ -42,13 +41,6 @@ class _ProfilePageState extends State<ProfilePage> {
     } catch (_) {
       // 取不到就不显示，不影响页面
     }
-  }
-
-  /// 手动检查更新：进二级页（页里自己查一次，并分别列出稳定版与内测版）。
-  void _checkUpdate() {
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => const UpdateCenterPage()));
   }
 
   void _refreshAll() {
@@ -171,7 +163,6 @@ class _ProfilePageState extends State<ProfilePage> {
                   st: st,
                   version: _version,
                   onOpenConnect: _openConnect,
-                  onCheckUpdate: _checkUpdate,
                 ),
                 const SizedBox(height: 10),
                 if (loggedIn && !st.demo) profileLogoutCard(onLogout: _logout),

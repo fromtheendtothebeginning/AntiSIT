@@ -12,7 +12,7 @@ import 'package:plugin_theme_glass/plugin_theme_glass.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 「我的」设置卡：学籍信息卡已移除，条目固定顺序
-/// 连接设置 → 外观 → 配置 → 插件管理 → 更新与迁移 → 风险提醒 → 关于AntiSIT。
+/// 连接设置 → 外观 → 配置 → 插件管理 → 风险提醒 → 关于AntiSIT。
 void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -62,16 +62,17 @@ void main() {
     expect(find.text('服务状态'), findsNothing, reason: '服务状态在连接设置里');
   });
 
-  testWidgets('设置项固定顺序：连接设置 / 外观 / 配置 / 插件管理 / 更新与迁移 / 风险提醒 / 关于AntiSIT', (
+  testWidgets('设置项固定顺序：连接设置 / 外观 / 配置 / 插件管理 / 风险提醒 / 关于AntiSIT', (
     tester,
   ) async {
     await pumpPage(tester);
 
-    const order = ['连接设置', '外观', '配置', '插件管理', '更新与迁移', '风险提醒', '关于AntiSIT'];
+    const order = ['连接设置', '外观', '配置', '插件管理', '风险提醒', '关于AntiSIT'];
     for (final title in order) {
       expect(find.text(title), findsOneWidget, reason: '缺少设置项：$title');
     }
     expect(find.text('提交反馈'), findsNothing, reason: '提交反馈移进了关于AntiSIT 二级页');
+    expect(find.text('更新与迁移'), findsNothing, reason: '更新与迁移移进了关于AntiSIT 二级页');
     expect(
       find.textContaining('ICP备'),
       findsNothing,
@@ -88,7 +89,9 @@ void main() {
     await tester.tap(find.text('关于AntiSIT'));
     await tester.pumpAndSettle();
     expect(find.text('关于AntiSIT'), findsOneWidget);
-    expect(find.text('提交反馈'), findsOneWidget);
+    expect(find.text('更新与迁移'), findsOneWidget);
+    expect(find.text('提交反馈'), findsNothing);
+    expect(find.text('提交 Issue'), findsOneWidget);
     expect(find.text('GPL-3.0 开源协议'), findsOneWidget);
   });
 }

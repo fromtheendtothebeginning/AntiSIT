@@ -7,7 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:plugin_feedback/plugin_feedback.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 「我的 → 关于AntiSIT」：备案号、GPL 协议二级页与 feedback 插件条目。
+/// 「我的 → 关于AntiSIT」：更新与迁移、备案号、GPL 协议二级页与 feedback 插件条目。
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -38,6 +38,7 @@ void main() {
     expect(find.text('备案号'), findsOneWidget);
     expect(find.text('豫ICP备2026032132号-2A'), findsOneWidget);
     expect(find.text('GPL-3.0 开源协议'), findsOneWidget);
+    expect(find.text('更新与迁移'), findsOneWidget);
 
     await pumpAbout(tester, beian: '');
     expect(find.text('备案号'), findsNothing);
@@ -56,9 +57,12 @@ void main() {
     expect(body.data, contains('Version 3, 29 June 2007'));
   });
 
-  testWidgets('feedback 插件贡献的提交反馈条目显示在关于页', (tester) async {
+  testWidgets('feedback 插件的三种方式直接拆开显示在关于页，不再有「提交反馈」入口', (tester) async {
     PluginRegistry.I = PluginRegistry(features: const [FeedbackPlugin()]);
     await pumpAbout(tester, beian: '');
-    expect(find.text('提交反馈'), findsOneWidget);
+    expect(find.text('提交反馈'), findsNothing);
+    expect(find.text('提交 Issue'), findsOneWidget);
+    expect(find.text('提交 PR'), findsOneWidget);
+    expect(find.text('Fork 成自己的项目'), findsOneWidget);
   });
 }

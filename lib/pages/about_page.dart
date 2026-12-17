@@ -7,10 +7,13 @@ import 'package:campus_core/campus_core.dart';
 
 import '../app_beian.dart';
 import '../host_text.dart';
+import '../update_check.dart';
 import 'gpl_license_page.dart';
+import 'update_center_page.dart';
 
-/// 「我的 → 关于AntiSIT」二级页：应用信息、备案号、开源协议与插件贡献的条目
-/// （提交反馈等由 feedback 插件通过 [FeaturePlugin.aboutTiles] 提供）。
+/// 「我的 → 关于AntiSIT」二级页：应用信息、更新与迁移、备案号、开源协议与
+/// 插件贡献的条目（提交 Issue / PR / Fork 由 feedback 插件通过
+/// [FeaturePlugin.aboutTiles] 提供）。
 class AboutPage extends StatefulWidget {
   const AboutPage({super.key, this.beian});
 
@@ -65,6 +68,50 @@ class _AboutPageState extends State<AboutPage> {
       ),
     );
   }
+
+  /// 「更新与迁移」条目：平时显示当前版本，查到新版本就地标出来。
+  Widget _updateTile() => ListenableBuilder(
+    listenable: UpdateChecker.I,
+    builder: (context, _) {
+      final uc = UpdateChecker.I;
+      final info = uc.available;
+      return ListTile(
+        leading: const Icon(Icons.system_update_alt_outlined),
+        title: Text(ht('update.title')),
+        subtitle: Text(
+          info != null
+              ? ht('profile.updateAvailable', [
+                  info.version,
+                  channelLabel(uc.channel),
+                ])
+              : (uc.error != null
+                    ? ht('profile.updateCheckFailed', [uc.error])
+                    : (_version == null
+                          ? ht('profile.updateIdle', [channelLabel(uc.channel)])
+                          : ht('update.versionChannel', [
+                              _version!,
+                              channelLabel(uc.channel),
+                            ]))),
+          style: TextStyle(
+            fontSize: 12,
+            color: info != null ? SemColors.accent : null,
+          ),
+        ),
+        trailing: uc.checking
+            ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.chevron_right),
+        onTap: uc.checking
+            ? null
+            : () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const UpdateCenterPage()),
+              ),
+      );
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -122,6 +169,7 @@ class _AboutPageState extends State<AboutPage> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Column(
                 children: [
+                  _updateTile(),
                   if (beian.isNotEmpty)
                     ListTile(
                       leading: const Icon(Icons.verified_outlined),

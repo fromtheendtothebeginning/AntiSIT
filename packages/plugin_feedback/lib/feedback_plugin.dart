@@ -1,8 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import 'feedback_page.dart';
 import 'feedback_text.dart';
 import 'package:campus_core/campus_core.dart';
+
+const String _repo = 'https://github.com/fromtheendtothebeginning/AntiSIT';
+
+/// 打开 GitHub 链接；打不开（无浏览器 / 网络受限）时复制到剪贴板兜底。
+Future<void> _open(BuildContext context, String url) async {
+  try {
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  } catch (_) {
+    await Clipboard.setData(ClipboardData(text: url));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(fb('page.copied', [url])),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+}
 
 /// 提交反馈：Issue / PR / Fork 三种方式的 GitHub 入口（无依赖，删掉不影响任何功能）。
 class FeedbackPlugin extends FeaturePlugin {
@@ -28,16 +48,34 @@ class FeedbackPlugin extends FeaturePlugin {
   @override
   List<Widget> aboutTiles(BuildContext context, PluginRegistry registry) => [
     ListTile(
-      leading: const Icon(Icons.feedback_outlined),
-      title: Text(fb('plugin.name')),
+      leading: const Icon(Icons.bug_report_outlined),
+      title: Text(fb('way.issueTitle')),
       subtitle: Text(
-        fb('plugin.tileSubtitle'),
+        fb('way.issueDescShort'),
         style: const TextStyle(fontSize: 12),
       ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => const FeedbackPage())),
+      trailing: const Icon(Icons.open_in_new, size: 16),
+      onTap: () => _open(context, '$_repo/issues/new'),
+    ),
+    ListTile(
+      leading: const Icon(Icons.merge_type_outlined),
+      title: Text(fb('way.prTitle')),
+      subtitle: Text(
+        fb('way.prDescShort'),
+        style: const TextStyle(fontSize: 12),
+      ),
+      trailing: const Icon(Icons.open_in_new, size: 16),
+      onTap: () => _open(context, '$_repo/compare'),
+    ),
+    ListTile(
+      leading: const Icon(Icons.account_tree_outlined),
+      title: Text(fb('way.forkTitle')),
+      subtitle: Text(
+        fb('way.forkDescShort'),
+        style: const TextStyle(fontSize: 12),
+      ),
+      trailing: const Icon(Icons.open_in_new, size: 16),
+      onTap: () => _open(context, '$_repo/fork'),
     ),
   ];
 }

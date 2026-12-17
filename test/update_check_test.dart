@@ -238,12 +238,16 @@ void main() {
 
     /// 从「我的」页点进二级页并等它检查完。
     Future<void> openCenter(WidgetTester tester) async {
+      await tester.tap(find.text('关于AntiSIT'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('更新与迁移'));
       await tester.pumpAndSettle();
     }
 
     testWidgets('平时显示当前版本与渠道', (tester) async {
       await pumpProfile(tester);
+      await tester.tap(find.text('关于AntiSIT'));
+      await tester.pumpAndSettle();
       expect(find.text('更新与迁移'), findsOneWidget);
       expect(find.text('v1.13.5 (92) · 稳定版'), findsOneWidget);
     });

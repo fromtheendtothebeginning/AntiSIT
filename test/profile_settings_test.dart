@@ -23,7 +23,6 @@ void main() {
               st: AppState.I,
               version: null,
               onOpenConnect: () {},
-              onCheckUpdate: () {},
             ),
           ),
         ),
