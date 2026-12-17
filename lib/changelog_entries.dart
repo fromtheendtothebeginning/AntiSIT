@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.7',
+    date: '2026-12-17',
+    notes: [
+      '「我的 → 关于AntiSIT」：提交 Issue / PR / Fork 入口直接拆开显示，不再单独设「提交反馈」入口',
+      '「更新与迁移」入口移入「关于AntiSIT」页，不再在「我的」设置卡里单列',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0-dev.6',
     date: '2026-12-17',
     notes: [
