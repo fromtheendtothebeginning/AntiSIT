@@ -309,6 +309,11 @@ extension MockCampusJwxtRoutes on MockCampusServer {
       case '/jwglxt/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html':
         if (!s.jwxt) return _jwxtExpired(res);
         debugLastSelectForm = Map<String, String>.from(form);
+        if (debugSelectExpiresSession) {
+          debugSelectExpiresSession = false;
+          s.jwxt = false;
+          return _jwxtExpired(res);
+        }
         if (debugSelectFailures > 0) {
           debugSelectFailures--;
           return _json(res, {'flag': '-1', 'msg': '60,TOKEN2,0,'});

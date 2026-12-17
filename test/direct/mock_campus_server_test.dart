@@ -336,6 +336,39 @@ void main() {
       expect(prompts, 2, reason: '已经重登过，不该再弹验证码');
     });
 
+    test('选课提交遇会话失效：返回 sessionExpired、只 POST 一次，下一次读请求才重登', () async {
+      useMockSchool();
+      var prompts = 0;
+      CampusDirect.I.captchaPrompt = (image, hint, refresh, {error}) async {
+        prompts++;
+        return readCaptcha(hint);
+      };
+      addTearDown(() => CampusDirect.I.captchaPrompt = null);
+      addTearDown(() => mock.debugSelectExpiresSession = false);
+
+      final scopes = await CampusDirect.I.courseScopes();
+      final offers = await CampusDirect.I.courseOffers(scopes[0]);
+      final sections = await CampusDirect.I.courseSections(offers[0]);
+      expect(prompts, 1);
+
+      const selectPath = 'POST /jwglxt/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html';
+      final before = mock.debugRequests.where((e) => e == selectPath).length;
+      mock.debugSelectExpiresSession = true;
+      final result = await CampusDirect.I.selectCourse(offers[0], sections[1]);
+
+      expect(result.status, CourseSelectStatus.sessionExpired);
+      expect(prompts, 1, reason: '写操作失败后不能自动重登（那会再次 POST 选课）');
+      expect(
+        mock.debugRequests.where((e) => e == selectPath).length,
+        before + 1,
+        reason: '选课提交只允许发出一次',
+      );
+
+      final selected = await CampusDirect.I.selectedCourses(scopes[0]);
+      expect(selected, isEmpty);
+      expect(prompts, 2, reason: '只有后续读请求因会话失效重登一次');
+    });
+
     test('验证码输错：带着错误原因重新弹，密码错则不再弹', () async {
       useMockSchool();
       var prompts = 0;

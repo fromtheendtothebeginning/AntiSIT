@@ -641,12 +641,14 @@ class ApiClient {
   Future<Map<String, dynamic>> _serverCourseCall(
     String path, {
     Map<String, String>? params,
+    bool once = false,
   }) {
     return _call(
       'POST',
       path,
       body: {..._courseCredsBody(), if (params != null) 'params': params},
       tunnel: true,
+      once: once,
     );
   }
 
@@ -654,53 +656,27 @@ class ApiClient {
     final r = await _serverCourseCall(
       '/api/campus-open/course-select/scopes/index',
     );
-    final html = (r['html'] ?? '').toString();
-    final hidden = parseZfHiddenFields(html);
-    final categories = parseZfCourseCategories(html, hidden);
-    if (categories.isEmpty && (hidden['xkxnm'] ?? '').trim().isEmpty) {
-      throw ApiError(coreT('campus.jwxt.noCourseEntry'));
-    }
-    if (categories.isEmpty) {
-      return [
-        CourseScope(
-          id: 'zf-default',
-          name: coreT('campus.jwxt.courseSelectName'),
-          params: hidden,
-        ),
-      ];
-    }
-    final scopes = <CourseScope>[];
-    for (var i = 0; i < categories.length; i++) {
-      final cat = categories[i];
-      final dr = await _serverCourseCall(
-        '/api/campus-open/course-select/scopes/display',
-        params: buildZfDisplayParams(hidden, cat),
-      );
-      final dhtml = (dr['html'] ?? '').toString();
-      final status = dr['status'] is num ? (dr['status'] as num).toInt() : 200;
-      if (status >= 400) {
-        throw ApiError(
-          coreT('campus.jwxt.scopeLoadFailed', [
-            cat.name.isEmpty ? cat.category : cat.name,
-            status,
-          ]),
-        );
-      }
-      final params = cat.merge(hidden, parseZfHiddenFields(dhtml));
-      final name = cat.name.isNotEmpty
-          ? cat.name
-          : ((params['kklxmc'] ?? '').trim().isNotEmpty
-                ? params['kklxmc']!.trim()
-                : cat.category);
-      scopes.add(
-        CourseScope(
-          id: 'zf-$i-${cat.category}',
-          name: name.isEmpty ? coreT('campus.jwxt.courseSelectName') : name,
+    return loadZfCourseScopes(
+      indexHtml: (r['html'] ?? '').toString(),
+      loadDisplay: (cat, params) async {
+        final dr = await _serverCourseCall(
+          '/api/campus-open/course-select/scopes/display',
           params: params,
-        ),
-      );
-    }
-    return scopes;
+        );
+        final status = dr['status'] is num
+            ? (dr['status'] as num).toInt()
+            : 200;
+        if (status >= 400) {
+          throw ApiError(
+            coreT('campus.jwxt.scopeLoadFailed', [
+              cat.name.isEmpty ? cat.category : cat.name,
+              status,
+            ]),
+          );
+        }
+        return parseZfHiddenFields((dr['html'] ?? '').toString());
+      },
+    );
   }
 
   Future<List<CourseScope>> courseScopes() {
@@ -770,6 +746,7 @@ class ApiClient {
     return _serverCourseCall(
       '/api/campus-open/course-select/select',
       params: buildZfSelectParams(offer, section),
+      once: true,
     ).then((r) {
       final body = '${r['body'] ?? ''}';
       final status = r['status'] is num ? (r['status'] as num).toInt() : 200;

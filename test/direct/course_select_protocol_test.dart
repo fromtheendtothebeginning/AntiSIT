@@ -1,0 +1,415 @@
+import 'package:campus_core/campus_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// 选课协议的精确白名单、控制参数配对与成功判定回归（不联网）。
+void main() {
+  group('ZfSelectionControl 只补齐同一控制对', () {
+    test('只有一个 id 时绝不借用其他来源的 xkkz_xh', () {
+      const own = ZfSelectionControl(id: 'ID-A');
+      final filled = own.fillFromSameControl(
+        const ZfSelectionControl(xh: 'XH-B'),
+      );
+      expect(filled.id, 'ID-A');
+      expect(filled.xh, isEmpty);
+    });
+
+    test('id 相同或一方为空时可以补齐', () {
+      const own = ZfSelectionControl(id: 'ID-A');
+      final filled = own.fillFromSameControl(
+        const ZfSelectionControl(id: 'ID-A', xh: 'XH-A'),
+      );
+      expect(filled.id, 'ID-A');
+      expect(filled.xh, 'XH-A');
+      final xhOnly = const ZfSelectionControl(
+        xh: 'XH-A',
+      ).fillFromSameControl(const ZfSelectionControl(id: 'ID-A', xh: 'XH-A'));
+      expect(xhOnly.id, 'ID-A');
+      expect(xhOnly.xh, 'XH-A');
+    });
+
+    test('冲突时保持原值', () {
+      const own = ZfSelectionControl(id: 'ID-A', xh: 'XH-A');
+      const other = ZfSelectionControl(id: 'ID-B', xh: 'XH-B');
+      expect(own.fillFromSameControl(other).id, 'ID-A');
+      expect(own.fillFromSameControl(other).xh, 'XH-A');
+    });
+
+    test('fromMap 不从 first 字段借另一组的 xh', () {
+      final control = ZfSelectionControl.fromMap({
+        'xkkz_id': 'ID-A',
+        'firstXkkzXh': 'XH-OTHER',
+      });
+      expect(control.id, 'ID-A');
+      expect(control.xh, isEmpty);
+    });
+
+    test('类别合并时展示页对不上的 xkkz_xh 不原样透传', () {
+      const cat = ZfCourseCategory(
+        category: '1',
+        control: ZfSelectionControl(id: 'ID-A'),
+        grade: '2025',
+        major: 'ZY1',
+      );
+      final params = cat.merge(
+        {'xkxnm': '2026'},
+        {'xkkz_xh': 'XH-OTHER', 'kklxmc': '主修选课'},
+      );
+      expect(params['xkkz_id'], 'ID-A');
+      expect(params.containsKey('xkkz_xh'), isFalse);
+    });
+  });
+
+  group('请求参数精确白名单', () {
+    const common = [
+      'rwlx',
+      'xklc',
+      'xkly',
+      'bklx_id',
+      'sfkkjyxdxnxq',
+      'kzkcgs',
+      'xqh_id',
+      'jg_id',
+      'njdm_id',
+      'zyh_id',
+      'zyfx_id',
+      'bh_id',
+      'xbm',
+      'xslbdm',
+      'mzm',
+      'xz',
+      'ccdm',
+      'xsbj',
+      'gnjkxdnj',
+      'sfkknj',
+      'sfkkzy',
+      'kzybkxy',
+      'sfznkx',
+      'zdkxms',
+      'sfkxq',
+      'sfkcfx',
+      'kkbk',
+      'kkbkdj',
+      'bklbkcj',
+      'xkxnm',
+      'xkxqm',
+      'kklxdm',
+      'bbhzxjxb',
+      'zxgbxkkg',
+      'rlkz',
+    ];
+    const courseFields = [
+      ...common,
+      'njdm_id_1',
+      'zyh_id_1',
+      'njdm_id_xs',
+      'zyh_id_xs',
+      'bjgkczxbbjwcx',
+      'bhbcyxkjxb',
+      'sfkgbcx',
+      'sfrxtgkcxd',
+      'tykczgxdcs',
+      'xkzgbj',
+      'jxbzb',
+      'zh',
+      'kspage',
+      'jspage',
+    ];
+    const sectionFields = [
+      ...common,
+      'kch_id',
+      'bhbcyxkjxb',
+      'jxbzcxskg',
+      'xkxskcgskg',
+      'cxbj',
+      'fxbj',
+      'cxcykclxxskg',
+      'rlzlkz',
+      'txbsfrl',
+      'cdrlkz',
+    ];
+    const selectionFields = [
+      'jxb_ids',
+      'kch_id',
+      'kcmc',
+      'rwlx',
+      'rlkz',
+      'cdrlkz',
+      'rlzlkz',
+      'sxbj',
+      'xxkbj',
+      'qz',
+      'cxbj',
+      'njdm_id',
+      'zyh_id',
+      'kklxdm',
+      'xklc',
+      'xkxnm',
+      'xkxqm',
+      'jcxx_id',
+      'xkly',
+      'sfkxq',
+    ];
+    const selectedFields = [
+      'xkxnm',
+      'xkxqm',
+      'xqh_id',
+      'jg_id',
+      'njdm_id',
+      'zyh_id',
+      'zyfx_id',
+      'bh_id',
+      'xz',
+      'ccdm',
+      'xkly',
+    ];
+
+    Map<String, String> values(Iterable<String> keys) => {
+      for (final key in keys) key: 'v-$key',
+    };
+
+    test('课程列表：只保留参考实现白名单 + 控制值 + 过滤词', () {
+      final source = <String, String>{
+        ...values(courseFields),
+        'xkkz_id': 'ID1',
+        'xkkz_xh': 'XH1',
+        'jg_id_1': 'JG1',
+        'jxbzb': 'ZB',
+        'jxbzbkg': '1',
+        'zh': 'ZH',
+        'jxbzhkg': '1',
+        'filter_list[1]': '其他筛选',
+        'unrelated': 'drop-me',
+      };
+      final params = buildZfCourseListParams(
+        source,
+        keyword: '数学',
+        start: 50,
+        pageSize: 50,
+      );
+      expect(params.keys.toSet(), {
+        ...courseFields,
+        'xkkz_id',
+        'xkkz_xh',
+        'filter_list[0]',
+        'filter_list[1]',
+      });
+      expect(params['jxbzb'], 'ZB');
+      expect(params['zh'], 'ZH');
+      expect(params['filter_list[0]'], '数学');
+      expect(params['kspage'], '51');
+      expect(params['jspage'], '100');
+      expect(params.containsKey('jg_id_1'), isFalse);
+      expect(params['jg_id'], 'JG1');
+    });
+
+    test('基础白名单存在时：显示页 7 个字段、展示页只带 xkkz_id', () {
+      final source = <String, String>{
+        ...values(courseFields),
+        'xkkz_id': 'ID1',
+        'xkkz_xh': 'XH1',
+        'xszxzt': '9',
+      };
+      const cat = ZfCourseCategory(
+        category: '1',
+        control: ZfSelectionControl(id: 'ID1', xh: 'XH1'),
+        grade: '2025',
+        major: 'ZY1',
+      );
+      final params = buildZfDisplayParams(source, cat);
+      expect(params.keys.toSet(), {
+        'kklxdm',
+        'xszxzt',
+        'njdm_id',
+        'zyh_id',
+        'kspage',
+        'jspage',
+        'xkkz_id',
+      });
+      expect(params['xszxzt'], '1');
+      expect(params['kspage'], '0');
+      expect(params['jspage'], '0');
+      expect(params.containsKey('xkkz_xh'), isFalse);
+    });
+
+    test('教学班：使用 section 白名单，只带 xkkz_id', () {
+      final source = <String, String>{
+        ...values(sectionFields),
+        'kch_id': 'OLD-COURSE',
+        'xkkz_id': 'ID1',
+        'xkkz_xh': 'XH1',
+        'jg_id_1': 'JG1',
+        'unrelated': 'drop-me',
+      };
+      final withRaw = CourseOffer(
+        id: 'K001',
+        name: '高等数学',
+        teacher: '',
+        time: '',
+        location: '',
+        credit: '',
+        capacity: null,
+        selected: null,
+        scopeId: 's',
+        raw: source,
+      );
+      final params = buildZfSectionParams(withRaw);
+      expect(params.keys.toSet(), {...sectionFields, 'xkkz_id'});
+      expect(params['kch_id'], 'K001');
+      expect(params['jg_id'], 'JG1');
+      expect(params.containsKey('xkkz_xh'), isFalse);
+      expect(params.containsKey('unrelated'), isFalse);
+    });
+
+    test('选课提交：使用 selection 白名单，jxb_ids 取最新的 do_jxb_id', () {
+      final raw = <String, String>{
+        ...values(selectionFields),
+        'kklxdm': '1',
+        'xkkz_id': 'ID1',
+        'xkkz_xh': 'XH1',
+        'unrelated': 'drop-me',
+      };
+      final offer = CourseOffer(
+        id: 'K001',
+        name: '高等数学',
+        teacher: '',
+        time: '',
+        location: '',
+        credit: '',
+        capacity: null,
+        selected: null,
+        scopeId: 's',
+        raw: raw,
+      );
+      const section = CourseSection(
+        id: 'JXB1',
+        courseId: 'K001',
+        name: '01 班',
+        teacher: '',
+        time: '',
+        location: '',
+        capacity: null,
+        selected: null,
+        raw: {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
+      );
+      final params = buildZfSelectParams(offer, section);
+      expect(params.keys.toSet(), {...selectionFields, 'xkkz_id'});
+      expect(params['jxb_ids'], 'TOKEN1');
+      expect(params['kch_id'], 'K001');
+      expect(params['kcmc'], '高等数学');
+      expect(params['kklxdm'], '1');
+      expect(params.containsKey('xkkz_xh'), isFalse);
+      expect(params.containsKey('unrelated'), isFalse);
+    });
+
+    test('已选列表：只保留 selected 白名单，jg_id 由 jg_id_1 回填', () {
+      final source = <String, String>{
+        ...values(selectedFields),
+        'jg_id_1': 'JG1',
+        'xkkz_id': 'ID1',
+        'unrelated': 'drop-me',
+      };
+      final params = buildZfSelectedParams(source);
+      expect(params.keys.toSet(), {...selectedFields});
+      expect(params['jg_id'], 'JG1');
+      expect(params.containsKey('unrelated'), isFalse);
+    });
+  });
+
+  group('选课提交响应严格判定', () {
+    test('只认纯文本 1 与 JSON flag=1 / success=true / code=0', () {
+      expect(
+        parseZfSelectResponse('1', 200).status,
+        CourseSelectStatus.success,
+      );
+      expect(
+        parseZfSelectResponse('"1"', 200).status,
+        CourseSelectStatus.success,
+      );
+      expect(
+        parseZfSelectResponse('{"flag":"1"}', 200).status,
+        CourseSelectStatus.success,
+      );
+      expect(
+        parseZfSelectResponse('{"success":true}', 200).status,
+        CourseSelectStatus.success,
+      );
+      expect(
+        parseZfSelectResponse('{"success":"true"}', 200).status,
+        CourseSelectStatus.success,
+      );
+      expect(
+        parseZfSelectResponse('{"code":"0"}', 200).status,
+        CourseSelectStatus.success,
+      );
+      expect(
+        parseZfSelectResponse('{"code":0}', 200).status,
+        CourseSelectStatus.success,
+      );
+    });
+
+    test('code=200 与中文成功文案不再当成成功', () {
+      for (final body in const [
+        '{"code":"200"}',
+        '{"code":200}',
+        '{"flag":"0","msg":"选课成功"}',
+        '选课成功',
+      ]) {
+        final r = parseZfSelectResponse(body, 200);
+        expect(r.status, CourseSelectStatus.unknown, reason: body);
+        expect(r.ok, isFalse, reason: body);
+      }
+    });
+
+    test('success=false 时 flag=1 也不算成功', () {
+      final r = parseZfSelectResponse('{"success":false,"flag":"1"}', 200);
+      expect(r.status, CourseSelectStatus.unknown);
+      expect(r.ok, isFalse);
+    });
+
+    test('已知业务错误优先于成功标记，非 2xx 一律不判成功', () {
+      expect(
+        parseZfSelectResponse('{"flag":"1","msg":"上课时间冲突"}', 200).status,
+        CourseSelectStatus.conflict,
+      );
+      expect(
+        parseZfSelectResponse('{"flag":"1"}', 200).status,
+        CourseSelectStatus.success,
+      );
+      for (final status in const [400, 418, 500]) {
+        final r = parseZfSelectResponse('{"flag":"1"}', status);
+        expect(r.status, CourseSelectStatus.unknown, reason: 'HTTP $status');
+        expect(r.ok, isFalse, reason: 'HTTP $status');
+      }
+      expect(
+        parseZfSelectResponse('1', 500).status,
+        CourseSelectStatus.unknown,
+      );
+    });
+
+    test('名额格式只在 2xx 下识别', () {
+      expect(
+        parseZfSelectResponse('{"flag":"-1","msg":"60,TOKEN2,0,"}', 200).status,
+        CourseSelectStatus.noCapacity,
+      );
+      expect(
+        parseZfSelectResponse('{"flag":"-1","msg":"60,TOKEN2,0,"}', 500).status,
+        CourseSelectStatus.unknown,
+      );
+    });
+
+    test('登录页与 401/403 仍是会话失效', () {
+      expect(
+        parseZfSelectResponse('<html>login_slogin</html>', 200).status,
+        CourseSelectStatus.sessionExpired,
+      );
+      expect(
+        parseZfSelectResponse('', 401).status,
+        CourseSelectStatus.sessionExpired,
+      );
+      expect(
+        parseZfSelectResponse('', 403).status,
+        CourseSelectStatus.sessionExpired,
+      );
+    });
+  });
+}

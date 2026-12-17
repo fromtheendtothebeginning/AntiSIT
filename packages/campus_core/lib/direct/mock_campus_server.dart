@@ -91,12 +91,16 @@ class MockCampusServer {
   /// 测试用：选课前 N 次返回「名额已满」，之后成功（验证抢课自动重试）。
   int debugSelectFailures = 0;
 
+  /// 测试用：下一次选课提交返回登录页并让服务端会话失效（写操作不能自动重登重发）。
+  bool debugSelectExpiresSession = false;
+
   /// 测试用：最近一次选课提交的表单体（验证 jxb_ids / kch_id / 控制参数）。
   Map<String, String>? debugLastSelectForm;
 
   /// 测试用：清空本地模拟的已选课程与抢课状态。
   void debugResetCourseSelection() {
     debugSelectFailures = 0;
+    debugSelectExpiresSession = false;
     debugLastSelectForm = null;
     _selectedCourses.clear();
   }

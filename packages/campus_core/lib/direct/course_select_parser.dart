@@ -179,18 +179,25 @@ class ZfSelectionControl {
       (id.isNotEmpty && other.id.isNotEmpty && id != other.id) ||
       (xh.isNotEmpty && other.xh.isNotEmpty && xh != other.xh);
 
-  /// 补齐自身空缺的控制值；冲突时保持原值。
-  ZfSelectionControl fillFrom(ZfSelectionControl other) {
+  /// 补齐同一控制对的空缺值。
+  ///
+  /// 只认 id 对 id、xh 对 xh，或其中一方为空的情况；两边的值对不上时绝不从
+  /// 另一类别借值，否则会把 A 类别的 xkkz_id 和 B 类别的 xkkz_xh 拼在一起。
+  ZfSelectionControl fillFromSameControl(ZfSelectionControl other) {
+    if (isEmpty) return other;
     if (conflictsWith(other)) return this;
+    final matches =
+        (id.isNotEmpty && id == other.id) || (xh.isNotEmpty && xh == other.xh);
+    if (!matches) return this;
     return ZfSelectionControl(
       id: id.isNotEmpty ? id : other.id,
       xh: xh.isNotEmpty ? xh : other.xh,
     );
   }
 
-  /// 页面返回了新的控制值：冲突时保留原值，否则补齐空缺。
+  /// 页面返回了新的控制值：冲突时保留原值，否则补齐同控制对的空缺。
   ZfSelectionControl withReturned(ZfSelectionControl other) =>
-      conflictsWith(other) ? this : fillFrom(other);
+      fillFromSameControl(other);
 
   /// 从隐藏域取值（兼容 firstXxx 兜底字段）。
   static ZfSelectionControl fromMap(Map<String, String>? values) {
@@ -203,7 +210,7 @@ class ZfSelectionControl {
       id: value('firstXkkzId'),
       xh: value('firstXkkzXh'),
     );
-    return current.fillFrom(first);
+    return current.fillFromSameControl(first);
   }
 }
 
@@ -238,6 +245,9 @@ class ZfCourseCategory {
       out.remove(key);
     }
     out.addAll(display);
+    // 展示页里与当前类别对不上的 xkkz_xh 也不能原样透传，否则又会拼出跨类别控制对。
+    out.remove('xkkz_id');
+    out.remove('xkkz_xh');
     final control = this.control.withReturned(
       ZfSelectionControl.fromMap(display),
     );
@@ -452,8 +462,20 @@ CourseSelectStatus _classify(String message) {
   if (RegExp(r'已满|无余量|名额不足|容量不足|人数已满').hasMatch(message)) {
     return CourseSelectStatus.noCapacity;
   }
-  if (message.contains('成功')) return CourseSelectStatus.success;
   return CourseSelectStatus.unknown;
+}
+
+/// 正方前端认的成功标记；只认 flag / success / code 三种有证据的写法。
+bool _hasSelectSuccess(Object? json) {
+  if (json is! Map) return false;
+  if (json.containsKey('success')) {
+    final value = json['success'];
+    if (value is bool) return value;
+    return '${value ?? ''}'.trim().toLowerCase() == 'true';
+  }
+  final flag = '${json['flag'] ?? ''}'.trim();
+  final code = '${json['code'] ?? ''}'.trim();
+  return flag == '1' || (json.containsKey('code') && code == '0');
 }
 
 /// 解析选课提交响应（成功多为纯文本 `1`，失败可能是 JSON 或 HTML 错误页）。
@@ -461,9 +483,6 @@ CourseSelectStatus _classify(String message) {
 /// 名额满时学校回 `"已报人数,jxb_id,剩余,"` 的 msg，按此识别。
 CourseSelectResult parseZfSelectResponse(String body, int statusCode) {
   final trimmed = body.trim();
-  if (isZfLoginPage(trimmed)) {
-    return const CourseSelectResult(CourseSelectStatus.sessionExpired);
-  }
   if (statusCode == 401 || statusCode == 403) {
     return const CourseSelectResult(CourseSelectStatus.sessionExpired);
   }
@@ -476,7 +495,12 @@ CourseSelectResult parseZfSelectResponse(String body, int statusCode) {
       coreT('campus.courseSelect.httpStatus', [statusCode]),
     );
   }
-  if (trimmed == '1' || trimmed == '"1"') {
+  if (isZfLoginPage(trimmed)) {
+    return const CourseSelectResult(CourseSelectStatus.sessionExpired);
+  }
+  final ok2xx = statusCode >= 200 && statusCode < 300;
+  final bare = trimmed.replaceAll(RegExp(r'^"+|"+$'), '');
+  if (ok2xx && bare == '1') {
     return CourseSelectResult(
       CourseSelectStatus.success,
       coreT('campus.courseSelect.success'),
@@ -484,34 +508,49 @@ CourseSelectResult parseZfSelectResponse(String body, int statusCode) {
   }
 
   final json = _decodeJson(trimmed);
-  if (json is Map) {
+  if (ok2xx && json is Map) {
     final flag = '${json['flag'] ?? ''}'.trim();
-    final code = '${json['code'] ?? ''}'.trim();
-    final success = json['success'];
-    if (flag == '1' || success == true || code == '0' || code == '200') {
-      return CourseSelectResult(
-        CourseSelectStatus.success,
-        coreT('campus.courseSelect.success'),
-      );
-    }
-    final msg = _messageOf(json, body);
+    final capMsg = '${json['msg'] ?? ''}'.trim();
     if ((flag == '-1' || flag == '0') &&
-        RegExp(r'^\d+,[0-9A-Za-z]+,\d*,?$').hasMatch(msg)) {
-      return CourseSelectResult(CourseSelectStatus.noCapacity, msg);
+        RegExp(r'^\d+,[0-9A-Za-z]+,\d*,?$').hasMatch(capMsg)) {
+      return CourseSelectResult(CourseSelectStatus.noCapacity, capMsg);
     }
-    final conflictId = '${json['yxjx0404id'] ?? ''}'.trim();
-    if (conflictId.isNotEmpty && conflictId != 'null') {
-      return CourseSelectResult(CourseSelectStatus.conflict, msg);
-    }
-    return CourseSelectResult(_classify(msg), msg);
   }
 
-  final msg = _messageOf(null, body);
-  if (msg.isEmpty) {
+  final msg = json is Map ? _messageOf(json, body) : _messageOf(null, body);
+  final detail = _classify(msg);
+  final conflictId = json is Map ? '${json['yxjx0404id'] ?? ''}'.trim() : '';
+  if (detail == CourseSelectStatus.sessionExpired ||
+      detail == CourseSelectStatus.needCaptcha) {
+    return CourseSelectResult(detail, msg);
+  }
+  if (detail == CourseSelectStatus.conflict ||
+      (conflictId.isNotEmpty && conflictId != 'null')) {
+    return CourseSelectResult(CourseSelectStatus.conflict, msg);
+  }
+  if (detail != CourseSelectStatus.unknown) {
+    return CourseSelectResult(detail, msg);
+  }
+  if (json is! Map && msg.isEmpty) {
     return CourseSelectResult(
       CourseSelectStatus.unknown,
       coreT('campus.courseSelect.unknown'),
     );
   }
-  return CourseSelectResult(_classify(msg), msg);
+  if (!ok2xx) {
+    return CourseSelectResult(
+      CourseSelectStatus.unknown,
+      msg.isEmpty ? coreT('campus.courseSelect.httpStatus', [statusCode]) : msg,
+    );
+  }
+  if (_hasSelectSuccess(json)) {
+    return CourseSelectResult(
+      CourseSelectStatus.success,
+      coreT('campus.courseSelect.success'),
+    );
+  }
+  return CourseSelectResult(
+    CourseSelectStatus.unknown,
+    msg.isEmpty ? coreT('campus.courseSelect.unknown') : msg,
+  );
 }

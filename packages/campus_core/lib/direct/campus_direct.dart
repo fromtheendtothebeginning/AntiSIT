@@ -530,14 +530,16 @@ class CampusDirect {
         return _jwxt!.courseSections(offer);
       }, _ensureJwxt);
 
-  /// 提交一次选课；名额满等业务结果用返回值表达，登录失效会抛「失效」触发重登重试。
+  /// 提交一次选课；名额满等业务结果用返回值表达，登录失效也只用返回值表达。
+  ///
+  /// 登录失效不能走 [_withReloginT]：写操作提交一次后绝不自动重登重发。
   Future<CourseSelectResult> selectCourse(
     CourseOffer offer,
     CourseSection section,
-  ) => _withReloginT(() async {
+  ) async {
     await _ensureJwxt();
     return _jwxt!.selectCourse(offer, section);
-  }, _ensureJwxt);
+  }
 
   Future<List<SelectedCourse>> selectedCourses(CourseScope scope) =>
       _withReloginT(() async {

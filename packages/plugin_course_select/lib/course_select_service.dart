@@ -420,33 +420,33 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _finishRun(message: crs('grab.done'), success: true);
       return;
     }
-    var target = _queue[_queueIndex];
-    if (_runAttempt == 0) {
-      // 刷新最新教学班期间也占住执行槽：周期定时器不能再进一轮，避免并发刷新/重复提交。
-      _runPreparing = true;
-      setState(
-        () => _runText = crs('grab.preparingTarget', [target.entry.name]),
-      );
-      try {
-        final fresh = await _refreshTarget(target);
-        if (!mounted || !_runActive) return;
-        if (_stopRequested) {
-          _finishRun(message: crs('grab.stopped'));
-          return;
-        }
-        target = fresh;
-        _queue[_queueIndex] = target;
-      } catch (e) {
-        if (!mounted) return;
-        _finishRun(message: crs('grab.refreshFailed', [_errorText(e)]));
-        return;
-      } finally {
-        _runPreparing = false;
-      }
-    }
     if (_runAttempt >= _grabMaxAttempts) {
       _finishRun(message: crs('grab.maxAttempts', [_grabMaxAttempts]));
       return;
+    }
+    var target = _queue[_queueIndex];
+    // 每次提交尝试前都重新拉最新教学班：do_jxb_id 是随列表刷新的提交令牌，
+    // 满员重试时不能拿上一次查询缓存的旧令牌。
+    // 刷新期间也占住执行槽：周期定时器不能再进一轮，避免并发刷新/重复提交。
+    _runPreparing = true;
+    setState(
+      () => _runText = crs('grab.preparingTarget', [target.entry.name]),
+    );
+    try {
+      final fresh = await _refreshTarget(target);
+      if (!mounted || !_runActive) return;
+      if (_stopRequested) {
+        _finishRun(message: crs('grab.stopped'));
+        return;
+      }
+      target = fresh;
+      _queue[_queueIndex] = target;
+    } catch (e) {
+      if (!mounted) return;
+      _finishRun(message: crs('grab.refreshFailed', [_errorText(e)]));
+      return;
+    } finally {
+      _runPreparing = false;
     }
     setState(() {
       _runBusy = true;

@@ -56,7 +56,10 @@ void main() {
         req.response.write(
           jsonEncode({
             'ok': true,
-            'html': '<input type="hidden" name="xkkz_xh" value="XH2">',
+            // 展示页必须回当前类别的 xkkz_id 与 xkkz_xh；只回一个对不上的 xh 不能借来拼控制对。
+            'html':
+                '<input type="hidden" name="xkkz_id" value="KZ1">'
+                '<input type="hidden" name="xkkz_xh" value="XH2">',
             'status': 200,
           }),
         );
@@ -212,6 +215,67 @@ void main() {
       ),
     );
     expect(paths, isEmpty);
+  });
+
+  test('选课提交遇到 202/401：只发一次，不自动重连或重放', () async {
+    final locals = <HttpServer>[];
+    addTearDown(() async {
+      for (final s in locals) {
+        await s.close(force: true);
+      }
+    });
+
+    const offer = CourseOffer(
+      id: 'K001',
+      name: '高等数学',
+      teacher: '',
+      time: '',
+      location: '',
+      credit: '',
+      capacity: null,
+      selected: null,
+      scopeId: 's',
+      raw: {'xkkz_id': 'KZ1', 'kklxdm': '1'},
+    );
+    const section = CourseSection(
+      id: 'JXB1',
+      courseId: 'K001',
+      name: '01 班',
+      teacher: '',
+      time: '',
+      location: '',
+      capacity: null,
+      selected: null,
+      raw: {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
+    );
+
+    for (final status in const [202, 401]) {
+      final local = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      locals.add(local);
+      AppState.I.serverUrl = 'http://127.0.0.1:${local.port}';
+      var hits = 0;
+      local.listen((req) async {
+        hits++;
+        await utf8.decoder.bind(req).join();
+        req.response.statusCode = status;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          jsonEncode(
+            status == 202
+                ? {'vpn_connecting': true, 'retry_after': 1}
+                : {'detail': '登录已过期'},
+          ),
+        );
+        await req.response.close();
+      });
+
+      await expectLater(
+        ApiClient.I.selectCourse(offer, section),
+        throwsA(isA<ApiError>()),
+        reason: 'HTTP $status',
+      );
+      expect(hits, 1, reason: 'HTTP $status 下选课写请求不能重放');
+    }
   });
 
   test('服务器要求验证码时先提交验证码再重试原抢课请求', () async {

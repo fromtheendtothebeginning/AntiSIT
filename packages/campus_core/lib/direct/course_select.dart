@@ -3,6 +3,8 @@
 /// 协议移植自 zhengfang-apk（GPL-3.0，https://github.com/znjhahaha/zhengfang-apk）。
 library;
 
+import '../api_error.dart';
+import '../core_text.dart';
 import 'course_select_parser.dart';
 
 export 'course_select_parser.dart';
@@ -113,6 +115,55 @@ Map<String, String> buildZfDisplayParams(
   }
   _addControl(out, merged, both: false);
   return out;
+}
+
+/// 从选课首页与类别展示页加载轮次；直连与服务器模式共用这一套流程。
+///
+/// [loadDisplay] 只负责发请求并返回展示页隐藏域，登录态/HTTP 错误由调用方按各自
+/// 传输方式处理；类别、控制值合并与名称推导不再在两端各写一份。
+Future<List<CourseScope>> loadZfCourseScopes({
+  required String indexHtml,
+  required Future<Map<String, String>> Function(
+    ZfCourseCategory category,
+    Map<String, String> displayParams,
+  ) loadDisplay,
+}) async {
+  final hidden = parseZfHiddenFields(indexHtml);
+  final categories = parseZfCourseCategories(indexHtml, hidden);
+  if (categories.isEmpty && (hidden['xkxnm'] ?? '').trim().isEmpty) {
+    throw ApiError(coreT('campus.jwxt.noCourseEntry'));
+  }
+  if (categories.isEmpty) {
+    return [
+      CourseScope(
+        id: 'zf-default',
+        name: coreT('campus.jwxt.courseSelectName'),
+        params: hidden,
+      ),
+    ];
+  }
+  final scopes = <CourseScope>[];
+  for (var i = 0; i < categories.length; i++) {
+    final cat = categories[i];
+    final displayHidden = await loadDisplay(
+      cat,
+      buildZfDisplayParams(hidden, cat),
+    );
+    final params = cat.merge(hidden, displayHidden);
+    final name = cat.name.isNotEmpty
+        ? cat.name
+        : ((params['kklxmc'] ?? '').trim().isNotEmpty
+              ? params['kklxmc']!.trim()
+              : cat.category);
+    scopes.add(
+      CourseScope(
+        id: 'zf-$i-${cat.category}',
+        name: name.isEmpty ? coreT('campus.jwxt.courseSelectName') : name,
+        params: params,
+      ),
+    );
+  }
+  return scopes;
 }
 
 const List<String> _commonFields = [

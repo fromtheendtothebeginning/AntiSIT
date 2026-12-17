@@ -26,56 +26,28 @@ extension JwxtCourseApi on JwxtClient {
     if (_deadSession(resp)) _sessionLost();
     if (isZfLoginPage(resp.text)) _sessionLost();
 
-    final hidden = parseZfHiddenFields(resp.text);
-    final categories = parseZfCourseCategories(resp.text, hidden);
-    if (categories.isEmpty && (hidden['xkxnm'] ?? '').trim().isEmpty) {
-      throw ApiError(coreT('campus.jwxt.noCourseEntry'));
-    }
-    if (categories.isEmpty) {
-      return [
-        CourseScope(
-          id: 'zf-default',
-          name: coreT('campus.jwxt.courseSelectName'),
-          params: hidden,
-        ),
-      ];
-    }
-
-    final scopes = <CourseScope>[];
-    for (var i = 0; i < categories.length; i++) {
-      final cat = categories[i];
-      final body = buildZfDisplayParams(hidden, cat);
-      final display = await _http.postForm(
-        '$_jwglxt$zfCourseDisplayPath?gnmkdm=$zfCourseGnmkdm',
-        body,
-        headers: _courseHeaders,
-        redirect: false,
-      );
-      if (_deadSession(display)) _sessionLost();
-      if (isZfLoginPage(display.text)) _sessionLost();
-      if (display.status >= 400) {
-        throw ApiError(
-          coreT('campus.jwxt.scopeLoadFailed', [
-            cat.name.isEmpty ? cat.category : cat.name,
-            display.status,
-          ]),
+    return loadZfCourseScopes(
+      indexHtml: resp.text,
+      loadDisplay: (cat, params) async {
+        final display = await _http.postForm(
+          '$_jwglxt$zfCourseDisplayPath?gnmkdm=$zfCourseGnmkdm',
+          params,
+          headers: _courseHeaders,
+          redirect: false,
         );
-      }
-      final params = cat.merge(hidden, parseZfHiddenFields(display.text));
-      final name = cat.name.isNotEmpty
-          ? cat.name
-          : ((params['kklxmc'] ?? '').trim().isNotEmpty
-                ? params['kklxmc']!.trim()
-                : cat.category);
-      scopes.add(
-        CourseScope(
-          id: 'zf-$i-${cat.category}',
-          name: name.isEmpty ? coreT('campus.jwxt.courseSelectName') : name,
-          params: params,
-        ),
-      );
-    }
-    return scopes;
+        if (_deadSession(display)) _sessionLost();
+        if (isZfLoginPage(display.text)) _sessionLost();
+        if (display.status >= 400) {
+          throw ApiError(
+            coreT('campus.jwxt.scopeLoadFailed', [
+              cat.name.isEmpty ? cat.category : cat.name,
+              display.status,
+            ]),
+          );
+        }
+        return parseZfHiddenFields(display.text);
+      },
+    );
   }
 
   /// 某轮次下的可选课程。[start] 是 0 基偏移，对应正方 kspage/jspage 的 1 基记录号。
@@ -131,6 +103,9 @@ extension JwxtCourseApi on JwxtClient {
   }
 
   /// 提交一次选课（写操作）；名额满等业务结果通过 [CourseSelectResult] 返回。
+  ///
+  /// 只 POST 一次：登录页/会话失效只清掉本地登录态并返回 sessionExpired，不再抛
+  /// sessionLost 让上层自动重登后重发。
   Future<CourseSelectResult> selectCourse(
     CourseOffer offer,
     CourseSection section,
@@ -142,9 +117,16 @@ extension JwxtCourseApi on JwxtClient {
       headers: _courseHeaders,
       redirect: false,
     );
-    if (_deadSession(resp)) _sessionLost();
+    if (_deadSession(resp) || isZfLoginPage(resp.text)) {
+      loggedIn = false;
+      _http.clearCookies();
+      return const CourseSelectResult(CourseSelectStatus.sessionExpired);
+    }
     final result = parseZfSelectResponse(resp.text, resp.status);
-    if (result.status == CourseSelectStatus.sessionExpired) _sessionLost();
+    if (result.status == CourseSelectStatus.sessionExpired) {
+      loggedIn = false;
+      _http.clearCookies();
+    }
     return result;
   }
 
