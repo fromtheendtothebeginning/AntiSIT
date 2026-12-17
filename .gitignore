@@ -58,6 +58,8 @@ app.*.map.json
 /android/local.properties
 # 发布签名私钥与密码（见 android/key.properties.example）
 /android/key.properties
+# App 备案号等构建期参数（模板见 dart_defines.example.json）
+/dart_defines.json
 # CI 从 Secrets 写入的临时私钥；本地私钥应放在仓库外
 /android/app/release.keystore
 

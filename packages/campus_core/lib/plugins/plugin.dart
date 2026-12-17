@@ -70,22 +70,35 @@ abstract class FeaturePlugin {
   bool get defaultEnabled => true;
 
   /// 底栏页面；返回空列表 = 不是导航页（也可能因为没有可用内容而隐藏自己）。
-  List<PluginNavItem> navItems(PluginRegistry registry, ValueListenable<int> tab) => const [];
+  List<PluginNavItem> navItems(
+    PluginRegistry registry,
+    ValueListenable<int> tab,
+  ) => const [];
 
   /// 「工具」宫格卡片。
   List<PluginTool> tools(PluginRegistry registry) => const [];
 
   /// 设置卡片里的条目（开关 / 跳转 / 分组由插件自己定）。
-  List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) => const [];
+  List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) =>
+      const [];
 
   /// 「我的 → 配置」页里的条目，顺序按 [settingsOrder]。
-  List<Widget> configTiles(BuildContext context, PluginRegistry registry) => const [];
+  List<Widget> configTiles(BuildContext context, PluginRegistry registry) =>
+      const [];
 
   /// 「我的 → 更新与迁移」页里的条目（备份与恢复等），顺序按 [settingsOrder]。
-  List<Widget> updateTiles(BuildContext context, PluginRegistry registry) => const [];
+  List<Widget> updateTiles(BuildContext context, PluginRegistry registry) =>
+      const [];
+
+  /// 「我的 → 关于AntiSIT」页里的条目（提交反馈等），顺序按 [settingsOrder]。
+  List<Widget> aboutTiles(BuildContext context, PluginRegistry registry) =>
+      const [];
 
   /// 「课程表设置」二级页里的条目，顺序按 [settingsOrder]。
-  List<Widget> timetableSettingsTiles(BuildContext context, PluginRegistry registry) => const [];
+  List<Widget> timetableSettingsTiles(
+    BuildContext context,
+    PluginRegistry registry,
+  ) => const [];
 
   /// 设置条目顺序（小的靠前）。
   int get settingsOrder => 50;
@@ -146,8 +159,9 @@ abstract class AiProviderPlugin {
   /// 指定思考深度要加进请求体的字段（[effort] 为 'low' / 'medium' / 'high' / 'none'）。
   /// 默认原样交给 OpenAI 兼容的 `reasoning_effort`——多数端点认这个字段；
   /// 认不出的（智谱 / MiniMax 这类要别名字段或根本没有档位的）在这里覆写成空 Map。
-  Map<String, dynamic> reasoningEffort(String model, String effort) =>
-      {'reasoning_effort': effort};
+  Map<String, dynamic> reasoningEffort(String model, String effort) => {
+    'reasoning_effort': effort,
+  };
 
   /// false = 界面上不给停用（核心提供商）。
   bool get removable => true;

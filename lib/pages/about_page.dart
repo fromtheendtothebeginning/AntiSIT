@@ -1,0 +1,153 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'package:campus_core/campus_core.dart';
+
+import '../app_beian.dart';
+import '../host_text.dart';
+import 'gpl_license_page.dart';
+
+/// 「我的 → 关于AntiSIT」二级页：应用信息、备案号、开源协议与插件贡献的条目
+/// （提交反馈等由 feedback 插件通过 [FeaturePlugin.aboutTiles] 提供）。
+class AboutPage extends StatefulWidget {
+  const AboutPage({super.key, this.beian});
+
+  /// 备案号；不传则取编译期参数 [kIcpBeian]，空串表示不显示备案号条目。
+  final String? beian;
+
+  @override
+  State<AboutPage> createState() => _AboutPageState();
+}
+
+class _AboutPageState extends State<AboutPage> {
+  String? _version;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(
+          () => _version =
+              'v${info.version}${info.buildNumber.isEmpty ? '' : ' (${info.buildNumber})'}',
+        );
+      }
+    } catch (_) {
+      // 取不到就不显示，不影响页面
+    }
+  }
+
+  /// 打开工信部备案查询页；失败则复制链接兜底。
+  Future<void> _openBeian() async {
+    var launched = false;
+    try {
+      launched = await launchUrl(
+        Uri.parse(kIcpBeianUrl),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      launched = false;
+    }
+    if (launched) return;
+    await Clipboard.setData(const ClipboardData(text: kIcpBeianUrl));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ht('about.copyBeianLink')),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final beian = (widget.beian ?? kIcpBeian).trim();
+    final topInset = glassTopInset(context);
+    final pluginTiles = PluginRegistry.I.aboutTiles(context);
+    return Scaffold(
+      extendBodyBehindAppBar: glassTopBarEnabled,
+      appBar: glassAppBar(context, title: Text(ht('about.title'))),
+      body: GlassFadedBody(
+        barHeight: topInset,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            12,
+            4 + topInset,
+            12,
+            24 + MediaQuery.paddingOf(context).bottom,
+          ),
+          children: [
+            AppCard(
+              child: Row(
+                children: [
+                  Image.asset('assets/sit-mark.png', width: 56, height: 56),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'AntiSIT',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: SemColors.textPrimary,
+                          ),
+                        ),
+                        if (_version != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            _version!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: SemColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            AppCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  if (beian.isNotEmpty)
+                    ListTile(
+                      leading: const Icon(Icons.verified_outlined),
+                      title: Text(ht('about.icp')),
+                      subtitle: Text(
+                        beian,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _openBeian,
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.description_outlined),
+                    title: Text(ht('about.license')),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const GplLicensePage()),
+                    ),
+                  ),
+                  ...pluginTiles,
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

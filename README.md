@@ -65,6 +65,10 @@ flutter build windows        # 需本机 Visual Studio 含 C++ 桌面开发工�
 
 要求 Flutter 3.x 及以上。国内网络可配置 pub 镜像：`export PUB_HOSTED_URL=https://mirrors.cloud.tencent.com/dart-pub`。
 
+### 备案号
+
+App 的 ICP 备案号是构建期参数（`--dart-define=ICP_BEIAN=...`），不写进仓库：本机把它填进 `dart_defines.json`（已忽略，模板见 [dart_defines.example.json](dart_defines.example.json)），构建时加 `--dart-define-from-file=dart_defines.json`；GitHub 发版从仓库变量 `ICP_BEIAN` 注入，缺失直接失败。未传参的构建不在「我的 → 关于AntiSIT」显示备案号。
+
 ### 发布签名
 
 仓库**不含签名私钥**。本地构建从 `android/key.properties`（不进仓库，模板见 [android/key.properties.example](android/key.properties.example)）读取密钥，CI 从 Secrets 读 `RELEASE_KEYSTORE_BASE64` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD` / `RELEASE_CERT_SHA1`；缺配置时 release 构建直接失败，不会产出不可安装的包。**换钥后旧版本无法覆盖安装**，老用户须卸载重装（本机数据会丢）。

@@ -157,12 +157,8 @@ Widget profileDemoExitCard() {
   );
 }
 
-/// 页底说明、数据来源与版本 / 协议信息。
-List<Widget> profileFooter({
-  required AppState st,
-  required String? version,
-  required VoidCallback onLicense,
-}) {
+/// 页底说明、数据来源与版本信息。
+List<Widget> profileFooter({required AppState st, required String? version}) {
   return [
     const SizedBox(height: 14),
     if (st.direct) PageNotes(lines: [ht('profile.noteDirect')]),
@@ -177,12 +173,11 @@ List<Widget> profileFooter({
         style: TextStyle(fontSize: 11, color: SemColors.textMuted),
       ),
     ),
-    const SizedBox(height: 6),
-    Center(
-      child: GestureDetector(
-        onTap: onLicense,
+    if (version != null) ...[
+      const SizedBox(height: 6),
+      Center(
         child: Text(
-          [if (version != null) version, ht('profile.license')].join(' · '),
+          version,
           style: TextStyle(
             fontSize: 11,
             color: SemColors.textMuted,
@@ -190,6 +185,6 @@ List<Widget> profileFooter({
           ),
         ),
       ),
-    ),
+    ],
   ];
 }

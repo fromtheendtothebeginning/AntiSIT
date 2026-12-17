@@ -59,7 +59,7 @@
     "footerDirect": "AntiSIT · 直连模式（本机访问学校系统，数据不经过服务器）",
     "footerServerNoUrl": "AntiSIT · 服务器模式（地址未填写，见连接设置）",
     "footerServer": "AntiSIT · 数据来自 {0} 开放接口",
-    "license": "GPL-3.0 开源协议",
+    "about": "关于AntiSIT",
     "connectSettings": "连接设置",
     "connectDirectSub": "直连模式 · {0}（本机访问学校系统）",
     "connectServerNoUrl": "服务器模式 · 未填写地址",
@@ -204,6 +204,13 @@
   "home": {
     "noPlugins": "所有功能插件都被停用了。到「我的 → 插件管理」里重新打开即可。",
     "demoBanner": "演示模式 · 本地假数据，点此退出"
+  },
+  "about": {
+    "title": "关于AntiSIT",
+    "icp": "备案号",
+    "license": "GPL-3.0 开源协议",
+    "copyBeianLink": "已复制备案查询链接",
+    "licenseLoadFailed": "协议文本加载失败"
   },
   "core": {
     "networkName": "网络与登录",

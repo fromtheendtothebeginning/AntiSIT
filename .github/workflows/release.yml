@@ -127,7 +127,19 @@ jobs:
           } > android/key.properties
           echo "已用 GitHub Secrets 配置发布签名"
 
+      - name: 校验备案号变量
+        # App 备案号不进仓库：在仓库 Settings → Variables 配 ICP_BEIAN，缺了不发版。
+        env:
+          ICP_BEIAN: ${{ vars.ICP_BEIAN }}
+        run: |
+          if [ -z "$ICP_BEIAN" ]; then
+            echo "缺少仓库变量 ICP_BEIAN（App 备案号，如 豫ICP备XXXXXXXX号-2A）" >&2
+            exit 1
+          fi
+
       - name: 构建 APK
+        env:
+          ICP_BEIAN: ${{ vars.ICP_BEIAN }}
         # runner 的网络偶尔抽风：依赖下载超时 / 连接被重置，flutter 只会给一句
         # "Gradle threw an error while downloading artifacts from the network"。
         # 这种抖动不该毁掉一次发布，重试几次（Gradle 会复用已下好的部分，越试越快）。
@@ -143,7 +155,7 @@ jobs:
           # 重试间隔递增：429 限流是按时间窗放开的，连续打只会继续撞。
           for attempt in 1 2 3 4; do
             echo "--- 第 $attempt 次构建 ---"
-            if flutter build apk --release 2>&1 | tee "$LOG"; then
+            if flutter build apk --release --dart-define=ICP_BEIAN="$ICP_BEIAN" 2>&1 | tee "$LOG"; then
               exit 0
             fi
             echo "=== 本次失败的 Gradle 错误摘要 ==="

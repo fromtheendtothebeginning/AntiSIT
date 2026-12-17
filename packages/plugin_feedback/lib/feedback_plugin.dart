@@ -17,7 +17,7 @@ class FeedbackPlugin extends FeaturePlugin {
   @override
   String get description => fb('plugin.description');
   @override
-  int get settingsOrder => 90; // 「我的」设置卡最后一项（风险提醒之后）。
+  int get settingsOrder => 90; // 「我的 → 关于AntiSIT」里的条目顺序。
 
   /// 读随包走的文案表（读不到就退回 key，界面不会白屏）。
   @override
@@ -26,7 +26,7 @@ class FeedbackPlugin extends FeaturePlugin {
   }
 
   @override
-  List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) => [
+  List<Widget> aboutTiles(BuildContext context, PluginRegistry registry) => [
     ListTile(
       leading: const Icon(Icons.feedback_outlined),
       title: Text(fb('plugin.name')),

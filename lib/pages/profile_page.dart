@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:campus_core/campus_core.dart';
 import '../host_text.dart';
@@ -43,24 +41,6 @@ class _ProfilePageState extends State<ProfilePage> {
       }
     } catch (_) {
       // 取不到就不显示，不影响页面
-    }
-  }
-
-  /// 打开 GPL-3.0 协议原文（失败则复制链接，与反馈页同一套兜底）。
-  Future<void> _openLicense() async {
-    const url =
-        'https://github.com/fromtheendtothebeginning/AntiSIT/blob/main/LICENSE';
-    try {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (_) {
-      await Clipboard.setData(const ClipboardData(text: url));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ht('profile.copyLicenseLink')),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
     }
   }
 
@@ -196,12 +176,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 const SizedBox(height: 10),
                 if (loggedIn && !st.demo) profileLogoutCard(onLogout: _logout),
                 if (st.demo) profileDemoExitCard(),
-                const SizedBox(height: 14),
-                ...profileFooter(
-                  st: st,
-                  version: _version,
-                  onLicense: _openLicense,
-                ),
+                ...profileFooter(st: st, version: _version),
               ],
             ),
           ),

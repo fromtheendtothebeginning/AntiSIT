@@ -6,18 +6,20 @@ import '../update_check.dart';
 
 import 'config_page.dart';
 import 'plugin_manager_page.dart';
+import 'about_page.dart';
 
 /// 「我的」设置卡的固定槽位（与插件贡献条目的 settingsOrder 一起排序）：
 /// 连接设置 10 / 外观 20（appearance 插件）/ 配置 30 / 插件管理 40 /
-/// 更新与迁移 50 / 风险提醒 85（risk 插件）/ 提交反馈 90（feedback 插件）。
+/// 更新与迁移 50 / 风险提醒 85（risk 插件）/ 关于AntiSIT 100。
 const int _orderConnect = 10;
 const int _orderConfig = 30;
 const int _orderPluginManager = 40;
 const int _orderUpdate = 50;
+const int _orderAbout = 100;
 
-/// 设置卡：连接设置、外观、配置、插件管理、更新与迁移、风险提醒、提交反馈。
+/// 设置卡：连接设置、外观、配置、插件管理、更新与迁移、风险提醒、关于AntiSIT。
 ///
-/// 插件条目仍由各插件贡献（外观 / 风险提醒 / 提交反馈），宿主条目用固定槽位
+/// 插件条目仍由各插件贡献（外观 / 风险提醒），宿主条目用固定槽位
 /// 与它们合并排序；插件停用或删掉时对应条目自然消失，其余顺序不变。
 Widget profileSettingsCard(
   BuildContext context, {
@@ -34,6 +36,7 @@ Widget profileSettingsCard(
       _orderUpdate,
       [profileUpdateTile(version: version, onCheckUpdate: onCheckUpdate)],
     ),
+    (_orderAbout, [_aboutTile(context, version)]),
     ...PluginRegistry.I.settingsTileGroups(context),
   ];
   groups.sort((a, b) => a.$1.compareTo(b.$1));
@@ -87,6 +90,18 @@ Widget _pluginManagerTile(BuildContext context) => ListTile(
   onTap: () => Navigator.of(
     context,
   ).push(MaterialPageRoute(builder: (_) => const PluginManagerPage())),
+);
+
+Widget _aboutTile(BuildContext context, String? version) => ListTile(
+  leading: const Icon(Icons.info_outline_rounded),
+  title: Text(ht('profile.about')),
+  subtitle: version == null
+      ? null
+      : Text(version, style: const TextStyle(fontSize: 12)),
+  trailing: const Icon(Icons.chevron_right),
+  onTap: () => Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => const AboutPage())),
 );
 
 /// 「检查更新」条目：平时显示当前版本，查到新版本就地标出来。
