@@ -147,14 +147,14 @@ packages/plugin_timetable/
 | `plugin_grades` | `grades` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_grades` | `gpa_calculator` | `network`、`grades` | — | — | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_academic` | `academic` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
-| `plugin_course_select` | `course_select` | `network`、`tools` | — | — | ✓ | 工具卡片 + 启动初始化 |
+| `plugin_course_select` | `course_select` | `network`、`tools`、`timetable` | `ai` | `ai`、`timetable` | ✓ | 工具卡片 + 启动初始化 |
 | `plugin_timetable` | `timetable` | `network` | `ai`、`reminder` | `ai`、`reminder` | ✓ | 底栏页 + 设置条目 + 启动初始化 |
 | `plugin_webview` | `webview` | — | — | — | ✓ | 无界面 + 启动初始化 |
-| `plugin_ext` | `ext` | `webview` | `ai`、`scan` | `ai`、`scan`、`webview` | ✓ | 底栏页 + 启动初始化 |
+| `plugin_ext` | `ext` | `webview` | `ai`、`scan`、`camera` | `ai`、`camera`、`scan`、`webview` | ✓ | 底栏页 + 启动初始化 |
 | `plugin_camera` | `camera` | — | — | — | ✓ | 无界面 + 启动初始化 |
 | `plugin_scan` | `scan` | `camera` | `webview`、`activities` | `activities`、`camera`、`webview` | ✓ | 无界面 + 启动初始化 |
 | `plugin_evaluate` | `evaluate` | — | — | — | ✓ | 工具卡片 + 启动初始化 |
-| `plugin_ecard` | `ecard` | `network` | `risk`、`home_widget` | `home_widget`、`risk` | ✓ | 底栏页 + 启动初始化 |
+| `plugin_ecard` | `ecard` | `network` | `risk`、`home_widget`、`webview` | `home_widget`、`risk`、`webview` | ✓ | 底栏页 + 启动初始化 |
 | `plugin_tools` | `tools` | — | `scan` | `scan` | ✓ | 底栏页 + 启动初始化 |
 | `plugin_backup` | `backup` | — | — | — | ✓ | 设置条目 + 启动初始化 |
 | `plugin_ai` | `ai` | `network` | — | — | ✓ | 设置条目 + 启动初始化 |

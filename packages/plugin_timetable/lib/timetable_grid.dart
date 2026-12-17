@@ -18,6 +18,7 @@ Widget buildWeekGrid({
   required bool directMode,
   required void Function(TtCourse course, int week) onCourseTap,
   required ValueChanged<TtEvent> onEventTap,
+  bool previewMode = false,
 }) {
   final dates = _datesOf(tt, week);
   final todayIdx = todayWeek == week ? DateTime.now().weekday - 1 : -1;
@@ -25,6 +26,14 @@ Widget buildWeekGrid({
   final hasAny = allCourses.isNotEmpty || shown.isNotEmpty;
   // 课表不在进入 / 翻周时自动拉取，所以「没有数据」就是真的没有：
   // 未登录时提示去登录后导入，已登录时提示手动导入（不再有「正在拉这一周」的转圈）。
+  if (!hasAny && previewMode) {
+    return Center(
+      child: Text(
+        tts('preview.empty'),
+        style: TextStyle(color: SemColors.textMuted),
+      ),
+    );
+  }
   if (!hasAny && week == 1) {
     return Center(
       child: Column(
@@ -68,7 +77,7 @@ Widget buildWeekGrid({
             height: kHeaderH + weekGridHeight + 8,
             child: Column(
               children: [
-                _dayHeaders(tt, week, dates, todayIdx),
+                _dayHeaders(tt, week, dates, todayIdx, showDates: !previewMode),
                 Expanded(
                   child: Stack(
                     children: [
@@ -281,7 +290,13 @@ List<String> _datesOf(SemesterTt tt, int week) {
 }
 
 /// 表头：左边月份，右边 7 天的星期与日期（今天高亮，调休列换色）。
-Widget _dayHeaders(SemesterTt tt, int week, List<String> dates, int todayIdx) {
+Widget _dayHeaders(
+  SemesterTt tt,
+  int week,
+  List<String> dates,
+  int todayIdx, {
+  bool showDates = true,
+}) {
   final monthLabel = dates.isEmpty || dates.first.isEmpty
       ? ''
       : tts('date.month', [int.tryParse(dates.first.split('/')[0]) ?? '']);
@@ -326,17 +341,18 @@ Widget _dayHeaders(SemesterTt tt, int week, List<String> dates, int todayIdx) {
                             color: wdColor,
                           ),
                         ),
-                        Text(
-                          dates.isEmpty
-                              ? '-'
-                              : (dates[i].isEmpty ? '-' : dates[i]),
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: isToday
-                                ? SemColors.accent
-                                : SemColors.textMuted.withValues(alpha: 0.85),
+                        if (showDates)
+                          Text(
+                            dates.isEmpty
+                                ? '-'
+                                : (dates[i].isEmpty ? '-' : dates[i]),
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: isToday
+                                  ? SemColors.accent
+                                  : SemColors.textMuted.withValues(alpha: 0.85),
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),

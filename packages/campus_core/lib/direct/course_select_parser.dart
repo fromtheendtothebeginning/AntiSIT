@@ -117,6 +117,10 @@ class SelectedCourse {
     required this.teacher,
     required this.courseId,
     required this.sectionId,
+    this.time = '',
+    this.location = '',
+    this.credit = '',
+    this.raw = const {},
   });
 
   final String id;
@@ -124,6 +128,14 @@ class SelectedCourse {
   final String teacher;
   final String courseId;
   final String sectionId;
+
+  /// 已选接口一并返回的上课时间原文（可能为空，需要再按课程/教学班补查）。
+  final String time;
+  final String location;
+  final String credit;
+
+  /// 上游原始字段，用于后续补全时间与附带课程关系。
+  final Map<String, String> raw;
 }
 
 /// 选课请求的业务结果。
@@ -391,6 +403,10 @@ List<SelectedCourse> parseZfSelectedCourses(Object? json) {
         teacher: _first(fields, const ['jsxm', 'skls', 'xm']),
         courseId: _first(fields, const ['kch_id', 'kcid', 'jx02id', 'kch']),
         sectionId: _first(fields, const ['jxb_id', 'jx0404id', 'jx0501id']),
+        time: _first(fields, const ['sksj', 'sksjmc', 'time']),
+        location: _first(fields, const ['jxdd', 'skdd', 'location']),
+        credit: _first(fields, const ['xf', 'credit']),
+        raw: fields,
       ),
     );
   }

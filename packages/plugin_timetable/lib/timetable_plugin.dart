@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'timetable_config.dart';
+import 'timetable_capability_impl.dart';
 import 'timetable_text.dart';
 import 'timetable_page.dart';
 import 'timetable_settings_page.dart';
@@ -83,4 +84,7 @@ class TimetablePlugin extends FeaturePlugin {
 
 /// 插件包入口：清单生成器（tool/gen_plugins.dart）按包名登记这个常量。
 /// 保持 const：EXCLUDE 开关为真时整条连同包内代码一起被 AOT 摇树丢掉。
-const PluginBundle pluginBundle = PluginBundle(features: [TimetablePlugin()]);
+const PluginBundle pluginBundle = PluginBundle(
+  features: [TimetablePlugin()],
+  capabilities: {PluginIds.timetable: TimetableCapabilityImpl()},
+);

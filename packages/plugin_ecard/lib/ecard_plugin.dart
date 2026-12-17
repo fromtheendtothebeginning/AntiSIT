@@ -25,6 +25,7 @@ class EcardPlugin extends FeaturePlugin {
   List<String> get optionalDependencies => const [
     PluginIds.risk,
     PluginIds.homeWidget,
+    PluginIds.webview,
   ];
 
   /// 读随包走的文案表与配置（读不到就退回 key / 代码里的默认值）。

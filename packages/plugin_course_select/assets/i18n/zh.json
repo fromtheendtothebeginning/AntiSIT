@@ -11,6 +11,9 @@
     "adapting": "正在适配中",
     "selectedTooltip": "已选课程",
     "refreshTooltip": "刷新",
+    "aiTooltip": "AI 选课助手",
+    "previewTooltip": "预览课表",
+    "planTooltip": "选课计划",
     "emptyScopes": "当前没有开放的选课轮次",
     "emptyOffers": "这个轮次暂时没有课程",
     "noMatch": "没有匹配的课程",
@@ -20,7 +23,10 @@
   "selected": {
     "title": "已选课程 · {0}",
     "empty": "暂无已选课程",
-    "loadFailed": "已选课程加载失败"
+    "loadFailed": "已选课程加载失败",
+    "incomplete": "已选课程没有完整读到（{0}）。先重试，一键计划要等它完整才能用。",
+    "incompleteUnknown": "部分轮次读取失败",
+    "retry": "重试"
   },
   "gate": {
     "lead": "抢课需要在直连模式下使用：\n请到「我的 → 连接设置」切换到直连模式，并确认设备已连接校园网 / 校内 VPN。",
@@ -40,6 +46,16 @@
     "start": "开始抢课",
     "preparing": "准备抢课…",
     "attempting": "第 {0} 次提交中…",
+    "preparingTarget": "正在读取《{0}》的最新教学班…",
+    "attemptingWithTarget": "正在抢《{0}》（第 {1}/{2} 门）· 第 {3} 次提交",
+    "nextTarget": "已处理完上一门，继续第 {0}/{1} 门…",
+    "stopping": "正在停止，等待这次提交结果返回…",
+    "refreshFailed": "读取最新教学班失败，已停止：{0}",
+    "sectionGone": "目标教学班已不在可选列表里",
+    "done": "抢课完成",
+    "attached": "附带课程：{0}",
+    "verifyFailed": "{0}；但刷新已选课程失败，请到教务核实：{1}",
+    "partial": "已完成 {0}/{1} 门；后续目标停止：{2}",
     "maxAttempts": "已尝试 {0} 次，先停下来；稍后可以重新开始",
     "success": "选课成功",
     "full": "第 {0} 次 · 名额已满，继续等待…{1}",
@@ -58,7 +74,10 @@
     "credit": "学分：{0}",
     "noSections": "暂无教学班数据",
     "sectionFallback": "教学班",
-    "grabButton": "抢课"
+    "grabButton": "抢课",
+    "addToPlan": "加入计划",
+    "inPlan": "已加入计划",
+    "conflictLine": "与 {0} 时间冲突"
   },
   "capacity": {
     "full": "已满",
@@ -68,5 +87,47 @@
   },
   "common": {
     "cancel": "取消"
+  },
+  "plan": {
+    "title": "选课计划",
+    "subtitle": "已选 {0} 门 · 待抢 {1} 门",
+    "banner": "已加入 {0} 门待抢课程 · 查看计划",
+    "empty": "还没有加入待抢课程",
+    "preview": "预览课表",
+    "approve": "批准并开始抢课（{0} 门）",
+    "remove": "移出计划",
+    "conflictLine": "冲突：{0}",
+    "conflictTitle": "这门课与已有安排冲突",
+    "conflictBody": "《{0}》与以下课程时间重叠：{1}。请换一个不冲突的教学班，或先调整待抢计划。",
+    "conflictWarning": "时间提醒：《{0}》与以下课程时间重叠：{1}。仍可试一次，最终以教务校验为准。",
+    "added": "已加入计划：《{0}》",
+    "alreadySelected": "《{0}》已经选上了",
+    "duplicate": "《{0}》这个教学班已经在计划里",
+    "oneSectionOnly": "《{0}》已经有一个教学班在计划里，先移除再加",
+    "selectionIncomplete": "已选课程没有完整读到：{0}。请先返回刷新再批准。",
+    "blockedReason": "存在未解决的冲突或已选状态不完整，暂时不能开始",
+    "running": "正在抢课，先等当前任务结束",
+    "emptyApprove": "先加入至少一门待抢课程"
+  },
+  "preview": {
+    "waitSelection": "已选课程还在加载，稍后再预览",
+    "selectionIncomplete": "已选课程没有完整读到，先刷新再预览：{0}",
+    "unavailable": "课程表插件不可用，暂时打不开预览"
+  },
+  "ai": {
+    "title": "AI 选课助手",
+    "notReady": "请先在「我的 → 配置 → AI 设置」里配置 AI",
+    "greeting": "告诉我你想抢的课程或要求，我会先看已选课程和教学班时间，再给出无冲突的待抢方案。批准前不会提交任何选课。",
+    "hint": "例如：想抢一门周三晚上的通识课，别和已选冲突",
+    "send": "发送",
+    "analyzing": "AI 正在分析选课情况…",
+    "noAnswer": "AI 没有给出明确回答，可以换个说法再试。",
+    "failed": "AI 这次没有完成分析：{0}",
+    "planTitle": "AI 方案预览",
+    "planCount": "{0} 门待抢",
+    "approve": "批准并开始抢课（{0} 门）",
+    "approveHint": "批准后按顺序逐门提交，同一时间只提交一次；出现冲突、结果不确定或名额重试到上限会立即停下。",
+    "busy": "正在抢课中，暂时不能替换计划",
+    "stale": "AI 方案已经过时：{0}。请重新让 AI 分析。"
   }
 }

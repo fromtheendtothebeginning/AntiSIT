@@ -115,9 +115,12 @@
       ],
       "dependencies": [
         "network",
-        "tools"
+        "tools",
+        "timetable"
       ],
-      "optionalDependencies": []
+      "optionalDependencies": [
+        "ai"
+      ]
     },
     {
       "package": "plugin_timetable",
@@ -159,7 +162,8 @@
       ],
       "optionalDependencies": [
         "ai",
-        "scan"
+        "scan",
+        "camera"
       ]
     },
     {
@@ -213,7 +217,8 @@
       ],
       "optionalDependencies": [
         "risk",
-        "home_widget"
+        "home_widget",
+        "webview"
       ]
     },
     {

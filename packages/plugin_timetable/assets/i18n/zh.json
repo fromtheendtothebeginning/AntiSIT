@@ -5,6 +5,16 @@
     "dimCompleted": "上完的课淡化显示",
     "title": "课程表"
   },
+  "preview": {
+    "empty": "预览里还没有课程",
+    "inferred": "部分课程没有提供周次，已按全周显示；以教务为准",
+    "inferredOne": "周次未提供，按全周显示",
+    "source": {
+      "selected": "已选",
+      "target": "待抢",
+      "attached": "附带"
+    }
+  },
   "shell": {
     "hint": {
       "direct": "未填写校园凭据：手动编辑 / 调休等本地功能可正常使用，填写后可从教务导入课表与考试（需校园网）。",

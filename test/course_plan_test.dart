@@ -1,0 +1,114 @@
+import 'package:campus_core/campus_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('上课时间解析', () {
+    test('解析星期、连堂和周次范围', () {
+      final ms = parseCourseMeetings('周一第1,2节{第1-16周}');
+      expect(ms, hasLength(1));
+      expect(ms.first.day, 0);
+      expect(ms.first.startSlot, 0);
+      expect(ms.first.endSlot, 1);
+      expect(ms.first.weeks, {for (var w = 1; w <= 16; w++) w});
+      expect(ms.first.weeksInferred, isFalse);
+    });
+
+    test('解析不连续周次与多个时段', () {
+      final ms = parseCourseMeetings('周一 1-2节{第1-8,10-16周}；周三 3-4节');
+      expect(ms, hasLength(2));
+      expect(ms.first.weeks.length, 15);
+      expect(ms.first.weeks.contains(9), isFalse);
+      expect(ms.last.day, 2);
+      expect(ms.last.startSlot, 2);
+      expect(ms.last.endSlot, 3);
+      expect(ms.last.weeksInferred, isTrue);
+    });
+
+    test('单双周过滤', () {
+      final odd = parseCourseMeetings('周三3-4节(单周)').first;
+      final even = parseCourseMeetings('周三3-4节{第2-8周}(双周)').first;
+      expect(odd.weeks.every((w) => w.isOdd), isTrue);
+      expect(even.weeks, {2, 4, 6, 8});
+    });
+
+    test('解析失败或节次越界不抛异常', () {
+      expect(parseCourseMeetings('时间待定'), isEmpty);
+      expect(parseCourseMeetings('周一 12-15节'), isEmpty);
+      expect(parseCourseMeetings(''), isEmpty);
+    });
+  });
+
+  group('冲突与计划校验', () {
+    CoursePlanEntry entry(String key, {required CoursePlanKind kind}) {
+      final sid = key.replaceAll('selected:', '').replaceAll('target:', '');
+      return CoursePlanEntry(
+        key: key,
+        scopeId: 's1',
+        offerId: 'offer-$sid',
+        sectionId: 'sec-$sid',
+        name: key.split(':').last,
+        kind: kind,
+        rawTime: key.contains('w17') ? '周一1-2节{第17-18周}' : '周一1-2节{第1-16周}',
+        meetings: parseCourseMeetings(
+          key.contains('w17') ? '周一1-2节{第17-18周}' : '周一1-2节{第1-16周}',
+        ),
+      );
+    }
+
+    test('同一天、节次重叠且有公共周才算冲突', () {
+      final a = entry('selected:高数', kind: CoursePlanKind.selected);
+      final b = entry('target:线代', kind: CoursePlanKind.target);
+      final c = entry('target:w17', kind: CoursePlanKind.target);
+      expect(findCourseConflicts([a, b]), hasLength(1));
+      expect(findCourseConflicts([a, c]), isEmpty);
+    });
+
+    test('校验会挡住冲突、重复教学班和已选中的目标', () {
+      final a = entry('selected:高数', kind: CoursePlanKind.selected);
+      final conflict = entry('target:线代', kind: CoursePlanKind.target);
+      final v = validateCoursePlan([a, conflict]);
+      expect(v.ok, isFalse);
+      expect(v.errors.join(), contains('时间冲突'));
+
+      final already = entry('target:高数', kind: CoursePlanKind.target);
+      expect(validateCoursePlan([a, already]).ok, isFalse);
+
+      final other = entry('target:物理', kind: CoursePlanKind.target);
+      final dup = entry('target:物理', kind: CoursePlanKind.target);
+      final dv = validateCoursePlan([other, dup]);
+      expect(dv.ok, isFalse);
+      expect(dv.errors.join(), contains('重复'));
+    });
+  });
+
+  group('预览数据', () {
+    test('只保留周次并计算最大周数，未知周次给出推算标记', () {
+      final a = CoursePlanEntry(
+        key: 'selected:a',
+        scopeId: 's',
+        offerId: 'o1',
+        sectionId: 'sec1',
+        name: '高数',
+        kind: CoursePlanKind.selected,
+        rawTime: '周一1-2节{第1-16周}',
+        meetings: parseCourseMeetings('周一1-2节{第1-16周}'),
+      );
+      final b = CoursePlanEntry(
+        key: 'target:b',
+        scopeId: 's',
+        offerId: 'o2',
+        sectionId: 'sec2',
+        name: '体育',
+        kind: CoursePlanKind.target,
+        rawTime: '周三3-4节',
+        meetings: parseCourseMeetings('周三3-4节'),
+      );
+      final data = buildTimetablePreview([a, b]);
+      expect(data.courses, hasLength(2));
+      expect(data.weekCount, 20);
+      expect(data.inferredWeeks, isTrue);
+      expect(data.courses.last.name, '体育');
+      expect(data.courses.last.weeks.length, 20);
+    });
+  });
+}

@@ -45,6 +45,8 @@ app.*.map.json
 /android/app/release
 
 # ── 私有 / 仅本地（隐私数据，不上传） ──
+# 本地校园网连接信息等私有文档
+/docs/private/
 # 私有接口文档（含接口细节，仅本地留存）
 # 验收截图（含真实账号数据）
 /shots/

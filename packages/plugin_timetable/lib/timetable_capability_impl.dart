@@ -1,0 +1,17 @@
+import 'package:flutter/material.dart';
+
+import 'package:campus_core/campus_core.dart';
+
+import 'timetable_preview_page.dart';
+
+/// 课程表插件对外暴露的能力实现：打开只读的抢课预览课表。
+class TimetableCapabilityImpl extends TimetableCapability {
+  const TimetableCapabilityImpl();
+
+  @override
+  Future<void> openPreview(BuildContext context, TimetablePreviewData data) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => TimetablePreviewPage(data: data)),
+    );
+  }
+}

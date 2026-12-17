@@ -3,5 +3,10 @@
   "grab": {
     "intervalMs": 1500,
     "maxAttempts": 120
+  },
+  "ai": {
+    "maxTargets": 5,
+    "maxRounds": 6,
+    "maxToolCalls": 16
   }
 }

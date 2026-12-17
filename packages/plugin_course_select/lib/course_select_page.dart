@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'course_select_text.dart';
+import 'course_select_models.dart';
+import 'course_ai_page.dart';
 
 part 'course_select_service.dart';
 
@@ -36,7 +38,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
 
   @override
   void dispose() {
-    _grabTimer?.cancel();
+    _runTimer?.cancel();
     _search.dispose();
     super.dispose();
   }
@@ -118,6 +120,320 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     }
   }
 
+  /// 打开 AI 选课助手；它返回的方案在这里按最新已选状态再校验一遍才执行。
+  Future<void> _openAi() async {
+    final ai = PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
+    if (ai == null || !ai.available) {
+      _toast(crs('ai.notReady'));
+      return;
+    }
+    final targets = await Navigator.of(context).push<List<CourseGrabTarget>>(
+      MaterialPageRoute<List<CourseGrabTarget>>(
+        builder: (_) => CourseAiPage(
+          scopes: _scopes,
+          selected: _selected,
+          selectedComplete: _selectedComplete,
+          selectedErr: _selectedErr,
+          initialScope: _scope,
+          currentTargets: _targets,
+        ),
+      ),
+    );
+    if (!mounted || targets == null || targets.isEmpty) return;
+    if (_runActive) {
+      _toast(crs('ai.busy'));
+      return;
+    }
+    await _loadSelectionState();
+    if (!mounted) return;
+    final v = validateCoursePlan([
+      ..._selected,
+      ...targets.map((t) => t.entry),
+    ]);
+    if (!v.ok) {
+      _toast(crs('ai.stale', [v.errors.first]));
+      return;
+    }
+    if (!_selectedComplete) {
+      _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
+      return;
+    }
+    setState(() {
+      _targets
+        ..clear()
+        ..addAll(targets);
+    });
+    _approvePlan();
+  }
+
+  /// 已选状态没有完整读到时，计划审批会被禁用；这里给出原因与重试。
+  Widget _selectionWarning() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: AppCard(
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              crs('selected.incomplete', [
+                _selectedErr ?? crs('selected.incompleteUnknown'),
+              ]),
+              style: TextStyle(fontSize: 12, color: SemColors.danger),
+            ),
+          ),
+          TextButton(
+            onPressed: _selectedLoading ? null : _loadSelectionState,
+            child: Text(crs('selected.retry')),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// 页面上的待抢计划摘要入口。
+  Widget _planSummary() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      onTap: _runActive ? null : _showPlan,
+      child: Row(
+        children: [
+          Icon(Icons.checklist_rounded, size: 18, color: SemColors.accent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              crs('plan.banner', [_targets.length]),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: SemColors.textMuted,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// 待抢计划面板：目标、冲突/警告、预览与一键批准。
+  Future<void> _showPlan() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final v = _planValidation;
+          final blocked = !_canApprovePlan;
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.82,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      crs('plan.title'),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: SemColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      crs('plan.subtitle', [_selected.length, _targets.length]),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: SemColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (_targets.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        child: Center(
+                          child: Text(
+                            crs('plan.empty'),
+                            style: TextStyle(color: SemColors.textMuted),
+                          ),
+                        ),
+                      )
+                    else
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          itemCount: _targets.length,
+                          separatorBuilder: (_, __) =>
+                              Divider(height: 1, color: SemColors.border),
+                          itemBuilder: (_, i) {
+                            final t = _targets[i];
+                            final cs = v.conflicts
+                                .where(
+                                  (c) =>
+                                      c.a.key == t.entry.key ||
+                                      c.b.key == t.entry.key,
+                                )
+                                .toList();
+                            final line = t.entry.rawTime.isNotEmpty
+                                ? t.entry.rawTime
+                                : t.entry.meetings
+                                      .map(describeCourseMeeting)
+                                      .join('；');
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          t.entry.name +
+                                              (t.entry.sectionName.isEmpty
+                                                  ? ''
+                                                  : ' · ${t.entry.sectionName}'),
+                                          style: const TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        if (line.isNotEmpty ||
+                                            t.entry.teacher.isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 2,
+                                            ),
+                                            child: Text(
+                                              [
+                                                if (t.entry.teacher.isNotEmpty)
+                                                  t.entry.teacher,
+                                                if (line.isNotEmpty) line,
+                                              ].join(' · '),
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: SemColors.textMuted,
+                                              ),
+                                            ),
+                                          ),
+                                        if (cs.isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 3,
+                                            ),
+                                            child: Text(
+                                              crs('plan.conflictLine', [
+                                                _conflictSummary(cs, t.entry),
+                                              ]),
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: SemColors.danger,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: crs('plan.remove'),
+                                    onPressed: _runActive
+                                        ? null
+                                        : () {
+                                            _removeTarget(t.entry.key);
+                                            setSheet(() {});
+                                          },
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    if (v.errors.isNotEmpty ||
+                        v.warnings.isNotEmpty ||
+                        !_selectedComplete)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6, bottom: 4),
+                        child: Text(
+                          [
+                            if (!_selectedComplete)
+                              crs('plan.selectionIncomplete', [
+                                _selectedErr ?? '',
+                              ]),
+                            ...v.errors,
+                            ...v.warnings,
+                          ].join('\n'),
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.5,
+                            color: v.errors.isNotEmpty || !_selectedComplete
+                                ? SemColors.danger
+                                : SemColors.info,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(sheetCtx).pop();
+                            _openPreview();
+                          },
+                          icon: const Icon(
+                            Icons.calendar_view_week_outlined,
+                            size: 18,
+                          ),
+                          label: Text(crs('plan.preview')),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: blocked || _runActive
+                                ? null
+                                : () {
+                                    Navigator.of(sheetCtx).pop();
+                                    _approvePlan();
+                                  },
+                            child: Text(crs('plan.approve', [_targets.length])),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (blocked && _targets.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          _runActive
+                              ? crs('plan.running')
+                              : crs('plan.blockedReason'),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: SemColors.textMuted,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // 整页监听 AppState：顶栏样式开关改完要连 Scaffold 一起重建。
@@ -138,11 +454,23 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                 icon: const Icon(Icons.playlist_add_check_rounded),
               ),
               IconButton(
-                tooltip: crs('page.refreshTooltip'),
-                onPressed: _scope == null
-                    ? null
-                    : () => _loadOffers(reset: true),
-                icon: const Icon(Icons.refresh_rounded),
+                tooltip: crs('page.aiTooltip'),
+                onPressed: _runActive ? null : _openAi,
+                icon: const Icon(Icons.auto_awesome_outlined),
+              ),
+              IconButton(
+                tooltip: crs('page.previewTooltip'),
+                onPressed: _runActive ? null : _openPreview,
+                icon: const Icon(Icons.calendar_view_week_outlined),
+              ),
+              IconButton(
+                tooltip: crs('page.planTooltip'),
+                onPressed: _runActive ? null : _showPlan,
+                icon: Badge(
+                  isLabelVisible: _targets.isNotEmpty,
+                  label: Text('${_targets.length}'),
+                  child: const Icon(Icons.checklist_rounded),
+                ),
               ),
             ],
           ),
@@ -166,14 +494,18 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                     child: RefreshIndicator(
                       // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
                       edgeOffset: topInset,
-                      onRefresh: () => _loadOffers(reset: true),
+                      onRefresh: _refreshAll,
                       child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
                         children: [
                           if (_scopes.length > 1) _scopeChips(),
                           _searchBar(),
-                          if (_grabActive) _grabBanner(),
+                          if (_runActive) _grabBanner(),
+                          if (_selectedErr != null && !_selectedLoading)
+                            _selectionWarning(),
+                          if (_targets.isNotEmpty && !_runActive)
+                            _planSummary(),
                           if (_loadingOffers && _offers.isNotEmpty)
                             const Padding(
                               padding: EdgeInsets.symmetric(vertical: 4),
@@ -315,9 +647,10 @@ class _CourseSelectPageState extends State<CourseSelectPage>
 
   /// 抢课进行中的横幅：进度文案 + 停止按钮。
   Widget _grabBanner() {
-    final offer = _grabOffer;
-    final section = _grabSection;
-    if (offer == null || section == null) return const SizedBox.shrink();
+    final target = _currentRunTarget;
+    if (target == null) return const SizedBox.shrink();
+    final offer = target.offer;
+    final section = target.section;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: AppCard(
@@ -355,7 +688,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _grabText,
+                    _runText,
                     style: TextStyle(
                       fontSize: 12,
                       color: SemColors.textSecondary,
@@ -366,7 +699,9 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             ),
             const SizedBox(width: 8),
             TextButton(
-              onPressed: () => _stopGrab(message: crs('grab.stopped')),
+              onPressed: _stopRequested
+                  ? null
+                  : () => _stopRun(message: crs('grab.stopped')),
               child: Text(crs('page.stop')),
             ),
           ],
@@ -454,6 +789,21 @@ class _CourseSelectPageState extends State<CourseSelectPage>
 
   /// 教学班一行：教师 / 时间 / 地点 + 名额 + 抢课按钮。
   Widget _sectionRow(CourseOffer offer, CourseSection section) {
+    final scope = _scope;
+    final target = scope == null
+        ? null
+        : CourseGrabTarget(
+            scope: scope,
+            offer: offer,
+            section: section,
+            entry: targetPlanEntry(scope, offer, section),
+          );
+    final conflicts = target == null
+        ? const <CourseConflict>[]
+        : _conflictsOf(target.entry);
+    final inPlan =
+        target != null &&
+        _targets.any((t) => t.entry.sectionId == target.entry.sectionId);
     final detail = <String>[
       if (section.teacher.isNotEmpty) section.teacher,
       if (section.time.isNotEmpty) section.time,
@@ -504,12 +854,37 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
+                if (conflicts.isNotEmpty && target != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    crs('offer.conflictLine', [
+                      _conflictSummary(conflicts, target.entry),
+                    ]),
+                    style: TextStyle(fontSize: 11.5, color: SemColors.danger),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          if (target != null)
+            IconButton(
+              tooltip: inPlan ? crs('offer.inPlan') : crs('offer.addToPlan'),
+              onPressed: _runActive || inPlan ? null : () => _addTarget(target),
+              icon: Icon(
+                inPlan
+                    ? Icons.playlist_add_check_rounded
+                    : Icons.playlist_add_outlined,
+                size: 20,
+              ),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+            ),
+          const SizedBox(width: 4),
           FilledButton.tonal(
-            onPressed: _grabActive ? null : () => _confirmGrab(offer, section),
+            onPressed: _runActive ? null : () => _confirmGrab(offer, section),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               minimumSize: const Size(0, 34),
