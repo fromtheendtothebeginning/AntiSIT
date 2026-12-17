@@ -24,6 +24,7 @@ class MarketEntry {
     required this.url,
     required this.homepage,
     required this.zip,
+    this.theme = '',
     required this.sha256,
     required this.size,
     required this.permissions,
@@ -53,6 +54,9 @@ class MarketEntry {
 
   /// bundle 型：仓库内相对路径（拼到镜像地址后面就是下载地址）。
   final String zip;
+
+  /// theme 型：主题 JSON 在仓库内的相对路径（`themes/<id>/<version>.json`）。
+  final String theme;
 
   /// bundle 型：下载后必须一致，否则不解压。
   final String sha256;
@@ -88,6 +92,14 @@ class MarketEntry {
 
   bool get isBundle => type == 'bundle';
 
+  bool get isWeb => type == 'web';
+
+  /// 主题条目：纯 JSON 配色主题（与拓展共用同一份签名目录）。
+  bool get isTheme => type == 'theme';
+
+  /// 下载地址在仓库里的相对路径：主题取 [theme]，其余取 [zip]。
+  String get artifactPath => isTheme ? theme : zip;
+
   bool get isCordis => isBundle && runtime == 'cordis';
 
   bool get isLegacyBundle => isBundle && runtime != 'cordis';
@@ -107,13 +119,26 @@ class MarketEntry {
     String str(String key) => '${raw[key] ?? ''}'.trim();
     final id = str('id');
     final type = str('type');
-    if (id.isEmpty || (type != 'bundle' && type != 'web')) return null;
+    if (id.isEmpty || (type != 'bundle' && type != 'web' && type != 'theme')) {
+      return null;
+    }
     // id 直接拼进安装目录 `<文档目录>/ext/<id>`：目录（含第三方源）里写 `../../x` 就能
     // 让安装在任意路径递归删除 + 写文件。包内 ext.json 的 id 有 idPattern 管，但那是
     // 解压之后才比对，太晚了——这里先按同一套规则挡掉。
     if (!CordisManifest.idPattern.hasMatch(id)) {
       debugPrint('[market] 目录条目 id 不合法已跳过：$id');
       return null;
+    }
+    // 主题条目：路径 / 哈希 / 版本任一不合法就跳过（旧版 App 也会按类型白名单跳过）。
+    if (type == 'theme') {
+      final path = str('theme');
+      final sha = str('sha256').toLowerCase();
+      if (!validThemePath(path) ||
+          !_themeShaRe.hasMatch(sha) ||
+          !_themeVersionRe.hasMatch(str('version'))) {
+        debugPrint('[market] 主题条目字段不合法已跳过：$id');
+        return null;
+      }
     }
     final size = raw['size'];
     final perms = raw['permissions'];
@@ -131,7 +156,8 @@ class MarketEntry {
       url: str('url'),
       homepage: str('homepage'),
       zip: str('zip'),
-      sha256: str('sha256'),
+      theme: type == 'theme' ? str('theme') : '',
+      sha256: type == 'theme' ? str('sha256').toLowerCase() : str('sha256'),
       size: size is int ? size : 0,
       permissions: perms is List ? [for (final p in perms) '$p'] : const [],
       minAppVersion: str('minAppVersion'),
@@ -161,7 +187,21 @@ class MarketEntry {
   /// 一条市场条目能不能用（bundle 必须有下载地址与哈希）。
   bool get usable => isBundle
       ? (zip.isNotEmpty && sha256.isNotEmpty)
+      : isTheme
+      ? (theme.isNotEmpty && sha256.isNotEmpty)
       : (url.startsWith('https://'));
+
+  static final RegExp _themeShaRe = RegExp(r'^[0-9a-f]{64}$');
+  static final RegExp _themeVersionRe = RegExp(r'^\d+\.\d+\.\d+$');
+
+  /// 主题文件路径：仓库内相对路径、`.json` 结尾、不含 `..` / 盘符 / 协议。
+  static bool validThemePath(String raw) {
+    if (raw.isEmpty || raw.startsWith('/') || raw.contains('://')) return false;
+    if (raw.contains('\\') || !raw.toLowerCase().endsWith('.json')) {
+      return false;
+    }
+    return !raw.split('/').any((s) => s.isEmpty || s == '.' || s == '..');
+  }
 }
 
 /// 目录里的一条是否有「更新」：版本更高，或同版本但内容哈希变了（作者重发同一版）。
@@ -170,13 +210,13 @@ bool marketHasUpdate({
   required String installedSha,
   required MarketEntry entry,
 }) {
-  if (!entry.isBundle) return false; // 网址型没有版本概念：站点自己变
+  if (entry.isWeb) return false; // 网址型没有版本概念：站点自己变
   final cmp = compareVersions(entry.version, installedVersion);
   if (cmp > 0) return true;
   if (cmp < 0) return false;
   return entry.sha256.isNotEmpty &&
       installedSha.isNotEmpty &&
-      entry.sha256 != installedSha;
+      entry.sha256.toLowerCase() != installedSha.toLowerCase();
 }
 
 /// 解析整个目录：返回条目列表；坏条目跳过，坏的整份目录抛错。

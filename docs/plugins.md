@@ -5,6 +5,11 @@ AI 提供商描述都在各自文件夹的 `lib/` 里；插件清单、依赖关
 （`assets/plugin_folders.json`）都由 `dart run tool/gen_plugins.dart` 扫描源码生成——
 导入插件 = 根 `pubspec.yaml` 加两行 + 跑生成器，删除插件 = 去掉那两行 + 跑生成器。
 
+主题有两种来源：内置主题是 `packages/plugin_theme_*` 编译期包；运行期可导入自定义 JSON
+主题（`JsonThemePlugin`，存 `plugin_custom_themes`，可带可选 `desc` / `author` 简介与作者），
+从插件市场安装的主题（目录条目 `type: "theme"`，见 `docs/extensions.md`）也落在这一层——
+不写 `ext/` 目录、不进「拓展」卡片，只在「外观」主题列表与市场卡片里出现，可在两处卸载。
+
 ## 文件夹里可以放多个部件
 
 一个文件夹可以贡献**多个插件 id**，每个 id 是一个「部件」（part）：

@@ -60,6 +60,12 @@ class PluginRegistry extends ChangeNotifier {
   /// 全部可用主题 = 内置 + 运行期导入的自定义主题。
   List<ThemePlugin> get themes => [..._themes, ..._extraThemes];
 
+  /// 运行期导入 / 从市场安装的自定义主题（`JsonThemePlugin`）。
+  List<JsonThemePlugin> get customThemes => [
+    for (final t in _extraThemes)
+      if (t is JsonThemePlugin) t,
+  ];
+
   /// 已装进来的 AI 提供商（顺序 = 清单顺序）。
   final List<AiProviderPlugin> providers;
 

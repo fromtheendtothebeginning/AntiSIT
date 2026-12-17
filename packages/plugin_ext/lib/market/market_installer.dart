@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:campus_core/campus_core.dart';
@@ -11,6 +12,7 @@ import 'ext_dependency_plan.dart';
 import 'market_entry.dart';
 import 'market_source.dart';
 import 'market_sources.dart';
+import 'theme_install_store.dart';
 import '../ext_text.dart';
 
 /// 把市场里的条目装进本地清单：下载 → **校验 sha256** → 解压 → 入列。
@@ -18,12 +20,21 @@ import '../ext_text.dart';
 /// 校验在解压**之前**（哈希不对连文件都不落盘）；更新就是再装一次，id 不变所以
 /// 拓展自己的数据（`plugin.ext.data.<id>.*`）留着。
 class MarketInstaller {
-  MarketInstaller({ExtensionStore? store, MarketSource? source})
-    : store = store ?? ExtensionStore.I,
-      source = source ?? MarketSource.I;
+  MarketInstaller({
+    ExtensionStore? store,
+    MarketSource? source,
+    ThemeInstallStore? themes,
+  }) : store = store ?? ExtensionStore.I,
+       source = source ?? MarketSource.I,
+       themes = themes ?? ThemeInstallStore.I;
 
   final ExtensionStore store;
   final MarketSource source;
+  final ThemeInstallStore themes;
+
+  /// 主题 JSON 体积上限（配色文件只有几 KB，拦的是被换成大文件的情况）。
+  static int get themeMaxBytes =>
+      PluginConfig.intOf('plugin_ext', 'limits.themeMaxBytes', 256 * 1024);
 
   /// 下载某条拓展的内容：官方目录走内置镜像，第三方源走条目自己的地址。
   /// 测试里可以换掉它（默认实现两条路都覆盖了）。
@@ -33,7 +44,7 @@ class MarketInstaller {
     final custom = downloadOverride;
     if (custom != null) return custom(entry);
     if (!entry.official) return ExtSourceStore.I.download(entry);
-    return source.download(entry.zip);
+    return source.download(entry.artifactPath);
   }
 
   ExtensionItem? installed(String id) {
@@ -46,8 +57,33 @@ class MarketInstaller {
   /// 市场里的这条装没装过。
   bool isInstalled(String id) => installed(id) != null;
 
+  /// 一条市场条目（拓展 / 主题 / 网址）在本机装没装。
+  bool entryInstalled(MarketEntry entry) =>
+      entry.isTheme ? themes.metaOf(entry.id) != null : isInstalled(entry.id);
+
+  /// 已装那条的来源 id（`''` = 官方）；没装返回 null。
+  String? installedSourceIdOf(MarketEntry entry) {
+    if (entry.isTheme) return themes.metaOf(entry.id)?.sourceId;
+    return installed(entry.id)?.sourceId;
+  }
+
+  /// 已装那条的版本；没装返回 null。
+  String? installedVersionOf(MarketEntry entry) {
+    if (entry.isTheme) return themes.metaOf(entry.id)?.version;
+    return installed(entry.id)?.version;
+  }
+
   /// 装过且有新版（或同版本内容变了）。
   bool hasUpdate(MarketEntry entry) {
+    if (entry.isTheme) {
+      final meta = themes.metaOf(entry.id);
+      if (meta == null) return false;
+      return marketHasUpdate(
+        installedVersion: meta.version,
+        installedSha: meta.sha256,
+        entry: entry,
+      );
+    }
     final have = installed(entry.id);
     if (have == null) return false;
     return marketHasUpdate(
@@ -120,7 +156,7 @@ class MarketInstaller {
       );
     }
 
-    if (!entry.isBundle) {
+    if (entry.isWeb) {
       if (have != null) return have; // 网址型：装过就是装过
       final item = ExtensionItem(
         id: entry.id,
@@ -200,6 +236,96 @@ class MarketInstaller {
     return item;
   }
 
+  /// 安装 / 更新一条主题：下载 JSON → 校验 sha256 → 解析 → 加入注册表并应用。
+  ///
+  /// 主题不写 [ExtensionStore]、不落 `ext/` 目录；已装记录在 [ThemeInstallStore]。
+  /// 抛 [StateError] 时消息可以直接给用户看。
+  Future<void> installTheme(MarketEntry entry) async {
+    if (!entry.isTheme) {
+      throw ArgumentError.value(entry.id, 'entry', '不是主题条目');
+    }
+    final app = await ExtensionItem.appVersionLoader();
+    if (entry.needsNewerApp(app)) {
+      throw StateError(
+        etx('ext.market.installer.needNewerApp', [
+          entry.name,
+          entry.minAppVersion,
+        ]),
+      );
+    }
+    final registry = PluginRegistry.I;
+    final sameId = [
+      for (final t in registry.themes)
+        if (t.id == entry.id) t,
+    ];
+    if (sameId.any((t) => t is! JsonThemePlugin)) {
+      throw StateError(
+        etx('ext.market.installer.builtinConflict', [entry.name, entry.id]),
+      );
+    }
+    final have = themes.metaOf(entry.id);
+    if (sameId.isNotEmpty && have == null) {
+      // 本机自己导入的同 id 自定义主题：不悄悄覆盖用户自己的配色。
+      throw StateError(etx('ext.market.tile.localThemeConflict', [entry.id]));
+    }
+    if (have != null && have.sourceId != entry.sourceId) {
+      final from = have.sourceId.isEmpty
+          ? etx('ext.market.installer.officialSource')
+          : have.sourceId;
+      final to = entry.sourceId.isEmpty
+          ? etx('ext.market.installer.officialSource')
+          : entry.sourceId;
+      throw StateError(
+        etx('ext.market.installer.alreadyInstalled', [entry.id, from, to]),
+      );
+    }
+
+    final bytes = await download(entry);
+    if (bytes.length > themeMaxBytes) {
+      throw StateError(
+        etx('ext.market.installer.themeTooBig', [themeMaxBytes ~/ 1024]),
+      );
+    }
+    final actual = sha256.convert(bytes).toString();
+    if (actual != entry.sha256.toLowerCase()) {
+      throw StateError(etx('ext.market.installer.hashMismatch'));
+    }
+    final String text;
+    try {
+      text = utf8.decode(bytes);
+    } on FormatException {
+      throw StateError(etx('ext.market.installer.themeBroken'));
+    }
+    final JsonThemePlugin parsed;
+    try {
+      parsed = JsonThemePlugin.parse(text);
+    } on FormatException catch (e) {
+      throw StateError(
+        etx('ext.market.installer.themeBrokenDetail', [e.message]),
+      );
+    }
+    if (parsed.id != entry.id) {
+      throw StateError(
+        etx('ext.market.installer.themeIdMismatch', [parsed.id, entry.id]),
+      );
+    }
+    await registry.addTheme(parsed);
+    await themes.record(
+      ThemeInstallMeta(
+        id: entry.id,
+        version: entry.version,
+        sha256: entry.sha256.toLowerCase(),
+        sourceId: entry.sourceId,
+      ),
+    );
+  }
+
+  /// 卸载主题：注册表里删除（当前生效会回落默认主题），再清掉市场安装记录。
+  Future<void> uninstallTheme(String id) async {
+    await PluginRegistry.I.removeTheme(id);
+    await themes.remove(id);
+  }
+
   /// 已装拓展的 id → 版本（算依赖是否满足用）。
   Map<String, String> installedVersions() => {
     for (final e in store.items)
@@ -217,7 +343,7 @@ class MarketInstaller {
     // 目录里的全部条目（调用方一般传「官方 + 第三方源」的合并列表）
     final byId = <String, MarketEntry>{
       for (final e in (catalog ?? const <String, MarketEntry>{}).values)
-        e.id: e,
+        if (!e.isTheme) e.id: e,
       entry.id: entry,
     };
     return planExtInstall(

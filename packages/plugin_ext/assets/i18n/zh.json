@@ -471,7 +471,11 @@
         "alreadyInstalled": "这条拓展（{0}）已经由「{1}」装着了，不能换到「{2}」上装——要先卸载它",
         "legacyRuntime": "这个拓展还是旧版网页格式（目录里没有 runtime: cordis），请等作者升级后再装",
         "hashMismatch": "下载到的内容和市场记录的不一致（可能被改过 / 没下完），已放弃安装",
-        "idMismatch": "拓展包里的 id（{0}）与市场记录（{1}）不一致，已放弃安装"
+        "idMismatch": "拓展包里的 id（{0}）与市场记录（{1}）不一致，已放弃安装",
+        "themeTooBig": "主题文件太大（上限 {0} KB），已放弃安装",
+        "themeBroken": "下载到的主题文件不是 UTF-8 文本，已放弃安装",
+        "themeBrokenDetail": "主题文件格式不对：{0}",
+        "themeIdMismatch": "主题文件里的 id（{0}）与市场条目（{1}）不一致，已放弃安装"
       },
       "page": {
         "title": "插件市场"
@@ -537,9 +541,14 @@
         "sourceOfficialOnly": "插件源：只有官方目录",
         "sourceWithThirdParty": "插件源：官方 + {0} 个第三方",
         "refreshSource": "刷新源",
-          "refreshing": "刷新中…",
+        "refreshing": "刷新中…",
         "offlineCache": "网络没通，用的是上次缓存的目录（{0}）",
-        "cannotInstall": "装不了"
+        "cannotInstall": "装不了",
+        "themeCategory": "主题",
+        "themeInstalled": "已安装并应用主题「{0}」",
+        "themeUpdated": "已更新主题「{0}」",
+        "themeApplied": "已切换到主题「{0}」",
+        "publishTheme": "发布主题"
       },
       "tile": {
         "hasUpdate": "有新版",
@@ -575,7 +584,18 @@
         "minutesAgo": "{0} 分钟前",
         "hoursAgo": "{0} 小时前",
         "daysAgo": "{0} 天前",
-        "anonymous": "佚名"
+        "anonymous": "佚名",
+        "themeType": "主题",
+        "apply": "应用",
+        "applied": "使用中",
+        "installThemeTitle": "安装主题「{0}」？",
+        "updateThemeTitle": "更新主题「{0}」？",
+        "themeNote": "主题是一份配色 JSON（浅色 / 深色各一套颜色），不包含可执行代码，也没有敏感权限；装好后会立即应用。",
+        "themeVerifyNote": "下载后会核对文件哈希，并检查配色 JSON 格式与 id 是否与条目一致；装好后可在「外观」或市场里卸载。",
+        "themeUpdateNote": "更新只替换配色；当前正在使用时会保留选中状态。",
+        "localThemeConflict": "本机已有同 id（{0}）的自定义主题：先到「我的 → 外观」长按删掉它，再安装市场里的这个主题",
+        "uninstallThemeTitle": "卸载主题「{0}」？",
+        "uninstallThemeBody": "卸载后它会从「外观」的主题列表里消失；如果正在使用，会回到默认主题。"
       },
       "sourcesView": {
         "header": "插件源",
@@ -628,7 +648,8 @@
         "badAddress": "仓库地址不合法：{0}",
         "wrongProvider": "这是 {0} 发布，仓库地址要是 {1} 的",
         "badFormat": "仓库格式不对：要写成 `所有者/仓库`（现在是「{0}」）",
-        "shareText": "\r\nAntiSIT 拓展：{0} v{1}\r\n直装：用 AntiSIT「拓展 → 扫一扫」扫下方二维码，或复制安装码。\r\n安装码：{2}\r\n\r\n想接收后续更新：在「拓展 → 市场 → 添加第三方源」填\r\n{3}\r\n公钥指纹：{4}（添加时会显示，核对一致再确认）\r\n源二维码：{5}\r\n"
+        "shareText": "\r\nAntiSIT 拓展：{0} v{1}\r\n直装：用 AntiSIT「拓展 → 扫一扫」扫下方二维码，或复制安装码。\r\n安装码：{2}\r\n\r\n想接收后续更新：在「拓展 → 市场 → 添加第三方源」填\r\n{3}\r\n公钥指纹：{4}（添加时会显示，核对一致再确认）\r\n源二维码：{5}\r\n",
+        "themeShareText": "\r\nAntiSIT 主题：{0} v{1}\r\n想安装或接收后续更新：在「拓展 → 市场 → 添加第三方源」填\r\n{2}\r\n公钥指纹：{3}（添加时会显示，核对一致再确认）\r\n源二维码：{4}\r\n"
       },
       "page": {
         "settingsFailed": "读取发布设置失败：{0}",
@@ -690,7 +711,15 @@
         "catalogOtherKey": "仓库里的目录是另一把发布密钥签的；换一个仓库，或先清空市场文件",
         "catalogNoSignature": "仓库里的目录缺签名（market.json.sig），为免覆盖已停止",
         "catalogSignatureFailed": "仓库里的目录签名校验不过（内容被改过？），为免覆盖已停止",
-        "catalogNoExtensions": "仓库里的目录没有 extensions 数组"
+        "catalogNoExtensions": "仓库里的目录没有 extensions 数组",
+        "themeBadId": "主题 id 不合法：小写字母 / 数字开头，可含 . _ -，3–64 位",
+        "themeBadVersion": "主题版本号要写成 x.y.z（例如 1.0.0）",
+        "themeBadName": "主题名称不能为空，最多 20 个字",
+        "themeBadDesc": "主题简介不能为空，最多 60 个字",
+        "themeAuthorTooLong": "作者名最多 24 个字",
+        "themeBadIcon": "图标要么是 line:<镂空图标名>、http(s) 图片网址，要么不超过 4 个字",
+        "themeTooBig": "主题 JSON 太大（上限 {0} KB）",
+        "themeIdTaken": "仓库目录里已有 id 为「{0}」的拓展条目（不是主题）；不能用一个主题顶掉它，请换一个 id"
       },
       "view": {
         "permNone": "权限：无",
@@ -733,6 +762,31 @@
       "emptyResponse": "MCP 服务器 {0} 没有返回内容",
       "error": "MCP 返回错误：{0}",
       "noJsonInSse": "MCP 的 SSE 响应里没有 JSON"
+    },
+    "themePublish": {
+      "page": {
+        "title": "发布主题",
+        "themeLabel": "选择要发布的主题",
+        "themeHint": "从本机「外观 → 导入主题」得到的自定义主题里选一份。",
+        "themeSourceHint": "只会上传配色 JSON，不上传其他数据。",
+        "noThemes": "本机还没有自定义主题。先到「我的 → 外观 → 导入主题」粘贴一份主题 JSON，再回来发布。",
+        "nameLabel": "主题名称",
+        "nameHint": "显示在主题列表与市场卡片上（最多 20 字）",
+        "idLabel": "主题 id",
+        "idHint": "例如 theme.moonlight（发布后不要再改）",
+        "versionLabel": "版本",
+        "versionHint": "1.0.0；改过内容后升版本，市场靠它提示更新",
+        "descLabel": "简介",
+        "descHint": "一句话说明这套配色的气质（必填，最多 60 字）",
+        "authorLabel": "作者（可空）",
+        "authorHint": "留空显示仓库所有者（最多 24 字）",
+        "iconLabel": "图标（可空）",
+        "iconHint": "line:brush 这类镂空图标 / emoji（≤4 字）；留空用默认",
+        "categoryLabel": "分类",
+        "repoHelper": "仓库必须公开；与拓展共用 ext/、market.json 与签名",
+        "resultNote": "发布后：别人在「拓展 → 市场 → 添加第三方源」扫源二维码（或填源地址），核对指纹后添加；之后就能在市场里找到并安装这个主题。",
+        "resultUpdateNote": "以后修改配色重新发布（升版本）后，对方在插件市场里会看到更新。"
+      }
     }
   },
   "common": {

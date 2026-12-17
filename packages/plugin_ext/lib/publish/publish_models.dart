@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+
+import 'package:campus_core/campus_core.dart';
 import '../ext_text.dart';
 
 /// 发布目标平台。
@@ -167,6 +169,76 @@ class PublishResult {
     if (fingerprint.isNotEmpty) 'fingerprint': fingerprint,
     'name': name,
   });
+}
+
+/// 发布一条自定义主题到签名市场源：主题本身 + 市场条目需要的元数据。
+class ThemePublishRequest {
+  const ThemePublishRequest({
+    required this.theme,
+    required this.id,
+    required this.version,
+    this.desc = '',
+    this.author = '',
+    this.icon = '',
+  });
+
+  /// 本机的一份自定义主题（配色来源）。
+  final JsonThemePlugin theme;
+
+  /// 市场条目 id（也写进主题文件，安装时要求两者一致）。
+  final String id;
+  final String version;
+  final String desc;
+
+  /// 留空时用仓库所有者。
+  final String author;
+  final String icon;
+}
+
+/// 主题发布成功后的分享信息（与拓展同源：靠源二维码 / 源地址让别人添加源）。
+class ThemePublishResult {
+  const ThemePublishResult({
+    required this.provider,
+    required this.owner,
+    required this.repo,
+    required this.branch,
+    required this.sourceInput,
+    required this.fingerprint,
+    required this.themeUrl,
+    required this.id,
+    required this.name,
+    required this.version,
+  });
+
+  final PublishProvider provider;
+  final String owner;
+  final String repo;
+  final String branch;
+
+  /// 别人在「市场 → 添加第三方源」里填的值。
+  final String sourceInput;
+  final String fingerprint;
+  final String themeUrl;
+  final String id;
+  final String name;
+  final String version;
+
+  /// 源二维码内容：`{"antisit":"source","repo":…,"fingerprint":…}`。
+  String get sourceCode => jsonEncode({
+    'antisit': 'source',
+    'repo': sourceInput,
+    if (branch.isNotEmpty) 'branch': branch,
+    if (fingerprint.isNotEmpty) 'fingerprint': fingerprint,
+    'name': name,
+  });
+
+  String get shareText => etx('ext.publish.model.themeShareText', [
+    name,
+    version,
+    sourceInput,
+    fingerprint,
+    sourceCode,
+  ]);
 }
 
 /// 发布签名密钥（Ed25519）。私钥只在本机加密存储里，绝不上传。

@@ -14,6 +14,8 @@ import 'market_source.dart';
 import 'market_sources.dart';
 import 'market_sources_page.dart';
 import 'market_view_tiles.dart';
+import 'theme_install_store.dart';
+import '../publish/theme_publish_page.dart';
 import '../ext_text.dart';
 
 /// 「插件市场」页：列出市场目录里的拓展，装 / 更新 / 打开 / 卸载。
@@ -56,13 +58,19 @@ class _MarketViewState extends State<MarketView> {
   /// 用户添加的第三方源（作者自己发的那种，见 market_sources.dart）。
   ExtSourceStore get _sources => ExtSourceStore.I;
 
+  /// 市场安装的主题记录（版本 / 来源）。
+  ThemeInstallStore get _themes => ThemeInstallStore.I;
+
   @override
   void initState() {
     super.initState();
     _source.addListener(_onChanged);
     _sources.addListener(_onChanged);
+    _themes.addListener(_onChanged);
+    PluginRegistry.I.addListener(_onChanged);
     if (_source.status == MarketStatus.idle) unawaited(_source.load());
     if (!_sources.loaded) unawaited(_sources.load());
+    if (!_themes.loaded) unawaited(_themes.load());
     unawaited(_readAppVersion());
   }
 
@@ -70,6 +78,8 @@ class _MarketViewState extends State<MarketView> {
   void dispose() {
     _source.removeListener(_onChanged);
     _sources.removeListener(_onChanged);
+    _themes.removeListener(_onChanged);
+    PluginRegistry.I.removeListener(_onChanged);
     _search.dispose();
     super.dispose();
   }
@@ -150,6 +160,7 @@ class _MarketViewState extends State<MarketView> {
         etx('ext.market.view.toolCategory'),
         etx('ext.market.view.lifeCategory'),
         etx('ext.market.view.funCategory'),
+        etx('ext.market.view.themeCategory'),
         etx('ext.market.view.otherCategory'),
       ])
         if (have.contains(c)) c,
@@ -164,14 +175,18 @@ class _MarketViewState extends State<MarketView> {
     for (final e in _all) {
       if (!installer.hasUpdate(e)) continue;
       if (e.needsNewerApp(_appVersion)) continue;
-      final have = installer.installed(e.id);
-      if (have == null || e.sourceId != have.sourceId) continue;
+      final haveSource = installer.installedSourceIdOf(e);
+      if (haveSource == null || e.sourceId != haveSource) continue;
       out.putIfAbsent(e.id, () => e);
     }
     return out.values.toList();
   }
 
   Future<void> _install(MarketEntry e) async {
+    if (e.isTheme) {
+      await _installTheme(e);
+      return;
+    }
     final installer = MarketInstaller();
     final update = installer.hasUpdate(e);
     // 依赖规划：应用插件要连带装好它声明的依赖插件（按拓扑顺序）
@@ -257,6 +272,45 @@ class _MarketViewState extends State<MarketView> {
     }
   }
 
+  String _thirdPartyLabel(MarketEntry e) =>
+      '${_sources.byId(e.sourceId)?.label ?? e.sourceId}'
+      '${e.author.isEmpty ? '' : '（${e.author}）'}';
+
+  /// 主题安装 / 更新：确认框 → 下载校验 → 加入主题列表并应用。
+  Future<void> _installTheme(MarketEntry e) async {
+    final installer = MarketInstaller();
+    final update = installer.hasUpdate(e);
+    final ok = await showThemeInstallDialog(
+      context,
+      e,
+      update: update,
+      installedVersion: installer.installedVersionOf(e),
+      thirdPartyLabel: _thirdPartyLabel(e),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await installer.installTheme(e);
+      widget.onInstalled?.call(
+        update
+            ? etx('ext.market.view.themeUpdated', [e.name])
+            : etx('ext.market.view.themeInstalled', [e.name]),
+      );
+    } catch (err) {
+      if (mounted) {
+        showErr(
+          context,
+          err,
+          title: update
+              ? etx('ext.market.view.updateFailed')
+              : etx('ext.market.view.installFailed'),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// 一次更新所有「已装且有新版」的条目：逐条下载校验，单条失败不挡后面的。
   Future<void> _updateAll() async {
     final targets = _updatable;
@@ -315,7 +369,11 @@ class _MarketViewState extends State<MarketView> {
     try {
       for (final e in targets) {
         try {
-          await MarketInstaller().install(e);
+          if (e.isTheme) {
+            await MarketInstaller().installTheme(e);
+          } else {
+            await MarketInstaller().install(e);
+          }
           done++;
         } catch (err) {
           failed.add('${e.name}：${shortMarketError(err)}');
@@ -368,6 +426,29 @@ class _MarketViewState extends State<MarketView> {
   }
 
   Future<void> _uninstall(MarketEntry e) async {
+    if (e.isTheme) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(etx('ext.market.tile.uninstallThemeTitle', [e.name])),
+          content: Text(etx('ext.market.tile.uninstallThemeBody')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(etx('common.cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(etx('common.delete')),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      await MarketInstaller().uninstallTheme(e.id);
+      widget.onInstalled?.call(etx('ext.market.view.uninstalled', [e.name]));
+      return;
+    }
     final item = MarketInstaller().installed(e.id);
     if (item == null) return;
     if (!await confirmRemoveExtension(context, item)) return;
@@ -376,6 +457,11 @@ class _MarketViewState extends State<MarketView> {
   }
 
   Future<void> _open(MarketEntry e) async {
+    if (e.isTheme) {
+      await PluginRegistry.I.setTheme(e.id);
+      _say(etx('ext.market.view.themeApplied', [e.name]));
+      return;
+    }
     final item = MarketInstaller().installed(e.id);
     if (item == null) return;
     await openExtension(context, item, onMessage: _say);
@@ -401,9 +487,11 @@ class _MarketViewState extends State<MarketView> {
                   itemBuilder: (_, i) {
                     final e = _visible[i];
                     final installer = MarketInstaller();
+                    final installed = installer.entryInstalled(e);
                     return MarketEntryCard(
                       entry: e,
-                      installed: installer.installed(e.id),
+                      installed: installed,
+                      applied: e.isTheme && PluginRegistry.I.theme.id == e.id,
                       update: installer.hasUpdate(e),
                       needsApp: e.needsNewerApp(_appVersion),
                       focused: e.id == widget.focusId,
@@ -507,6 +595,15 @@ class _MarketViewState extends State<MarketView> {
                     : etx('ext.market.view.sourceWithThirdParty', [
                         _sources.sources.length,
                       ]),
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const ThemePublishPage()),
+              ),
+              child: Text(
+                etx('ext.market.view.publishTheme'),
                 style: TextStyle(fontSize: 12),
               ),
             ),

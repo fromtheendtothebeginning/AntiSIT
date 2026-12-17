@@ -6,6 +6,7 @@ import 'package:cryptography/cryptography.dart';
 
 import '../workshop/workshop_models.dart';
 import '../workshop/workshop_store.dart';
+import '../ext_icon.dart';
 import 'publish_models.dart';
 import 'publish_repository.dart';
 import 'publish_settings.dart';
@@ -65,26 +66,12 @@ class PublishService {
     }
     final sha = sha256.convert(zip).toString();
 
-    onStep?.call(
-      etx('ext.publish.service.stepConnect', [config.provider.label]),
+    final (:repo, :branch) = await _prepareRepo(
+      config: config,
+      token: token,
+      confirmCreateRepo: confirmCreateRepo,
+      onStep: onStep,
     );
-    final repo = _repositoryFactory(config, token);
-    var info = await repo.repo();
-    if (info == null) {
-      final ok = await confirmCreateRepo();
-      if (!ok) throw StateError(etx('ext.publish.service.repoMissing'));
-      onStep?.call(etx('ext.publish.service.stepCreateRepo'));
-      info = await repo.create();
-    }
-    if (info.private) {
-      throw StateError(etx('ext.publish.service.repoPrivate'));
-    }
-    final branch = config.branch.trim().isEmpty
-        ? info.defaultBranch
-        : config.branch.trim();
-    if (branch.isEmpty) {
-      throw StateError(etx('ext.publish.service.noDefaultBranch'));
-    }
 
     onStep?.call(etx('ext.publish.service.stepCatalog'));
     final key = await PublishSettings.ensureKey();
@@ -160,6 +147,183 @@ class PublishService {
       name: manifest.name,
       version: version,
     );
+  }
+
+  /// 发布一条自定义主题到签名市场源（与拓展共用目录、签名密钥与镜像约定）。
+  ///
+  /// 产物：`themes/<id>/<version>.json`（可复现的主题 JSON）+ 合并后的
+  /// `market.json` 与 `market.json.sig`；先传产物、再传目录、最后传签名。
+  Future<ThemePublishResult> publishTheme({
+    required ThemePublishRequest request,
+    required PublishConfig config,
+    required String token,
+    required Future<bool> Function() confirmCreateRepo,
+    void Function(String step)? onStep,
+  }) async {
+    onStep?.call(etx('ext.publish.service.stepCheck'));
+    final id = request.id.trim();
+    if (!kThemeIdPattern.hasMatch(id)) {
+      throw FormatException(etx('ext.publish.service.themeBadId'));
+    }
+    final version = request.version.trim();
+    if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version)) {
+      throw FormatException(etx('ext.publish.service.themeBadVersion'));
+    }
+    final name = request.theme.name.trim();
+    final desc = request.desc.trim();
+    final author = request.author.trim().isEmpty
+        ? config.owner
+        : request.author.trim();
+    final icon = request.icon.trim();
+    if (name.isEmpty || name.length > 20) {
+      throw FormatException(etx('ext.publish.service.themeBadName'));
+    }
+    if (desc.isEmpty || desc.length > 60) {
+      throw FormatException(etx('ext.publish.service.themeBadDesc'));
+    }
+    if (author.length > 24) {
+      throw FormatException(etx('ext.publish.service.themeAuthorTooLong'));
+    }
+    if (!_validThemeIcon(icon)) {
+      throw FormatException(etx('ext.publish.service.themeBadIcon'));
+    }
+
+    final theme = JsonThemePlugin(
+      id: id,
+      name: name,
+      desc: desc,
+      author: author,
+      light: request.theme.light,
+      dark: request.theme.dark,
+    );
+    final bytes = _themeJsonBytes(theme);
+    final maxBytes = PluginConfig.intOf(
+      'plugin_ext',
+      'limits.themeMaxBytes',
+      256 * 1024,
+    );
+    if (bytes.length > maxBytes) {
+      throw StateError(
+        etx('ext.publish.service.themeTooBig', [maxBytes ~/ 1024]),
+      );
+    }
+    final sha = sha256.convert(bytes).toString();
+    final themeRel = 'themes/$id/$version.json';
+
+    final (:repo, :branch) = await _prepareRepo(
+      config: config,
+      token: token,
+      confirmCreateRepo: confirmCreateRepo,
+      onStep: onStep,
+    );
+
+    onStep?.call(etx('ext.publish.service.stepCatalog'));
+    final key = await PublishSettings.ensureKey();
+    final existing = await _existingEntries(repo, branch, key);
+    for (final e in existing) {
+      if ('${e['id'] ?? ''}'.trim() == id &&
+          '${e['type'] ?? ''}'.trim() != 'theme') {
+        throw StateError(etx('ext.publish.service.themeIdTaken', [id]));
+      }
+    }
+    final entry = <String, Object?>{
+      'id': id,
+      'name': name,
+      'desc': desc,
+      'author': author,
+      'category': etx('ext.market.view.themeCategory'),
+      if (icon.isNotEmpty) 'icon': icon,
+      'type': 'theme',
+      'version': version,
+      'theme': themeRel,
+      'sha256': sha,
+      'size': bytes.length,
+    };
+    final entries = <Map<String, Object?>>[
+      for (final e in existing)
+        if ('${e['id'] ?? ''}'.trim() != id) e,
+      entry,
+    ]..sort((a, b) => '${a['id']}'.compareTo('${b['id']}'));
+    final catalog = _catalogJson(key: key, entries: entries);
+    final signature = await _sign(catalog, key);
+
+    onStep?.call(etx('ext.publish.service.stepUpload'));
+    final message = etx('ext.publish.service.commitMessage', [id, version]);
+    await repo.putFile(themeRel, bytes, branch: branch, message: message);
+    await repo.putFile(
+      'market.json',
+      utf8.encode(catalog),
+      branch: branch,
+      message: message,
+    );
+    await repo.putFile(
+      'market.json.sig',
+      utf8.encode('$signature\n'),
+      branch: branch,
+      message: message,
+    );
+
+    onStep?.call(etx('common.done'));
+    return ThemePublishResult(
+      provider: config.provider,
+      owner: config.owner,
+      repo: config.repo,
+      branch: branch,
+      sourceInput: config.sourceInput(branch),
+      fingerprint: publishKeyFingerprint(key.publicKey),
+      themeUrl: '${config.zipBase(branch)}$themeRel',
+      id: id,
+      name: name,
+      version: version,
+    );
+  }
+
+  /// 仓库连接 + 分支确定（拓展与主题发布共用）。
+  Future<({PublishRepository repo, String branch})> _prepareRepo({
+    required PublishConfig config,
+    required String token,
+    required Future<bool> Function() confirmCreateRepo,
+    void Function(String step)? onStep,
+  }) async {
+    onStep?.call(
+      etx('ext.publish.service.stepConnect', [config.provider.label]),
+    );
+    final repo = _repositoryFactory(config, token);
+    var info = await repo.repo();
+    if (info == null) {
+      final ok = await confirmCreateRepo();
+      if (!ok) throw StateError(etx('ext.publish.service.repoMissing'));
+      onStep?.call(etx('ext.publish.service.stepCreateRepo'));
+      info = await repo.create();
+    }
+    if (info.private) {
+      throw StateError(etx('ext.publish.service.repoPrivate'));
+    }
+    final branch = config.branch.trim().isEmpty
+        ? info.defaultBranch
+        : config.branch.trim();
+    if (branch.isEmpty) {
+      throw StateError(etx('ext.publish.service.noDefaultBranch'));
+    }
+    return (repo: repo, branch: branch);
+  }
+
+  /// 主题图标规则：`line:<镂空图标名>`、http(s) 图片网址，或不超过 4 个字。
+  static bool _validThemeIcon(String icon) {
+    if (icon.isEmpty) return true;
+    if (icon.startsWith('line:')) {
+      return ExtIcon.lineIcons.containsKey(icon.substring(5));
+    }
+    if (icon.startsWith('http://') || icon.startsWith('https://')) {
+      return icon.length <= 300;
+    }
+    return icon.length <= 4;
+  }
+
+  /// 可复现的主题 JSON 字节：固定 key 顺序 + 2 空格缩进 + 末尾换行。
+  static List<int> _themeJsonBytes(JsonThemePlugin theme) {
+    final text = const JsonEncoder.withIndent('  ').convert(theme.toJson());
+    return utf8.encode('$text\n');
   }
 
   /// 目录里的一条：字段与 AntiSIT-market 的 `CatalogEntry` 对齐。

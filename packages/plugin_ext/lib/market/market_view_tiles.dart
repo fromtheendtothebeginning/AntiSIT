@@ -21,12 +21,16 @@ class MarketEntryCard extends StatelessWidget {
     required this.onOpen,
     required this.onInstall,
     required this.onUninstall,
+    required this.applied,
   });
 
   final MarketEntry entry;
 
-  /// 已装的那条（没装为 null）。
-  final ExtensionItem? installed;
+  /// 本机是否已装（拓展看清单 / 网址看清单 / 主题看主题安装记录）。
+  final bool installed;
+
+  /// 主题条目当前是不是正在生效的主题（「应用」按钮据此显示「使用中」）。
+  final bool applied;
   final bool update;
   final bool needsApp;
   final bool focused;
@@ -38,7 +42,8 @@ class MarketEntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = entry;
-    final canOpen = installed != null;
+    // 主题使用中时整卡不再响应点击（按钮也禁用）；其余已装状态点卡片即打开 / 应用。
+    final canOpen = installed && !(e.isTheme && applied);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: AppCard(
@@ -111,7 +116,8 @@ class MarketEntryCard extends StatelessWidget {
                         [
                           if (e.author.isNotEmpty) e.author,
                           e.category,
-                          if (!e.isBundle) etx('ext.market.tile.webType'),
+                          if (e.isWeb) etx('ext.market.tile.webType'),
+                          if (e.isTheme) etx('ext.market.tile.themeType'),
                           if (!e.official) etx('ext.market.tile.thirdParty'),
                         ].join(' · '),
                         maxLines: 1,
@@ -138,7 +144,7 @@ class MarketEntryCard extends StatelessWidget {
                       style: TextStyle(fontSize: 11.5, color: SemColors.danger),
                     ),
                   ),
-                if (installed != null && !update)
+                if (installed && !update)
                   IconButton(
                     tooltip: etx('ext.market.tile.uninstall'),
                     visualDensity: VisualDensity.compact,
@@ -149,11 +155,17 @@ class MarketEntryCard extends StatelessWidget {
                       color: SemColors.textMuted,
                     ),
                   ),
-                if (installed != null && !update) SizedBox(width: 6),
-                if (installed != null && !update)
+                if (installed && !update) SizedBox(width: 6),
+                if (installed && !update)
                   OutlinedButton(
-                    onPressed: onOpen,
-                    child: Text(etx('ext.market.tile.open')),
+                    onPressed: e.isTheme && applied ? null : onOpen,
+                    child: Text(
+                      e.isTheme
+                          ? (applied
+                                ? etx('ext.market.tile.applied')
+                                : etx('ext.market.tile.apply'))
+                          : etx('ext.market.tile.open'),
+                    ),
                   )
                 else if (needsApp)
                   FilledButton(
@@ -222,6 +234,99 @@ class MarketErrorBox extends StatelessWidget {
           ),
         ],
       ),
+    ),
+  );
+}
+
+/// 主题条目的安装 / 更新确认框：摊开来源、版本、简介，并说明主题不含代码。
+Future<bool?> showThemeInstallDialog(
+  BuildContext context,
+  MarketEntry e, {
+  required bool update,
+  required String? installedVersion,
+  required String thirdPartyLabel,
+}) {
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(
+        update
+            ? etx('ext.market.tile.updateThemeTitle', [e.name])
+            : etx('ext.market.tile.installThemeTitle', [e.name]),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _kv(
+              etx('ext.market.tile.sourceLabel'),
+              e.official
+                  ? etx('ext.market.tile.marketSource', [
+                      e.author.isEmpty
+                          ? etx('ext.market.tile.anonymous')
+                          : e.author,
+                    ])
+                  : etx('ext.market.tile.thirdPartySource', [thirdPartyLabel]),
+            ),
+            if (e.version.isNotEmpty)
+              _kv(
+                etx('ext.market.tile.versionLabel'),
+                update ? '$installedVersion → ${e.version}' : e.version,
+              ),
+            if (e.size > 0)
+              _kv(etx('ext.market.tile.sizeLabel'), formatMarketBytes(e.size)),
+            _kv(etx('ext.market.tile.categoryLabel'), e.category),
+            if (e.desc.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(e.desc, style: const TextStyle(fontSize: 12.5, height: 1.6)),
+            ],
+            const SizedBox(height: 12),
+            Text(
+              etx('ext.market.tile.themeNote'),
+              style: TextStyle(
+                fontSize: 12,
+                color: SemColors.textSecondary,
+                height: 1.6,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (!e.official) ...[
+              Text(
+                etx('ext.market.tile.thirdPartyNote'),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: SemColors.danger,
+                  height: 1.6,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+            Text(
+              etx(
+                update
+                    ? 'ext.market.tile.themeUpdateNote'
+                    : 'ext.market.tile.themeVerifyNote',
+              ),
+              style: TextStyle(
+                fontSize: 11.5,
+                color: SemColors.textMuted,
+                height: 1.6,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(etx('common.cancel')),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(update ? etx('common.update') : etx('common.install')),
+        ),
+      ],
     ),
   );
 }
@@ -517,7 +622,7 @@ ExtensionItem _entryAsItem(MarketEntry e) => ExtensionItem(
   icon: e.icon,
   // bundle 条目的 url 是空的（真正的地址在 base + zip），标成 bundled
   // 图标就走 emoji / 首字，不会去抓站点图标
-  bundled: e.isBundle,
+  bundled: e.isBundle || e.isTheme,
 );
 
 Widget _kv(String k, String v) => Padding(

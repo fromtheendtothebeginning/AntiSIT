@@ -249,14 +249,20 @@ void main() {
 
     // 目录里既有 bundle 也有 web 型条目：两种都要能画出来，
     // web 型的按钮文案与 bundle 不同（打开网址而不是安装包）。
+    // 目录条目会随收录增加，列表是懒加载的：按目录顺序逐条滚到可见再断言。
     for (final name in [
-      '2048',
-      '扫雷',
+      'SIT校园地图',
       '学习通截止提醒',
       'SIT大物实验提醒',
-      'SIT校园地图',
+      '2048',
+      '扫雷',
       'SIT融合门户',
     ]) {
+      await tester.scrollUntilVisible(
+        find.text(name),
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text(name), findsOneWidget, reason: '真实目录里的「$name」画出来了');
     }
   }, skip: skip != null);

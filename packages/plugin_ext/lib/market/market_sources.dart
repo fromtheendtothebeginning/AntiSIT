@@ -262,9 +262,9 @@ class ExtSourceStore extends ChangeNotifier {
 
   /// 按条目自己的源下载字节（官方条目走内置镜像）。
   Future<List<int>> download(MarketEntry entry) {
-    if (entry.official) return MarketSource.I.download(entry.zip);
+    if (entry.official) return MarketSource.I.download(entry.artifactPath);
     return _fetchBytes(
-      Uri.parse('${entry.base}${entry.zip}'),
+      Uri.parse('${entry.base}${entry.artifactPath}'),
       timeout: const Duration(seconds: 60),
     );
   }

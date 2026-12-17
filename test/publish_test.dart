@@ -403,6 +403,309 @@ void main() {
       expect(jsonDecode(put.body)['sha'], 'gitee-blob');
     });
   });
+
+  group('发布主题到签名市场源', () {
+    JsonThemePlugin moonTheme() => JsonThemePlugin.parse(
+      jsonEncode({
+        'name': '月白',
+        'desc': '清冷的月白配色',
+        'light': {
+          'bg': '#E3E9F2',
+          'surface': '#FFFFFF',
+          'accent': '#3E639B',
+          'gold': '#8A6420',
+          'text': '#16233A',
+        },
+        'dark': {
+          'bg': '#0B1322',
+          'surface': '#111A2B',
+          'accent': '#93B1D4',
+          'gold': '#E4B863',
+          'text': '#FFFFFF',
+        },
+      }),
+    );
+
+    PublishService makeService(_FakeRepo repo) =>
+        PublishService(repositoryFactory: (_, __) => repo);
+
+    test('写入主题 JSON + 目录 + 签名；签名可验、条目与结果对得上', () async {
+      final repo = _FakeRepo();
+      final result = await makeService(repo).publishTheme(
+        request: ThemePublishRequest(
+          theme: moonTheme(),
+          id: 'theme.moonlight',
+          version: '1.0.0',
+          desc: '清冷的月白配色',
+          author: '',
+          icon: 'line:brush',
+        ),
+        config: config,
+        token: 't',
+        confirmCreateRepo: () async => true,
+      );
+
+      const rel = 'themes/theme.moonlight/1.0.0.json';
+      final bytes = repo.files[rel]!;
+      final sha = crypto.sha256.convert(bytes).toString();
+      final themeBack = JsonThemePlugin.parse(utf8.decode(bytes));
+      expect(themeBack.id, 'theme.moonlight');
+      expect(themeBack.name, '月白');
+      expect(themeBack.desc, '清冷的月白配色');
+      expect(themeBack.author, 'me', reason: '作者留空用仓库所有者');
+
+      final catalogBytes = repo.files['market.json']!;
+      final catalog = jsonDecode(utf8.decode(catalogBytes)) as Map;
+      expect(catalog['schema'], 1);
+      final entry = (catalog['extensions'] as List).single as Map;
+      expect(entry['id'], 'theme.moonlight');
+      expect(entry['type'], 'theme');
+      expect(entry['category'], '主题');
+      expect(entry['version'], '1.0.0');
+      expect(entry['theme'], rel);
+      expect(entry['sha256'], sha);
+      expect(entry['size'], bytes.length);
+      expect(entry['icon'], 'line:brush');
+      expect(entry.containsKey('zip'), isFalse);
+      expect(entry.containsKey('runtime'), isFalse);
+
+      final sig = base64Decode(
+        utf8.decode(repo.files['market.json.sig']!).trim(),
+      );
+      final pub = base64Decode(catalog['publicKey'] as String);
+      expect(
+        await Ed25519().verify(
+          catalogBytes,
+          signature: Signature(
+            sig,
+            publicKey: SimplePublicKey(pub, type: KeyPairType.ed25519),
+          ),
+        ),
+        isTrue,
+      );
+
+      expect(result.sourceInput, 'me/antisit-ext');
+      expect(
+        result.fingerprint,
+        publishKeyFingerprint(catalog['publicKey'] as String),
+      );
+      expect(
+        result.themeUrl,
+        'https://cdn.jsdelivr.net/gh/me/antisit-ext@main/$rel',
+      );
+      final sourceCode = jsonDecode(result.sourceCode) as Map;
+      expect(sourceCode['antisit'], 'source');
+      expect(sourceCode['repo'], 'me/antisit-ext');
+      expect(sourceCode['fingerprint'], result.fingerprint);
+      expect(result.shareText, contains('月白'));
+      expect(result.shareText, contains(result.fingerprint));
+    });
+
+    test('发布新版本替换同 id 主题条目；不丢已有的拓展条目', () async {
+      final key = await PublishSettings.ensureKey();
+      final repo = _FakeRepo();
+      final existing = jsonEncode({
+        'schema': 1,
+        'keyId': 'author',
+        'publicKey': key.publicKey,
+        'extensions': [
+          {
+            'id': 'sit.other',
+            'name': '别人的拓展',
+            'desc': '已有',
+            'author': 'me',
+            'category': '工具',
+            'type': 'bundle',
+            'runtime': 'cordis',
+            'version': '2.0.0',
+            'zip': 'dist/sit.other/2.0.0.zip',
+            'sha256': 'b' * 64,
+            'permissions': <String>[],
+          },
+        ],
+      });
+      final pair = SimpleKeyPairData(
+        base64Decode(key.privateKey),
+        publicKey: SimplePublicKey(
+          base64Decode(key.publicKey),
+          type: KeyPairType.ed25519,
+        ),
+        type: KeyPairType.ed25519,
+      );
+      final sig = await Ed25519().sign(utf8.encode(existing), keyPair: pair);
+      repo.files['market.json'] = utf8.encode(existing);
+      repo.files['market.json.sig'] = utf8.encode(
+        '${base64Encode(sig.bytes)}\n',
+      );
+
+      await makeService(repo).publishTheme(
+        request: ThemePublishRequest(
+          theme: moonTheme(),
+          id: 'theme.moonlight',
+          version: '1.0.0',
+          desc: '清冷的月白配色',
+        ),
+        config: config,
+        token: 't',
+        confirmCreateRepo: () async => true,
+      );
+      await makeService(repo).publishTheme(
+        request: ThemePublishRequest(
+          theme: moonTheme(),
+          id: 'theme.moonlight',
+          version: '1.1.0',
+          desc: '换成更亮一点的月白',
+        ),
+        config: config,
+        token: 't',
+        confirmCreateRepo: () async => true,
+      );
+
+      final catalog =
+          jsonDecode(utf8.decode(repo.files['market.json']!)) as Map;
+      final entries = [for (final e in catalog['extensions'] as List) e as Map];
+      expect(entries.map((e) => e['id']), ['sit.other', 'theme.moonlight']);
+      final theme = entries.last;
+      expect(theme['version'], '1.1.0');
+      expect(theme['theme'], 'themes/theme.moonlight/1.1.0.json');
+      expect(theme['desc'], '换成更亮一点的月白');
+      expect(entries.first['zip'], 'dist/sit.other/2.0.0.zip');
+      expect(repo.files.keys, contains('themes/theme.moonlight/1.1.0.json'));
+    });
+
+    test('同 id 的已有条目不是主题：拒绝用主题顶掉它', () async {
+      final key = await PublishSettings.ensureKey();
+      final repo = _FakeRepo();
+      final existing = jsonEncode({
+        'schema': 1,
+        'keyId': 'author',
+        'publicKey': key.publicKey,
+        'extensions': [
+          {
+            'id': 'theme.moonlight',
+            'name': '同名的拓展',
+            'desc': '已有',
+            'author': 'me',
+            'category': '工具',
+            'type': 'bundle',
+            'runtime': 'cordis',
+            'version': '1.0.0',
+            'zip': 'dist/theme.moonlight/1.0.0.zip',
+            'sha256': 'c' * 64,
+            'permissions': <String>[],
+          },
+        ],
+      });
+      final pair = SimpleKeyPairData(
+        base64Decode(key.privateKey),
+        publicKey: SimplePublicKey(
+          base64Decode(key.publicKey),
+          type: KeyPairType.ed25519,
+        ),
+        type: KeyPairType.ed25519,
+      );
+      final sig = await Ed25519().sign(utf8.encode(existing), keyPair: pair);
+      repo.files['market.json'] = utf8.encode(existing);
+      repo.files['market.json.sig'] = utf8.encode(
+        '${base64Encode(sig.bytes)}\n',
+      );
+
+      await expectLater(
+        makeService(repo).publishTheme(
+          request: ThemePublishRequest(
+            theme: moonTheme(),
+            id: 'theme.moonlight',
+            version: '1.0.0',
+            desc: 'x',
+          ),
+          config: config,
+          token: 't',
+          confirmCreateRepo: () async => true,
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('不是主题'),
+          ),
+        ),
+      );
+      expect(
+        repo.files.containsKey('themes/theme.moonlight/1.0.0.json'),
+        isFalse,
+      );
+    });
+
+    test('元数据校验：id / 版本 / 名称 / 简介 / 作者 / 图标不合法时都在上传前拒绝', () async {
+      final repo = _FakeRepo();
+      Future<void> tryPublish(ThemePublishRequest req) =>
+          makeService(repo).publishTheme(
+            request: req,
+            config: config,
+            token: 't',
+            confirmCreateRepo: () async => true,
+          );
+      final base = moonTheme();
+      await expectLater(
+        tryPublish(
+          ThemePublishRequest(theme: base, id: 'Bad ID', version: '1.0.0'),
+        ),
+        throwsFormatException,
+      );
+      await expectLater(
+        tryPublish(
+          ThemePublishRequest(theme: base, id: 'theme.ok', version: '1.0'),
+        ),
+        throwsFormatException,
+      );
+      await expectLater(
+        tryPublish(
+          ThemePublishRequest(
+            theme: base,
+            id: 'theme.ok',
+            version: '1.0.0',
+            desc: '',
+          ),
+        ),
+        throwsFormatException,
+      );
+      await expectLater(
+        tryPublish(
+          ThemePublishRequest(
+            theme: base,
+            id: 'theme.ok',
+            version: '1.0.0',
+            desc: 'x' * 61,
+          ),
+        ),
+        throwsFormatException,
+      );
+      await expectLater(
+        tryPublish(
+          ThemePublishRequest(
+            theme: base,
+            id: 'theme.ok',
+            version: '1.0.0',
+            author: 'a' * 25,
+          ),
+        ),
+        throwsFormatException,
+      );
+      await expectLater(
+        tryPublish(
+          ThemePublishRequest(
+            theme: base,
+            id: 'theme.ok',
+            version: '1.0.0',
+            icon: 'line:not_a_real_icon',
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(repo.files, isEmpty);
+    });
+  });
+
 }
 
 /// 内存里的发布仓库：文件、是否存在、是否私有都由测试控制。
