@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.2',
+    date: '2026-12-16',
+    notes: [
+      '抢课重新开放：课程列表可把教学班加入待抢计划，自动预检与已选课程、其他待抢课程的时间冲突；提交成功后自动刷新已选并提示附带的课程',
+      '待抢计划支持一键批准后按顺序逐门提交：名额已满会按间隔重试，遇到冲突、轮次关闭、结果不确定或主动停止时立即结束并保留当前结果',
+      '新增只读预览课表：把已选与待抢课程放在一起预览，只显示周数和星期，不显示日期和调休，可切换周/日视图',
+      '新增 AI 选课助手：只读分析已选课程和可选教学班，给出无冲突的待抢方案并支持预览，用户确认后才会开始抢课（需先在 AI 设置中配置）',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0-dev.1',
     date: '2026-12-16',
     notes: [
@@ -41,9 +51,7 @@ const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
     version: '1.48.6-dev.12',
     date: '2026-12-16',
-    notes: [
-      '抢课入口暂时只显示「正在适配中」，适配完成后再恢复开放',
-    ],
+    notes: ['抢课入口暂时只显示「正在适配中」，适配完成后再恢复开放'],
   ),
   ChangelogEntry(
     version: '1.48.6-dev.11',
