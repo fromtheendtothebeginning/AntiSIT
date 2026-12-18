@@ -900,7 +900,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     );
   }
 
-  /// 名额胶囊：已满标红，否则显示余量。
+  /// 名额胶囊：始终显示已选人数/容量；已满标红。
   Widget _capacityCapsule(int? capacity, int? selected) {
     if (capacity == null && selected == null) return const SizedBox.shrink();
     final full =
@@ -909,10 +909,10 @@ class _CourseSelectPageState extends State<CourseSelectPage>
         capacity > 0 &&
         selected >= capacity;
     final String text;
-    if (full) {
-      text = crs('capacity.full');
-    } else if (capacity != null && selected != null) {
-      text = crs('capacity.remaining', [capacity - selected]);
+    if (capacity != null && selected != null) {
+      text = full
+          ? crs('capacity.fullCount', [selected, capacity])
+          : crs('capacity.count', [selected, capacity]);
     } else if (capacity != null) {
       text = crs('capacity.total', [capacity]);
     } else {

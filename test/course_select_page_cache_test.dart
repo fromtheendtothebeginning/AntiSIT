@@ -58,6 +58,7 @@ void main() {
         req.response.write(jsonEncode({'detail': 'offers down'}));
       } else {
         final name = offersVersion == 1 ? '高等数学' : '高等数学（新）';
+        final selectedCount = offersVersion == 1 ? 60 : 12;
         req.response.write(
           jsonEncode({
             'ok': true,
@@ -66,6 +67,8 @@ void main() {
                 {
                   'kch_id': 'K001',
                   'kcmc': name,
+                  'jxbrl': 60,
+                  'yxzrs': selectedCount,
                   'sksj': '周一1-2节',
                   'jxdd': 'A101',
                 },
@@ -241,12 +244,14 @@ void main() {
     await waitFor(tester, () => offersCalls >= 2);
     expect(find.text('高等数学'), findsOneWidget);
     expect(find.text('高等数学01班'), findsOneWidget);
+    expect(find.text('已满 60/60'), findsOneWidget);
     expect(allGrabDisabled(tester), isTrue);
 
     offersGate!.complete();
     offersGate = null;
     await waitFor(tester, () => find.text('高等数学（新）').evaluate().isNotEmpty);
     expect(find.text('高等数学'), findsNothing);
+    expect(find.text('已选 12/60'), findsOneWidget);
     await waitFor(
       tester,
       () => find.byIcon(Icons.schedule_rounded).evaluate().isNotEmpty,

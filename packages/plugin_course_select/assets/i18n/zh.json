@@ -96,7 +96,8 @@
   },
   "capacity": {
     "full": "已满",
-    "remaining": "余 {0}",
+    "fullCount": "已满 {0}/{1}",
+    "count": "已选 {0}/{1}",
     "total": "名额 {0}",
     "selected": "已选 {0}"
   },
