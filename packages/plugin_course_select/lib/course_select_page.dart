@@ -678,7 +678,11 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     final selected = _selectedTeacherOf(group);
     final offer = selected.offer;
     final scope = _scope;
-    final typeLabel = courseTypeLabel(offer, scopeName: scope?.name ?? '');
+    final typeLabel = courseTypeLabel(
+      offer,
+      scopeName: scope?.name ?? '',
+      nature: sections == null ? '' : courseNatureFromSections(sections),
+    );
     final sectionTeachers = teacherNamesOfGroup(group, sections);
     final visibleTeachers = _teacherQuery.isEmpty
         ? sectionTeachers

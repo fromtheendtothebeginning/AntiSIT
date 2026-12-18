@@ -396,19 +396,42 @@ Map<String, String> buildZfSelectParams(
   } else if (control.xh.isNotEmpty) {
     out['xkkz_xh'] = control.xh;
   }
+
+  String normalized(String key, String fallback) {
+    final value = (merged[key] ?? '').trim();
+    return value.isEmpty ? fallback : value;
+  }
+
   out['jxb_ids'] = section.selectionId;
   out['kch_id'] = course.id;
+  // 页面脚本会固定提交这些控制值：rwlx 默认 1，rlkz/cdrlkz/rlzlkz、
+  // xxkbj/cxbj 默认 0；qz 在非权重选课下页面显式传 "0"（此前漏传导致
+  // 教务返回「非法操作」）。真实成功请求见 test 里的 2026-12-18 实测样本。
+  out['rwlx'] = normalized('rwlx', '1');
+  out['rlkz'] = normalized('rlkz', '0');
+  out['cdrlkz'] = normalized('cdrlkz', '0');
+  out['rlzlkz'] = normalized('rlzlkz', '0');
   out['sxbj'] =
-      (merged['rlkz'] == '1' ||
-          merged['cdrlkz'] == '1' ||
-          merged['rlzlkz'] == '1')
+      (out['rlkz'] == '1' || out['cdrlkz'] == '1' || out['rlzlkz'] == '1')
       ? '1'
       : '0';
+  out['xxkbj'] = normalized('xxkbj', '0');
+  out['qz'] = normalized('qz', '0');
+  out['cxbj'] = normalized('cxbj', '0');
   out['jcxx_id'] = '';
   final name = course.name.isNotEmpty
       ? course.name
       : (course.raw['kcmc'] ?? '');
-  if (name.isNotEmpty) out['kcmc'] = name;
+  if (name.isNotEmpty) {
+    // 页面取左侧课程标题单元格的完整文本作为 kcmc：
+    // 「(课程号)课程名 - 学分数 学分」。
+    final credit = course.credit.trim();
+    final code = (course.raw['kch'] ?? '').trim();
+    final displayCode = code.isNotEmpty ? code : course.id;
+    out['kcmc'] = credit.isEmpty || displayCode.isEmpty
+        ? name
+        : '($displayCode)$name - $credit 学分';
+  }
   final category = (course.raw['kklxdm'] ?? '').trim();
   if (category.isNotEmpty) out['kklxdm'] = category;
   return out;

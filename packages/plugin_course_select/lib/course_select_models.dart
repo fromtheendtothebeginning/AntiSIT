@@ -27,7 +27,14 @@ String courseGroupKey(CourseOffer offer) =>
     '${offer.scopeId}|${offer.id.isNotEmpty ? offer.id : offer.name}';
 
 /// 课程类型标签：优先课程类别与性质，缺失时回退到选课类别/轮次名。
-String courseTypeLabel(CourseOffer offer, {String scopeName = ''}) {
+///
+/// 通识类课程统一显示「通识课」；若已从教学班拿到性质（必修/选修），
+/// 显示为「通识课 · 必修/选修」。
+String courseTypeLabel(
+  CourseOffer offer, {
+  String scopeName = '',
+  String nature = '',
+}) {
   String pick(String key) => (offer.raw[key] ?? '').trim();
   String merge(String a, String b) {
     final la = a.toLowerCase();
@@ -39,24 +46,48 @@ String courseTypeLabel(CourseOffer offer, {String scopeName = ''}) {
   }
 
   final category = pick('kclbmc');
-  final nature = pick('kcxzmc');
-  if (category.isNotEmpty && nature.isNotEmpty) return merge(category, nature);
+  final rawNature = pick('kcxzmc');
+  final scope = scopeName.trim();
+  final isGeneral =
+      category.contains('通识') ||
+      rawNature.contains('通识') ||
+      pick('kklxmc').contains('通识') ||
+      pick('kzmc').contains('通识') ||
+      pick('kklxdm') == '10' ||
+      scope.contains('通识');
+  if (isGeneral) {
+    final effectiveNature = rawNature.isNotEmpty ? rawNature : nature.trim();
+    if (effectiveNature.isEmpty || effectiveNature.contains('通识')) {
+      return '通识课';
+    }
+    return '通识课 · $effectiveNature';
+  }
+  if (category.isNotEmpty && rawNature.isNotEmpty) {
+    return merge(category, rawNature);
+  }
   if (category.isNotEmpty) return category;
-  if (nature.isNotEmpty) return nature;
+  if (rawNature.isNotEmpty) return rawNature;
   for (final key in const ['kcbj', 'kklxmc']) {
     final value = pick(key);
     if (value.isNotEmpty) return value;
   }
-  final name = scopeName.trim();
-  if (name.isNotEmpty) return name;
+  if (scope.isNotEmpty) return scope;
   final code = pick('kklxdm');
   return switch (code) {
     '1' || '01' => '主修课程',
     '6' || '06' => '板块课',
-    '10' => '通识选修课',
     '15' => '非计划课程',
     _ => '',
   };
+}
+
+/// 从已加载的教学班里取课程性质（如「选修」），供通识课标签使用。
+String courseNatureFromSections(Iterable<CourseSection> sections) {
+  for (final section in sections) {
+    final value = (section.raw['kcxzmc'] ?? '').trim();
+    if (value.isNotEmpty) return value;
+  }
+  return '';
 }
 
 /// 轮次缓存的稳定 key：轮次 id + 全部控制参数摘要。

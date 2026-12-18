@@ -335,6 +335,59 @@ void main() {
       }
     });
 
+    test('选课提交：补齐实测必填默认值，kcmc 用课程标题完整文本', () {
+      final offer = CourseOffer(
+        id: '07CE0001',
+        name: '通识示例',
+        teacher: '',
+        time: '',
+        location: '',
+        credit: '2.0',
+        capacity: null,
+        selected: null,
+        scopeId: 's',
+        raw: const {
+          'kch': 'G5100001',
+          'xkkz_id': 'ID10',
+          'xkkz_xh': 'XH10',
+          'kklxdm': '10',
+          'xkxnm': '2026',
+          'xkxqm': '12',
+          'njdm_id': '2025',
+          'zyh_id': 'ZY1',
+          'xklc': '1',
+        },
+      );
+      const section = CourseSection(
+        id: 'JXB1',
+        courseId: '07CE0001',
+        name: '2650001',
+        teacher: '',
+        time: '',
+        location: '',
+        capacity: null,
+        selected: null,
+        raw: {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
+      );
+      final params = buildZfSelectParams(offer, section);
+      expect(params.keys.toSet(), {...selectionFields, 'xkkz_id'});
+      expect(params['jxb_ids'], 'TOKEN1');
+      expect(params['kch_id'], '07CE0001');
+      expect(params['kcmc'], '(G5100001)通识示例 - 2.0 学分');
+      expect(params['kklxdm'], '10');
+      expect(params['rwlx'], '1');
+      expect(params['rlkz'], '0');
+      expect(params['cdrlkz'], '0');
+      expect(params['rlzlkz'], '0');
+      expect(params['sxbj'], '0');
+      expect(params['xxkbj'], '0');
+      expect(params['qz'], '0');
+      expect(params['cxbj'], '0');
+      expect(params['jcxx_id'], '');
+      expect(params['xkkz_id'], 'ID10');
+      expect(params.containsKey('xkkz_xh'), isFalse);
+    });
+
     test('已选列表：只保留 selected 白名单，jg_id 由 jg_id_1 回填', () {
       final source = <String, String>{
         ...values(selectedFields),

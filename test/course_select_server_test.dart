@@ -197,7 +197,7 @@ void main() {
     final selectParams = paramsAt(bodies.length - 1);
     expect(selectParams['jxb_ids'], 'TOKEN1');
     expect(selectParams['kch_id'], 'K001');
-    expect(selectParams['kcmc'], '高等数学');
+    expect(selectParams['kcmc'], '(K001)高等数学 - 3 学分');
     for (final b in bodies) {
       expect(b['student_id'], '25110001');
       expect(b['password'], 'unified-pw');

@@ -125,7 +125,7 @@ void main() {
     );
     expect(
       courseTypeLabel(_offer(raw: const {'kclbmc': '通识选修课', 'kcxzmc': '选修'})),
-      '通识选修课',
+      '通识课 · 选修',
     );
     expect(courseTypeLabel(_offer(raw: const {'kcxzmc': '必修'})), '必修');
     expect(courseTypeLabel(_offer(raw: const {'kcbj': '主修'})), '主修');
@@ -133,9 +133,41 @@ void main() {
       courseTypeLabel(_offer(raw: const {'kklxmc': '板块课(体育)'})),
       '板块课(体育)',
     );
-    expect(courseTypeLabel(_offer(), scopeName: '通识选修课'), '通识选修课');
-    expect(courseTypeLabel(_offer(raw: const {'kklxdm': '10'})), '通识选修课');
+    expect(courseTypeLabel(_offer(), scopeName: '通识选修课'), '通识课');
+    expect(courseTypeLabel(_offer(raw: const {'kklxdm': '10'})), '通识课');
+    expect(
+      courseTypeLabel(
+        _offer(raw: const {'kklxdm': '10', 'kzmc': '通识课,企业文化与职业素养'}),
+      ),
+      '通识课',
+    );
+    expect(
+      courseTypeLabel(_offer(raw: const {'kklxdm': '10'}), nature: '选修'),
+      '通识课 · 选修',
+    );
+    expect(
+      courseTypeLabel(_offer(), scopeName: '通识选修课', nature: '必修'),
+      '通识课 · 必修',
+    );
+    // 非通识课程不用教学班性质覆盖原来的回退标签。
+    expect(courseTypeLabel(_offer(), scopeName: '主修选课', nature: '必修'), '主修选课');
     expect(courseTypeLabel(_offer()), '');
+  });
+
+  test('从教学班读取课程性质，供通识课标签组合', () {
+    const section = CourseSection(
+      id: 'JXB1',
+      courseId: 'K001',
+      name: '01 班',
+      teacher: '',
+      time: '',
+      location: '',
+      capacity: null,
+      selected: null,
+      raw: {'kclbmc': '通识课', 'kcxzmc': '选修'},
+    );
+    expect(courseNatureFromSections(const [section]), '选修');
+    expect(courseNatureFromSections(const []), '');
   });
 
   test('同一课程教学班不冲突在前且保持稳定顺序，可屏蔽冲突项', () {

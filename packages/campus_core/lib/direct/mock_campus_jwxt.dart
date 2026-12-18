@@ -326,9 +326,10 @@ extension MockCampusJwxtRoutes on MockCampusServer {
                   ] else if (listCategory == '2') ...[
                     {
                       'kch_id': 'K003',
+                      'kch': 'G003',
                       'kcmc': '中国近现代史纲要',
-                      'kclbmc': '通识课',
-                      'kcxzmc': '必修',
+                      'kklxdm': '10',
+                      'kzmc': '通识课,历史文化与公民素养',
                       'jsxm': '赵老师',
                       'sksj': '周五 5-6节',
                       'jxdd': 'C303',
@@ -407,6 +408,8 @@ extension MockCampusJwxtRoutes on MockCampusServer {
               'jxdd': 'C303',
               'jxbrl': '80',
               'yxzrs': '3',
+              'kclbmc': '通识课',
+              'kcxzmc': '必修',
             },
           ],
         ];
@@ -430,11 +433,21 @@ extension MockCampusJwxtRoutes on MockCampusServer {
         if (_selectedCourses.any((c) => c['jxb_id'] == jxb)) {
           return _json(res, {'flag': '-1', 'msg': '已选该教学班'});
         }
+        // 提交时的 kcmc 是课程标题单元格全文「(课程号)课程名 - 学分 学分」；
+        // 已选列表返回的是纯课程名。
+        final submittedName = form['kcmc'] ?? '';
+        var selectedName = submittedName;
+        final closeParen = selectedName.indexOf(')');
+        if (selectedName.startsWith('(') && closeParen > 1) {
+          selectedName = selectedName.substring(closeParen + 1);
+        }
+        final creditSep = selectedName.lastIndexOf(' - ');
+        if (creditSep > 0) selectedName = selectedName.substring(0, creditSep);
         _selectedCourses.add({
           'jxb_id': jxb,
           'do_jxb_id': jxb,
           'kch_id': form['kch_id'] ?? '',
-          'kcmc': form['kcmc'] ?? '',
+          'kcmc': selectedName,
         });
         return _text(res, 200, '1', 'text/plain; charset=utf-8');
 
