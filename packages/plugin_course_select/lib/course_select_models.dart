@@ -28,8 +28,8 @@ String courseGroupKey(CourseOffer offer) =>
 
 /// 课程类型标签：优先课程类别与性质，缺失时回退到选课类别/轮次名。
 ///
-/// 通识类课程统一显示「通识课」；若已从教学班拿到性质（必修/选修），
-/// 显示为「通识课 · 必修/选修」。
+/// 通识类课程优先显示具体类别（如「人文精神与明德修养」）；没有类别时回退到
+/// 「通识课」或「通识课 · 必修/选修」。
 String courseTypeLabel(
   CourseOffer offer, {
   String scopeName = '',
@@ -56,6 +56,8 @@ String courseTypeLabel(
       pick('kklxdm') == '10' ||
       scope.contains('通识');
   if (isGeneral) {
+    final generalCategory = courseGeneralCategory(offer);
+    if (generalCategory.isNotEmpty) return generalCategory;
     final effectiveNature = rawNature.isNotEmpty ? rawNature : nature.trim();
     if (effectiveNature.isEmpty || effectiveNature.contains('通识')) {
       return '通识课';
@@ -79,6 +81,26 @@ String courseTypeLabel(
     '15' => '非计划课程',
     _ => '',
   };
+}
+
+/// 通识课程的具体类别：教务 `kzmc` 形如 `通识课,人文精神与明德修养`。
+/// 去掉「通识课」「通识选修课」这类通用头，保留类别段；多段用 ` · ` 连接。
+String courseGeneralCategory(CourseOffer offer) {
+  final raw = (offer.raw['kzmc'] ?? '').trim();
+  if (raw.isEmpty) return '';
+  final parts = raw
+      .split(RegExp(r'[，,、;；]+'))
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty)
+      .toList();
+  bool isGeneralHeader(String value) {
+    if (!value.contains('通识')) return false;
+    final rest = value.replaceAll(RegExp(r'通识|选修|必修|教育|课程|课|[()（）\s]'), '');
+    return rest.isEmpty;
+  }
+
+  final specific = parts.where((part) => !isGeneralHeader(part)).toList();
+  return specific.join(' · ');
 }
 
 /// 从已加载的教学班里取课程性质（如「选修」），供通识课标签使用。

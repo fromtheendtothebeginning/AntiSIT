@@ -50,6 +50,7 @@ void main() {
                 'kcmc': '高等数学',
                 'kclbmc': '通识课',
                 'kcxzmc': '必修',
+                'kzmc': '通识课,人文精神与明德修养',
                 'jsxm': '李老师',
                 'sksj': '周一1-2节',
                 'jxdd': 'A101',
@@ -175,7 +176,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
-    expect(find.text('通识课 · 必修'), findsOneWidget);
+    expect(find.text('人文精神与明德修养'), findsOneWidget);
     expect(find.text('屏蔽冲突'), findsOneWidget);
 
     final course = find.text('高等数学').last;

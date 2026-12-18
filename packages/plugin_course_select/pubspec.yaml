@@ -11,6 +11,8 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
+  # AI 选课助手的 Markdown 排版（维护中的 flutter_markdown 社区分支）。
+  flutter_markdown_plus: ^1.1.0
   campus_core:
     path: ../campus_core
 

@@ -3,12 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_course_select/course_ai_service.dart';
 
 class _FakeAi implements AiCapability {
-  _FakeAi(this.replies);
+  _FakeAi(this.replies, {this.emitChunks = false, this.emitCallbacks = true});
 
   final List<AiChatReply> replies;
+  final bool emitChunks;
+  final bool emitCallbacks;
   final List<List<AiChatMessage>> seenMessages = [];
   List<AiToolSpec> seenTools = const [];
   int index = 0;
+  int streamCalls = 0;
 
   @override
   Future<void> load() async {}
@@ -25,6 +28,37 @@ class _FakeAi implements AiCapability {
     seenMessages.add([...messages]);
     seenTools = tools;
     return replies[index++];
+  }
+
+  void _emit(String value, void Function(String)? callback) {
+    if (callback == null || value.isEmpty) return;
+    if (!emitChunks || value.length < 2) {
+      callback(value);
+      return;
+    }
+    final mid = value.length ~/ 2;
+    callback(value.substring(0, mid));
+    callback(value.substring(mid));
+  }
+
+  @override
+  Future<AiChatReply> chatWithToolsStream(
+    List<AiChatMessage> messages, {
+    List<AiToolSpec> tools = const [],
+    int? maxTokens,
+    String reasoningEffort = '',
+    void Function(String delta)? onText,
+    void Function(String delta)? onReasoning,
+  }) async {
+    streamCalls++;
+    seenMessages.add([...messages]);
+    seenTools = tools;
+    final reply = replies[index++];
+    if (emitCallbacks) {
+      _emit(reply.reasoning, onReasoning);
+      _emit(reply.text, onText);
+    }
+    return reply;
   }
 
   @override
@@ -131,5 +165,90 @@ void main() {
     final result = await runner.generate('帮我选课');
     expect(result.proposal, isNull);
     expect(result.text, '我无法使用工具。');
+  });
+
+  test('流式输出：文本增量按轮重置，思考过程跨轮累积', () async {
+    final ai = _FakeAi([
+      const AiChatReply(
+        text: '先查一下。',
+        reasoning: '第一轮思考',
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 'call-1',
+            name: 'get_selection_state',
+            argumentsJson: '{}',
+          ),
+        ],
+      ),
+      const AiChatReply(
+        text: '建议先抢周三晚上的通识课。',
+        reasoning: '第二轮思考',
+        usedTools: true,
+      ),
+    ], emitChunks: true);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+
+    final events = <String>[];
+    final result = await runner.generate(
+      '帮我抢课',
+      onText: (delta) => events.add('T:$delta'),
+      onReasoning: (delta) => events.add('R:$delta'),
+      onTextReset: () => events.add('RESET'),
+    );
+
+    expect(ai.streamCalls, 2);
+    expect(result.text, '建议先抢周三晚上的通识课。');
+    expect(result.reasoning, '第一轮思考第二轮思考');
+    final reset = events.indexOf('RESET');
+    expect(reset, greaterThan(0));
+    final firstRoundText = events
+        .sublist(0, reset)
+        .where((e) => e.startsWith('T:'));
+    final secondRoundText = events
+        .sublist(reset + 1)
+        .where((e) => e.startsWith('T:'));
+    expect(firstRoundText, isNotEmpty);
+    expect(firstRoundText.join().replaceAll('T:', ''), contains('先查一下。'));
+    expect(
+      secondRoundText.join().replaceAll('T:', ''),
+      contains('建议先抢周三晚上的通识课。'),
+    );
+    expect(
+      events.where((e) => e.startsWith('R:')).join().replaceAll('R:', ''),
+      '第一轮思考第二轮思考',
+    );
+  });
+
+  test('端点不回调增量时补发完整文本与思考，且不重复', () async {
+    final ai = _FakeAi([
+      const AiChatReply(text: '完整回答', reasoning: '完整思考', usedTools: true),
+    ], emitCallbacks: false);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+    final texts = <String>[];
+    final reasonings = <String>[];
+
+    final result = await runner.generate(
+      '帮我看看',
+      onText: texts.add,
+      onReasoning: reasonings.add,
+    );
+
+    expect(texts, ['完整回答']);
+    expect(reasonings, ['完整思考']);
+    expect(result.text, '完整回答');
+    expect(result.reasoning, '完整思考');
   });
 }

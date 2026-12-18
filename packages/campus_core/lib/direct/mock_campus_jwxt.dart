@@ -329,7 +329,7 @@ extension MockCampusJwxtRoutes on MockCampusServer {
                       'kch': 'G003',
                       'kcmc': '中国近现代史纲要',
                       'kklxdm': '10',
-                      'kzmc': '通识课,历史文化与公民素养',
+                      'kzmc': '通识课,人文精神与明德修养',
                       'jsxm': '赵老师',
                       'sksj': '周五 5-6节',
                       'jxdd': 'C303',

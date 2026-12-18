@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
 import 'course_ai_service.dart';
+import 'course_ai_markdown.dart';
 import 'course_select_models.dart';
 import 'course_select_text.dart';
 
@@ -30,10 +33,22 @@ class CourseAiPage extends StatefulWidget {
 }
 
 class _AiLine {
-  const _AiLine(this.user, this.text);
+  _AiLine.user(this.text)
+    : user = true,
+      reasoning = '',
+      streaming = false,
+      thinkingExpanded = false;
+
+  _AiLine.assistant({this.text = '', this.streaming = false})
+    : user = false,
+      reasoning = '',
+      thinkingExpanded = false;
 
   final bool user;
-  final String text;
+  String text;
+  String reasoning;
+  bool streaming;
+  bool thinkingExpanded;
 }
 
 class _CourseAiPageState extends State<CourseAiPage> {
@@ -42,6 +57,8 @@ class _CourseAiPageState extends State<CourseAiPage> {
   final List<_AiLine> _lines = [];
   bool _sending = false;
   CourseAiProposal? _proposal;
+  Timer? _streamTimer;
+  int _runToken = 0;
 
   AiCapability? get _ai =>
       PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
@@ -49,11 +66,12 @@ class _CourseAiPageState extends State<CourseAiPage> {
   @override
   void initState() {
     super.initState();
-    _lines.add(_AiLine(false, crs('ai.greeting')));
+    _lines.add(_AiLine.assistant(text: crs('ai.greeting')));
   }
 
   @override
   void dispose() {
+    _streamTimer?.cancel();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -68,15 +86,49 @@ class _CourseAiPageState extends State<CourseAiPage> {
       );
   }
 
-  void _scrollToEnd() {
+  void _scrollToEnd({bool animated = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scroll.hasClients) return;
-      _scroll.animateTo(
-        _scroll.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-      );
+      if (!mounted || !_scroll.hasClients) return;
+      final end = _scroll.position.maxScrollExtent;
+      if (animated) {
+        _scroll.animateTo(
+          end,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        );
+      } else {
+        _scroll.jumpTo(end);
+      }
     });
+  }
+
+  void _scheduleStreamRefresh() {
+    if (_streamTimer != null) return;
+    // 模型按 token 推送增量；合并到 ~60ms 一次 setState，避免每个 token 都重排 UI。
+    _streamTimer = Timer(const Duration(milliseconds: 60), () {
+      _streamTimer = null;
+      if (!mounted) return;
+      setState(() {});
+      _scrollToEnd(animated: false);
+    });
+  }
+
+  void _appendStreamText(int run, _AiLine line, String delta) {
+    if (!mounted || run != _runToken || !line.streaming) return;
+    line.text += delta;
+    _scheduleStreamRefresh();
+  }
+
+  void _appendStreamReasoning(int run, _AiLine line, String delta) {
+    if (!mounted || run != _runToken || !line.streaming) return;
+    line.reasoning += delta;
+    _scheduleStreamRefresh();
+  }
+
+  void _resetStreamText(int run, _AiLine line) {
+    if (!mounted || run != _runToken || !line.streaming) return;
+    line.text = '';
+    _scheduleStreamRefresh();
   }
 
   Future<void> _send() async {
@@ -87,9 +139,13 @@ class _CourseAiPageState extends State<CourseAiPage> {
       _toast(crs('ai.notReady'));
       return;
     }
+    final run = ++_runToken;
+    final userLine = _AiLine.user(text);
+    final aiLine = _AiLine.assistant(streaming: true);
     _input.clear();
     setState(() {
-      _lines.add(_AiLine(true, text));
+      _lines.add(userLine);
+      _lines.add(aiLine);
       _sending = true;
       _proposal = null;
     });
@@ -105,29 +161,35 @@ class _CourseAiPageState extends State<CourseAiPage> {
         initialScope: widget.initialScope,
         pendingTargets: widget.currentTargets,
       );
-      final result = await runner.generate(text);
-      if (!mounted) return;
+      final result = await runner.generate(
+        text,
+        onText: (delta) => _appendStreamText(run, aiLine, delta),
+        onReasoning: (delta) => _appendStreamReasoning(run, aiLine, delta),
+        onTextReset: () => _resetStreamText(run, aiLine),
+      );
+      if (!mounted || run != _runToken) return;
+      _streamTimer?.cancel();
+      _streamTimer = null;
       setState(() {
         _sending = false;
-        _lines.add(
-          _AiLine(
-            false,
-            result.text.isEmpty ? crs('ai.noAnswer') : result.text,
-          ),
-        );
+        aiLine.streaming = false;
+        aiLine.text = result.text.isEmpty ? crs('ai.noAnswer') : result.text;
+        aiLine.reasoning = result.reasoning;
         _proposal = result.proposal;
       });
       _scrollToEnd();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || run != _runToken) return;
+      _streamTimer?.cancel();
+      _streamTimer = null;
       setState(() {
         _sending = false;
-        _lines.add(
-          _AiLine(
-            false,
-            crs('ai.failed', [e is ApiError ? e.message : e.toString()]),
-          ),
-        );
+        aiLine.streaming = false;
+        final failure = crs('ai.failed', [
+          e is ApiError ? e.message : e.toString(),
+        ]);
+        final partial = aiLine.text.trimRight();
+        aiLine.text = partial.isEmpty ? failure : '$partial\n\n$failure';
       });
       _scrollToEnd();
     }
@@ -168,10 +230,81 @@ class _CourseAiPageState extends State<CourseAiPage> {
     Navigator.of(context).pop<List<CourseGrabTarget>>(p.targets);
   }
 
+  Widget _thinkingPanel(_AiLine line) {
+    final expanded = line.thinkingExpanded;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () {
+            setState(() => line.thinkingExpanded = !line.thinkingExpanded);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.psychology_outlined,
+                  size: 15,
+                  color: SemColors.textMuted,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  crs('ai.thinking'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: SemColors.textMuted,
+                  ),
+                ),
+                if (line.streaming) ...[
+                  const SizedBox(width: 6),
+                  const SizedBox(
+                    width: 10,
+                    height: 10,
+                    child: CircularProgressIndicator(strokeWidth: 1.5),
+                  ),
+                ],
+                Icon(
+                  expanded
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  size: 17,
+                  color: SemColors.textMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (expanded) ...[
+          const SizedBox(height: 4),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+            decoration: BoxDecoration(
+              color: SemColors.card.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: SemColors.border),
+            ),
+            child: CourseAiMarkdown(
+              line.reasoning,
+              color: SemColors.textSecondary,
+              fontSize: 12.5,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _bubble(BuildContext context, _AiLine line) {
     final maxWidth = MediaQuery.sizeOf(context).width * 0.86;
+    final isUser = line.user;
     return Align(
-      alignment: line.user ? Alignment.centerRight : Alignment.centerLeft,
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: ConstrainedBox(
@@ -179,19 +312,61 @@ class _CourseAiPageState extends State<CourseAiPage> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
-              color: line.user ? SemColors.accentSoft : SemColors.card,
+              color: isUser ? SemColors.accentSoft : SemColors.card,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: line.user ? SemColors.accentSoft : SemColors.border,
+                color: isUser ? SemColors.accentSoft : SemColors.border,
               ),
             ),
-            child: Text(
-              line.text,
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.5,
-                color: line.user ? SemColors.accent : SemColors.textPrimary,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!isUser && line.reasoning.trim().isNotEmpty) ...[
+                  _thinkingPanel(line),
+                  if (line.text.trim().isNotEmpty || line.streaming)
+                    const SizedBox(height: 8),
+                ],
+                if (isUser)
+                  Text(
+                    line.text,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.5,
+                      color: SemColors.accent,
+                    ),
+                  )
+                else if (line.text.trim().isNotEmpty)
+                  CourseAiMarkdown(line.text)
+                else if (line.streaming)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        crs('ai.analyzing'),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: SemColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Text(
+                    crs('ai.noAnswer'),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      height: 1.5,
+                      color: SemColors.textPrimary,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -229,13 +404,10 @@ class _CourseAiPageState extends State<CourseAiPage> {
             ),
             if (p.summary.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(
+              CourseAiMarkdown(
                 p.summary,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.5,
-                  color: SemColors.textSecondary,
-                ),
+                color: SemColors.textSecondary,
+                fontSize: 12.5,
               ),
             ],
             const SizedBox(height: 4),
@@ -336,30 +508,8 @@ class _CourseAiPageState extends State<CourseAiPage> {
               child: ListView.builder(
                 controller: _scroll,
                 padding: EdgeInsets.fromLTRB(12, topInset + 8, 12, 8),
-                itemCount: _lines.length + (_sending ? 1 : 0),
-                itemBuilder: (context, i) {
-                  if (i < _lines.length) return _bubble(context, _lines[i]);
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          crs('ai.analyzing'),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: SemColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
+                itemCount: _lines.length,
+                itemBuilder: (context, i) => _bubble(context, _lines[i]),
               ),
             ),
             if (_proposal != null) _proposalCard(),

@@ -15,9 +15,17 @@ class CourseAiProposal {
 
 /// 一次 AI 请求的最终结果：文字分析始终有，方案可能为空。
 class CourseAiResult {
-  const CourseAiResult({required this.text, this.proposal});
+  const CourseAiResult({
+    required this.text,
+    this.reasoning = '',
+    this.proposal,
+  });
 
   final String text;
+
+  /// 模型本次请求累计的思考过程（可能为空）。
+  final String reasoning;
+
   final CourseAiProposal? proposal;
 }
 
@@ -143,31 +151,65 @@ class CourseAiRunner {
   }
 
   /// 跑一轮完整的工具循环；最多 _maxRounds 轮、_maxCalls 次工具调用。
-  Future<CourseAiResult> generate(String request) async {
+  ///
+  /// 文本增量按轮推送：进入下一轮前会调用 [onTextReset]，上层应丢弃上一轮
+  /// 的过程性文字，只保留最后一轮回答；[onReasoning] 的思考过程跨轮累积。
+  Future<CourseAiResult> generate(
+    String request, {
+    void Function(String delta)? onText,
+    void Function(String delta)? onReasoning,
+    void Function()? onTextReset,
+  }) async {
     _accepted = null;
     final messages = <AiChatMessage>[
       AiChatMessage.system(_systemPrompt()),
       AiChatMessage.user(request.trim()),
     ];
+    final reasoning = StringBuffer();
     var lastText = '';
     var calls = 0;
     for (var round = 0; round < _maxRounds; round++) {
-      final reply = await ai.chatWithTools(
+      if (round > 0) onTextReset?.call();
+      var roundText = '';
+      var roundReasoning = '';
+      final reply = await ai.chatWithToolsStream(
         messages,
         tools: _tools,
         maxTokens: 1600,
+        onText: (delta) {
+          if (delta.isEmpty) return;
+          roundText += delta;
+          onText?.call(delta);
+        },
+        onReasoning: (delta) {
+          if (delta.isEmpty) return;
+          roundReasoning += delta;
+          reasoning.write(delta);
+          onReasoning?.call(delta);
+        },
       );
+      // 有些兼容端点不返回增量回调：兜底把完整内容各补发一次。
+      if (roundReasoning.isEmpty && reply.reasoning.isNotEmpty) {
+        reasoning.write(reply.reasoning);
+        onReasoning?.call(reply.reasoning);
+      }
+      if (roundText.isEmpty && reply.text.isNotEmpty) {
+        onText?.call(reply.text);
+      }
+      final resultReasoning = reasoning.toString().trim();
       if (reply.text.trim().isNotEmpty) lastText = reply.text.trim();
       if (!reply.usedTools) {
         return CourseAiResult(
           text: lastText.isEmpty
               ? '当前 AI 提供商不支持工具调用，无法读取课程或生成可执行方案。'
               : lastText,
+          reasoning: resultReasoning,
         );
       }
       if (reply.toolCalls.isEmpty) {
         return CourseAiResult(
           text: lastText.isEmpty ? '没有找到合适的方案，请换个说法再试。' : lastText,
+          reasoning: resultReasoning,
           proposal: _accepted,
         );
       }
@@ -185,6 +227,7 @@ class CourseAiRunner {
         final p = _accepted!;
         return CourseAiResult(
           text: lastText.isEmpty ? p.summary : lastText,
+          reasoning: resultReasoning,
           proposal: p,
         );
       }
@@ -192,6 +235,7 @@ class CourseAiRunner {
     }
     return CourseAiResult(
       text: lastText.isEmpty ? '分析轮次已用完，还没有形成可执行方案。可以补充课程名或放宽要求后再试。' : lastText,
+      reasoning: reasoning.toString().trim(),
     );
   }
 

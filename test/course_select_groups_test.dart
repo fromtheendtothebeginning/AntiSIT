@@ -139,6 +139,32 @@ void main() {
       courseTypeLabel(
         _offer(raw: const {'kklxdm': '10', 'kzmc': '通识课,企业文化与职业素养'}),
       ),
+      '企业文化与职业素养',
+    );
+    expect(
+      courseTypeLabel(
+        _offer(raw: const {'kklxdm': '10', 'kzmc': '通识课,人文精神与明德修养'}),
+      ),
+      '人文精神与明德修养',
+    );
+    expect(
+      courseTypeLabel(
+        _offer(raw: const {'kzmc': '通识课，人文精神与明德修养', 'kcxzmc': '必修'}),
+      ),
+      '人文精神与明德修养',
+    );
+    expect(
+      courseTypeLabel(
+        _offer(raw: const {'kklxdm': '10', 'kzmc': '通识课,历史文化与公民素养、人文精神与明德修养'}),
+      ),
+      '历史文化与公民素养 · 人文精神与明德修养',
+    );
+    expect(
+      courseTypeLabel(_offer(raw: const {'kklxdm': '10', 'kzmc': '人文精神与明德修养'})),
+      '人文精神与明德修养',
+    );
+    expect(
+      courseTypeLabel(_offer(raw: const {'kklxdm': '10', 'kzmc': '通识课'})),
       '通识课',
     );
     expect(
@@ -152,6 +178,19 @@ void main() {
     // 非通识课程不用教学班性质覆盖原来的回退标签。
     expect(courseTypeLabel(_offer(), scopeName: '主修选课', nature: '必修'), '主修选课');
     expect(courseTypeLabel(_offer()), '');
+  });
+
+  test('从 kzmc 解析通识课程的具体类别', () {
+    expect(
+      courseGeneralCategory(_offer(raw: const {'kzmc': '通识课,人文精神与明德修养'})),
+      '人文精神与明德修养',
+    );
+    expect(
+      courseGeneralCategory(_offer(raw: const {'kzmc': '通识选修课，历史文化与公民素养'})),
+      '历史文化与公民素养',
+    );
+    expect(courseGeneralCategory(_offer(raw: const {'kzmc': '通识课'})), '');
+    expect(courseGeneralCategory(_offer()), '');
   });
 
   test('从教学班读取课程性质，供通识课标签组合', () {

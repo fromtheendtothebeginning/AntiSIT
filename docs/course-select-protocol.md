@@ -41,7 +41,7 @@ POST 头：`Referer` 为选课详情页完整 URL（`...Index.html?doType=detail
 ## 4. 请求字段与响应形状（与 2026-12-18 SIT 抓包对齐）
 
 - **课程列表（PartDisplay）**：在公共字段中补 `adzxk`、`kxqxsbj`；同时带 `xkkz_id` 与 `xkkz_xh`；`jg_id` 由 `jg_id_1` 回填；`jxbzbkg=1` 时 `jxbzb` 发送（可为空）；不再发送 `njdm_id_xs`、`zyh_id_xs`。返回对象 `{flag:1, tmpList:[...], sfxsjc:0}`；行内有 `kch_id,kcmc,kch,jxb_id,jxbmc,jxbxf,jxbzls,kklxdm,yxzrs,xxkbj,cxbj,fxbj...`，**没有 `jxbrl`、没有 `jsxx`**，因此容量可能为空、教师为空，不应把缺失的容量误判为满员。
-- **课程类型字段**：通识选修课（`kklxdm=10`）的列表行没有 `kclbmc`/`kcxzmc`，只有 `kzmc`（如 `通识课,企业文化与职业素养`）；教学班行才有 `kclbmc=通识课`、`kcxzmc=选修`。App 的类型标签用 `kklxdm=10`/`kzmc`/轮次名识别通识课，展开后再用教学班性质组合成「通识课 · 选修」。
+- **课程类型字段**：通识选修课（`kklxdm=10`）的列表行没有 `kclbmc`/`kcxzmc`，只有 `kzmc`（如 `通识课,企业文化与职业素养`）；教学班行才有 `kclbmc=通识课`、`kcxzmc=选修`。App 用 `kklxdm=10`/`kzmc`/轮次名识别通识课，再从 `kzmc` 取具体类别（如「企业文化与职业素养」）显示；`kzmc` 缺失或只有「通识课」时才回退为「通识课」/「通识课 · 必修/选修」。
 - **教学班**：在公共字段中补 `adzxk`、`kxqxsbj`、`dzm`（缺失时发空串）；同时带两个控制值。响应是**顶层数组**，行内有 `do_jxb_id,jxb_id,jsxx,sksj,jxdd,jxbrl,yxzrs,xf,qxh_id,xqumc,bxbj,fxbj...`，**没有 `kch_id`、`jxbmc`、`xkkz_id`/`xkkz_xh`**；解析时 `courseId` 取传入课程，控制值回退首页/展示页。
 - **已选课程**：响应是**顶层数组**，行内有 `do_jxb_id,jxb_id,kch_id,kcmc,jsxx,sksj,jxdd,xf,yxzrs,xkkz_id,qz,rlkz,rlzlkz...`。App 当前只解析名称、教师、时间、地点与课程/教学班 id。
 - **教师与时间清洗**：`jsxx` 全部是 `工号/姓名/职称`（例如 `1001/张明/讲师`，多个用逗号分隔）；App 解析层只取姓名并用顿号连接，避免 UI 把职称也当成老师。`sksj`/`jxdd` 用 `<br/>` 分段；地点重复段去重。真实时间格式如 `星期二第5-6节{1-10周}<br/>星期四第3-4节{1-3周(单)}`，混合格式如 `星期三第5-6节{3-15周(单),16周}` 必须逐段应用单双周，得到 `3,5,7,9,11,13,15,16`，不能对整段统一过滤。
