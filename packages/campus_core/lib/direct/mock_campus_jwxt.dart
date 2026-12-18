@@ -415,6 +415,28 @@ extension MockCampusJwxtRoutes on MockCampusServer {
         ];
         return _json(res, {'tmpList': sections});
 
+      // 退课提交：正常返回纯文本 1；失败返回 JSON 提示。
+      case '/jwglxt/xsxk/zzxkyzb_tuikBcZzxkYzb.html':
+        if (!s.jwxt) return _jwxtExpired(res);
+        debugDropCalls++;
+        debugLastDropForm = Map<String, String>.from(form);
+        if (debugDropExpiresSession) {
+          debugDropExpiresSession = false;
+          s.jwxt = false;
+          return _jwxtExpired(res);
+        }
+        if (debugDropFailures > 0) {
+          debugDropFailures--;
+          return _json(res, {'flag': '-1', 'msg': '退课时间已过'});
+        }
+        final dropToken = form['jxb_ids'] ?? '';
+        final before = _selectedCourses.length;
+        _selectedCourses.removeWhere((c) => c['do_jxb_id'] == dropToken);
+        if (_selectedCourses.length == before) {
+          return _json(res, {'flag': '-1', 'msg': '未找到已选教学班'});
+        }
+        return _text(res, 200, '1', 'text/plain; charset=utf-8');
+
       // 选课提交：正常返回纯文本 1；名额满返回 flag=-1 + "已报人数,jxb_id,剩余,"。
       case '/jwglxt/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html':
         if (!s.jwxt) return _jwxtExpired(res);

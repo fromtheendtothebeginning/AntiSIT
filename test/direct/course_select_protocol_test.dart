@@ -535,4 +535,113 @@ void main() {
       }
     });
   });
+
+  group('退课参数与响应', () {
+    const scope = CourseScope(
+      id: 's1',
+      name: '主修选课',
+      params: {'xkxnm': '2025', 'xkxqm': '12', 'txbsfrl': 'SCOPE-FLAG'},
+    );
+
+    test('只发已核实五字段，jxb_ids 用当前已选行的 do_jxb_id', () {
+      final course = SelectedCourse(
+        id: 'JXB1',
+        name: '高等数学',
+        teacher: '',
+        courseId: 'K001',
+        sectionId: 'JXB1',
+        raw: const {
+          'jxb_id': 'JXB1',
+          'do_jxb_id': 'CURRENT-TOKEN',
+          'kch_id': 'RAW-K001',
+          'xkxnm': '2026',
+          'xkxqm': '6',
+          'txbsfrl': 'ROW-FLAG',
+        },
+      );
+      final params = buildZfDropParams(scope, course);
+      expect(params, {
+        'kch_id': 'K001',
+        'jxb_ids': 'CURRENT-TOKEN',
+        'xkxnm': '2026',
+        'xkxqm': '6',
+        'txbsfrl': 'ROW-FLAG',
+      });
+    });
+
+    test('已选行缺字段时回退 scope.params；缺课程号或凭证拒绝构造', () {
+      final course = SelectedCourse(
+        id: 'FALLBACK-TOKEN',
+        name: '大学英语',
+        teacher: '',
+        courseId: 'K002',
+        sectionId: '',
+        raw: const {'jxb_id': 'JXB2'},
+      );
+      final params = buildZfDropParams(scope, course);
+      expect(params['xkxnm'], '2025');
+      expect(params['xkxqm'], '12');
+      expect(params['txbsfrl'], 'SCOPE-FLAG');
+
+      expect(
+        () => buildZfDropParams(
+          scope,
+          const SelectedCourse(
+            id: '',
+            name: '高等数学',
+            teacher: '',
+            courseId: 'K001',
+            sectionId: '',
+          ),
+        ),
+        throwsA(isA<ApiError>()),
+      );
+      expect(
+        () => buildZfDropParams(
+          scope,
+          const SelectedCourse(
+            id: 'TOKEN',
+            name: '高等数学',
+            teacher: '',
+            courseId: '',
+            sectionId: '',
+          ),
+        ),
+        throwsA(isA<ApiError>()),
+      );
+    });
+
+    test('仅 2xx 正文 1 判成功；不套用选课 flag 3/6 成功标记', () {
+      expect(parseZfDropResponse('1', 200).status, CourseSelectStatus.success);
+      expect(
+        parseZfDropResponse('"1"', 200).status,
+        CourseSelectStatus.success,
+      );
+      expect(parseZfDropResponse('1', 500).status, CourseSelectStatus.unknown);
+      expect(
+        parseZfDropResponse('{"flag":"1"}', 200).status,
+        CourseSelectStatus.unknown,
+      );
+      expect(
+        parseZfDropResponse('{"flag":"6"}', 200).status,
+        CourseSelectStatus.unknown,
+      );
+      expect(
+        parseZfDropResponse('', 401).status,
+        CourseSelectStatus.sessionExpired,
+      );
+      expect(
+        parseZfDropResponse('<html>login_slogin</html>', 200).status,
+        CourseSelectStatus.sessionExpired,
+      );
+      expect(
+        parseZfDropResponse('{"flag":"-1","msg":"退课时间已过"}', 200).status,
+        CourseSelectStatus.roundClosed,
+      );
+      expect(
+        parseZfDropResponse('{"flag":"-1","msg":"警告:你正在非法操作！"}', 200).status,
+        CourseSelectStatus.rejected,
+      );
+    });
+  });
 }

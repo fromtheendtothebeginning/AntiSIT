@@ -653,7 +653,7 @@ CourseSelectStatus _classify(String message) {
   if (RegExp(r'学分上限|超过学分|超出学分|学分限制').hasMatch(message)) {
     return CourseSelectStatus.creditLimit;
   }
-  if (RegExp(r'未开始|未开放|已结束|选课时间已过|不在选课时间|当前不属于选课阶段|只可退课').hasMatch(message)) {
+  if (RegExp(r'未开始|未开放|已结束|选课时间已过|退课时间已过|不在选课时间|当前不属于选课阶段|只可退课').hasMatch(message)) {
     return CourseSelectStatus.roundClosed;
   }
   if (RegExp(r'已选该|已经选|重复选课|已选此|已选中').hasMatch(message)) {
@@ -767,5 +767,57 @@ CourseSelectResult parseZfSelectResponse(String body, int statusCode) {
   return CourseSelectResult(
     CourseSelectStatus.unknown,
     msg.isEmpty ? coreT('campus.courseSelect.unknown') : msg,
+  );
+}
+
+/// 解析退课提交响应：SIT 实测成功只返回纯文本 `1`。
+///
+/// 退课与选课的响应语义不同，不能把选课专用的 `flag=3/6` 成功标记套过来；
+/// 非 2xx、登录页或无法确认的 2xx 都不能判成功。
+CourseSelectResult parseZfDropResponse(String body, int statusCode) {
+  final trimmed = body.trim();
+  if (statusCode == 401 || statusCode == 403) {
+    return const CourseSelectResult(CourseSelectStatus.sessionExpired);
+  }
+  if (statusCode == 429) {
+    return const CourseSelectResult(CourseSelectStatus.networkRetryable);
+  }
+  if (statusCode >= 500) {
+    return CourseSelectResult(
+      CourseSelectStatus.unknown,
+      coreT('campus.courseSelect.httpStatus', [statusCode]),
+    );
+  }
+  if (isZfLoginPage(trimmed)) {
+    return const CourseSelectResult(CourseSelectStatus.sessionExpired);
+  }
+  final ok2xx = statusCode >= 200 && statusCode < 300;
+  final bare = trimmed.replaceAll(RegExp(r'^"+|"+$'), '');
+  if (ok2xx && bare == '1') {
+    return CourseSelectResult(
+      CourseSelectStatus.success,
+      coreT('campus.courseSelect.dropSuccess'),
+    );
+  }
+  final json = _decodeJson(trimmed);
+  final msg = json is Map ? _messageOf(json, body) : _messageOf(null, body);
+  final detail = _classify(msg);
+  if (detail == CourseSelectStatus.sessionExpired ||
+      detail == CourseSelectStatus.needCaptcha) {
+    return CourseSelectResult(detail, msg);
+  }
+  if (detail != CourseSelectStatus.unknown) {
+    return CourseSelectResult(detail, msg);
+  }
+  if (!ok2xx) {
+    return CourseSelectResult(
+      CourseSelectStatus.unknown,
+      msg.isEmpty ? coreT('campus.courseSelect.httpStatus', [statusCode]) : msg,
+    );
+  }
+  final fallback = coreT('campus.courseSelect.dropUnknown');
+  return CourseSelectResult(
+    CourseSelectStatus.unknown,
+    msg.isEmpty ? fallback : msg,
   );
 }

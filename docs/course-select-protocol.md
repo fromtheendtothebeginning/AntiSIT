@@ -27,6 +27,7 @@
 | POST | `/xsxk/zzxkyzbjk_cxJxbWithKchZzxkYzb.html` | 某门课的教学班列表 | 课程行 + 当前类别 |
 | POST | `/xsxk/zzxkyzb_cxZzxkYzbChoosedDisplay.html` | 已选课程（用于抢课结果确认） | 首页隐藏域 + 当前类别 |
 | POST | `/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html` | 提交选课（写操作） | 课程行 + 教学班行 + 当前类别 |
+| POST | `/xsxk/zzxkyzb_tuikBcZzxkYzb.html` | 提交退课（写操作） | 当前已选行 + 首页/当前类别 |
 
 POST 头：`Referer` 为选课详情页完整 URL（`...Index.html?doType=details&gnmkdm=N253512&layout=default`），`X-Requested-With: XMLHttpRequest`，`Origin` 为教务根域。抓包中未观察到任何 CSRF 请求头；GET 壳里的 `csrftoken` 未被请求 JS 使用，协议中不要新增。`_t` 是毫秒时间戳。
 
@@ -62,10 +63,18 @@ POST 头：`Referer` 为选课详情页完整 URL（`...Index.html?doType=detail
 
 名额满的纯格式响应（如 `{"flag":"-1","msg":"60,TOKEN,0,"}`）只作名额满处理。HTTP 状态分级：401/403 会话失效，429 可重试网络错，5xx 结果未知；登录页/验证码/冲突/学分上限/轮次关闭/已选/名额满按已知业务文案归类。
 
+### 退课提交参数与成功判定
+
+- 退课接口为 `POST /jwglxt/xsxk/zzxkyzb_tuikBcZzxkYzb.html?gnmkdm=N253512`；2026-12-18 SIT 真实提交确认表单字段为 `kch_id`、`jxb_ids`、`xkxnm`、`xkxqm`、`txbsfrl`，成功响应为纯文本 `1`。
+- `jxb_ids` 必须取**当前重新拉取的已选行**里的 `do_jxb_id`（App 的 `SelectedCourse.id`），不能复用教学班展开或旧缓存里的 `selectionId`；实测观察到重新加载已选列表后 `do_jxb_id` 可能与提交前不同。
+- `kch_id` 取当前已选行 `courseId`（缺失回退 raw 的 `kch_id`）；`xkxnm`/`xkxqm`、`txbsfrl` 优先取当前已选行 raw，缺失回退当前轮次 `scope.params`，`txbsfrl` 仍缺失发空串。`kch_id` 或 `jxb_ids` 为空时 App 直接拒绝提交，不发不完整写请求。
+- 退课解析不复用选课专用的 `flag=3/6` 成功标记：仅 HTTP 2xx 且正文为 `1`（含 JSON 字符串/数字形式）判成功；登录页/401/403 判会话失效，429 判网络错误，5xx/未知正文判 `unknown`，其余业务文案按既有分类。结果 `unknown` 时 App 不自动重试，改为强制重读已选列表核对：课程已消失按成功，仍在则保留并提示刷新核实。
+
 ## 6. 写一次与重试
 
 - **直连**：`CampusDirect.selectCourse` 不套登录重试 wrapper。提交只 POST 一次；会话失效时清掉本地 Cookie 和登录态并返回 `sessionExpired`，不自动重登重发。
 - **服务器**：App 的提交请求传 `once: true`，202/401 不重放；服务端 `select` 只使用已建立的教务会话（`ensure_login=False`），不在写接口里登录或弹验证码，也不做会话重试。
+- **退课**：直连 `CampusDirect.dropCourse` 与服务器 `dropCourse` 同样只 POST 一次，不套登录重试 wrapper；服务器 `/drop` 使用 `ensure_login=False`、`retry_session=False`，只转发 App 构造的字段并返回原始 `body`/`status`。结果 `unknown` 时 App 只读重查已选列表，绝不重发退课请求。
 - **重试刷新**：抢课每轮尝试（包括满员后的重试）在提交前都会重新拉取一次教学班，使用当次返回的最新 `do_jxb_id` 与可用控制值；刷新失败或结果未知立即停止。
 
 ## 7. 服务器模式与直连的关系
@@ -76,15 +85,16 @@ POST 头：`Referer` 为选课详情页完整 URL（`...Index.html?doType=detail
 - 读接口在服务器侧先走统一认证 CAS（`mode=xg`，验证码由现有 `/api/campus-open/captcha` 处理），再用 `/sso/jziotlogin` 接管教务会话；不再拿统一身份认证密码去提交教务账号密码表单。
 - 请求携带的学号/密码变化时，服务器会丢弃旧的 CAS/教务会话和验证码 pending；验证码补全阶段沿用同一组请求凭据。
 - 写接口 `select` 不执行登录，因此不存在「提交后收到登录挑战 → 重放提交」的路径。
+- 服务器新增 `POST /api/campus-open/course-select/drop`，与 `select` 一样只使用已建立的教务会话转发 `params`，返回 `{"ok": true, "body": ..., "status": ...}`；App `ApiClient.dropCourse` 按同一套 `parseZfDropResponse` 解析。
 - 服务器与 App 必须同步更新：只部署 App 而不更新服务端时，`scopes/index` 拿不到详情类别。部署服务器需用户明确要求。
 
 ## 8. 接口错误语义与读缓存
 
-- **直连**：首页 GET/POST 与 display、offers、sections、selected 任一返回非 2xx 都抛错（首页/轮次沿用各自错误文案，列表/教学班/已选使用 `campus.jwxt.courseHttpFailed`），不再把错误页解析成空列表；401/403 先按会话失效清理 Cookie 与登录态，再由读接口 wrapper 重登一次。`selectCourse` 保持只提交一次、非 2xx 交给结果分类。
+- **直连**：首页 GET/POST 与 display、offers、sections、selected 任一返回非 2xx 都抛错（首页/轮次沿用各自错误文案，列表/教学班/已选使用 `campus.jwxt.courseHttpFailed`），不再把错误页解析成空列表；401/403 先按会话失效清理 Cookie 与登录态，再由读接口 wrapper 重登一次。`selectCourse`/`dropCourse` 保持只提交一次、非 2xx 交给结果分类。
 - **App 服务器模式**：`scopes/index` 与 `scopes/display` 响应里的内层 `status` 也按 2xx 校验，非 2xx 抛错；缓存包装不改变错误类型，缺学号/密码的校验先于缓存查询。
-- **服务端代理**：`course_display` 和 `_json_response`（offers/sections/selected）对上游非 2xx 抛 `DektError`；`select_course` 原样返回 `(text, status)`，不自动重试。
+- **服务端代理**：`course_display` 和 `_json_response`（offers/sections/selected）对上游非 2xx 抛 `DektError`；`select_course`/`drop_course` 原样返回 `(text, status)`，不自动重试。
 - **读缓存**（`CourseSelectCache`，仅进程内存、不落盘）覆盖四类读：轮次 `scopes` 60 秒、课程列表 `offers` 30 秒、教学班 `sections` 15 秒、已选 `selected` 15 秒。key 含模式/学校或服务器地址/账号与选课凭据摘要、轮次 id 与参数摘要；列表再加 keyword/start/pageSize，教学班再加课程 id 与控制参数摘要。
-- 缓存只存成功结果、不存异常；`selectCourse` 无论成功/满员/未确认/登录失效都在 `finally` 清空；会话失效、注销/清除会话、换账号自动清空；命名空间变化自动清空旧缓存。
+- 缓存只存成功结果、不存异常；`selectCourse`/`dropCourse` 无论成功/满员/未确认/登录失效都在 `finally` 清空；会话失效、注销/清除会话、换账号自动清空；命名空间变化自动清空旧缓存。
 - 强制刷新：错误重试、下拉刷新（offers + selected）、查看已选、AI 计划审批前、提交后核实用 `force: true`；抢课每次准备与满员重试都用 `courseSections(force: true)` 取最新令牌；首次进入、搜索、分页、切换轮次与首次展开教学班允许命中短 TTL 缓存。轮次缓存不随页面下拉强制重拉，保持当前轮次选择。
 
 ## 9. 仍需在真机/真实提交完成的验收
@@ -94,16 +104,21 @@ POST 头：`Referer` 为选课详情页完整 URL（`...Index.html?doType=detail
 3. 核对页面脚本的选课组/预检（`cxXsXktsxx`、`cxZkcZzxkYzb`）是否为服务端必需；当前 App 未调用，未做复制。
 4. 服务器模式用 2026 级账号验证统一认证 → `/sso/jziotlogin` → 教务会话链路；确认验证码提示来自统一身份认证。
 5. 若实测需要使用旧路径、预检接口或多教学班组合，先补脱敏样本和回归用例，再改代码；不要先加猜测性 fallback。
+6. 在校园网/VPN 真机分别用直连与服务器模式完成一次真实退课，并在退课后重新拉取已选列表核对 `do_jxb_id`、`txbsfrl` 与接口返回；当前自动化只覆盖 mock 与协议夹具，未声称真机验收。
 
 ## 10. 自动化覆盖
 
 - `test/direct/course_select_parse_test.dart`：`queryCourse` 锚点标签提取、教师/时间/地点清洗、控制值解析与提交参数。
-- `test/direct/course_select_protocol_test.dart`：控制参数配对、请求精确字段集合、`sxbj`/`jcxx_id`、`flag=3/6` 与非 2xx 判定。
+- `test/direct/course_select_protocol_test.dart`：控制参数配对、选课/退课请求精确字段集合（退课五字段、`do_jxb_id` 优先与回退）、`sxbj`/`jcxx_id`、`flag=3/6` 与非 2xx 判定、退课成功/失败响应分类。
 - `test/direct/course_select_sit_fixture_test.dart` + `test/fixtures/course_select/`：按 2026-12-18 SIT 结构制作的脱敏夹具（不含真实身份信息），覆盖两段式详情、类别名、列表/教学班/已选响应形状与请求字段。
-- `test/direct/mock_course_select_test.dart`：直连链路；mock 首页改为 GET 壳 + POST 详情；非 2xx/401 错误与写操作不重试。
+- `test/direct/mock_course_select_test.dart`：直连链路；mock 首页改为 GET 壳 + POST 详情；非 2xx/401 错误与写操作不重试；退课使用当前 `do_jxb_id`、只提交一次、失败保留课程。
 - `test/course_select_cache_test.dart`：缓存 TTL、命名空间清理、参数摘要，以及直连 `ApiClient` 缓存命中/force/会话失效清缓存。
-- `test/course_select_server_test.dart`：服务器模式参数、缓存命中/force/提交后失效、index/display 内层非 2xx、202/401 不重放、写接口调用参数。
+- `test/course_select_server_test.dart`：服务器模式参数、缓存命中/force/提交后失效、index/display 内层非 2xx、202/401 不重放、选课/退课写接口调用参数。
+- `test/course_ai_test.dart` + `test/course_ai_courses_test.dart`：工具清单不含写接口、`list_all_courses` 全轮次分页/关键词/scopeId/500 上限与工具事件流。
+- `test/course_ai_page_test.dart` + `test/course_ai_tools_page_test.dart`：AI 流式 Markdown、思考折叠、工具卡片运行中展开/结束收起/回看与失败态。
+- `test/course_selected_page_test.dart`：已选二级页加载/空态/失败重试、退课确认与取消、缺凭证拒绝、成功移除、结果未确认重读核对、明确失败与会话失效。
+- `test/demo_course_drop_test.dart`：演示模式已选课程可退课，重复退课明确拒绝。
 - `test/course_select_grab_refresh_test.dart`：满员重试前重新拉教学班并使用新 `do_jxb_id` 与 `xkkz_id`。
-- 后端 `backend/tests/test_course_select_proxy.py`：首页 GET 壳 + POST 详情、display/offers/sections/selected 非 2xx、详情会话失效、CAS 接管教务、写接口不登录且保留原始非 2xx、凭据切换清理。
+- 后端 `backend/tests/test_course_select_proxy.py`：首页 GET 壳 + POST 详情、display/offers/sections/selected 非 2xx、详情会话失效、CAS 接管教务、选课/退课写接口不登录且保留原始非 2xx、凭据切换清理。
 
 以上测试不替代真实选课验收；本轮完成了浏览器与 App 参数的真实选中/退试验证，但未完成真机直连与服务器模式验证。

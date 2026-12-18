@@ -106,6 +106,23 @@ class MockCampusServer {
   /// 测试用：最近一次选课提交的表单体（验证 jxb_ids / kch_id / 控制参数）。
   Map<String, String>? debugLastSelectForm;
 
+  /// 测试用：退课前 N 次返回业务失败。
+  int debugDropFailures = 0;
+
+  /// 测试用：下一次退课提交返回登录页并让服务端会话失效。
+  bool debugDropExpiresSession = false;
+
+  /// 测试用：收到的退课提交请求次数（验证写操作不自动重试）。
+  int debugDropCalls = 0;
+
+  /// 测试用：最近一次退课提交的表单体。
+  Map<String, String>? debugLastDropForm;
+
+  /// 测试用：直接塞一条已选课程行（用于验证 do_jxb_id 与 jxb_id 不同）。
+  void debugAddSelectedCourse(Map<String, String> row) {
+    _selectedCourses.add(Map<String, String>.from(row));
+  }
+
   /// 测试用：清空本地模拟的已选课程与抢课状态。
   void debugResetCourseSelection() {
     debugSelectFailures = 0;
@@ -114,6 +131,10 @@ class MockCampusServer {
     debugCourseDisplayStatus = null;
     debugSelectCalls = 0;
     debugLastSelectForm = null;
+    debugDropFailures = 0;
+    debugDropExpiresSession = false;
+    debugDropCalls = 0;
+    debugLastDropForm = null;
     _selectedCourses.clear();
   }
 

@@ -9,6 +9,7 @@ import 'course_select_models.dart';
 import 'course_select_page_cache.dart';
 import 'course_ai_page.dart';
 import 'course_plan_page.dart';
+import 'course_selected_page.dart';
 import 'course_select_widgets.dart';
 
 part 'course_select_service.dart';
@@ -53,81 +54,15 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     super.dispose();
   }
 
-  /// 查看本轮的已选课程（底部弹层）。
-  Future<void> _showSelected() async {
+  /// 打开当前轮次的已选课程二级页；退课后回到本页强制刷新已选与冲突。
+  Future<void> _openSelected() async {
     final scope = _scope;
-    if (scope == null) return;
-    try {
-      final list = await ApiClient.I.selectedCourses(scope, force: true);
-      if (!mounted) return;
-      await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (ctx) => SafeArea(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(ctx).size.height * 0.7,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    crs('selected.title', [scope.name]),
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: SemColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  if (list.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 24),
-                      child: Center(
-                        child: Text(
-                          crs('selected.empty'),
-                          style: TextStyle(color: SemColors.textMuted),
-                        ),
-                      ),
-                    )
-                  else
-                    Flexible(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: list.length,
-                        separatorBuilder: (_, __) =>
-                            Divider(height: 1, color: SemColors.border),
-                        itemBuilder: (_, i) {
-                          final c = list[i];
-                          return ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(
-                              c.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            subtitle: c.teacher.isEmpty
-                                ? null
-                                : Text(c.teacher),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      showErr(context, e, title: crs('selected.loadFailed'));
-    }
+    if (scope == null || _runActive || _starting) return;
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => CourseSelectedPage(scope: scope)),
+    );
+    if (!mounted || changed != true) return;
+    await _loadSelectionState(force: true);
   }
 
   /// 打开 AI 选课助手；它返回的方案在这里按最新已选状态再校验一遍才执行。
@@ -264,7 +199,9 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             actions: [
               IconButton(
                 tooltip: crs('page.selectedTooltip'),
-                onPressed: _scope == null ? null : _showSelected,
+                onPressed: (_scope == null || _runActive || _starting)
+                    ? null
+                    : _openSelected,
                 icon: const Icon(Icons.playlist_add_check_rounded),
               ),
               IconButton(

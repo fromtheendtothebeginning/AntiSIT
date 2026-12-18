@@ -112,18 +112,26 @@ void main() {
               'tmpList': [
                 {
                   'jxb_id': 'JXB0',
+                  'do_jxb_id': 'DROP-TOKEN-0',
                   'kch_id': 'K000',
                   'kcmc': '大学英语',
                   'jsxm': '李老师',
                   'sksj': '周三1-2节{第1-16周}',
                   'jxdd': 'C303',
                   'xf': '2',
+                  'xkxnm': '2025',
+                  'xkxqm': '12',
+                  'txbsfrl': 'TX0',
                 },
               ],
             },
           }),
         );
       } else if (path == '/api/campus-open/course-select/select') {
+        req.response.write(
+          jsonEncode({'ok': true, 'body': '1', 'status': 200}),
+        );
+      } else if (path == '/api/campus-open/course-select/drop') {
         req.response.write(
           jsonEncode({'ok': true, 'body': '1', 'status': 200}),
         );
@@ -217,6 +225,70 @@ void main() {
       ),
     );
     expect(paths, isEmpty);
+  });
+
+  test('退课走服务器 drop 代理：携带当前已选行字段，提交后读缓存失效', () async {
+    final scopes = await ApiClient.I.courseScopes();
+    final selected = await ApiClient.I.selectedCourses(scopes.single);
+    final result = await ApiClient.I.dropCourse(scopes.single, selected.single);
+    expect(result.status, CourseSelectStatus.success);
+    expect(paths.last, '/api/campus-open/course-select/drop');
+    final dropParams = paramsAt(bodies.length - 1);
+    expect(dropParams, {
+      'kch_id': 'K000',
+      'jxb_ids': 'DROP-TOKEN-0',
+      'xkxnm': '2025',
+      'xkxqm': '12',
+      'txbsfrl': 'TX0',
+    });
+    expect(bodies.last['student_id'], '25110001');
+    expect(bodies.last['password'], 'unified-pw');
+    final before = paths.length;
+    await ApiClient.I.selectedCourses(scopes.single);
+    expect(paths.length, before + 1, reason: '退课提交后读缓存应已失效');
+  });
+
+  test('退课提交遇到 202/401：只发一次，不自动重连或重放', () async {
+    const scope = CourseScope(
+      id: 's',
+      name: '主修',
+      params: {'xkxnm': '2025', 'xkxqm': '12'},
+    );
+    const course = SelectedCourse(
+      id: 'DROP-TOKEN',
+      name: '高等数学',
+      teacher: '',
+      courseId: 'K001',
+      sectionId: 'JXB1',
+      raw: {'jxb_id': 'JXB1', 'do_jxb_id': 'DROP-TOKEN'},
+    );
+    for (final status in const [202, 401]) {
+      final local = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => local.close(force: true));
+      AppState.I.serverUrl = 'http://127.0.0.1:${local.port}';
+      var hits = 0;
+      local.listen((req) async {
+        hits++;
+        await utf8.decoder.bind(req).join();
+        req.response.statusCode = status;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          jsonEncode(
+            status == 202
+                ? {'vpn_connecting': true, 'retry_after': 1}
+                : {'detail': '登录已过期'},
+          ),
+        );
+        await req.response.close();
+      });
+
+      await expectLater(
+        ApiClient.I.dropCourse(scope, course),
+        throwsA(isA<ApiError>()),
+        reason: 'HTTP $status',
+      );
+      expect(hits, 1, reason: 'HTTP $status 下退课写请求不能重放');
+    }
   });
 
   test('选课提交遇到 202/401：只发一次，不自动重连或重放', () async {

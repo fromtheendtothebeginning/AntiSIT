@@ -43,11 +43,17 @@ class DemoData {
       case '/api/campus-open/academic':
         return {'ok': true, 'data': demoAcademic()};
       case '/api/campus-open/activities':
-        return {'ok': true, 'data': {'student_id': '25110001', 'activities': demoActivities()}};
+        return {
+          'ok': true,
+          'data': {'student_id': '25110001', 'activities': demoActivities()},
+        };
       case '/api/campus-open/activities/signed':
         return {'ok': true, 'activities': demoSignedActivities()};
       case '/api/campus-open/activities/sign':
-        return {'ok': true, 'data': {'msg': '签到成功（演示）'}};
+        return {
+          'ok': true,
+          'data': {'msg': '签到成功（演示）'},
+        };
       case '/api/campus-open/score/credits':
         return {'ok': true, 'records': demoCredits()};
       case '/api/campus-open/timetable/week':
@@ -60,7 +66,8 @@ class DemoData {
           'data': {
             'image': null,
             'type': 'image/png',
-            'code': 'DEMO|25110001|${DateTime.now().millisecondsSinceEpoch ~/ 1000}',
+            'code':
+                'DEMO|25110001|${DateTime.now().millisecondsSinceEpoch ~/ 1000}',
             'card_balance': cardBalance,
             'refresh': 55,
           },
@@ -68,7 +75,12 @@ class DemoData {
       case '/api/campus-open/electricity/query':
         return {
           'ok': true,
-          'data': {'balance': eleBalance, 'card_balance': cardBalance, 'remain': 102.3, 'dorm': '示例楼101'},
+          'data': {
+            'balance': eleBalance,
+            'card_balance': cardBalance,
+            'remain': 102.3,
+            'dorm': '示例楼101',
+          },
         };
       case '/api/campus-open/electricity/history':
         // 演示数据按请求的天数裁剪，否则 7/30/90 三个刻度看起来完全一样
@@ -85,14 +97,21 @@ class DemoData {
         return {
           'ok': true,
           'message': '充值成功（演示）',
-          'data': {'balance': eleBalance, 'card_balance': cardBalance, 'amount': amount},
+          'data': {
+            'balance': eleBalance,
+            'card_balance': cardBalance,
+            'amount': amount,
+          },
         };
     }
     if (path.startsWith('/api/campus-open/activities/')) {
       if (method == 'POST' && path.endsWith('/signup')) {
         return {
           'ok': true,
-          'data': {'instance_id': 'demo-${DateTime.now().millisecondsSinceEpoch.toRadixString(16)}'},
+          'data': {
+            'instance_id':
+                'demo-${DateTime.now().millisecondsSinceEpoch.toRadixString(16)}',
+          },
         };
       }
       final aid = path.split('/')[4];
@@ -110,19 +129,19 @@ class DemoData {
 
   /// 选课轮次（演示）。
   static List<CourseScope> courseScopes() => const [
-        CourseScope(
-          id: 'demo-scope-1',
-          name: '第二轮选课',
-          term: '2026-2027-1',
-          params: {'xkkz_id': 'demo-xkkz-1', 'xkkz_xh': '1'},
-        ),
-        CourseScope(
-          id: 'demo-scope-2',
-          name: '补选 / 退选',
-          term: '2026-2027-1',
-          params: {'xkkz_id': 'demo-xkkz-2', 'xkkz_xh': '1'},
-        ),
-      ];
+    CourseScope(
+      id: 'demo-scope-1',
+      name: '第二轮选课',
+      term: '2026-2027-1',
+      params: {'xkkz_id': 'demo-xkkz-1', 'xkkz_xh': '1'},
+    ),
+    CourseScope(
+      id: 'demo-scope-2',
+      name: '补选 / 退选',
+      term: '2026-2027-1',
+      params: {'xkkz_id': 'demo-xkkz-2', 'xkkz_xh': '1'},
+    ),
+  ];
 
   /// 演示用可选课程：名称 / 教师 / 时间 / 地点 / 学分 / 容量。
   static const List<Map<String, Object>> _demoOffers = [
@@ -188,26 +207,27 @@ class DemoData {
     int pageSize = 50,
   }) {
     final kw = keyword.trim().toLowerCase();
-    final all = [
-      for (final o in _demoOffers)
-        CourseOffer(
-          id: '${o['id']}',
-          name: '${o['name']}',
-          teacher: '${o['teacher']}',
-          time: '${o['time']}',
-          location: '${o['location']}',
-          credit: '${o['credit']}',
-          capacity: _offerCap(o['capacity']),
-          selected: _offerCap(o['selected']),
-          scopeId: scope.id,
-          raw: {'kch_id': '${o['id']}', 'kcmc': '${o['name']}'},
-        ),
-    ].where((o) {
-      if (kw.isEmpty) return true;
-      return o.name.toLowerCase().contains(kw) ||
-          o.teacher.toLowerCase().contains(kw) ||
-          o.location.toLowerCase().contains(kw);
-    }).toList();
+    final all =
+        [
+          for (final o in _demoOffers)
+            CourseOffer(
+              id: '${o['id']}',
+              name: '${o['name']}',
+              teacher: '${o['teacher']}',
+              time: '${o['time']}',
+              location: '${o['location']}',
+              credit: '${o['credit']}',
+              capacity: _offerCap(o['capacity']),
+              selected: _offerCap(o['selected']),
+              scopeId: scope.id,
+              raw: {'kch_id': '${o['id']}', 'kcmc': '${o['name']}'},
+            ),
+        ].where((o) {
+          if (kw.isEmpty) return true;
+          return o.name.toLowerCase().contains(kw) ||
+              o.teacher.toLowerCase().contains(kw) ||
+              o.location.toLowerCase().contains(kw);
+        }).toList();
     if (start >= all.length) return const [];
     final end = (start + pageSize).clamp(0, all.length);
     return all.sublist(start, end);
@@ -256,14 +276,21 @@ class DemoData {
 
   /// 提交选课（演示）：满员 / 已选走对应状态，其余一律成功并记进「已选」。
   static CourseSelectResult selectCourse(
-      CourseOffer offer, CourseSection section) {
+    CourseOffer offer,
+    CourseSection section,
+  ) {
     final key = '${offer.id}|${section.id}';
     if (_demoSelected.containsKey(key)) {
       return const CourseSelectResult(
-          CourseSelectStatus.alreadySelected, '这门课已经选过了（演示）');
+        CourseSelectStatus.alreadySelected,
+        '这门课已经选过了（演示）',
+      );
     }
     if (section.isFull) {
-      return const CourseSelectResult(CourseSelectStatus.noCapacity, '教学班名额已满（演示）');
+      return const CourseSelectResult(
+        CourseSelectStatus.noCapacity,
+        '教学班名额已满（演示）',
+      );
     }
     _demoSelected[key] = SelectedCourse(
       id: 'sel-${section.id}',
@@ -273,7 +300,35 @@ class DemoData {
       sectionId: section.id,
     );
     return CourseSelectResult(
-        CourseSelectStatus.success, '选课成功：${offer.name}（演示）');
+      CourseSelectStatus.success,
+      '选课成功：${offer.name}（演示）',
+    );
+  }
+
+  /// 退课（演示）：从演示已选列表移除对应课程。
+  static CourseSelectResult dropCourse(
+    CourseScope scope,
+    SelectedCourse course,
+  ) {
+    final key = _demoSelected.entries
+        .where(
+          (e) =>
+              e.value.courseId == course.courseId &&
+              e.value.sectionId == course.sectionId,
+        )
+        .map((e) => e.key)
+        .toList();
+    if (key.isEmpty) {
+      return const CourseSelectResult(
+        CourseSelectStatus.rejected,
+        '这门课不在已选列表里（演示）',
+      );
+    }
+    _demoSelected.remove(key.first);
+    return CourseSelectResult(
+      CourseSelectStatus.success,
+      '退课成功：${course.name}（演示）',
+    );
   }
 
   /// 已选课程列表（演示）。

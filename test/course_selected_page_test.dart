@@ -1,0 +1,276 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:campus_core/campus_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_course_select/course_selected_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _NoIdleHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    return super.createHttpClient(context)
+      ..idleTimeout = const Duration(milliseconds: 200);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late HttpServer server;
+  late String baseUrl;
+  late List<Map<String, dynamic>> selectedRows;
+  late List<Map<String, dynamic>> dropBodies;
+  var selectedHits = 0;
+  var dropHits = 0;
+  var dropBehavior = 'success';
+  Completer<void>? dropGate;
+
+  const scope = CourseScope(
+    id: 's1',
+    name: '主修选课',
+    params: {'xkxnm': '2025', 'xkxqm': '12'},
+  );
+
+  Map<String, dynamic> row(
+    String token,
+    String jxb,
+    String kch,
+    String name,
+    String teacher,
+  ) => {
+    'do_jxb_id': token,
+    'jxb_id': jxb,
+    'kch_id': kch,
+    'kcmc': name,
+    'jsxm': teacher,
+    'sksj': '周一1-2节{第1-16周}',
+    'jxdd': 'A101',
+    'xf': '3',
+    'xkxnm': '2025',
+    'xkxqm': '12',
+    'txbsfrl': '1',
+  };
+
+  setUp(() async {
+    HttpOverrides.global = _NoIdleHttpOverrides();
+    ApiClient.I.resetForTest();
+    SharedPreferences.setMockInitialValues({});
+    SecureStore.I = MemorySecureStore();
+    CourseSelectCache.I.clear();
+    await AppState.I.load();
+    AppState.I
+      ..demo = false
+      ..mode = AppMode.server
+      ..token = 'server-token'
+      ..serverUrl = ''
+      ..creds = (CampusCreds()
+        ..studentId = '25110001'
+        ..password = 'unified-pw');
+    selectedRows = [
+      row('TOKEN-1', 'JXB-1', 'K001', '高等数学', '王老师'),
+      row('TOKEN-2', 'JXB-2', 'K002', '大学英语', '李老师'),
+    ];
+    dropBodies = [];
+    selectedHits = 0;
+    dropHits = 0;
+    dropBehavior = 'success';
+    dropGate = null;
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    baseUrl = 'http://127.0.0.1:${server.port}';
+    AppState.I.serverUrl = baseUrl;
+    server.listen((req) async {
+      final text = await utf8.decoder.bind(req).join();
+      final body = text.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(text) as Map<String, dynamic>;
+      final path = req.uri.path;
+      final params = (body['params'] as Map?)?.cast<String, dynamic>() ?? {};
+      req.response.headers.contentType = ContentType.json;
+      if (path == '/api/campus-open/course-select/selected') {
+        selectedHits++;
+        req.response.write(
+          jsonEncode({
+            'ok': true,
+            'data': {'tmpList': selectedRows},
+          }),
+        );
+      } else if (path == '/api/campus-open/course-select/drop') {
+        dropHits++;
+        dropBodies.add(params);
+        if (dropGate != null) await dropGate!.future;
+        String payloadBody = '1';
+        var payloadStatus = 200;
+        if (dropBehavior == 'success' || dropBehavior == 'unknownRemoved') {
+          selectedRows.removeWhere((r) => r['do_jxb_id'] == params['jxb_ids']);
+        }
+        if (dropBehavior == 'unknownRemoved' ||
+            dropBehavior == 'unknownStill') {
+          payloadBody = '';
+          payloadStatus = 500;
+        } else if (dropBehavior == 'rejected') {
+          payloadBody = jsonEncode({'flag': '-1', 'msg': '警告:你正在非法操作！'});
+        } else if (dropBehavior == 'session') {
+          payloadBody = '';
+          payloadStatus = 401;
+        }
+        req.response.write(
+          jsonEncode({
+            'ok': true,
+            'body': payloadBody,
+            'status': payloadStatus,
+          }),
+        );
+      } else {
+        req.response.statusCode = 404;
+        req.response.write(jsonEncode({'detail': 'not found'}));
+      }
+      await req.response.close();
+    });
+  });
+
+  tearDown(() async {
+    ApiClient.I.resetForTest();
+    await server.close(force: true);
+    CourseSelectCache.I.clear();
+  });
+
+  Future<void> waitFor(WidgetTester tester, bool Function() done) async {
+    for (var i = 0; i < 160 && !done(); i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(done(), isTrue, reason: '等待超时');
+  }
+
+  Widget page() => const MaterialApp(home: CourseSelectedPage(scope: scope));
+
+  testWidgets('展示已选课程，确认退课后提交一次并移除；取消不提交', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    dropGate = Completer<void>();
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    expect(find.text('大学英语'), findsOneWidget);
+    expect(find.textContaining('教师：王老师'), findsOneWidget);
+    expect(find.textContaining('时间：周一1-2节'), findsWidgets);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
+    await tester.pumpAndSettle();
+    expect(find.text('确认退课'), findsOneWidget);
+    expect(find.textContaining('确定退掉《高等数学》'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(dropHits, 0);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '退课'));
+    await tester.pump();
+    await waitFor(tester, () => dropHits == 1);
+    final buttons = tester.widgetList<OutlinedButton>(
+      find.byType(OutlinedButton),
+    );
+    expect(
+      buttons.every((b) => b.onPressed == null),
+      isTrue,
+      reason: '退课期间其他退课按钮禁用',
+    );
+    dropGate!.complete();
+    await waitFor(tester, () => find.text('高等数学').evaluate().isEmpty);
+    await waitFor(tester, () => dropHits == 1 && selectedHits >= 2);
+    expect(find.text('大学英语'), findsOneWidget);
+    expect(dropHits, 1);
+    expect(dropBodies.single, {
+      'kch_id': 'K001',
+      'jxb_ids': 'TOKEN-1',
+      'xkxnm': '2025',
+      'xkxqm': '12',
+      'txbsfrl': '1',
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('结果未确认但重读后已消失：按退课成功处理', (tester) async {
+    dropBehavior = 'unknownRemoved';
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '退课'));
+    await waitFor(
+      tester,
+      () => find.textContaining('退课成功').evaluate().isNotEmpty,
+    );
+    await waitFor(tester, () => find.text('高等数学').evaluate().isEmpty);
+    expect(find.text('大学英语'), findsOneWidget);
+    expect(dropHits, 1, reason: '结果不确定时绝不自动重试写请求');
+    expect(selectedHits, greaterThanOrEqualTo(2));
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('结果未确认且课程仍在：保留该行并提示刷新核实', (tester) async {
+    dropBehavior = 'unknownStill';
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '退课'));
+    await waitFor(
+      tester,
+      () => find.textContaining('退课结果仍未确认').evaluate().isNotEmpty,
+    );
+    expect(find.text('高等数学'), findsOneWidget);
+    expect(dropHits, 1);
+    expect(selectedHits, greaterThanOrEqualTo(2));
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('明确业务失败与会话失效保留课程并提示，不重试', (tester) async {
+    dropBehavior = 'rejected';
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '退课'));
+    await waitFor(
+      tester,
+      () => find.textContaining('退课失败').evaluate().isNotEmpty,
+    );
+    expect(find.text('高等数学'), findsOneWidget);
+    expect(dropHits, 1);
+
+    dropBehavior = 'session';
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '退课'));
+    await waitFor(
+      tester,
+      () => find.textContaining('登录状态已失效').evaluate().isNotEmpty,
+    );
+    expect(find.text('高等数学'), findsOneWidget);
+    expect(dropHits, 2);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('当前行缺少退课凭证时拒绝提交', (tester) async {
+    selectedRows = [
+      {'kch_id': 'K003', 'jxb_id': '', 'kcmc': '缺凭证课程', 'jsxm': '赵老师'},
+    ];
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('缺凭证课程').evaluate().isNotEmpty);
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课'));
+    await waitFor(
+      tester,
+      () => find.textContaining('缺少当前退课凭证').evaluate().isNotEmpty,
+    );
+    expect(dropHits, 0);
+    expect(find.text('缺凭证课程'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+}

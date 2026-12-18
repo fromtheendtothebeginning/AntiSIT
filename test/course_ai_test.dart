@@ -105,6 +105,7 @@ void main() {
     expect(result.text, '已选高数，没有其他建议。');
     expect(ai.seenTools.map((t) => t.name).toSet(), {
       'get_selection_state',
+      'list_all_courses',
       'search_courses',
       'list_sections',
       'propose_plan',

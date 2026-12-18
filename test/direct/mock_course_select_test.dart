@@ -183,4 +183,65 @@ void main() {
     expect(result.status, CourseSelectStatus.sessionExpired);
     expect(mock.debugSelectCalls, 1);
   });
+
+  test('退课：使用当前已选行的 do_jxb_id，只提交一次并移出已选', () async {
+    final c = await loggedIn();
+    final scopes = await c.courseScopes();
+    mock.debugAddSelectedCourse({
+      'jxb_id': 'JXB-REAL',
+      'do_jxb_id': 'DROP-TOKEN',
+      'kch_id': 'K001',
+      'kcmc': '高等数学',
+      'xkxnm': '2026',
+      'xkxqm': '12',
+      'txbsfrl': 'TX-1',
+    });
+    final selected = await c.selectedCourses(scopes[0]);
+    final target = selected.single;
+    final result = await c.dropCourse(scopes[0], target);
+    expect(result.status, CourseSelectStatus.success);
+    expect(mock.debugDropCalls, 1);
+    expect(mock.debugLastDropForm, {
+      'kch_id': 'K001',
+      'jxb_ids': 'DROP-TOKEN',
+      'xkxnm': '2026',
+      'xkxqm': '12',
+      'txbsfrl': 'TX-1',
+    });
+    expect(await c.selectedCourses(scopes[0]), isEmpty);
+  });
+
+  test('退课失败保留已选课程，业务失败只提交一次', () async {
+    final c = await loggedIn();
+    final scopes = await c.courseScopes();
+    mock.debugAddSelectedCourse({
+      'jxb_id': 'JXB-REAL',
+      'do_jxb_id': 'DROP-TOKEN',
+      'kch_id': 'K001',
+      'kcmc': '高等数学',
+    });
+    final target = (await c.selectedCourses(scopes[0])).single;
+    mock.debugDropFailures = 1;
+    final result = await c.dropCourse(scopes[0], target);
+    expect(result.status, CourseSelectStatus.roundClosed);
+    expect(mock.debugDropCalls, 1);
+    expect(await c.selectedCourses(scopes[0]), hasLength(1));
+  });
+
+  test('退课遇到登录失效只提交一次且清登录态', () async {
+    final c = await loggedIn();
+    final scopes = await c.courseScopes();
+    mock.debugAddSelectedCourse({
+      'jxb_id': 'JXB-REAL',
+      'do_jxb_id': 'DROP-TOKEN',
+      'kch_id': 'K001',
+      'kcmc': '高等数学',
+    });
+    final target = (await c.selectedCourses(scopes[0])).single;
+    mock.debugDropExpiresSession = true;
+    final result = await c.dropCourse(scopes[0], target);
+    expect(result.status, CourseSelectStatus.sessionExpired);
+    expect(mock.debugDropCalls, 1);
+    expect(c.loggedIn, isFalse);
+  });
 }

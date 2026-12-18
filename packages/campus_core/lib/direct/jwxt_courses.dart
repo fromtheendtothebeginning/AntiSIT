@@ -162,6 +162,34 @@ extension JwxtCourseApi on JwxtClient {
     return result;
   }
 
+  /// 退课（写操作）：成功返回纯文本 `1`。
+  ///
+  /// 只 POST 一次；会话失效只清本地登录态并返回 sessionExpired，不自动重登重发。
+  Future<CourseSelectResult> dropCourse(
+    CourseScope scope,
+    SelectedCourse course,
+  ) async {
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
+    final body = buildZfDropParams(scope, course);
+    final resp = await _http.postForm(
+      '$_jwglxt$zfDropCoursePath?gnmkdm=$zfCourseGnmkdm',
+      body,
+      headers: _courseHeaders,
+      redirect: false,
+    );
+    if (_deadSession(resp) || isZfLoginPage(resp.text)) {
+      loggedIn = false;
+      _http.clearCookies();
+      return const CourseSelectResult(CourseSelectStatus.sessionExpired);
+    }
+    final result = parseZfDropResponse(resp.text, resp.status);
+    if (result.status == CourseSelectStatus.sessionExpired) {
+      loggedIn = false;
+      _http.clearCookies();
+    }
+    return result;
+  }
+
   /// 已选课程（用于确认抢课结果）。
   Future<List<SelectedCourse>> selectedCourses(CourseScope scope) async {
     if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));

@@ -541,6 +541,15 @@ class CampusDirect {
     return _jwxt!.selectCourse(offer, section);
   }
 
+  /// 退课（写操作）：只提交一次，不套登录重试。
+  Future<CourseSelectResult> dropCourse(
+    CourseScope scope,
+    SelectedCourse course,
+  ) async {
+    await _ensureJwxt();
+    return _jwxt!.dropCourse(scope, course);
+  }
+
   Future<List<SelectedCourse>> selectedCourses(CourseScope scope) =>
       _withReloginT(() async {
         await _ensureJwxt();

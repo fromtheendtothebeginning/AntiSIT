@@ -19,6 +19,7 @@ const String zfCourseListPath = '/xsxk/zzxkyzb_cxZzxkYzbPartDisplay.html';
 const String zfSelectedCoursesPath =
     '/xsxk/zzxkyzb_cxZzxkYzbChoosedDisplay.html';
 const String zfSelectCoursePath = '/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html';
+const String zfDropCoursePath = '/xsxk/zzxkyzb_tuikBcZzxkYzb.html';
 const String zfCourseSectionsPath = '/xsxk/zzxkyzbjk_cxJxbWithKchZzxkYzb.html';
 
 /// 取页面里 `<input type="hidden" name="x" value="y">` 的隐藏域。
@@ -442,4 +443,38 @@ Map<String, String> buildZfSelectedParams(Map<String, String> scopeParams) {
   final out = _pick(scopeParams, _selectedFields);
   _addJgId(out, scopeParams);
   return out;
+}
+
+/// 退课提交参数：只发送已核实的五个字段。
+///
+/// `jxb_ids` 必须取刚拉取的已选行里的 `do_jxb_id`（[SelectedCourse.id]），
+/// 不能使用旧缓存或教学班展开时拿到的 `selectionId`。
+Map<String, String> buildZfDropParams(
+  CourseScope scope,
+  SelectedCourse course,
+) {
+  String pick(String key) {
+    final fromRow = (course.raw[key] ?? '').trim();
+    if (fromRow.isNotEmpty) return fromRow;
+    return (scope.params[key] ?? '').trim();
+  }
+
+  final courseId = course.courseId.trim().isNotEmpty
+      ? course.courseId.trim()
+      : (course.raw['kch_id'] ?? '').trim();
+  final rawToken = (course.raw['do_jxb_id'] ?? '').trim();
+  final token = rawToken.isNotEmpty ? rawToken : course.id.trim();
+  if (courseId.isEmpty) {
+    throw ApiError(coreT('campus.courseSelect.dropMissingCourseId'));
+  }
+  if (token.isEmpty) {
+    throw ApiError(coreT('campus.courseSelect.dropMissingToken'));
+  }
+  return {
+    'kch_id': courseId,
+    'jxb_ids': token,
+    'xkxnm': pick('xkxnm'),
+    'xkxqm': pick('xkxqm'),
+    'txbsfrl': pick('txbsfrl'),
+  };
 }

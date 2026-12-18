@@ -858,6 +858,29 @@ class ApiClient {
     }
   }
 
+  /// 退课（写操作）：只提交一次，绝不自动重试；提交后清掉抢课读缓存。
+  Future<CourseSelectResult> dropCourse(
+    CourseScope scope,
+    SelectedCourse course,
+  ) async {
+    if (AppState.I.demo) return DemoData.dropCourse(scope, course);
+    try {
+      if (_useDirect) {
+        return await CampusDirect.I.dropCourse(scope, course);
+      }
+      final r = await _serverCourseCall(
+        '/api/campus-open/course-select/drop',
+        params: buildZfDropParams(scope, course),
+        once: true,
+      );
+      final body = '${r['body'] ?? ''}';
+      final status = r['status'] is num ? (r['status'] as num).toInt() : 200;
+      return parseZfDropResponse(body, status);
+    } finally {
+      invalidateCourseCache();
+    }
+  }
+
   Future<List<SelectedCourse>> selectedCourses(
     CourseScope scope, {
     bool force = false,

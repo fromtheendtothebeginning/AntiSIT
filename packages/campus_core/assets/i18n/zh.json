@@ -222,7 +222,11 @@
       "httpStatus": "教务系统返回 HTTP {0}，请到已选课程确认结果",
       "success": "选课成功",
       "alreadySelected": "该教学班已选中，请到已选课程确认",
-      "unknown": "教务没有返回明确结果，请到已选课程确认"
+      "unknown": "教务没有返回明确结果，请到已选课程确认",
+      "dropSuccess": "退课成功",
+      "dropUnknown": "教务没有返回明确的退课结果，请刷新已选课程确认",
+      "dropMissingCourseId": "缺少课程编号，请刷新已选课程后再试",
+      "dropMissingToken": "缺少当前退课凭证，请刷新已选课程后再试"
     }
   },
   "connect": {
