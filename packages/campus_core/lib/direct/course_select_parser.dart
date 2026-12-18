@@ -148,6 +148,7 @@ enum CourseSelectStatus {
   success,
   noCapacity,
   alreadySelected,
+  rejected,
   conflict,
   creditLimit,
   roundClosed,
@@ -546,6 +547,7 @@ CourseSelectStatus _classify(String message) {
   if (RegExp(r'已选该|已经选|重复选课|已选此|已选中').hasMatch(message)) {
     return CourseSelectStatus.alreadySelected;
   }
+  if (message.contains('非法操作')) return CourseSelectStatus.rejected;
   if (RegExp(r'已满|无余量|名额不足|容量不足|人数已满').hasMatch(message)) {
     return CourseSelectStatus.noCapacity;
   }

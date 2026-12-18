@@ -287,6 +287,40 @@ class CoursePlanValidation {
   final List<CourseConflict> conflicts;
 }
 
+/// 两条计划条目是否指向同一个教学班。
+bool sameCoursePlanSection(CoursePlanEntry a, CoursePlanEntry b) =>
+    a.sectionId.isNotEmpty && a.sectionId == b.sectionId;
+
+String _normalizeCoursePlanName(String name) =>
+    name.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+/// 两条计划条目是否指向同一门课程。
+///
+/// 有课程 id 时只认 id；任意一方缺少 id 才回退到规范化课程名。教学班相同
+/// 也算同一门课程，这样已选课程的其他教学班也能被同一套规则挡住。
+bool sameCoursePlanCourse(CoursePlanEntry a, CoursePlanEntry b) {
+  if (sameCoursePlanSection(a, b)) return true;
+  if (a.offerId.isNotEmpty && b.offerId.isNotEmpty) {
+    return a.offerId == b.offerId;
+  }
+  final an = _normalizeCoursePlanName(a.name);
+  return an.isNotEmpty && an == _normalizeCoursePlanName(b.name);
+}
+
+/// 在已选条目里查找与目标相同的课程/教学班。
+CoursePlanEntry? matchSelectedCourse(
+  List<CoursePlanEntry> entries,
+  CoursePlanEntry target,
+) {
+  for (final entry in entries) {
+    if (entry.kind == CoursePlanKind.selected &&
+        sameCoursePlanCourse(entry, target)) {
+      return entry;
+    }
+  }
+  return null;
+}
+
 /// 校验「已选 + 目标」组成的计划：目标重复/冲突、时间未知只给警告。
 CoursePlanValidation validateCoursePlan(List<CoursePlanEntry> entries) {
   final conflicts = findCourseConflicts(entries);
@@ -300,20 +334,22 @@ CoursePlanValidation validateCoursePlan(List<CoursePlanEntry> entries) {
   for (final t in targets) {
     final sectionKey = t.sectionId.isEmpty ? t.key : t.sectionId;
     if (!seenSections.add(sectionKey)) errors.add('${t.name} 重复添加了同一个教学班');
-    if (t.offerId.isNotEmpty && !seenOffers.add('${t.scopeId}|${t.offerId}')) {
+    final offerKey = t.offerId.isNotEmpty
+        ? 'id:${t.offerId}'
+        : 'name:${_normalizeCoursePlanName(t.name)}';
+    if (!seenOffers.add(offerKey)) {
       errors.add('${t.name} 同时选了多个教学班');
     }
     if (!t.hasSchedule) warnings.add('${t.name} 的时间信息不完整，无法预检冲突');
-    if (t.kind == CoursePlanKind.target &&
-        entries.any(
-          (s) =>
-              s.kind == CoursePlanKind.selected &&
-              (s.sectionId == t.sectionId ||
-                  (s.scopeId == t.scopeId &&
-                      t.offerId.isNotEmpty &&
-                      s.offerId == t.offerId)),
-        )) {
-      errors.add('${t.name} 已经选上');
+    if (t.kind == CoursePlanKind.target) {
+      final selected = matchSelectedCourse(entries, t);
+      if (selected != null) {
+        errors.add(
+          sameCoursePlanSection(selected, t)
+              ? '${t.name} 已经选上'
+              : '${t.name} 已经选了同一门课程的其他教学班',
+        );
+      }
     }
   }
   for (final c in conflicts) {

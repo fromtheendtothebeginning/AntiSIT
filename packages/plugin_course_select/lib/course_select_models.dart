@@ -27,6 +27,57 @@ String courseGroupKey(CourseOffer offer) =>
     '${offer.scopeId}|${offer.id.isNotEmpty ? offer.id : offer.name}';
 
 /// 教师字段拆成姓名列表（去重并保留顺序）。
+/// 从教学班里收集教师名（去重并保留出现顺序）。
+List<String> teacherNamesFromSections(Iterable<CourseSection> sections) {
+  final out = <String>[];
+  for (final section in sections) {
+    for (final name in teacherNamesOf(section.teacher)) {
+      if (!out.contains(name)) out.add(name);
+    }
+  }
+  return out;
+}
+
+String _normalizeTeacherName(String name) => name.trim().toLowerCase();
+
+/// 按教师关键词筛选候选教师名：先全名精确匹配，没有精确命中再做包含匹配。
+List<String> matchingTeacherNames(Iterable<String> names, String query) {
+  final q = _normalizeTeacherName(query);
+  if (q.isEmpty) return const [];
+  final unique = <String>[];
+  final seen = <String>{};
+  for (final name in names) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || !seen.add(_normalizeTeacherName(trimmed))) continue;
+    unique.add(trimmed);
+  }
+  final exact = [
+    for (final name in unique)
+      if (_normalizeTeacherName(name) == q) name,
+  ];
+  if (exact.isNotEmpty) return exact;
+  return [
+    for (final name in unique)
+      if (_normalizeTeacherName(name).contains(q)) name,
+  ];
+}
+
+/// 课程组可见的教师名：课程行自带的教师与已加载教学班教师的并集。
+List<String> teacherNamesOfGroup(
+  CourseOfferGroup group,
+  List<CourseSection>? sections,
+) {
+  final out = <String>[];
+  for (final option in group.teachers) {
+    final name = option.name.trim();
+    if (name.isNotEmpty && !out.contains(name)) out.add(name);
+  }
+  for (final name in teacherNamesFromSections(sections ?? const [])) {
+    if (!out.contains(name)) out.add(name);
+  }
+  return out;
+}
+
 List<String> teacherNamesOf(String raw) {
   final out = <String>[];
   for (final part in raw.split(RegExp(r'[,，、;；/]+'))) {
@@ -105,15 +156,16 @@ CourseOfferGroup _buildCourseGroup(String key, List<CourseOffer> offers) {
 /// 只保留选中教师的教学班；没有教师信息或匹配不到时返回全部。
 List<CourseSection> sectionsForTeacher(
   List<CourseSection> sections,
-  String teacher,
-) {
+  String teacher, {
+  bool strict = false,
+}) {
   final target = teacher.trim();
   if (target.isEmpty) return sections;
   final filtered = sections.where((s) {
     if (teacherNamesOf(s.teacher).contains(target)) return true;
     return s.teacher.trim().isNotEmpty && s.teacher.contains(target);
   }).toList();
-  return filtered.isEmpty ? sections : filtered;
+  return filtered.isEmpty && !strict ? sections : filtered;
 }
 
 String _sectionKeyOf(SelectedCourse c) => c.sectionId.isNotEmpty

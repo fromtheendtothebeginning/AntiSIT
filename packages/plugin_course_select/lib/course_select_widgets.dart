@@ -11,11 +11,15 @@ class CourseTeacherPicker extends StatelessWidget {
     required this.teachers,
     required this.selected,
     required this.onSelected,
+    this.allowAll = false,
   });
 
   final List<String> teachers;
   final String selected;
   final ValueChanged<String> onSelected;
+
+  /// 是否在最前面提供“全部”选项（选中时回调空字符串）。
+  final bool allowAll;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +37,15 @@ class CourseTeacherPicker extends StatelessWidget {
             spacing: 6,
             runSpacing: 4,
             children: [
+              if (allowAll)
+                ChoiceChip(
+                  label: Text(crs('offer.allTeachers')),
+                  selected: selected.isEmpty,
+                  onSelected: (_) => onSelected(''),
+                  labelStyle: const TextStyle(fontSize: 12),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
               for (final name in teachers)
                 ChoiceChip(
                   label: Text(

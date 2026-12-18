@@ -25,7 +25,23 @@ class ApiClient {
   static final ApiClient I = ApiClient._();
   ApiClient._();
 
-  final http.Client _http = http.Client();
+  /// 仅测试使用：重置跨测试共享的串行队列、HTTP 客户端与快照缓存。
+  @visibleForTesting
+  void resetForTest() {
+    _http.close();
+    _http = http.Client();
+    _queue = Future.value();
+    _recoverInFlight = null;
+    _snapshotItems = null;
+    _snapshotAt = null;
+    _snapshotLoad = null;
+    _snapshotToken = null;
+    _snapshotUnsupported = false;
+    captchaPrompt = null;
+    tunnelWarmup.value = 0;
+  }
+
+  http.Client _http = http.Client();
   Future<void> _queue = Future.value();
   Future<bool>? _recoverInFlight; // 并发 401 时共享同一次 refresh/重登，防止登录请求风暴触发 429
 

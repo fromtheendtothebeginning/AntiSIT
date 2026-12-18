@@ -88,4 +88,30 @@ void main() {
     expect(sectionsForTeacher(sections, '不存在'), sections);
     expect(sectionsForTeacher(sections, ''), sections);
   });
+
+  test('教师关键词先精确后包含；教学班教师与课程行教师取并集', () {
+    final sections = [
+      _section('s-li', '李老师'),
+      _section('s-zhang', '张明'),
+      _section('s-zhanghua', '张明华'),
+      _section('s-combo', '张三、李四'),
+    ];
+    expect(teacherNamesFromSections(sections), [
+      '李老师',
+      '张明',
+      '张明华',
+      '张三',
+      '李四',
+    ]);
+    expect(matchingTeacherNames(['张明', '张明华', '李老师'], '张明'), ['张明']);
+    expect(matchingTeacherNames(['张明', '张明华'], '张'), ['张明', '张明华']);
+    expect(matchingTeacherNames(['张明', '张明华'], ''), isEmpty);
+    expect(sectionsForTeacher(sections, '不存在', strict: true), isEmpty);
+
+    final group = groupCourseOffers([_offer(teacher: '课程行教师')]).single;
+    expect(teacherNamesOfGroup(group, [_section('s-wang', '王老师')]), [
+      '课程行教师',
+      '王老师',
+    ]);
+  });
 }

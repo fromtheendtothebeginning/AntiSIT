@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   late HttpServer server;
   late int sectionCount;
+  late int selectedCount;
   late final List<String> selectTokens = [];
   late final List<String> selectControls = [];
 
@@ -86,6 +87,7 @@ void main() {
         }),
       );
     } else if (path == '/api/campus-open/course-select/selected') {
+      selectedCount++;
       req.response.write(
         jsonEncode({
           'ok': true,
@@ -133,6 +135,7 @@ void main() {
         ..studentId = '25110001'
         ..password = 'unified-pw');
     sectionCount = 0;
+    selectedCount = 0;
     selectTokens.clear();
     selectControls.clear();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -182,6 +185,8 @@ void main() {
     // 展开课程时读了一次教学班；第一次提交前、重试提交前又各读一次。
     expect(sectionCount, 3);
     expect(selectTokens, ['TOKEN2', 'TOKEN3']);
+    // 初始读取 + 确认后强制刷新 + 首个目标首次尝试前 + 成功后校验；满员重试不重读已选。
+    expect(selectedCount, 4);
     expect(selectControls, [
       'KZ-S2',
       'KZ-S3',

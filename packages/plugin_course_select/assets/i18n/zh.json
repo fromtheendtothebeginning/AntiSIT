@@ -26,7 +26,8 @@
     "loadFailed": "已选课程加载失败",
     "incomplete": "已选课程没有完整读到（{0}）。先重试，一键计划要等它完整才能用。",
     "incompleteUnknown": "部分轮次读取失败",
-    "retry": "重试"
+    "retry": "重试",
+    "loading": "正在读取已选课程…"
   },
   "gate": {
     "lead": "服务器模式抢课需要先在「我的 → 连接设置」配置服务器地址，并填写学号和统一身份认证密码。",
@@ -34,7 +35,14 @@
   },
   "search": {
     "hint": "搜索课程名 / 教师…",
-    "button": "搜索"
+    "button": "搜索",
+    "searching": "正在搜索…",
+    "teacherLocked": "已锁定教师：{0}",
+    "teacherFallback": "在当前轮次全部课程中查找该教师",
+    "teacherScanning": "正在查找教师… {0}/{1}",
+    "teacherScanLimit": "已扫描前 {0} 门课程，可能还有未扫描的课程",
+    "teacherScanFailed": "有 {0} 门课程的教学班读取失败，结果可能不完整",
+    "teacherCheckFailed": "教师搜索失败：有 {0} 门课程的教学班读取失败"
   },
   "grab": {
     "banner": "正在抢：{0}{1}",
@@ -63,6 +71,8 @@
     "captcha": "教务要求验证码，请重新登录后再试",
     "expired": "教务登录已失效，请返回重新进入后重试",
     "rejected": "选课被学校拒绝",
+    "schoolRejected": "学校拒绝了本次选课：{0}",
+    "selectionIncomplete": "读取已选课程不完整，已停止：{0}",
     "uncertain": "提交结果不确定，已停止自动重试。请到「已选课程」确认是否已选上{0}",
     "uncertainShort": "请求结果不确定，已停止自动重试。请到「已选课程」确认是否已选上\n{0}",
     "uncertainPattern": "超时|网络|连接|Socket|timed out"
@@ -71,6 +81,9 @@
     "teacher": "教师：{0}",
     "teacherLabel": "教师",
     "teacherUnknown": "待定",
+    "allTeachers": "全部",
+    "selectedDisabled": "已选，不能重复选",
+    "selectedPending": "正在读取已选课程，请稍候",
     "time": "时间：{0}",
     "location": "地点：{0}",
     "credit": "学分：{0}",
@@ -104,6 +117,7 @@
     "conflictWarning": "时间提醒：《{0}》与以下课程时间重叠：{1}。仍可试一次，最终以教务校验为准。",
     "added": "已加入计划：《{0}》",
     "alreadySelected": "《{0}》已经选上了",
+    "sameCourseSelected": "《{0}》已经选了同一门课程的其他教学班，不能重复选",
     "duplicate": "《{0}》这个教学班已经在计划里",
     "oneSectionOnly": "《{0}》已经有一个教学班在计划里，先移除再加",
     "selectionIncomplete": "已选课程没有完整读到：{0}。请先返回刷新再批准。",

@@ -92,6 +92,48 @@ void main() {
       expect(dv.ok, isFalse);
       expect(dv.errors.join(), contains('重复'));
     });
+
+    test('已选/同课程匹配：课程 id 优先，缺 id 按名称，跨轮次也拦截', () {
+      CoursePlanEntry make(
+        String offerId,
+        String sectionId,
+        String name, {
+        String scopeId = 's1',
+        CoursePlanKind kind = CoursePlanKind.target,
+      }) => CoursePlanEntry(
+        key: '${kind.name}:$scopeId|$offerId|$sectionId|$name',
+        scopeId: scopeId,
+        offerId: offerId,
+        sectionId: sectionId,
+        name: name,
+        kind: kind,
+      );
+      final selected = make('O1', 'S1', '高等数学', kind: CoursePlanKind.selected);
+      final otherSection = make('O1', 'S2', '高等数学', scopeId: 's2');
+      expect(sameCoursePlanSection(selected, otherSection), isFalse);
+      expect(sameCoursePlanCourse(selected, otherSection), isTrue);
+      expect(matchSelectedCourse([selected], otherSection), same(selected));
+      expect(
+        validateCoursePlan([selected, otherSection]).errors.join(),
+        contains('同一门课程的其他教学班'),
+      );
+
+      final sameSection = make('O2', 'S1', '大学物理', scopeId: 's3');
+      expect(sameCoursePlanCourse(selected, sameSection), isTrue);
+
+      final namedSelected = make(
+        '',
+        'SA',
+        '高等  数学',
+        kind: CoursePlanKind.selected,
+      );
+      final namedTarget = make('', 'SB', ' 高等 数学 ', scopeId: 's4');
+      expect(sameCoursePlanCourse(namedSelected, namedTarget), isTrue);
+
+      final different = make('O3', 'S3', '高等数学');
+      expect(sameCoursePlanCourse(selected, different), isFalse);
+      expect(matchSelectedCourse([selected], different), isNull);
+    });
   });
 
   group('预览数据', () {

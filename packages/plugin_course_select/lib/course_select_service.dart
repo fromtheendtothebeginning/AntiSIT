@@ -20,6 +20,15 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   String? _offersErr;
   bool _hasMore = false;
   int _offersSeq = 0;
+  List<CourseOffer> _rawOffers = [];
+  String _teacherQuery = '';
+  List<String> _teacherLockNames = [];
+  bool _teacherFallbackAvailable = false;
+  bool _teacherScanActive = false;
+  int _teacherScanTotal = 0;
+  int _teacherScanDone = 0;
+  int _teacherScanFailed = 0;
+  bool _teacherScanLimited = false;
 
   final Map<String, List<CourseSection>> _sections = {};
   final Set<String> _loadingSections = {};
@@ -28,9 +37,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   final Map<String, String> _selectedTeacher = {};
 
   List<CoursePlanEntry> _selected = [];
-  bool _selectedLoading = false;
+  bool _selectedLoading = true;
   bool _selectedComplete = false;
   String? _selectedErr;
+  int _selectionSeq = 0;
 
   final List<CourseGrabTarget> _targets = [];
 
@@ -41,12 +51,14 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   bool _runActive = false;
   bool _runBusy = false;
   bool _runPreparing = false;
+  bool _starting = false;
   bool _stopRequested = false;
   String _runText = '';
 
   /// 提交间隔与总次数上限（默认值在 assets/config.json 的 grab.*，这里只是兜底）。
   static const int _grabIntervalMsDefault = 1500;
   static const int _grabMaxAttemptsDefault = 120;
+  static const int _teacherScanLimit = 200;
 
   static int get _grabIntervalMs => PluginConfig.intOf(
     kCourseSelectTextId,
@@ -120,6 +132,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _sectionErrors.clear();
         _expanded = null;
         _selectedTeacher.clear();
+        _resetTeacherSearchState();
       });
       if (scopes.isEmpty) {
         await _loadSelectionState(force: force);
@@ -147,15 +160,33 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     ]);
   }
 
+  /// 清空教师搜索/兜底扫描的派生状态（不碰课程列表本身）。
+  void _resetTeacherSearchState() {
+    _rawOffers = [];
+    _teacherQuery = '';
+    _teacherLockNames = [];
+    _teacherFallbackAvailable = false;
+    _teacherScanActive = false;
+    _teacherScanTotal = 0;
+    _teacherScanDone = 0;
+    _teacherScanFailed = 0;
+    _teacherScanLimited = false;
+  }
+
   /// 分页加载课程（reset = 从头，more = 追加）。
+  ///
+  /// 关键词命中教师时，学校返回的课程行往往不含教师，需要按教学班把教师
+  /// 匹配出来并锁定；普通课程名搜索不会预加载教学班。
   Future<void> _loadOffers({
     bool reset = false,
     bool more = false,
     bool force = false,
   }) async {
     final scope = _scope;
-    if (scope == null || _loadingOffers) return;
+    if (scope == null) return;
+    if (!reset && _loadingOffers) return;
     final seq = ++_offersSeq;
+    final keyword = _keyword;
     setState(() {
       _loadingOffers = true;
       _offersErr = null;
@@ -166,20 +197,46 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _sectionErrors.clear();
         _expanded = null;
         _selectedTeacher.clear();
+        _resetTeacherSearchState();
       }
     });
     try {
-      final start = reset ? 0 : _offers.length;
+      final start = reset ? 0 : _rawOffers.length;
       final list = await ApiClient.I.courseOffers(
         scope,
-        keyword: _keyword,
+        keyword: keyword,
         start: start,
         force: force,
       );
       if (!mounted || seq != _offersSeq) return;
+      final raw = reset ? list : [..._rawOffers, ...list];
+      final resolved = await _resolveKeywordOffers(raw, keyword, seq);
+      if (!mounted || seq != _offersSeq || resolved == null) return;
       setState(() {
-        _offers = reset ? list : [..._offers, ...list];
+        _rawOffers = raw;
         _hasMore = list.length >= 50;
+        _offers = resolved.offers;
+        _teacherQuery = resolved.teacherMode ? keyword : '';
+        _teacherLockNames = resolved.teacherMode ? resolved.teachers : const [];
+        if (resolved.teacherMode) {
+          for (final entry in resolved.locks.entries) {
+            final previous = _selectedTeacher[entry.key];
+            _selectedTeacher[entry.key] =
+                !reset &&
+                    previous != null &&
+                    resolved.teachers.contains(previous)
+                ? previous
+                : entry.value;
+          }
+        }
+        _teacherScanActive = false;
+        _teacherScanFailed = resolved.failed;
+        _teacherScanLimited = false;
+        _teacherFallbackAvailable = reset && keyword.isNotEmpty && raw.isEmpty;
+        if (resolved.hardError) {
+          _offers = [];
+          _offersErr = crs('search.teacherCheckFailed', [resolved.failed]);
+        }
       });
     } catch (e) {
       if (!mounted || seq != _offersSeq) return;
@@ -191,11 +248,194 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     }
   }
 
+  /// 并发预加载课程组对应的教学班（每组只拉一次，缓存已有的跳过）。
+  Future<void> _preloadSearchSections(
+    List<CourseOffer> offers,
+    int seq, {
+    bool force = false,
+  }) async {
+    final unique = <String, CourseOffer>{};
+    for (final offer in offers) {
+      unique.putIfAbsent(_keyOf(offer), () => offer);
+    }
+    final list = unique.values.toList();
+    var index = 0;
+    Future<void> worker() async {
+      while (true) {
+        if (!mounted || seq != _offersSeq) return;
+        final i = index++;
+        if (i >= list.length) return;
+        await _loadSections(list[i], force: force, seq: seq);
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < 4; i++) worker()]);
+  }
+
+  int _uniqueOfferGroupCount(List<CourseOffer> offers) {
+    final keys = <String>{};
+    for (final offer in offers) {
+      keys.add(_keyOf(offer));
+    }
+    return keys.length;
+  }
+
+  int _missingSectionGroups(List<CourseOffer> offers) {
+    final keys = <String>{};
+    var missing = 0;
+    for (final offer in offers) {
+      final key = _keyOf(offer);
+      if (keys.add(key) && !_sections.containsKey(key)) missing++;
+    }
+    return missing;
+  }
+
+  List<String> _teacherNamesInOffers(List<CourseOffer> offers) {
+    final names = <String>[];
+    final seen = <String>{};
+    final keys = <String>{};
+    for (final offer in offers) {
+      final key = _keyOf(offer);
+      if (!keys.add(key)) continue;
+      for (final section in _sections[key] ?? const <CourseSection>[]) {
+        for (final name in teacherNamesOf(section.teacher)) {
+          if (seen.add(name.trim().toLowerCase())) names.add(name);
+        }
+      }
+    }
+    return names;
+  }
+
+  _ResolvedOffers _filterOffersByTeachers(
+    List<CourseOffer> raw,
+    List<String> teachers, {
+    int? failed,
+  }) {
+    final out = <CourseOffer>[];
+    final locks = <String, String>{};
+    for (final offer in raw) {
+      final key = _keyOf(offer);
+      final sections = _sections[key] ?? const <CourseSection>[];
+      final present = teacherNamesFromSections(sections);
+      String? chosen;
+      for (final teacher in teachers) {
+        final wanted = teacher.trim().toLowerCase();
+        if (present.any((name) => name.trim().toLowerCase() == wanted)) {
+          chosen = teacher;
+          break;
+        }
+      }
+      if (chosen == null) continue;
+      out.add(offer);
+      locks[key] = chosen;
+    }
+    return _ResolvedOffers(
+      offers: out,
+      teacherMode: teachers.isNotEmpty,
+      teachers: teachers,
+      locks: locks,
+      failed: failed ?? _missingSectionGroups(raw),
+      hardError: false,
+    );
+  }
+
+  String _selectedConflictMessage(
+    CoursePlanEntry selected,
+    CoursePlanEntry target,
+  ) => crs(
+    sameCoursePlanSection(selected, target)
+        ? 'plan.alreadySelected'
+        : 'plan.sameCourseSelected',
+    [target.name],
+  );
+
+  Future<_ResolvedOffers?> _resolveKeywordOffers(
+    List<CourseOffer> raw,
+    String keyword,
+    int seq,
+  ) async {
+    if (keyword.trim().isEmpty) {
+      return _ResolvedOffers(
+        offers: raw,
+        teacherMode: false,
+        teachers: const [],
+        locks: const {},
+        failed: 0,
+        hardError: false,
+      );
+    }
+    if (_teacherQuery.isNotEmpty && _teacherLockNames.isNotEmpty) {
+      await _preloadSearchSections(raw, seq);
+      if (!mounted || seq != _offersSeq) return null;
+      return _filterOffersByTeachers(raw, _teacherLockNames);
+    }
+    final q = keyword.trim().toLowerCase();
+    bool nameMatches(CourseOffer offer) =>
+        offer.name.trim().toLowerCase().contains(q);
+    final nonName = [
+      for (final offer in raw)
+        if (!nameMatches(offer)) offer,
+    ];
+    if (nonName.isEmpty) {
+      return _ResolvedOffers(
+        offers: raw,
+        teacherMode: false,
+        teachers: const [],
+        locks: const {},
+        failed: 0,
+        hardError: false,
+      );
+    }
+    await _preloadSearchSections(nonName, seq);
+    if (!mounted || seq != _offersSeq) return null;
+    final firstMatches = matchingTeacherNames(
+      _teacherNamesInOffers(nonName),
+      keyword,
+    );
+    if (firstMatches.isEmpty) {
+      final failed = _missingSectionGroups(nonName);
+      final hasNameMatch = raw.any(nameMatches);
+      return _ResolvedOffers(
+        offers: raw,
+        teacherMode: false,
+        teachers: const [],
+        locks: const {},
+        failed: failed,
+        hardError:
+            !hasNameMatch &&
+            nonName.isNotEmpty &&
+            failed == _uniqueOfferGroupCount(nonName),
+      );
+    }
+    // 已经是教师搜索：课程名碰巧命中的课程也必须按教学班教师过滤。
+    await _preloadSearchSections(raw, seq);
+    if (!mounted || seq != _offersSeq) return null;
+    final matches = matchingTeacherNames(_teacherNamesInOffers(raw), keyword);
+    if (matches.isEmpty) {
+      return _ResolvedOffers(
+        offers: raw,
+        teacherMode: false,
+        teachers: const [],
+        locks: const {},
+        failed: _missingSectionGroups(raw),
+        hardError: false,
+      );
+    }
+    return _filterOffersByTeachers(raw, matches);
+  }
+
   /// 加载某门课的教学班；已缓存且非 force 时不重复请求。
-  Future<void> _loadSections(CourseOffer offer, {bool force = false}) async {
+  ///
+  /// [seq] 供搜索/兜底扫描使用：等待期间若用户已发起新搜索，旧响应不再写入
+  /// 缓存，避免切换关键词或轮次后被旧教学班列表覆盖。
+  Future<void> _loadSections(
+    CourseOffer offer, {
+    bool force = false,
+    int? seq,
+  }) async {
     final key = _keyOf(offer);
     if (!force && _sections.containsKey(key)) return;
-    if (_loadingSections.contains(key)) return;
+    if (seq == null && _loadingSections.contains(key)) return;
     setState(() {
       _loadingSections.add(key);
       _sectionErrors.remove(key);
@@ -203,9 +443,11 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     try {
       final list = await ApiClient.I.courseSections(offer, force: force);
       if (!mounted) return;
+      if (seq != null && seq != _offersSeq) return;
       setState(() => _sections[key] = list);
     } catch (e) {
       if (!mounted) return;
+      if (seq != null && seq != _offersSeq) return;
       setState(() => _sectionErrors[key] = _errorText(e));
     } finally {
       if (mounted) setState(() => _loadingSections.remove(key));
@@ -227,6 +469,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _sectionErrors.clear();
       _expanded = null;
       _selectedTeacher.clear();
+      _resetTeacherSearchState();
     });
     _loadOffers(reset: true);
   }
@@ -237,12 +480,124 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     _loadOffers(reset: true);
   }
 
+  /// 清除搜索框并回到未过滤的课程列表。
+  void _clearSearch() {
+    _search.clear();
+    setState(() {});
+    _searchNow();
+  }
+
+  /// 教务关键词搜索没有任何结果时，用户点按后在本轮全部课程里按教师查找。
+  ///
+  /// 最多扫描 [_teacherScanLimit] 门课程，每 4 个课程组并发读取教学班；新搜索、
+  /// 切轮次或清除搜索会使这次扫描的序号过期，结果自动丢弃。
+  Future<void> _findTeacherInAllCourses() async {
+    final scope = _scope;
+    final keyword = _keyword;
+    if (scope == null || keyword.isEmpty || _loadingOffers) return;
+    final seq = ++_offersSeq;
+    setState(() {
+      _loadingOffers = true;
+      _offersErr = null;
+      _offers = [];
+      _hasMore = false;
+      _sections.clear();
+      _sectionErrors.clear();
+      _expanded = null;
+      _selectedTeacher.clear();
+      _resetTeacherSearchState();
+    });
+    try {
+      final fetched = <CourseOffer>[];
+      var start = 0;
+      var mayHaveMore = false;
+      while (fetched.length < _teacherScanLimit) {
+        final page = await ApiClient.I.courseOffers(
+          scope,
+          start: start,
+          pageSize: 50,
+        );
+        if (!mounted || seq != _offersSeq) return;
+        fetched.addAll(page);
+        start += page.length;
+        mayHaveMore = page.length >= 50;
+        if (!mayHaveMore) break;
+      }
+      final limited = mayHaveMore && fetched.length >= _teacherScanLimit;
+      final offers = fetched.length > _teacherScanLimit
+          ? fetched.sublist(0, _teacherScanLimit)
+          : fetched;
+      setState(() {
+        _rawOffers = offers;
+        _teacherScanActive = true;
+        _teacherScanTotal = offers.length;
+        _teacherScanDone = 0;
+        _teacherScanFailed = 0;
+        _teacherScanLimited = limited;
+      });
+      var index = 0;
+      var done = 0;
+      var failed = 0;
+      Future<void> worker() async {
+        while (true) {
+          if (!mounted || seq != _offersSeq) return;
+          final i = index++;
+          if (i >= offers.length) return;
+          final offer = offers[i];
+          await _loadSections(offer, seq: seq);
+          if (!mounted || seq != _offersSeq) return;
+          if (!_sections.containsKey(_keyOf(offer))) failed++;
+          done++;
+          setState(() {
+            _teacherScanDone = done;
+            _teacherScanFailed = failed;
+          });
+        }
+      }
+
+      await Future.wait([for (var i = 0; i < 4; i++) worker()]);
+      if (!mounted || seq != _offersSeq) return;
+      final matches = matchingTeacherNames(
+        _teacherNamesInOffers(offers),
+        keyword,
+      );
+      final filtered = _filterOffersByTeachers(offers, matches, failed: failed);
+      setState(() {
+        _teacherQuery = matches.isEmpty ? '' : keyword;
+        _teacherLockNames = matches;
+        _teacherScanActive = false;
+        _teacherScanFailed = failed;
+        _teacherScanLimited = limited;
+        _teacherFallbackAvailable = false;
+        _hasMore = false;
+        _offers = filtered.offers;
+        if (matches.isNotEmpty) {
+          _selectedTeacher.addAll(filtered.locks);
+        }
+        _offersErr = matches.isEmpty && failed > 0
+            ? crs('search.teacherScanFailed', [failed])
+            : null;
+      });
+    } catch (e) {
+      if (!mounted || seq != _offersSeq) return;
+      setState(() {
+        _teacherScanActive = false;
+        _offersErr = _errorText(e);
+      });
+    } finally {
+      if (mounted && seq == _offersSeq) {
+        setState(() => _loadingOffers = false);
+      }
+    }
+  }
+
   /// 读取全部轮次的已选课程；任一轮失败都标记不完整。
   Future<void> _loadSelectionState({bool force = false}) async {
     if (!mounted) return;
+    final seq = ++_selectionSeq;
     setState(() => _selectedLoading = true);
     final snap = await loadSelectionSnapshot(_scopes, force: force);
-    if (!mounted) return;
+    if (!mounted || seq != _selectionSeq) return;
     setState(() {
       _selected = [...snap.entries];
       _selectedComplete = snap.complete;
@@ -263,25 +618,26 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   /// 加入待抢计划：先挡掉已选、重复、同课多班和确定冲突。
   Future<void> _addTarget(CourseGrabTarget target) async {
-    if (_runActive) return;
-    final e = target.entry;
-    if (_selected.any(
-      (s) =>
-          (e.sectionId.isNotEmpty && s.sectionId == e.sectionId) ||
-          (s.scopeId == e.scopeId &&
-              e.offerId.isNotEmpty &&
-              s.offerId == e.offerId),
-    )) {
-      _toast(crs('plan.alreadySelected', [e.name]));
+    if (_runActive || _starting) return;
+    if (_selectedLoading) {
+      _toast(crs('selected.loading'));
       return;
     }
-    if (_targets.any((t) => t.entry.sectionId == e.sectionId)) {
+    if (!_selectedComplete) {
+      _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
+      return;
+    }
+    final e = target.entry;
+    final selected = matchSelectedCourse(_selected, e);
+    if (selected != null) {
+      _toast(_selectedConflictMessage(selected, e));
+      return;
+    }
+    if (_targets.any((t) => sameCoursePlanSection(t.entry, e))) {
       _toast(crs('plan.duplicate', [e.name]));
       return;
     }
-    if (_targets.any(
-      (t) => t.entry.scopeId == e.scopeId && t.entry.offerId == e.offerId,
-    )) {
+    if (_targets.any((t) => sameCoursePlanCourse(t.entry, e))) {
       _toast(crs('plan.oneSectionOnly', [e.name]));
       return;
     }
@@ -336,8 +692,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   }
 
   /// 一键批准计划：先校验，再开始执行。
-  void _approvePlan() {
-    if (_runActive || _selectedLoading) return;
+  Future<void> _approvePlan() async {
+    if (_runActive || _starting || _selectedLoading) return;
     if (!_selectedComplete) {
       _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
       return;
@@ -351,12 +707,33 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _toast(v.errors.join('\n'));
       return;
     }
-    _startRun(List<CourseGrabTarget>.from(_targets));
+    _starting = true;
+    setState(() {});
+    try {
+      await _loadSelectionState(force: true);
+      if (!mounted) return;
+      if (!_selectedComplete) {
+        _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
+        return;
+      }
+      final latest = _planValidation;
+      if (!latest.ok) {
+        _toast(latest.errors.join('\n'));
+        return;
+      }
+      if (_targets.isEmpty) {
+        _toast(crs('plan.empty'));
+        return;
+      }
+      _startRun(List<CourseGrabTarget>.from(_targets));
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
   }
 
   /// 抢课前确认：说明提交间隔、冲突提醒，以及结果不确定时立刻停手。
   Future<void> _confirmGrab(CourseOffer offer, CourseSection section) async {
-    if (_runActive) return;
+    if (_runActive || _starting) return;
     final scope = _scope;
     if (scope == null) return;
     final target = CourseGrabTarget(
@@ -365,38 +742,69 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       section: section,
       entry: targetPlanEntry(scope, offer, section),
     );
-    final conflicts = _conflictsOf(target.entry);
-    final warning = conflicts.isEmpty
-        ? ''
-        : '\n\n${crs('plan.conflictWarning', [_conflictSummary(conflicts, target.entry)])}';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(crs('grab.confirmTitle')),
-        content: Text(
-          crs('grab.confirmBody', [
-                offer.name,
-                section.name.isEmpty
-                    ? crs('grab.defaultSection')
-                    : section.name,
-                _grabIntervalMs ~/ 1000,
-              ]) +
-              warning,
-          style: const TextStyle(fontSize: 13.5, height: 1.6),
+    if (_selectedLoading) {
+      _toast(crs('selected.loading'));
+      return;
+    }
+    if (!_selectedComplete) {
+      _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
+      return;
+    }
+    final initial = matchSelectedCourse(_selected, target.entry);
+    if (initial != null) {
+      _toast(_selectedConflictMessage(initial, target.entry));
+      return;
+    }
+    _starting = true;
+    setState(() {});
+    try {
+      final conflicts = _conflictsOf(target.entry);
+      final warning = conflicts.isEmpty
+          ? ''
+          : '\n\n${crs('plan.conflictWarning', [_conflictSummary(conflicts, target.entry)])}';
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(crs('grab.confirmTitle')),
+          content: Text(
+            crs('grab.confirmBody', [
+                  offer.name,
+                  section.name.isEmpty
+                      ? crs('grab.defaultSection')
+                      : section.name,
+                  _grabIntervalMs ~/ 1000,
+                ]) +
+                warning,
+            style: const TextStyle(fontSize: 13.5, height: 1.6),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(crs('common.cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(crs('grab.start')),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(crs('common.cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(crs('grab.start')),
-          ),
-        ],
-      ),
-    );
-    if (ok == true && mounted) _startRun([target]);
+      );
+      if (ok != true || !mounted) return;
+      await _loadSelectionState(force: true);
+      if (!mounted) return;
+      if (!_selectedComplete) {
+        _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
+        return;
+      }
+      final latest = matchSelectedCourse(_selected, target.entry);
+      if (latest != null) {
+        _toast(_selectedConflictMessage(latest, target.entry));
+        return;
+      }
+      _startRun([target]);
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
   }
 
   /// 开始串行提交一个或多个目标（立即先跑第一个）。
@@ -451,6 +859,39 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     _runPreparing = true;
     setState(() => _runText = crs('grab.preparingTarget', [target.entry.name]));
     try {
+      if (_runAttempt == 0) {
+        await _loadSelectionState(force: true);
+        if (!mounted || !_runActive) return;
+        if (_stopRequested) {
+          _finishRun(message: crs('grab.stopped'));
+          return;
+        }
+        if (!_selectedComplete) {
+          _finishRun(
+            message: crs('grab.selectionIncomplete', [_selectedErr ?? '']),
+          );
+          return;
+        }
+        if (matchSelectedCourse(_selected, target.entry) != null) {
+          _targets.removeWhere(
+            (t) => matchSelectedCourse(_selected, t.entry) != null,
+          );
+          if (_queueIndex + 1 >= _queue.length) {
+            _finishRun(
+              message: crs('plan.alreadySelected', [target.entry.name]),
+              success: true,
+            );
+            return;
+          }
+          setState(() {
+            _queueIndex++;
+            _runAttempt = 0;
+            _runBusy = false;
+            _runText = crs('grab.nextTarget', [_queueIndex + 1, _queue.length]);
+          });
+          return;
+        }
+      }
       final fresh = await _refreshTarget(target);
       if (!mounted || !_runActive) return;
       if (_stopRequested) {
@@ -490,6 +931,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _finishRun(
           message: uncertain ? crs('grab.uncertainShort', [msg]) : msg,
         );
+        await _loadSelectionState(force: true);
         return;
       }
       if (!mounted) return;
@@ -533,6 +975,13 @@ mixin _CourseSelectService on State<CourseSelectPage> {
                 : result.message,
           );
           await _loadSelectionState(force: true);
+        case CourseSelectStatus.rejected:
+          _finishRun(
+            message: result.message.isEmpty
+                ? crs('grab.rejected')
+                : crs('grab.schoolRejected', [result.message]),
+          );
+          await _loadSelectionState(force: true);
         case CourseSelectStatus.networkRetryable:
         case CourseSelectStatus.unknown:
           _finishRun(
@@ -540,6 +989,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
               result.message.isEmpty ? '' : '\n${result.message}',
             ]),
           );
+          await _loadSelectionState(force: true);
       }
     } finally {
       if (mounted && _runActive) setState(() => _runBusy = false);
@@ -569,8 +1019,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         .toList();
     _targets.removeWhere(
       (t) =>
-          t.entry.sectionId == target.entry.sectionId ||
-          t.entry.key == target.entry.key,
+          sameCoursePlanCourse(t.entry, target.entry) ||
+          matchSelectedCourse(_selected, t.entry) != null,
     );
     final base = result.message.isEmpty ? crs('grab.success') : result.message;
     final extrasText = extras.isEmpty
@@ -637,6 +1087,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     _runActive = false;
     _runBusy = false;
     _runPreparing = false;
+    _starting = false;
     _stopRequested = false;
     _queue = [];
     _queueIndex = 0;
@@ -656,4 +1107,23 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         );
     }
   }
+}
+
+/// 关键词搜索的课程/教师解析结果。
+class _ResolvedOffers {
+  const _ResolvedOffers({
+    required this.offers,
+    required this.teacherMode,
+    required this.teachers,
+    required this.locks,
+    required this.failed,
+    required this.hardError,
+  });
+
+  final List<CourseOffer> offers;
+  final bool teacherMode;
+  final List<String> teachers;
+  final Map<String, String> locks;
+  final int failed;
+  final bool hardError;
 }

@@ -468,5 +468,18 @@ void main() {
         CourseSelectStatus.sessionExpired,
       );
     });
+
+    test('非法操作是学校明确拒绝并保留原文，不退成结果不确定', () {
+      for (final body in const [
+        '{"flag":"0","msg":"警告:你正在非法操作！"}',
+        '警告:你正在非法操作！',
+        '<div>警告:你正在非法操作！</div>',
+      ]) {
+        final r = parseZfSelectResponse(body, 200);
+        expect(r.status, CourseSelectStatus.rejected, reason: body);
+        expect(r.message, contains('非法操作'), reason: body);
+        expect(r.ok, isFalse, reason: body);
+      }
+    });
   });
 }

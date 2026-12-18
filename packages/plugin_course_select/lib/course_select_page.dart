@@ -170,7 +170,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
         ..clear()
         ..addAll(targets);
     });
-    _approvePlan();
+    await _approvePlan();
   }
 
   /// 已选状态没有完整读到时，计划审批会被禁用；这里给出原因与重试。
@@ -242,7 +242,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       ),
     );
     if (!mounted || approved != true) return;
-    _approvePlan();
+    await _approvePlan();
   }
 
   @override
@@ -314,6 +314,10 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                         children: [
                           if (_scopes.length > 1) _scopeChips(),
                           _searchBar(),
+                          if (_teacherQuery.isNotEmpty) _teacherLockBanner(),
+                          if (_teacherFallbackAvailable)
+                            _teacherFallbackButton(),
+                          if (_selectedLoading) _selectedLoadingHint(),
                           if (_runActive) _grabBanner(),
                           if (_selectedErr != null && !_selectedLoading)
                             _selectionWarning(),
@@ -324,6 +328,9 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                               padding: EdgeInsets.symmetric(vertical: 4),
                               child: LinearProgressIndicator(minHeight: 2),
                             ),
+                          if (_loadingOffers && _offers.isEmpty)
+                            _searchProgress(),
+                          if (!_loadingOffers) _teacherScanWarnings(),
                           if (_offersErr != null)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -441,10 +448,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                   ? null
                   : IconButton(
                       icon: const Icon(Icons.close, size: 18),
-                      onPressed: () {
-                        _search.clear();
-                        setState(() {});
-                      },
+                      onPressed: _clearSearch,
                     ),
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
@@ -462,6 +466,89 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       ],
     ),
   );
+
+  /// 教师搜索已锁定时显示在搜索框下方的说明。
+  Widget _teacherLockBanner() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      children: [
+        Icon(Icons.lock_outline_rounded, size: 16, color: SemColors.accent),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            crs('search.teacherLocked', [_teacherLockNames.join('、')]),
+            style: TextStyle(fontSize: 12.5, color: SemColors.textSecondary),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// 关键词搜索零结果时，提供一次明确点击的教师兜底搜索。
+  Widget _teacherFallbackButton() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Center(
+      child: TextButton.icon(
+        onPressed: _loadingOffers ? null : _findTeacherInAllCourses,
+        icon: const Icon(Icons.person_search_rounded, size: 18),
+        label: Text(crs('search.teacherFallback')),
+      ),
+    ),
+  );
+
+  /// 已选快照读取中的提示；此时所有抢课/计划按钮保持禁用。
+  Widget _selectedLoadingHint() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(
+      crs('selected.loading'),
+      style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+    ),
+  );
+
+  /// 搜索/教师兜底扫描的进度。
+  Widget _searchProgress() {
+    final scanning = _teacherScanActive && _teacherScanTotal > 0;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        children: [
+          const LinearProgressIndicator(minHeight: 2),
+          const SizedBox(height: 6),
+          Text(
+            scanning
+                ? crs('search.teacherScanning', [
+                    _teacherScanDone,
+                    _teacherScanTotal,
+                  ])
+                : crs('search.searching'),
+            style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 教学班读取失败或兜底扫描触及上限时的提示。
+  Widget _teacherScanWarnings() {
+    final parts = <String>[
+      if (_teacherScanFailed > 0 && _offersErr == null)
+        crs('search.teacherScanFailed', [_teacherScanFailed]),
+      if (_teacherScanLimited) crs('search.teacherScanLimit', [200]),
+    ];
+    if (parts.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Text(
+        parts.join('\n'),
+        style: TextStyle(
+          fontSize: 12,
+          color: _teacherScanFailed > 0
+              ? SemColors.danger
+              : SemColors.textMuted,
+        ),
+      ),
+    );
+  }
 
   /// 抢课进行中的横幅：进度文案 + 停止按钮。
   Widget _grabBanner() {
@@ -546,17 +633,35 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     final sectionErr = _sectionErrors[key];
     final selected = _selectedTeacherOf(group);
     final offer = selected.offer;
+    final sectionTeachers = teacherNamesOfGroup(group, sections);
+    final visibleTeachers = _teacherQuery.isEmpty
+        ? sectionTeachers
+        : [
+            for (final name in sectionTeachers)
+              if (_teacherLockNames.any(
+                (lock) =>
+                    lock.trim().toLowerCase() == name.trim().toLowerCase(),
+              ))
+                name,
+          ];
+    final requestedTeacher = _selectedTeacher[key] ?? '';
+    final activeTeacher = visibleTeachers.contains(requestedTeacher)
+        ? requestedTeacher
+        : (_teacherQuery.isNotEmpty && visibleTeachers.isNotEmpty
+              ? visibleTeachers.first
+              : '');
     final rows = <Widget>[
-      if (group.teachers.length > 1)
+      if (visibleTeachers.length > 1)
         CourseTeacherPicker(
-          teachers: [for (final t in group.teachers) t.name],
-          selected: selected.name,
+          teachers: visibleTeachers,
+          selected: activeTeacher,
+          allowAll: _teacherQuery.isEmpty,
           onSelected: (name) {
             setState(() => _selectedTeacher[key] = name);
           },
         )
-      else if (offer.teacher.isNotEmpty)
-        _row(crs('offer.teacher', [offer.teacher])),
+      else if (visibleTeachers.isNotEmpty)
+        _row(crs('offer.teacher', [visibleTeachers.first])),
       if (offer.time.isNotEmpty) _row(crs('offer.time', [offer.time])),
       if (offer.location.isNotEmpty)
         _row(crs('offer.location', [offer.location])),
@@ -618,7 +723,11 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                 style: TextStyle(fontSize: 12, color: SemColors.textMuted),
               )
             else
-              for (final section in sectionsForTeacher(sections, selected.name))
+              for (final section in sectionsForTeacher(
+                sections,
+                activeTeacher,
+                strict: true,
+              ))
                 _sectionRow(offer, section),
           ],
         ],
@@ -643,6 +752,14 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     final inPlan =
         target != null &&
         _targets.any((t) => t.entry.sectionId == target.entry.sectionId);
+    final selectedMatch = target == null
+        ? null
+        : matchSelectedCourse(_selected, target.entry);
+    final selectedPending = _selectedLoading || !_selectedComplete;
+    final selectedLabel = selectedMatch != null
+        ? crs('offer.selectedDisabled')
+        : (selectedPending ? crs('offer.selectedPending') : null);
+    final blockedBySelection = selectedPending || selectedMatch != null;
     final detail = <String>[
       if (section.teacher.isNotEmpty) section.teacher,
       if (section.time.isNotEmpty) section.time,
@@ -709,8 +826,12 @@ class _CourseSelectPageState extends State<CourseSelectPage>
           ),
           if (target != null)
             IconButton(
-              tooltip: inPlan ? crs('offer.inPlan') : crs('offer.addToPlan'),
-              onPressed: _runActive || inPlan ? null : () => _addTarget(target),
+              tooltip:
+                  selectedLabel ??
+                  (inPlan ? crs('offer.inPlan') : crs('offer.addToPlan')),
+              onPressed: _runActive || _starting || inPlan || blockedBySelection
+                  ? null
+                  : () => _addTarget(target),
               icon: Icon(
                 inPlan
                     ? Icons.playlist_add_check_rounded
@@ -722,16 +843,23 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
             ),
           const SizedBox(width: 4),
-          FilledButton.tonal(
-            onPressed: _runActive ? null : () => _confirmGrab(offer, section),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              minimumSize: const Size(0, 34),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            child: Text(
-              crs('offer.grabButton'),
-              style: const TextStyle(fontSize: 12.5),
+          Tooltip(
+            message: selectedLabel ?? crs('offer.grabButton'),
+            child: FilledButton.tonal(
+              onPressed: _runActive || _starting || blockedBySelection
+                  ? null
+                  : () => _confirmGrab(offer, section),
+              style: FilledButton.styleFrom(
+                disabledBackgroundColor: SemColors.neutralSoft,
+                disabledForegroundColor: SemColors.textMuted,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                minimumSize: const Size(0, 34),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text(
+                crs('offer.grabButton'),
+                style: const TextStyle(fontSize: 12.5),
+              ),
             ),
           ),
         ],
