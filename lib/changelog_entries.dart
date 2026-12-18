@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.12',
+    date: '2026-12-18',
+    notes: [
+      '通识课程卡片改为显示具体通识类别（如「人文精神与明德修养」），类别缺失时才回退「通识课 / 通识课 · 必修/选修」',
+      'AI 选课助手支持 Markdown 排版与流式回复；思考过程默认折叠，点击「思考过程」可展开查看',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0-dev.11',
     date: '2026-12-18',
     notes: [
