@@ -1,4 +1,4 @@
-﻿import 'dart:io';
+import 'dart:io';
 
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -112,5 +112,75 @@ void main() {
     final c = JwxtClient(mock.baseUrl);
     addTearDown(c.dispose);
     expect(c.courseScopes(), throwsA(isA<ApiError>()));
+  });
+
+  test('抢课读接口非 2xx 抛错，401 按会话失效处理', () async {
+    final c = await loggedIn();
+    final scopes = await c.courseScopes();
+    final offers = await c.courseOffers(scopes[0]);
+
+    mock.debugCourseReadStatus = 500;
+    for (final call in <Future<Object?> Function()>[
+      () => c.courseOffers(scopes[0]),
+      () => c.courseSections(offers[0]),
+      () => c.selectedCourses(scopes[0]),
+    ]) {
+      await expectLater(
+        call(),
+        throwsA(
+          isA<ApiError>().having(
+            (e) => e.message,
+            'message',
+            contains('选课接口返回 HTTP 500'),
+          ),
+        ),
+      );
+    }
+
+    mock.debugCourseReadStatus = 502;
+    await expectLater(
+      c.courseScopes(),
+      throwsA(
+        isA<ApiError>().having(
+          (e) => e.message,
+          'message',
+          contains('选课首页加载失败（HTTP 502）'),
+        ),
+      ),
+    );
+
+    mock.debugCourseReadStatus = null;
+    mock.debugCourseDisplayStatus = 503;
+    await expectLater(
+      c.courseScopes(),
+      throwsA(
+        isA<ApiError>().having(
+          (e) => e.message,
+          'message',
+          contains('选课轮次「1」加载失败（HTTP 503）'),
+        ),
+      ),
+    );
+
+    mock.debugCourseDisplayStatus = null;
+    mock.debugCourseReadStatus = 401;
+    await expectLater(
+      c.courseOffers(scopes[0]),
+      throwsA(
+        isA<ApiError>().having((e) => e.sessionLost, 'sessionLost', isTrue),
+      ),
+    );
+    expect(c.loggedIn, isFalse);
+  });
+
+  test('选课提交遇到登录失效只提交一次', () async {
+    final c = await loggedIn();
+    final scopes = await c.courseScopes();
+    final offers = await c.courseOffers(scopes[0]);
+    final sections = await c.courseSections(offers[0]);
+    mock.debugSelectExpiresSession = true;
+    final result = await c.selectCourse(offers[0], sections[1]);
+    expect(result.status, CourseSelectStatus.sessionExpired);
+    expect(mock.debugSelectCalls, 1);
   });
 }

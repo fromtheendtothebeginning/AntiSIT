@@ -149,6 +149,8 @@
       "loginFailedNoTip": "教务登录未通过（HTTP {0}，学校登录页没有错误文案，可能是登录页改版）：{1}",
       "emptyPage": "（学校返回了空页面）",
       "noCourseEntry": "未找到选课入口参数：当前可能未开放选课，或教务选课页面已改版",
+      "courseIndexFailed": "选课首页加载失败（HTTP {0}）",
+      "courseHttpFailed": "选课接口返回 HTTP {0}",
       "courseSelectName": "选课",
       "scopeLoadFailed": "选课轮次「{0}」加载失败（HTTP {1}）",
       "offerParseFailed": "选课列表解析失败（教务返回的不是 JSON）：{0}",
@@ -219,6 +221,7 @@
     "courseSelect": {
       "httpStatus": "教务系统返回 HTTP {0}，请到已选课程确认结果",
       "success": "选课成功",
+      "alreadySelected": "该教学班已选中，请到已选课程确认",
       "unknown": "教务没有返回明确结果，请到已选课程确认"
     }
   },

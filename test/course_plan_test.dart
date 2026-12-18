@@ -31,6 +31,19 @@ void main() {
       expect(even.weeks, {2, 4, 6, 8});
     });
 
+    test('SIT 实际格式：单个周次附带的 (单)/(双) 只作用于该段', () {
+      final mixed = parseCourseMeetings('星期三第5-6节{3-15周(单),16周}').single;
+      expect(mixed.day, 2);
+      expect(mixed.startSlot, 4);
+      expect(mixed.endSlot, 5);
+      expect(mixed.weeks, {3, 5, 7, 9, 11, 13, 15, 16});
+      expect(mixed.weeksInferred, isFalse);
+
+      final odd = parseCourseMeetings('星期四第3-4节{1-3周(单)}').single;
+      expect(odd.day, 3);
+      expect(odd.weeks, {1, 3});
+    });
+
     test('解析失败或节次越界不抛异常', () {
       expect(parseCourseMeetings('时间待定'), isEmpty);
       expect(parseCourseMeetings('周一 12-15节'), isEmpty);

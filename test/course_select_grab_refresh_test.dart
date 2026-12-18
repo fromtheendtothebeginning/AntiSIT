@@ -117,6 +117,7 @@ void main() {
     HttpOverrides.global = null;
     SharedPreferences.setMockInitialValues({});
     SecureStore.I = MemorySecureStore();
+    CourseSelectCache.I.clear();
     await AppState.I.load();
     await PluginI18n.load(kCourseSelectTextId);
     PluginConfig.reset();
@@ -142,6 +143,7 @@ void main() {
   tearDown(() async {
     await server.close(force: true);
     PluginConfig.reset();
+    CourseSelectCache.I.clear();
   });
 
   Future<void> waitFor(WidgetTester tester, bool Function() done) async {

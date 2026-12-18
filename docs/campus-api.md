@@ -560,13 +560,13 @@
 
 ### 3.7.1 抢课代理（正方 9.0 选课）
 
-服务器模式下的抢课不占用站内 `campus_creds`：App 在「连接设置」填写的学号 / 统一身份认证密码随请求发来，服务端只用它在隧道内登录教务，**不落库、不写日志**。表单参数由 App 按直连同款规则构造（`course_select.dart`），服务端只做透明转发与原始响应回传。
+服务器模式下的抢课不占用站内 `campus_creds`：App 在「连接设置」填写的学号 / 统一身份认证密码随请求发来，服务端只用它在隧道内登录教务，**不落库、不写日志**。表单参数由 App 按直连同款规则构造（`course_select.dart`），服务端做透明转发与原始响应回传；例外是 `scopes/index` 会按 SIT 两段式先 GET 页面壳再 POST 详情。
 
 请求体统一为 `{"student_id":"…","password":"…","params":{…}}`，6 个 `POST`（Bearer，隧道类，教务）：
 
 | 路径 | 上游 | 返回 |
 |---|---|---|
-| `/api/campus-open/course-select/scopes/index` | 选课首页 | `{ok, html, status}` |
+| `/api/campus-open/course-select/scopes/index` | 先 GET 选课首页壳再 POST 详情 | `{ok, html, status}`（详情 HTML） |
 | `/api/campus-open/course-select/scopes/display` | 选课类别展示页 | `{ok, html, status}` |
 | `/api/campus-open/course-select/offers` | 课程列表 | `{ok, data}`（原始 JSON） |
 | `/api/campus-open/course-select/sections` | 教学班列表 | `{ok, data}`（原始 JSON） |
@@ -574,6 +574,9 @@
 | `/api/campus-open/course-select/select` | 提交选课（写操作） | `{ok, body, status}`（教务原文与状态码） |
 
 - 缺学号或密码返回 400；隧道未就绪返回 202（重试）；需要验证码返回 `need_captcha`（与其它接口共用 `/api/campus-open/captcha`，验证码沿用本次请求的学号 / 密码）。
+- `scopes/index` 的详情 POST 表单为 `offDetails=1&gnmkdm=N253512&czdmKey=00`；返回的详情 HTML 含 `queryCourse` 类别与选课隐藏域，类别名/控制值仍由 App 解析。
+- 读接口（`scopes/index`、`scopes/display`、`offers`、`sections`、`selected`）遇到上游非 2xx 时直接返回 HTTP 400 错误（`detail` 含失败环节与上游 HTTP 状态），不会以 200 返回空 `html`/`data`；`scopes/index`/`display` 的 `status` 只在 2xx 成功时返回。
+- 写操作 `select` 是例外：保留 `{ok, body, status}` 原始响应（即使上游非 2xx），由 App 按正文与状态码分类；服务端不重试、不吞掉业务状态。
 - 凭据与已登录客户端上的学号 / 密码不一致时先丢弃旧教务会话再登录；读接口遇登录态失效重登一次，**写操作 `select` 绝不自动重试**，网络异常返回 502（App 按「结果不确定」提示先核实）。
 
 ```bash

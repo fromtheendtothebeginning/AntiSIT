@@ -16,6 +16,7 @@ void main() {
     HttpOverrides.global = null;
     SharedPreferences.setMockInitialValues({});
     SecureStore.I = MemorySecureStore();
+    CourseSelectCache.I.clear();
     await AppState.I.load();
     AppState.I
       ..demo = false
@@ -136,6 +137,7 @@ void main() {
 
   tearDown(() async {
     await server.close(force: true);
+    CourseSelectCache.I.clear();
   });
 
   Map<String, dynamic> paramsAt(int index) =>
@@ -337,5 +339,98 @@ void main() {
       '/api/campus-open/course-select/selected',
     ]);
     ApiClient.I.captchaPrompt = null;
+  });
+
+  test('读缓存命中、force 刷新、提交后失效', () async {
+    final scopes = await ApiClient.I.courseScopes();
+    final scope = scopes.single;
+    final offers = await ApiClient.I.courseOffers(scope, keyword: '数学');
+    final sections = await ApiClient.I.courseSections(offers.single);
+    await ApiClient.I.selectedCourses(scope);
+    final baseline = paths.length;
+
+    expect(await ApiClient.I.courseScopes(), hasLength(1));
+    expect(await ApiClient.I.courseOffers(scope, keyword: '数学'), hasLength(1));
+    expect(await ApiClient.I.courseSections(offers.single), hasLength(1));
+    expect(await ApiClient.I.selectedCourses(scope), hasLength(1));
+    expect(paths.length, baseline, reason: 'TTL 内重复读取应命中缓存');
+
+    await ApiClient.I.courseOffers(scope, keyword: '数学', force: true);
+    expect(paths.length, baseline + 1);
+    await ApiClient.I.courseSections(offers.single, force: true);
+    expect(paths.length, baseline + 2);
+    await ApiClient.I.selectedCourses(scope, force: true);
+    expect(paths.length, baseline + 3);
+    await ApiClient.I.courseScopes(force: true);
+    expect(paths.length, baseline + 5, reason: '轮次 force 需要 index + display');
+
+    final beforeSelect = paths.length;
+    final result = await ApiClient.I.selectCourse(
+      offers.single,
+      sections.single,
+    );
+    expect(result.status, CourseSelectStatus.success);
+    expect(paths.length, beforeSelect + 1);
+    await ApiClient.I.selectedCourses(scope);
+    expect(paths.length, beforeSelect + 2, reason: '提交后读缓存应已失效');
+    await ApiClient.I.courseScopes();
+    expect(paths.length, beforeSelect + 4);
+  });
+
+  test('服务器模式 scopes 对 index/display 非 2xx 内层状态抛错', () async {
+    final local = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => local.close(force: true));
+    AppState.I.serverUrl = 'http://127.0.0.1:${local.port}';
+    var failDisplay = false;
+    local.listen((req) async {
+      final path = req.uri.path;
+      await utf8.decoder.bind(req).join();
+      req.response.headers.contentType = ContentType.json;
+      if (path.endsWith('/scopes/index')) {
+        req.response.write(
+          jsonEncode({
+            'ok': true,
+            'html':
+                '<input type="hidden" name="xkxnm" value="2025">'
+                '<input type="hidden" name="xkxqm" value="12">'
+                '<input type="hidden" name="xkkz_id" value="KZ1">'
+                '<input type="hidden" name="kklxdm" value="1">'
+                '<input type="hidden" name="njdm_id" value="2025">'
+                '<input type="hidden" name="zyh_id" value="ZY1">',
+            'status': failDisplay ? 200 : 500,
+          }),
+        );
+      } else if (path.endsWith('/scopes/display')) {
+        req.response.write(
+          jsonEncode({
+            'ok': true,
+            'html': '<input type="hidden" name="xkkz_id" value="KZ1">',
+            'status': failDisplay ? 502 : 200,
+          }),
+        );
+      } else {
+        req.response.statusCode = 404;
+        req.response.write(jsonEncode({'detail': 'not found'}));
+      }
+      await req.response.close();
+    });
+
+    await expectLater(
+      ApiClient.I.courseScopes(force: true),
+      throwsA(
+        isA<ApiError>().having(
+          (e) => e.message,
+          'message',
+          contains('选课首页加载失败（HTTP 500）'),
+        ),
+      ),
+    );
+    failDisplay = true;
+    await expectLater(
+      ApiClient.I.courseScopes(force: true),
+      throwsA(
+        isA<ApiError>().having((e) => e.message, 'message', contains('选课轮次')),
+      ),
+    );
   });
 }

@@ -96,13 +96,13 @@ void main() {
       'bbhzxjxb',
       'zxgbxkkg',
       'rlkz',
+      'adzxk',
+      'kxqxsbj',
     ];
     const courseFields = [
       ...common,
       'njdm_id_1',
       'zyh_id_1',
-      'njdm_id_xs',
-      'zyh_id_xs',
       'bjgkczxbbjwcx',
       'bhbcyxkjxb',
       'sfkgbcx',
@@ -126,6 +126,7 @@ void main() {
       'rlzlkz',
       'txbsfrl',
       'cdrlkz',
+      'dzm',
     ];
     const selectionFields = [
       'jxb_ids',
@@ -146,8 +147,6 @@ void main() {
       'xkxnm',
       'xkxqm',
       'jcxx_id',
-      'xkly',
-      'sfkxq',
     ];
     const selectedFields = [
       'xkxnm',
@@ -231,7 +230,7 @@ void main() {
       expect(params.containsKey('xkkz_xh'), isFalse);
     });
 
-    test('教学班：使用 section 白名单，只带 xkkz_id', () {
+    test('教学班：使用 section 白名单，同时带 xkkz_id / xkkz_xh', () {
       final source = <String, String>{
         ...values(sectionFields),
         'kch_id': 'OLD-COURSE',
@@ -253,10 +252,11 @@ void main() {
         raw: source,
       );
       final params = buildZfSectionParams(withRaw);
-      expect(params.keys.toSet(), {...sectionFields, 'xkkz_id'});
+      expect(params.keys.toSet(), {...sectionFields, 'xkkz_id', 'xkkz_xh'});
       expect(params['kch_id'], 'K001');
       expect(params['jg_id'], 'JG1');
-      expect(params.containsKey('xkkz_xh'), isFalse);
+      expect(params['xkkz_xh'], 'XH1');
+      expect(params['dzm'], 'v-dzm');
       expect(params.containsKey('unrelated'), isFalse);
     });
 
@@ -297,8 +297,42 @@ void main() {
       expect(params['kch_id'], 'K001');
       expect(params['kcmc'], '高等数学');
       expect(params['kklxdm'], '1');
+      expect(params['sxbj'], '0');
+      expect(params['jcxx_id'], '');
       expect(params.containsKey('xkkz_xh'), isFalse);
       expect(params.containsKey('unrelated'), isFalse);
+    });
+
+    test('选课提交：rlkz / cdrlkz / rlzlkz 任一为 1 时 sxbj=1', () {
+      for (final key in const ['rlkz', 'cdrlkz', 'rlzlkz']) {
+        final offer = CourseOffer(
+          id: 'K001',
+          name: '高等数学',
+          teacher: '',
+          time: '',
+          location: '',
+          credit: '',
+          capacity: null,
+          selected: null,
+          scopeId: 's',
+          raw: {'xkkz_id': 'ID1', 'xkkz_xh': 'XH1', 'kklxdm': '1', key: '1'},
+        );
+        const section = CourseSection(
+          id: 'JXB1',
+          courseId: 'K001',
+          name: '01 班',
+          teacher: '',
+          time: '',
+          location: '',
+          capacity: null,
+          selected: null,
+          raw: {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
+        );
+        final params = buildZfSelectParams(offer, section);
+        expect(params['sxbj'], '1', reason: key);
+        expect(params['jcxx_id'], '');
+        expect(params.containsKey('xkkz_xh'), isFalse);
+      }
     });
 
     test('已选列表：只保留 selected 白名单，jg_id 由 jg_id_1 回填', () {
@@ -395,6 +429,29 @@ void main() {
         parseZfSelectResponse('{"flag":"-1","msg":"60,TOKEN2,0,"}', 500).status,
         CourseSelectStatus.unknown,
       );
+    });
+
+    test('页面脚本：flag=3 成功且优先于学分上限文案，flag=6 已选中', () {
+      expect(
+        parseZfSelectResponse('{"flag":"3"}', 200).status,
+        CourseSelectStatus.success,
+      );
+      final capped = parseZfSelectResponse(
+        '{"flag":"3","msg":"选课成功，免费学分已达上限！"}',
+        200,
+      );
+      expect(capped.status, CourseSelectStatus.success);
+      expect(capped.ok, isTrue);
+      final already = parseZfSelectResponse(
+        '{"flag":"6","msg":"该教学班已选中，刷新页面可见！"}',
+        200,
+      );
+      expect(already.status, CourseSelectStatus.alreadySelected);
+      expect(already.message, contains('已选中'));
+      for (final body in const ['{"flag":"3"}', '{"flag":"6"}']) {
+        final r = parseZfSelectResponse(body, 500);
+        expect(r.ok, isFalse, reason: body);
+      }
     });
 
     test('登录页与 401/403 仍是会话失效', () {

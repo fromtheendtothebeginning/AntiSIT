@@ -330,6 +330,42 @@ String _first(Map<String, String> raw, List<String> keys) {
   return '';
 }
 
+String _teacherOf(Map<String, String> fields) {
+  final direct = _first(fields, const ['jsxm', 'skls', 'xm']);
+  return _teacherNames(direct.isNotEmpty ? direct : (fields['jsxx'] ?? ''));
+}
+
+/// 兼容 `工号/姓名/职称`（多组用逗号分隔）和普通姓名；异常格式回退原值。
+String _teacherNames(String raw) {
+  final names = <String>[];
+  for (final entry in zfHtmlToText(raw).split(RegExp(r'[,，;；]+'))) {
+    final trimmed = entry.trim();
+    if (trimmed.isEmpty) continue;
+    final parts = trimmed.split('/').map((p) => p.trim()).toList();
+    final name = parts.length >= 3
+        ? parts[1]
+        : (parts.length == 2 && RegExp(r'^\d+$').hasMatch(parts.first)
+              ? parts[1]
+              : trimmed);
+    if (name.isNotEmpty && !names.contains(name)) names.add(name);
+  }
+  return names.join('、');
+}
+
+String _scheduleText(String raw, {bool dedupe = false}) {
+  final parts = raw
+      .split(RegExp(r'<br\s*/?>', caseSensitive: false))
+      .map(zfHtmlToText)
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (!dedupe) return parts.join('；');
+  final unique = <String>[];
+  for (final part in parts) {
+    if (!unique.contains(part)) unique.add(part);
+  }
+  return unique.join('；');
+}
+
 /// 解析课程列表 JSON（`tmpList` / `courses` / `items` / `data` 等包法都兼容）。
 List<CourseOffer> parseZfCourseOffers(
   Object? json, {
@@ -347,9 +383,12 @@ List<CourseOffer> parseZfCourseOffers(
       CourseOffer(
         id: id,
         name: name,
-        teacher: _first(fields, const ['jsxm', 'skls', 'xm', 'jsxx']),
-        time: _first(fields, const ['sksj', 'sksjmc']),
-        location: _first(fields, const ['jxdd', 'skdd', 'skddyw']),
+        teacher: _teacherOf(fields),
+        time: _scheduleText(_first(fields, const ['sksj', 'sksjmc'])),
+        location: _scheduleText(
+          _first(fields, const ['jxdd', 'skdd', 'skddyw']),
+          dedupe: true,
+        ),
         credit: _first(fields, const ['xf']),
         capacity: asInt(_first(fields, const ['jxbrl', 'capacity', 'xkrs'])),
         selected: asInt(_first(fields, const ['yxzrs', 'yxrs', 'selected'])),
@@ -414,9 +453,12 @@ List<CourseSection> parseZfCourseSections(Object? json, CourseOffer course) {
         id: id,
         courseId: course.id,
         name: _first(fields, const ['jxbmc', 'ktmc', 'fzmc']),
-        teacher: _first(fields, const ['jsxm', 'skls', 'xm', 'jsxx']),
-        time: _first(fields, const ['sksj', 'sksjmc']),
-        location: _first(fields, const ['jxdd', 'skdd']),
+        teacher: _teacherOf(fields),
+        time: _scheduleText(_first(fields, const ['sksj', 'sksjmc'])),
+        location: _scheduleText(
+          _first(fields, const ['jxdd', 'skdd']),
+          dedupe: true,
+        ),
         capacity: asInt(_first(fields, const ['jxbrl', 'capacity'])),
         selected: asInt(_first(fields, const ['yxzrs', 'yxrs', 'selected'])),
         raw: fields,
@@ -451,11 +493,14 @@ List<SelectedCourse> parseZfSelectedCourses(Object? json) {
       SelectedCourse(
         id: id,
         name: name,
-        teacher: _first(fields, const ['jsxm', 'skls', 'xm']),
+        teacher: _teacherOf(fields),
         courseId: _first(fields, const ['kch_id', 'kcid', 'jx02id', 'kch']),
         sectionId: _first(fields, const ['jxb_id', 'jx0404id', 'jx0501id']),
-        time: _first(fields, const ['sksj', 'sksjmc', 'time']),
-        location: _first(fields, const ['jxdd', 'skdd', 'location']),
+        time: _scheduleText(_first(fields, const ['sksj', 'sksjmc', 'time'])),
+        location: _scheduleText(
+          _first(fields, const ['jxdd', 'skdd', 'location']),
+          dedupe: true,
+        ),
         credit: _first(fields, const ['xf', 'credit']),
         raw: fields,
       ),
@@ -464,7 +509,8 @@ List<SelectedCourse> parseZfSelectedCourses(Object? json) {
   return out;
 }
 
-String _htmlToText(String html) {
+/// 把教务 HTML 片段转成单行纯文本（去标签、解码实体、压缩空白）。
+String zfHtmlToText(String html) {
   final text = decodeZfEntities(html.replaceAll(RegExp(r'<[^>]+>'), ' '));
   return text.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
@@ -476,7 +522,7 @@ String _messageOf(Object? json, String fallback) {
       if (v.isNotEmpty && v != 'null') return v;
     }
   }
-  final text = _htmlToText(fallback);
+  final text = zfHtmlToText(fallback);
   return text.length > 180 ? text.substring(0, 180) : text;
 }
 
@@ -497,7 +543,7 @@ CourseSelectStatus _classify(String message) {
   if (RegExp(r'未开始|未开放|已结束|选课时间已过|不在选课时间|当前不属于选课阶段|只可退课').hasMatch(message)) {
     return CourseSelectStatus.roundClosed;
   }
-  if (RegExp(r'已选该|已经选|重复选课|已选此').hasMatch(message)) {
+  if (RegExp(r'已选该|已经选|重复选课|已选此|已选中').hasMatch(message)) {
     return CourseSelectStatus.alreadySelected;
   }
   if (RegExp(r'已满|无余量|名额不足|容量不足|人数已满').hasMatch(message)) {
@@ -552,6 +598,20 @@ CourseSelectResult parseZfSelectResponse(String body, int statusCode) {
   if (ok2xx && json is Map) {
     final flag = '${json['flag'] ?? ''}'.trim();
     final capMsg = '${json['msg'] ?? ''}'.trim();
+    if (flag == '3') {
+      return CourseSelectResult(
+        CourseSelectStatus.success,
+        capMsg.isNotEmpty ? capMsg : coreT('campus.courseSelect.success'),
+      );
+    }
+    if (flag == '6') {
+      return CourseSelectResult(
+        CourseSelectStatus.alreadySelected,
+        capMsg.isNotEmpty
+            ? capMsg
+            : coreT('campus.courseSelect.alreadySelected'),
+      );
+    }
     if ((flag == '-1' || flag == '0') &&
         RegExp(r'^\d+,[0-9A-Za-z]+,\d*,?$').hasMatch(capMsg)) {
       return CourseSelectResult(CourseSelectStatus.noCapacity, capMsg);

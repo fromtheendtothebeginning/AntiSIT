@@ -16,7 +16,8 @@ const String zfCourseGnmkdm = 'N253512';
 const String zfCourseIndexPath = '/xsxk/zzxkyzb_cxZzxkYzbIndex.html';
 const String zfCourseDisplayPath = '/xsxk/zzxkyzb_cxZzxkYzbDisplay.html';
 const String zfCourseListPath = '/xsxk/zzxkyzb_cxZzxkYzbPartDisplay.html';
-const String zfSelectedCoursesPath = '/xsxk/zzxkyzb_cxZzxkYzbChoosedDisplay.html';
+const String zfSelectedCoursesPath =
+    '/xsxk/zzxkyzb_cxZzxkYzbChoosedDisplay.html';
 const String zfSelectCoursePath = '/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html';
 const String zfCourseSectionsPath = '/xsxk/zzxkyzbjk_cxJxbWithKchZzxkYzb.html';
 
@@ -24,9 +25,18 @@ const String zfCourseSectionsPath = '/xsxk/zzxkyzbjk_cxJxbWithKchZzxkYzb.html';
 Map<String, String> parseZfHiddenFields(String html) {
   final out = <String, String>{};
   final tagRe = RegExp(r'<input\b[^>]*>', caseSensitive: false);
-  final typeRe = RegExp(r'''\btype\s*=\s*["']([^"']*)["']''', caseSensitive: false);
-  final nameRe = RegExp(r'''\bname\s*=\s*["']([^"']*)["']''', caseSensitive: false);
-  final valueRe = RegExp(r'''\bvalue\s*=\s*["']([^"']*)["']''', caseSensitive: false);
+  final typeRe = RegExp(
+    r'''\btype\s*=\s*["']([^"']*)["']''',
+    caseSensitive: false,
+  );
+  final nameRe = RegExp(
+    r'''\bname\s*=\s*["']([^"']*)["']''',
+    caseSensitive: false,
+  );
+  final valueRe = RegExp(
+    r'''\bvalue\s*=\s*["']([^"']*)["']''',
+    caseSensitive: false,
+  );
   for (final m in tagRe.allMatches(html)) {
     final tag = m.group(0)!;
     final type = (typeRe.firstMatch(tag)?.group(1) ?? '').trim().toLowerCase();
@@ -38,14 +48,36 @@ Map<String, String> parseZfHiddenFields(String html) {
   return out;
 }
 
+/// 取承载 `queryCourse(...)` 的 `<a>` 文本作为类别名；不在锚点里时返回空。
+String _categoryLabelOf(String html, RegExpMatch call) {
+  final open = html.lastIndexOf(
+    RegExp(r'<a\b', caseSensitive: false),
+    call.start,
+  );
+  if (open < 0) return '';
+  final openTagEnd = html.indexOf('>', open);
+  if (openTagEnd < 0 || call.start < open || call.end > openTagEnd) return '';
+  final tag = html.substring(open, openTagEnd);
+  if (!RegExp(r'\bonclick\s*=', caseSensitive: false).hasMatch(tag)) {
+    return '';
+  }
+  final close = html.indexOf('</a>', call.end);
+  if (close < 0) return '';
+  return zfHtmlToText(html.substring(openTagEnd + 1, close));
+}
+
 /// 解析首页的选课类别（新版写在 `queryCourse(...)` 调用里，旧版退回首页隐藏域）。
 List<ZfCourseCategory> parseZfCourseCategories(
-    String html, Map<String, String> hidden) {
+  String html,
+  Map<String, String> hidden,
+) {
   final first = ZfSelectionControl.fromMap({
     'xkkz_id': hidden['firstXkkzId'] ?? '',
     'xkkz_xh': hidden['firstXkkzXh'] ?? '',
   });
-  final firstControl = first.isEmpty ? ZfSelectionControl.fromMap(hidden) : first;
+  final firstControl = first.isEmpty
+      ? ZfSelectionControl.fromMap(hidden)
+      : first;
   final xhOnly = firstControl.id.isEmpty && firstControl.xh.isNotEmpty;
 
   final callRe = RegExp(
@@ -75,9 +107,11 @@ List<ZfCourseCategory> parseZfCourseCategories(
       control: control,
       grade: args[2].trim(),
       major: args[3].trim(),
+      name: _categoryLabelOf(html, call),
     );
-    final key = '${item.category}|${item.control.id}|${item.control.xh}|'
-        '${item.grade}|${item.major}';
+    final key =
+        '${item.category}|${item.control.id}|${item.control.xh}|'
+        '${item.grade}|${item.major}|${item.name}';
     if (seen.add(key)) out.add(item);
   }
   if (out.isNotEmpty) return out;
@@ -101,14 +135,21 @@ List<ZfCourseCategory> parseZfCourseCategories(
 
 /// 选课轮次的展示页参数（获取该类别最新的 xkkz 控制值）。
 Map<String, String> buildZfDisplayParams(
-    Map<String, String> index, ZfCourseCategory category) {
+  Map<String, String> index,
+  ZfCourseCategory category,
+) {
   final merged = category.merge(index);
   merged['xszxzt'] = '1';
   merged['kspage'] = '0';
   merged['jspage'] = '0';
   final out = <String, String>{};
   for (final key in const [
-    'kklxdm', 'xszxzt', 'njdm_id', 'zyh_id', 'kspage', 'jspage',
+    'kklxdm',
+    'xszxzt',
+    'njdm_id',
+    'zyh_id',
+    'kspage',
+    'jspage',
   ]) {
     final v = merged[key];
     if (v != null) out[key] = v;
@@ -126,7 +167,8 @@ Future<List<CourseScope>> loadZfCourseScopes({
   required Future<Map<String, String>> Function(
     ZfCourseCategory category,
     Map<String, String> displayParams,
-  ) loadDisplay,
+  )
+  loadDisplay,
 }) async {
   final hidden = parseZfHiddenFields(indexHtml);
   final categories = parseZfCourseCategories(indexHtml, hidden);
@@ -167,35 +209,109 @@ Future<List<CourseScope>> loadZfCourseScopes({
 }
 
 const List<String> _commonFields = [
-  'rwlx', 'xklc', 'xkly', 'bklx_id', 'sfkkjyxdxnxq', 'kzkcgs', 'xqh_id', 'jg_id',
-  'njdm_id', 'zyh_id', 'zyfx_id', 'bh_id', 'xbm', 'xslbdm', 'mzm', 'xz', 'ccdm',
-  'xsbj', 'gnjkxdnj', 'sfkknj', 'sfkkzy', 'kzybkxy', 'sfznkx', 'zdkxms', 'sfkxq',
-  'sfkcfx', 'kkbk', 'kkbkdj', 'bklbkcj', 'xkxnm', 'xkxqm', 'kklxdm', 'bbhzxjxb',
-  'zxgbxkkg', 'rlkz',
+  'rwlx',
+  'xklc',
+  'xkly',
+  'bklx_id',
+  'sfkkjyxdxnxq',
+  'kzkcgs',
+  'xqh_id',
+  'jg_id',
+  'njdm_id',
+  'zyh_id',
+  'zyfx_id',
+  'bh_id',
+  'xbm',
+  'xslbdm',
+  'mzm',
+  'xz',
+  'ccdm',
+  'xsbj',
+  'gnjkxdnj',
+  'sfkknj',
+  'sfkkzy',
+  'kzybkxy',
+  'sfznkx',
+  'zdkxms',
+  'sfkxq',
+  'sfkcfx',
+  'kkbk',
+  'kkbkdj',
+  'bklbkcj',
+  'xkxnm',
+  'xkxqm',
+  'kklxdm',
+  'bbhzxjxb',
+  'zxgbxkkg',
+  'rlkz',
+  'adzxk',
+  'kxqxsbj',
 ];
 
 const List<String> _courseFields = [
   ..._commonFields,
-  'njdm_id_1', 'zyh_id_1', 'njdm_id_xs', 'zyh_id_xs', 'bjgkczxbbjwcx',
-  'bhbcyxkjxb', 'sfkgbcx', 'sfrxtgkcxd', 'tykczgxdcs', 'xkzgbj', 'jxbzb', 'zh',
-  'kspage', 'jspage',
+  'njdm_id_1',
+  'zyh_id_1',
+  'bjgkczxbbjwcx',
+  'bhbcyxkjxb',
+  'sfkgbcx',
+  'sfrxtgkcxd',
+  'tykczgxdcs',
+  'xkzgbj',
+  'jxbzb',
+  'zh',
+  'kspage',
+  'jspage',
 ];
 
 const List<String> _sectionFields = [
   ..._commonFields,
-  'kch_id', 'bhbcyxkjxb', 'jxbzcxskg', 'xkxskcgskg', 'cxbj', 'fxbj',
-  'cxcykclxxskg', 'rlzlkz', 'txbsfrl', 'cdrlkz',
+  'kch_id',
+  'bhbcyxkjxb',
+  'jxbzcxskg',
+  'xkxskcgskg',
+  'cxbj',
+  'fxbj',
+  'cxcykclxxskg',
+  'rlzlkz',
+  'txbsfrl',
+  'cdrlkz',
+  'dzm',
 ];
 
 const List<String> _selectionFields = [
-  'jxb_ids', 'kch_id', 'kcmc', 'rwlx', 'rlkz', 'cdrlkz', 'rlzlkz', 'sxbj', 'xxkbj',
-  'qz', 'cxbj', 'njdm_id', 'zyh_id', 'kklxdm', 'xklc', 'xkxnm', 'xkxqm',
-  'jcxx_id', 'xkly', 'sfkxq',
+  'jxb_ids',
+  'kch_id',
+  'kcmc',
+  'rwlx',
+  'rlkz',
+  'cdrlkz',
+  'rlzlkz',
+  'sxbj',
+  'xxkbj',
+  'qz',
+  'cxbj',
+  'njdm_id',
+  'zyh_id',
+  'kklxdm',
+  'xklc',
+  'xkxnm',
+  'xkxqm',
+  'jcxx_id',
 ];
 
 const List<String> _selectedFields = [
-  'xkxnm', 'xkxqm', 'xqh_id', 'jg_id', 'njdm_id', 'zyh_id', 'zyfx_id', 'bh_id',
-  'xz', 'ccdm', 'xkly',
+  'xkxnm',
+  'xkxqm',
+  'xqh_id',
+  'jg_id',
+  'njdm_id',
+  'zyh_id',
+  'zyfx_id',
+  'bh_id',
+  'xz',
+  'ccdm',
+  'xkly',
 ];
 
 Map<String, String> _pick(Map<String, String> source, List<String> keys) {
@@ -207,8 +323,11 @@ Map<String, String> _pick(Map<String, String> source, List<String> keys) {
   return out;
 }
 
-void _addControl(Map<String, String> out, Map<String, String> source,
-    {required bool both}) {
+void _addControl(
+  Map<String, String> out,
+  Map<String, String> source, {
+  required bool both,
+}) {
   final control = ZfSelectionControl.fromMap(source);
   if (control.id.isNotEmpty) out['xkkz_id'] = control.id;
   if (control.xh.isNotEmpty && (both || control.id.isEmpty)) {
@@ -253,15 +372,18 @@ Map<String, String> buildZfCourseListParams(
 /// 教学班列表请求参数。
 Map<String, String> buildZfSectionParams(CourseOffer course) {
   final out = _pick(course.raw, _sectionFields);
-  _addControl(out, course.raw, both: false);
+  _addControl(out, course.raw, both: true);
   _addJgId(out, course.raw);
+  out['dzm'] = course.raw['dzm'] ?? '';
   out['kch_id'] = course.id;
   return out;
 }
 
 /// 选课提交参数。
 Map<String, String> buildZfSelectParams(
-    CourseOffer course, CourseSection section) {
+  CourseOffer course,
+  CourseSection section,
+) {
   final merged = <String, String>{...course.raw, ...section.raw};
   final out = _pick(merged, _selectionFields);
   // 展开教学班可能随本次响应下发新的控制值；提交要用最近一次读到的值。
@@ -276,7 +398,16 @@ Map<String, String> buildZfSelectParams(
   }
   out['jxb_ids'] = section.selectionId;
   out['kch_id'] = course.id;
-  final name = course.name.isNotEmpty ? course.name : (course.raw['kcmc'] ?? '');
+  out['sxbj'] =
+      (merged['rlkz'] == '1' ||
+          merged['cdrlkz'] == '1' ||
+          merged['rlzlkz'] == '1')
+      ? '1'
+      : '0';
+  out['jcxx_id'] = '';
+  final name = course.name.isNotEmpty
+      ? course.name
+      : (course.raw['kcmc'] ?? '');
   if (name.isNotEmpty) out['kcmc'] = name;
   final category = (course.raw['kklxdm'] ?? '').trim();
   if (category.isNotEmpty) out['kklxdm'] = category;

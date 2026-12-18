@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import 'api_error.dart';
 import 'app_state.dart';
+import 'course_select_cache.dart';
 import 'core_text.dart';
 import 'plugin_config.dart';
 import 'demo_data.dart';
@@ -656,6 +657,13 @@ class ApiClient {
     final r = await _serverCourseCall(
       '/api/campus-open/course-select/scopes/index',
     );
+    final indexStatus = r['status'] is num ? (r['status'] as num).toInt() : 200;
+    if (indexStatus < 200 || indexStatus >= 300) {
+      throw ApiError(
+        coreT('campus.jwxt.courseIndexFailed', [indexStatus]),
+        indexStatus,
+      );
+    }
     return loadZfCourseScopes(
       indexHtml: (r['html'] ?? '').toString(),
       loadDisplay: (cat, params) async {
@@ -666,7 +674,7 @@ class ApiClient {
         final status = dr['status'] is num
             ? (dr['status'] as num).toInt()
             : 200;
-        if (status >= 400) {
+        if (status < 200 || status >= 300) {
           throw ApiError(
             coreT('campus.jwxt.scopeLoadFailed', [
               cat.name.isEmpty ? cat.category : cat.name,
@@ -679,10 +687,60 @@ class ApiClient {
     );
   }
 
-  Future<List<CourseScope>> courseScopes() {
-    if (AppState.I.demo) return Future.value(DemoData.courseScopes());
-    if (_useDirect) return CampusDirect.I.courseScopes();
-    return _serverCourseScopes();
+  /// 服务器模式的抢课凭据校验必须在查缓存之前，缺密码不能命中旧缓存。
+  void _validateServerCourseCreds() {
+    if (!_useDirect) _courseCredsBody();
+  }
+
+  String _courseCacheNamespace() {
+    final st = AppState.I;
+    final cred = courseSelectFingerprint(
+      '${st.creds.studentId}\u0000${st.creds.password}',
+    );
+    if (_useDirect) {
+      return 'direct|${st.school.name}|${st.school.jwxtBase}|$cred';
+    }
+    return 'server|${st.serverUrl}|${st.username ?? ''}|$cred';
+  }
+
+  Future<T> _courseRead<T>({
+    required bool force,
+    required T? Function(CourseSelectCache cache, String namespace) read,
+    required void Function(CourseSelectCache cache, String namespace, T value)
+    write,
+    required Future<T> Function() fetch,
+  }) async {
+    final cache = CourseSelectCache.I;
+    final ns = _courseCacheNamespace();
+    if (!force) {
+      final hit = read(cache, ns);
+      if (hit != null) return hit;
+    }
+    try {
+      final value = await fetch();
+      write(cache, ns, value);
+      return value;
+    } on ApiError catch (e) {
+      if (e.sessionLost) cache.clear();
+      rethrow;
+    }
+  }
+
+  /// 清空抢课读缓存（写操作 / 会话失效 / 退出登录 / 测试隔离）。
+  void invalidateCourseCache() => CourseSelectCache.I.clear();
+
+  Future<List<CourseScope>> courseScopes({bool force = false}) async {
+    if (AppState.I.demo) return DemoData.courseScopes();
+    _validateServerCourseCreds();
+    return _courseRead<List<CourseScope>>(
+      force: force,
+      read: (cache, ns) => cache.readScopes(ns),
+      write: (cache, ns, value) => cache.writeScopes(ns, value),
+      fetch: () async {
+        if (_useDirect) return CampusDirect.I.courseScopes();
+        return _serverCourseScopes();
+      },
+    );
   }
 
   Future<List<CourseOffer>> courseOffers(
@@ -690,79 +748,117 @@ class ApiClient {
     String keyword = '',
     int start = 0,
     int pageSize = 50,
-  }) {
+    bool force = false,
+  }) async {
     if (AppState.I.demo) {
-      return Future.value(
-        DemoData.courseOffers(
-          scope,
-          keyword: keyword,
-          start: start,
-          pageSize: pageSize,
-        ),
-      );
-    }
-    if (_useDirect) {
-      return CampusDirect.I.courseOffers(
+      return DemoData.courseOffers(
         scope,
         keyword: keyword,
         start: start,
         pageSize: pageSize,
       );
     }
-    return _serverCourseCall(
-      '/api/campus-open/course-select/offers',
-      params: buildZfCourseListParams(
-        scope.params,
-        keyword: keyword,
-        start: start,
-        pageSize: pageSize,
-      ),
-    ).then(
-      (r) => parseZfCourseOffers(
-        r['data'],
-        scopeId: scope.id,
-        scopeParams: scope.params,
-      ),
+    _validateServerCourseCreds();
+    final key =
+        '${scope.id}|${courseSelectParamsFingerprint(scope.params)}|'
+        '${jsonEncode([keyword, start, pageSize])}';
+    return _courseRead<List<CourseOffer>>(
+      force: force,
+      read: (cache, ns) => cache.readOffers(ns, key),
+      write: (cache, ns, value) => cache.writeOffers(ns, key, value),
+      fetch: () async {
+        if (_useDirect) {
+          return CampusDirect.I.courseOffers(
+            scope,
+            keyword: keyword,
+            start: start,
+            pageSize: pageSize,
+          );
+        }
+        final r = await _serverCourseCall(
+          '/api/campus-open/course-select/offers',
+          params: buildZfCourseListParams(
+            scope.params,
+            keyword: keyword,
+            start: start,
+            pageSize: pageSize,
+          ),
+        );
+        return parseZfCourseOffers(
+          r['data'],
+          scopeId: scope.id,
+          scopeParams: scope.params,
+        );
+      },
     );
   }
 
-  Future<List<CourseSection>> courseSections(CourseOffer offer) {
-    if (AppState.I.demo) return Future.value(DemoData.courseSections(offer));
-    if (_useDirect) return CampusDirect.I.courseSections(offer);
-    return _serverCourseCall(
-      '/api/campus-open/course-select/sections',
-      params: buildZfSectionParams(offer),
-    ).then((r) => parseZfCourseSections(r['data'], offer));
+  Future<List<CourseSection>> courseSections(
+    CourseOffer offer, {
+    bool force = false,
+  }) async {
+    if (AppState.I.demo) return DemoData.courseSections(offer);
+    _validateServerCourseCreds();
+    final params = buildZfSectionParams(offer);
+    final key =
+        '${offer.scopeId}|${offer.id}|${courseSelectParamsFingerprint(params)}';
+    return _courseRead<List<CourseSection>>(
+      force: force,
+      read: (cache, ns) => cache.readSections(ns, key),
+      write: (cache, ns, value) => cache.writeSections(ns, key, value),
+      fetch: () async {
+        if (_useDirect) return CampusDirect.I.courseSections(offer);
+        final r = await _serverCourseCall(
+          '/api/campus-open/course-select/sections',
+          params: params,
+        );
+        return parseZfCourseSections(r['data'], offer);
+      },
+    );
   }
 
   Future<CourseSelectResult> selectCourse(
     CourseOffer offer,
     CourseSection section,
-  ) {
-    if (AppState.I.demo) {
-      return Future.value(DemoData.selectCourse(offer, section));
-    }
-    if (_useDirect) return CampusDirect.I.selectCourse(offer, section);
-    return _serverCourseCall(
-      '/api/campus-open/course-select/select',
-      params: buildZfSelectParams(offer, section),
-      once: true,
-    ).then((r) {
+  ) async {
+    if (AppState.I.demo) return DemoData.selectCourse(offer, section);
+    try {
+      if (_useDirect) {
+        return await CampusDirect.I.selectCourse(offer, section);
+      }
+      final r = await _serverCourseCall(
+        '/api/campus-open/course-select/select',
+        params: buildZfSelectParams(offer, section),
+        once: true,
+      );
       final body = '${r['body'] ?? ''}';
       final status = r['status'] is num ? (r['status'] as num).toInt() : 200;
       return parseZfSelectResponse(body, status);
-    });
+    } finally {
+      invalidateCourseCache();
+    }
   }
 
-  Future<List<SelectedCourse>> selectedCourses(CourseScope scope) {
-    if (AppState.I.demo) {
-      return Future.value(DemoData.selectedCourses(scope));
-    }
-    if (_useDirect) return CampusDirect.I.selectedCourses(scope);
-    return _serverCourseCall(
-      '/api/campus-open/course-select/selected',
-      params: buildZfSelectedParams(scope.params),
-    ).then((r) => parseZfSelectedCourses(r['data']));
+  Future<List<SelectedCourse>> selectedCourses(
+    CourseScope scope, {
+    bool force = false,
+  }) async {
+    if (AppState.I.demo) return DemoData.selectedCourses(scope);
+    _validateServerCourseCreds();
+    final key = '${scope.id}|${courseSelectParamsFingerprint(scope.params)}';
+    return _courseRead<List<SelectedCourse>>(
+      force: force,
+      read: (cache, ns) => cache.readSelected(ns, key),
+      write: (cache, ns, value) => cache.writeSelected(ns, key, value),
+      fetch: () async {
+        if (_useDirect) return CampusDirect.I.selectedCourses(scope);
+        final r = await _serverCourseCall(
+          '/api/campus-open/course-select/selected',
+          params: buildZfSelectedParams(scope.params),
+        );
+        return parseZfSelectedCourses(r['data']);
+      },
+    );
   }
 
   // ── 校付宝（校园码 / 电费 / 校园卡充值）──

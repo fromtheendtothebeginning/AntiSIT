@@ -17,6 +17,7 @@ export 'api_error.dart';
 export 'app_launch.dart';
 export 'app_state.dart';
 export 'course_plan.dart';
+export 'course_select_cache.dart';
 export 'demo_data.dart';
 export 'direct/activities_util.dart';
 export 'direct/academic.dart';

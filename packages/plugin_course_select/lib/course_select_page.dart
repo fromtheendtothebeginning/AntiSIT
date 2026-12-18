@@ -55,7 +55,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     final scope = _scope;
     if (scope == null) return;
     try {
-      final list = await ApiClient.I.selectedCourses(scope);
+      final list = await ApiClient.I.selectedCourses(scope, force: true);
       if (!mounted) return;
       await showModalBottomSheet<void>(
         context: context,
@@ -151,7 +151,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       _toast(crs('ai.busy'));
       return;
     }
-    await _loadSelectionState();
+    await _loadSelectionState(force: true);
     if (!mounted) return;
     final v = validateCoursePlan([
       ..._selected,
@@ -189,7 +189,9 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             ),
           ),
           TextButton(
-            onPressed: _selectedLoading ? null : _loadSelectionState,
+            onPressed: _selectedLoading
+                ? null
+                : () => _loadSelectionState(force: true),
             child: Text(crs('selected.retry')),
           ),
         ],
@@ -301,7 +303,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                         _scopesErr == null &&
                         _scopes.isEmpty,
                     emptyText: crs('page.emptyScopes'),
-                    onRetry: _loadScopes,
+                    onRetry: () => _loadScopes(force: true),
                     child: RefreshIndicator(
                       // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
                       edgeOffset: topInset,

@@ -39,6 +39,17 @@ void main() {
       expect(cats[1].control.xh, isEmpty);
     });
 
+    test('queryCourse 从承载它的 <a> 文本取类别名，嵌套标签只留文字', () {
+      const labeled = '''
+<a href="javascript:;" onclick="queryCourse(this,'01','XKKZ1','2025','ZY1','XH1')">主修课程</a>
+<a href="javascript:;" onclick="queryCourse(this,'06','XKKZ2','2025','ZY1','XH2')"><span>板块课(大学英语Ⅱ)</span></a>
+''';
+      final cats = parseZfCourseCategories(labeled, const {});
+      expect(cats, hasLength(2));
+      expect(cats[0].name, '主修课程');
+      expect(cats[1].name, '板块课(大学英语Ⅱ)');
+    });
+
     test('没有 queryCourse 时退回隐藏域里的默认类别', () {
       final hidden = parseZfHiddenFields(
         '<input type="hidden" name="firstKklxdm" value="3">'
@@ -82,8 +93,14 @@ void main() {
         {
           'tmpList': [
             {
-              'kch_id': 'K001', 'kcmc': '高等数学', 'jsxm': '王老师', 'sksj': '周一 1-2 节',
-              'jxdd': '二教 A101', 'xf': '4.0', 'jxbrl': '60', 'yxzrs': '60',
+              'kch_id': 'K001',
+              'kcmc': '高等数学',
+              'jsxm': '王老师',
+              'sksj': '周一 1-2 节',
+              'jxdd': '二教 A101',
+              'xf': '4.0',
+              'jxbrl': '60',
+              'yxzrs': '60',
             },
             {'kch': 'K002', 'kcmc': '大学英语', 'jxbrl': 40, 'yxrs': 12},
           ],
@@ -103,17 +120,47 @@ void main() {
       expect(list[1].isFull, isFalse);
     });
 
+    test('教师/时间/地点清洗：jsxx 提取姓名、br 分段、地点去重', () {
+      final list = parseZfCourseOffers({
+        'tmpList': [
+          {
+            'kch_id': 'K001',
+            'kcmc': '高等数学',
+            'jsxx': '1001/张明/讲师,1002/李华/副教授',
+            'sksj': '星期二第5-6节{1-10周}<br/>星期四第3-4节{1-3周(单)}',
+            'jxdd': '一教A101<br/>一教A101',
+          },
+        ],
+      }, scopeId: 's');
+      expect(list.single.teacher, '张明、李华');
+      expect(list.single.time, '星期二第5-6节{1-10周}；星期四第3-4节{1-3周(单)}');
+      expect(list.single.location, '一教A101');
+    });
+
     test('教学班列表：do_jxb_id 作为选课令牌，与 jxb_id 区分', () {
       final course = const CourseOffer(
-        id: 'K001', name: '高等数学', teacher: '', time: '', location: '',
-        credit: '', capacity: 60, selected: 60, scopeId: 'zf-0-1', raw: {},
+        id: 'K001',
+        name: '高等数学',
+        teacher: '',
+        time: '',
+        location: '',
+        credit: '',
+        capacity: 60,
+        selected: 60,
+        scopeId: 'zf-0-1',
+        raw: {},
       );
       final sections = parseZfCourseSections({
         'tmpList': [
           {
-            'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1', 'jxbmc': '01 班',
-            'jsxm': '王老师', 'sksj': '周一 1-2 节', 'jxdd': '二教 A101',
-            'jxbrl': '60', 'yxzrs': '59',
+            'jxb_id': 'JXB1',
+            'do_jxb_id': 'TOKEN1',
+            'jxbmc': '01 班',
+            'jsxm': '王老师',
+            'sksj': '周一 1-2 节',
+            'jxdd': '二教 A101',
+            'jxbrl': '60',
+            'yxzrs': '59',
           },
         ],
       }, course);
@@ -125,8 +172,16 @@ void main() {
 
     test('教学班响应带回新控制值：根级被捕获，行级冲突时取行级', () {
       final course = const CourseOffer(
-        id: 'K001', name: '高等数学', teacher: '', time: '', location: '',
-        credit: '', capacity: 60, selected: 60, scopeId: 'zf-0-1', raw: {},
+        id: 'K001',
+        name: '高等数学',
+        teacher: '',
+        time: '',
+        location: '',
+        credit: '',
+        capacity: 60,
+        selected: 60,
+        scopeId: 'zf-0-1',
+        raw: {},
       );
       final sections = parseZfCourseSections({
         'xkkz_id': 'ROOT-ID',
@@ -139,19 +194,32 @@ void main() {
       expect(sections[0].control.id, 'ROOT-ID');
       expect(sections[0].control.xh, 'ROOT-XH');
       expect(sections[1].control.id, 'ROW-ID');
-      expect(sections[1].control.xh, isEmpty,
-          reason: '行级 id 与根级冲突时只取行级，不拼根级 xh');
+      expect(
+        sections[1].control.xh,
+        isEmpty,
+        reason: '行级 id 与根级冲突时只取行级，不拼根级 xh',
+      );
     });
 
     test('教学班根级控制值位于 data 内也能读到', () {
       final course = const CourseOffer(
-        id: 'K001', name: '高等数学', teacher: '', time: '', location: '',
-        credit: '', capacity: null, selected: null, scopeId: 's', raw: {},
+        id: 'K001',
+        name: '高等数学',
+        teacher: '',
+        time: '',
+        location: '',
+        credit: '',
+        capacity: null,
+        selected: null,
+        scopeId: 's',
+        raw: {},
       );
       final sections = parseZfCourseSections({
         'data': {
           'xkkz_id': 'DATA-ID',
-          'tmpList': [{'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'}],
+          'tmpList': [
+            {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
+          ],
         },
       }, course);
       expect(sections.single.control.id, 'DATA-ID');
@@ -174,8 +242,12 @@ void main() {
     test('课程列表：偏移量从 1 开始，保留筛选词与控制值', () {
       final params = buildZfCourseListParams(
         {
-          'xkxnm': '2026', 'xkxqm': '12', 'kklxdm': '1',
-          'xkkz_id': 'ID1', 'xkkz_xh': 'XH1', 'jg_id_1': 'JG1',
+          'xkxnm': '2026',
+          'xkxqm': '12',
+          'kklxdm': '1',
+          'xkkz_id': 'ID1',
+          'xkkz_xh': 'XH1',
+          'jg_id_1': 'JG1',
           'unrelated': 'x',
         },
         keyword: '数学',
@@ -193,38 +265,79 @@ void main() {
 
     test('教学班/选课参数只带控制字段与目标课程', () {
       final offer = const CourseOffer(
-        id: 'K001', name: '高等数学', teacher: '', time: '', location: '',
-        credit: '', capacity: null, selected: null, scopeId: 's',
-        raw: {'kklxdm': '1', 'xkkz_id': 'ID1', 'xkxnm': '2026', 'xkxqm': '12'},
+        id: 'K001',
+        name: '高等数学',
+        teacher: '',
+        time: '',
+        location: '',
+        credit: '',
+        capacity: null,
+        selected: null,
+        scopeId: 's',
+        raw: {
+          'kklxdm': '1',
+          'xkkz_id': 'ID1',
+          'xkkz_xh': 'XH1',
+          'xkxnm': '2026',
+          'xkxqm': '12',
+        },
       );
       final section = const CourseSection(
-        id: 'JXB1', courseId: 'K001', name: '01 班', teacher: '', time: '',
-        location: '', capacity: null, selected: null,
+        id: 'JXB1',
+        courseId: 'K001',
+        name: '01 班',
+        teacher: '',
+        time: '',
+        location: '',
+        capacity: null,
+        selected: null,
         raw: {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
       );
       final sectionParams = buildZfSectionParams(offer);
       expect(sectionParams['kch_id'], 'K001');
       expect(sectionParams['xkkz_id'], 'ID1');
-      expect(sectionParams.containsKey('xkkz_xh'), isFalse);
+      expect(sectionParams['xkkz_xh'], 'XH1');
+      expect(sectionParams['dzm'], '');
 
       final selectParams = buildZfSelectParams(offer, section);
       expect(selectParams['jxb_ids'], 'TOKEN1');
       expect(selectParams['kch_id'], 'K001');
       expect(selectParams['kcmc'], '高等数学');
       expect(selectParams['kklxdm'], '1');
+      expect(selectParams['sxbj'], '0');
+      expect(selectParams['jcxx_id'], '');
+      expect(selectParams.containsKey('xkkz_xh'), isFalse);
     });
 
     test('提交优先使用教学班响应带回的控制值；没带才回退课程上的旧值', () {
       const offer = CourseOffer(
-        id: 'K001', name: '高等数学', teacher: '', time: '', location: '',
-        credit: '', capacity: null, selected: null, scopeId: 's',
-        raw: {'kklxdm': '1', 'xkkz_id': 'OLD-ID', 'xkxnm': '2026', 'xkxqm': '12'},
+        id: 'K001',
+        name: '高等数学',
+        teacher: '',
+        time: '',
+        location: '',
+        credit: '',
+        capacity: null,
+        selected: null,
+        scopeId: 's',
+        raw: {
+          'kklxdm': '1',
+          'xkkz_id': 'OLD-ID',
+          'xkxnm': '2026',
+          'xkxqm': '12',
+        },
       );
       final fresh = buildZfSelectParams(
         offer,
         const CourseSection(
-          id: 'JXB1', courseId: 'K001', name: '01 班', teacher: '', time: '',
-          location: '', capacity: null, selected: null,
+          id: 'JXB1',
+          courseId: 'K001',
+          name: '01 班',
+          teacher: '',
+          time: '',
+          location: '',
+          capacity: null,
+          selected: null,
           raw: {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
           control: ZfSelectionControl(id: 'NEW-ID'),
         ),
@@ -235,8 +348,14 @@ void main() {
       final old = buildZfSelectParams(
         offer,
         const CourseSection(
-          id: 'JXB1', courseId: 'K001', name: '01 班', teacher: '', time: '',
-          location: '', capacity: null, selected: null,
+          id: 'JXB1',
+          courseId: 'K001',
+          name: '01 班',
+          teacher: '',
+          time: '',
+          location: '',
+          capacity: null,
+          selected: null,
           raw: {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
         ),
       );
@@ -252,33 +371,53 @@ void main() {
     });
 
     test('flag -1 + 人数/令牌/余量格式 = 名额已满', () {
-      final r = parseZfSelectResponse('{"flag":"-1","msg":"60,abc123,0,"}', 200);
+      final r = parseZfSelectResponse(
+        '{"flag":"-1","msg":"60,abc123,0,"}',
+        200,
+      );
       expect(r.status, CourseSelectStatus.noCapacity);
       expect(r.ok, isFalse);
     });
 
     test('常见业务错误分类', () {
-      expect(parseZfSelectResponse('{"flag":"0","msg":"已经选过该课程"}', 200).status,
-          CourseSelectStatus.alreadySelected);
-      expect(parseZfSelectResponse('{"flag":"-1","msg":"上课时间冲突"}', 200).status,
-          CourseSelectStatus.conflict);
-      expect(parseZfSelectResponse('{"flag":"-1","msg":"当前不属于选课阶段"}', 200).status,
-          CourseSelectStatus.roundClosed);
-      expect(parseZfSelectResponse('{"flag":"-1","msg":"超过学分上限"}', 200).status,
-          CourseSelectStatus.creditLimit);
-      expect(parseZfSelectResponse('{"flag":"-1","msg":"名额不足"}', 200).status,
-          CourseSelectStatus.noCapacity);
+      expect(
+        parseZfSelectResponse('{"flag":"0","msg":"已经选过该课程"}', 200).status,
+        CourseSelectStatus.alreadySelected,
+      );
+      expect(
+        parseZfSelectResponse('{"flag":"-1","msg":"上课时间冲突"}', 200).status,
+        CourseSelectStatus.conflict,
+      );
+      expect(
+        parseZfSelectResponse('{"flag":"-1","msg":"当前不属于选课阶段"}', 200).status,
+        CourseSelectStatus.roundClosed,
+      );
+      expect(
+        parseZfSelectResponse('{"flag":"-1","msg":"超过学分上限"}', 200).status,
+        CourseSelectStatus.creditLimit,
+      );
+      expect(
+        parseZfSelectResponse('{"flag":"-1","msg":"名额不足"}', 200).status,
+        CourseSelectStatus.noCapacity,
+      );
     });
 
     test('登录页 / 401 = 会话失效', () {
-      expect(parseZfSelectResponse('<html>login_slogin</html>', 200).status,
-          CourseSelectStatus.sessionExpired);
-      expect(parseZfSelectResponse('', 401).status, CourseSelectStatus.sessionExpired);
+      expect(
+        parseZfSelectResponse('<html>login_slogin</html>', 200).status,
+        CourseSelectStatus.sessionExpired,
+      );
+      expect(
+        parseZfSelectResponse('', 401).status,
+        CourseSelectStatus.sessionExpired,
+      );
     });
 
     test('HTML 错误页取原文，不再当成成功', () {
       final r = parseZfSelectResponse(
-          '<div class="error_text">该教学班已满，请选择其他教学班</div>', 200);
+        '<div class="error_text">该教学班已满，请选择其他教学班</div>',
+        200,
+      );
       expect(r.status, CourseSelectStatus.noCapacity);
       expect(r.message, contains('已满'));
     });

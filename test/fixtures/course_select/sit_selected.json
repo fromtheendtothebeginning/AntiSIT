@@ -1,0 +1,36 @@
+[
+  {
+    "do_jxb_id": "TOKEN-1",
+    "jxb_id": "JXB-1",
+    "kch_id": "K001",
+    "kcmc": "高等数学",
+    "jsxx": "1001/张明/讲师",
+    "sksj": "星期二第5-6节{1-10周}<br/>星期四第3-4节{1-3周(单)}",
+    "jxdd": "一教A101<br/>一教A101",
+    "xf": "4.0",
+    "yxzrs": "58",
+    "xkkz_id": "KZ-MAIN",
+    "qz": 0,
+    "rlkz": 0,
+    "rlzlkz": 0,
+    "cxbj": 0,
+    "fxbj": 0
+  },
+  {
+    "do_jxb_id": "TOKEN-3",
+    "jxb_id": "JXB-3",
+    "kch_id": "K002",
+    "kcmc": "大学英语",
+    "jsxx": "1002/李华/副教授",
+    "sksj": "星期四第3-4节{1-3周(单)}",
+    "jxdd": "语音室C303",
+    "xf": "2.0",
+    "yxzrs": "30",
+    "xkkz_id": "KZ-GEN",
+    "qz": 0,
+    "rlkz": 0,
+    "rlzlkz": 0,
+    "cxbj": 0,
+    "fxbj": 0
+  }
+]

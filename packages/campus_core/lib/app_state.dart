@@ -5,6 +5,7 @@ import 'package:flutter/material.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core_text.dart';
+import 'course_select_cache.dart';
 import 'direct/school.dart';
 import 'plugin_i18n.dart';
 import 'secure_store.dart';
@@ -279,6 +280,7 @@ class AppState extends ChangeNotifier {
     if (switchedAccount) {
       await ToolPageCache.clearAll();
       await ToolCache.clear();
+      CourseSelectCache.I.clear();
     }
     await _persist();
     notifyListeners();
@@ -287,6 +289,7 @@ class AppState extends ChangeNotifier {
   Future<void> setDemo(bool v) async {
     demo = v;
     if (v) token = null;
+    CourseSelectCache.I.clear();
     await _persist();
     notifyListeners();
   }
@@ -481,6 +484,7 @@ class AppState extends ChangeNotifier {
     }
     await ToolPageCache.clearAll();
     await ToolCache.clear();
+    CourseSelectCache.I.clear();
     await _persist();
     notifyListeners();
   }
@@ -495,6 +499,7 @@ class AppState extends ChangeNotifier {
     studentInfo = null;
     await ToolPageCache.clearAll();
     await ToolCache.clear();
+    CourseSelectCache.I.clear();
     await _persist();
     notifyListeners();
   }

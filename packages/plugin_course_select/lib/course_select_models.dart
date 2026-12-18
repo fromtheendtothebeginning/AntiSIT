@@ -190,14 +190,15 @@ class SelectionSnapshot {
 }
 
 Future<SelectionSnapshot> loadSelectionSnapshot(
-  List<CourseScope> scopes,
-) async {
+  List<CourseScope> scopes, {
+  bool force = false,
+}) async {
   final entries = <CoursePlanEntry>[];
   final errors = <String>[];
   final seen = <String>{};
   for (final scope in scopes) {
     try {
-      final list = await ApiClient.I.selectedCourses(scope);
+      final list = await ApiClient.I.selectedCourses(scope, force: force);
       for (final c in list) {
         final e = selectedPlanEntry(scope, c);
         final dedupe = e.sectionId.isNotEmpty

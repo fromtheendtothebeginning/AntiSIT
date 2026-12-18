@@ -42,6 +42,12 @@ queryCourse('2', 'KZ2', '2025', 'ZY1', 'XH2');
 </script>
 </body></html>''';
 
+/// 选课首页的页面壳：真实 SIT 的 GET 只返回壳，类别要再 POST 详情才拿得到。
+const String _courseIndexShell = '''
+<html><body>
+<input type="hidden" name="csrftoken" value="mock-csrf-token"/>
+</body></html>''';
+
 /// 正方教务（含统一认证入口）的路由处理。
 extension MockCampusJwxtRoutes on MockCampusServer {
   Future<void> _jwxt(
@@ -59,7 +65,9 @@ extension MockCampusJwxtRoutes on MockCampusServer {
           if (yzm.isEmpty || yzm != (s.jwxtCaptcha ?? '').toUpperCase()) {
             return _jwxtLoginFail(res, '验证码错误');
           }
-          if ((form['yhm'] ?? '') != MockCampusServer.studentId) return _jwxtLoginFail(res, '用户名或密码错误');
+          if ((form['yhm'] ?? '') != MockCampusServer.studentId) {
+            return _jwxtLoginFail(res, '用户名或密码错误');
+          }
           if (debugJwxtPasswordLoginRejected ||
               _rsaDecrypt(form['mm'] ?? '') != MockCampusServer.password) {
             return _jwxtLoginFail(res, '用户名或密码错误');
@@ -71,7 +79,10 @@ extension MockCampusJwxtRoutes on MockCampusServer {
         return _html(res, _loginPageHtml);
 
       case '/jwglxt/xtgl/login_getPublicKey.html':
-        return _json(res, {'modulus': _rsaModulusB64, 'exponent': _rsaExponentB64});
+        return _json(res, {
+          'modulus': _rsaModulusB64,
+          'exponent': _rsaExponentB64,
+        });
 
       case '/jwglxt/kaptcha':
         s.jwxtCaptcha = randomCaptchaCode();
@@ -82,12 +93,20 @@ extension MockCampusJwxtRoutes on MockCampusServer {
       // 会话探活：未登录返回 302（客户端 checkSession → false）
       case '/jwglxt/xtgl/index_initMenu.html':
         if (!s.jwxt) return _redirect(res, '/jwglxt/xtgl/login_slogin.html');
-        return _html(res, '<html><body><div id="mock">index_initMenu</div></body></html>');
+        return _html(
+          res,
+          '<html><body><div id="mock">index_initMenu</div></body></html>',
+        );
 
       // 统一认证入口：未带票据 → 302 去 authserver；带 ticket 回来 → 建立教务会话
       case '/jwglxt/xtgl/login_ssologin.html':
         if (debugJwxtNoSsoEntry) {
-          return _text(res, 404, 'mock: 未开启统一身份认证', 'text/plain; charset=utf-8');
+          return _text(
+            res,
+            404,
+            'mock: 未开启统一身份认证',
+            'text/plain; charset=utf-8',
+          );
         }
         if ((req.uri.queryParameters['ticket'] ?? '').isNotEmpty && s.cas) {
           s.jwxt = true;
@@ -95,35 +114,50 @@ extension MockCampusJwxtRoutes on MockCampusServer {
         }
         final service = '$baseUrl/jwglxt/xtgl/login_ssologin.html';
         return _redirect(
-            res, '$baseUrl/authserver/login?service=${Uri.encodeComponent(service)}');
+          res,
+          '$baseUrl/authserver/login?service=${Uri.encodeComponent(service)}',
+        );
 
       case '/jwglxt/cjcx/cjcx_cxXsgrcj.html':
         if (!s.jwxt) return _jwxtExpired(res);
         final xnm = form['xnm'] ?? '';
         final xqm = form['xqm'] ?? '';
         final all = (debugGrades ?? _grades)
-            .where((g) => (xnm.isEmpty || g['xnm'] == xnm) && (xqm.isEmpty || g['xqm'] == xqm))
+            .where(
+              (g) =>
+                  (xnm.isEmpty || g['xnm'] == xnm) &&
+                  (xqm.isEmpty || g['xqm'] == xqm),
+            )
             .toList();
         // 真实正方按 queryModel.showCount/currentPage 分页，totalResult 给总条数：
         // 客户端只取第 1 页就会漏掉后面的学期，这里必须照做才能测出这种漏。
         final size = int.tryParse(form['queryModel.showCount'] ?? '') ?? 15;
         final page = int.tryParse(form['queryModel.currentPage'] ?? '') ?? 1;
         final from = (page - 1) * size;
-        final items = from >= all.length ? const [] : all.skip(from).take(size).toList();
+        final items = from >= all.length
+            ? const []
+            : all.skip(from).take(size).toList();
         return _json(res, {'items': items, 'totalResult': '${all.length}'});
 
       // 成绩详情页（平时 / 期中 / 期末的比例与得分）：真实正方是 HTML 的 #subtab 表。
       case '/jwglxt/cjcx/cjcx_cxCjxqGjh.html':
         if (!s.jwxt) return _jwxtExpired(res);
-        debugLastGradeDetailQuery = Map<String, String>.from(req.uri.queryParameters);
+        debugLastGradeDetailQuery = Map<String, String>.from(
+          req.uri.queryParameters,
+        );
         // 缺 gnmkdm / layout 时真实服务端会回 911 + 登录态 JSON：这里照做，
         // 好让「补 query」这条纪律能被测出来。
         if ((req.uri.queryParameters['gnmkdm'] ?? '').isEmpty) {
-          return _json(res, {'totalResult': '0', 'userModel': {'usable': false}});
+          return _json(res, {
+            'totalResult': '0',
+            'userModel': {'usable': false},
+          });
         }
-        return _html(res, debugGradeDetailHtml ?? _gradeDetailHtml(
-          req.uri.queryParameters['kcmc'] ?? '课程',
-        ));
+        return _html(
+          res,
+          debugGradeDetailHtml ??
+              _gradeDetailHtml(req.uri.queryParameters['kcmc'] ?? '课程'),
+        );
 
       case '/jwglxt/kbcx/xskbcxMobile_cxXsKb.html':
         if (!s.jwxt) return _jwxtExpired(res);
@@ -183,17 +217,61 @@ extension MockCampusJwxtRoutes on MockCampusServer {
         debugAcademicRequestLog.add('noncourse:$nonCourseId');
         return _json(
           res,
-          (debugAcademicNonCourses ?? _academicNonCourses)[nonCourseId] ?? const [],
+          (debugAcademicNonCourses ?? _academicNonCourses)[nonCourseId] ??
+              const [],
         );
 
       // 首页：选课轮次参数藏在隐藏域里，类别由 queryCourse(...) 声明。
       case '/jwglxt/xsxk/zzxkyzb_cxZzxkYzbIndex.html':
         if (!s.jwxt) return _jwxtExpired(res);
-        return _html(res, _courseIndexPage);
+        if (req.method == 'POST') {
+          if (form['offDetails'] != '1' || form['czdmKey'] != '00') {
+            return _text(
+              res,
+              400,
+              'mock: 缺少选课详情参数',
+              'text/plain; charset=utf-8',
+            );
+          }
+          if (debugCourseReadStatus != null) {
+            return _text(
+              res,
+              debugCourseReadStatus!,
+              'mock: 选课详情错误',
+              'text/plain; charset=utf-8',
+            );
+          }
+          return _html(res, _courseIndexPage);
+        }
+        if (debugCourseReadStatus != null) {
+          return _text(
+            res,
+            debugCourseReadStatus!,
+            'mock: 选课首页错误',
+            'text/plain; charset=utf-8',
+          );
+        }
+        return _html(res, _courseIndexShell);
 
       // 展示页：返回该类别最新的 xkkz_id / xkkz_xh（两者独立，不能互相推导）。
       case '/jwglxt/xsxk/zzxkyzb_cxZzxkYzbDisplay.html':
         if (!s.jwxt) return _jwxtExpired(res);
+        if (debugCourseDisplayStatus != null) {
+          return _text(
+            res,
+            debugCourseDisplayStatus!,
+            'mock: 选课轮次错误',
+            'text/plain; charset=utf-8',
+          );
+        }
+        if (debugCourseReadStatus != null) {
+          return _text(
+            res,
+            debugCourseReadStatus!,
+            'mock: 选课轮次错误',
+            'text/plain; charset=utf-8',
+          );
+        }
         final displayCategory = form['kklxdm'] ?? '1';
         final displayControl = displayCategory == '2'
             ? const ['KZ2', 'XH2', '通识选课']
@@ -208,54 +286,77 @@ extension MockCampusJwxtRoutes on MockCampusServer {
       // 课程列表：kspage/jspage 是 1 基记录号（不是页码），filter_list[0] 是关键词。
       case '/jwglxt/xsxk/zzxkyzb_cxZzxkYzbPartDisplay.html':
         if (!s.jwxt) return _jwxtExpired(res);
+        if (debugCourseReadStatus != null) {
+          return _text(
+            res,
+            debugCourseReadStatus!,
+            'mock: 课程列表错误',
+            'text/plain; charset=utf-8',
+          );
+        }
         final listCategory = form['kklxdm'] ?? '1';
         final keyword = (form['filter_list[0]'] ?? '').trim();
-        final offers = <Map<String, Object?>>[
-          if (listCategory == '1') ...[
-            {
-              'kch_id': 'K001',
-              'kcmc': '高等数学',
-              'jsxm': '李老师',
-              'sksj': '周一 1-2节',
-              'jxdd': 'A101',
-              'xf': '4.0',
-              'jxbrl': '60',
-              'yxzrs': '60',
-            },
-            {
-              'kch_id': 'K002',
-              'kcmc': '大学英语',
-              'jsxm': '王老师',
-              'sksj': '周三 3-4节',
-              'jxdd': 'B202',
-              'xf': '3.0',
-              'jxbrl': '40',
-              'yxzrs': '12',
-            },
-          ] else if (listCategory == '2') ...[
-            {
-              'kch_id': 'K003',
-              'kcmc': '中国近现代史纲要',
-              'jsxm': '赵老师',
-              'sksj': '周五 5-6节',
-              'jxdd': 'C303',
-              'xf': '2.0',
-              'jxbrl': '80',
-              'yxzrs': '3',
-            },
-          ],
-        ]
-            .where((c) =>
-                keyword.isEmpty || '${c['kcmc']}'.contains(keyword))
-            .toList();
-        final from = ((int.tryParse(form['kspage'] ?? '') ?? 1) - 1).clamp(0, offers.length);
-        final to = (int.tryParse(form['jspage'] ?? '') ?? offers.length)
-            .clamp(from, offers.length);
+        final offers =
+            <Map<String, Object?>>[
+                  if (listCategory == '1') ...[
+                    {
+                      'kch_id': 'K001',
+                      'kcmc': '高等数学',
+                      'jsxm': '李老师',
+                      'sksj': '周一 1-2节',
+                      'jxdd': 'A101',
+                      'xf': '4.0',
+                      'jxbrl': '60',
+                      'yxzrs': '60',
+                    },
+                    {
+                      'kch_id': 'K002',
+                      'kcmc': '大学英语',
+                      'jsxm': '王老师',
+                      'sksj': '周三 3-4节',
+                      'jxdd': 'B202',
+                      'xf': '3.0',
+                      'jxbrl': '40',
+                      'yxzrs': '12',
+                    },
+                  ] else if (listCategory == '2') ...[
+                    {
+                      'kch_id': 'K003',
+                      'kcmc': '中国近现代史纲要',
+                      'jsxm': '赵老师',
+                      'sksj': '周五 5-6节',
+                      'jxdd': 'C303',
+                      'xf': '2.0',
+                      'jxbrl': '80',
+                      'yxzrs': '3',
+                    },
+                  ],
+                ]
+                .where(
+                  (c) => keyword.isEmpty || '${c['kcmc']}'.contains(keyword),
+                )
+                .toList();
+        final from = ((int.tryParse(form['kspage'] ?? '') ?? 1) - 1).clamp(
+          0,
+          offers.length,
+        );
+        final to = (int.tryParse(form['jspage'] ?? '') ?? offers.length).clamp(
+          from,
+          offers.length,
+        );
         return _json(res, {'tmpList': offers.sublist(from, to)});
 
       // 教学班：jxb_id 与提交用的 do_jxb_id 可以不同，客户端应优先用后者。
       case '/jwglxt/xsxk/zzxkyzbjk_cxJxbWithKchZzxkYzb.html':
         if (!s.jwxt) return _jwxtExpired(res);
+        if (debugCourseReadStatus != null) {
+          return _text(
+            res,
+            debugCourseReadStatus!,
+            'mock: 教学班错误',
+            'text/plain; charset=utf-8',
+          );
+        }
         final sectionCourse = form['kch_id'] ?? '';
         final sections = <Map<String, Object?>>[
           if (sectionCourse == 'K001') ...[
@@ -308,6 +409,7 @@ extension MockCampusJwxtRoutes on MockCampusServer {
       // 选课提交：正常返回纯文本 1；名额满返回 flag=-1 + "已报人数,jxb_id,剩余,"。
       case '/jwglxt/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html':
         if (!s.jwxt) return _jwxtExpired(res);
+        debugSelectCalls++;
         debugLastSelectForm = Map<String, String>.from(form);
         if (debugSelectExpiresSession) {
           debugSelectExpiresSession = false;
@@ -332,6 +434,14 @@ extension MockCampusJwxtRoutes on MockCampusServer {
 
       case '/jwglxt/xsxk/zzxkyzb_cxZzxkYzbChoosedDisplay.html':
         if (!s.jwxt) return _jwxtExpired(res);
+        if (debugCourseReadStatus != null) {
+          return _text(
+            res,
+            debugCourseReadStatus!,
+            'mock: 已选课程错误',
+            'text/plain; charset=utf-8',
+          );
+        }
         return _json(res, {'tmpList': _selectedCourses});
     }
     _text(res, 404, 'mock: 未实现的教务路径 $path', 'text/plain; charset=utf-8');
@@ -360,7 +470,8 @@ extension MockCampusJwxtRoutes on MockCampusServer {
 </body></html>''';
   }
 
-  String get _loginPageHtml => debugJwxtNoSsoEntry ? _jwxtLoginPageNoSso : _jwxtLoginPage;
+  String get _loginPageHtml =>
+      debugJwxtNoSsoEntry ? _jwxtLoginPageNoSso : _jwxtLoginPage;
 
   void _tips(HttpResponse res, String msg) =>
       _html(res, '<html><body><div id="tips">$msg</div></body></html>');

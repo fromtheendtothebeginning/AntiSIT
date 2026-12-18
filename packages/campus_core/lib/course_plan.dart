@@ -73,10 +73,13 @@ List<CourseMeeting> parseCourseMeetings(
     final end = (a > b ? a : b) - 1;
     if (start < 0 || end >= 11) continue;
     final weeks = <int>{};
+    var hasOwnParity = false;
     final weekRe = RegExp(
-      r'(\d{1,2}(?:\s*[-~至到]\s*\d{1,2})?(?:\s*[,，、]\s*\d{1,2}(?:\s*[-~至到]\s*\d{1,2})?)*)\s*周',
+      r'(\d{1,2}(?:\s*[-~至到]\s*\d{1,2})?(?:\s*[,，、]\s*\d{1,2}(?:\s*[-~至到]\s*\d{1,2})?)*)\s*周'
+      r'(?:\s*(?:[（(]\s*([单双])\s*[)）]|([单双])周))?',
     );
     for (final m in weekRe.allMatches(chunk)) {
+      final tokenWeeks = <int>{};
       for (final part in m.group(1)!.split(RegExp(r'[,，、]'))) {
         final r = RegExp(
           r'^\s*(\d{1,2})\s*(?:[-~至到]\s*(\d{1,2}))?\s*$',
@@ -88,20 +91,33 @@ List<CourseMeeting> parseCourseMeetings(
         final hi = x > y ? x : y;
         for (var w = lo; w <= hi && w <= kCoursePlanMaxWeeks; w++) {
           if (w >= 1) {
-            weeks.add(w);
+            tokenWeeks.add(w);
           }
         }
       }
+      final marker = (m.group(2) ?? m.group(3) ?? '').trim();
+      if (marker == '单') {
+        hasOwnParity = true;
+        tokenWeeks.removeWhere((w) => w.isEven);
+      } else if (marker == '双') {
+        hasOwnParity = true;
+        tokenWeeks.removeWhere((w) => w.isOdd);
+      }
+      weeks.addAll(tokenWeeks);
     }
     var inferred = false;
     if (weeks.isEmpty) {
       weeks.addAll(fallback);
       inferred = true;
     }
-    final onlyOdd = chunk.contains('单周') && !chunk.contains('双周');
-    final onlyEven = chunk.contains('双周') && !chunk.contains('单周');
-    if (onlyOdd) weeks.removeWhere((w) => w.isEven);
-    if (onlyEven) weeks.removeWhere((w) => w.isOdd);
+    if (!hasOwnParity) {
+      final onlyOdd =
+          chunk.contains('单周') || RegExp(r'[（(]\s*单\s*[)）]').hasMatch(chunk);
+      final onlyEven =
+          chunk.contains('双周') || RegExp(r'[（(]\s*双\s*[)）]').hasMatch(chunk);
+      if (onlyOdd && !onlyEven) weeks.removeWhere((w) => w.isEven);
+      if (onlyEven && !onlyOdd) weeks.removeWhere((w) => w.isOdd);
+    }
     if (weeks.isEmpty) {
       weeks.addAll(fallback);
       inferred = true;

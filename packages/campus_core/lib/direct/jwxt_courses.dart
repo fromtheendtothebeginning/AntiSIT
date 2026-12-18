@@ -3,7 +3,7 @@ part of 'jwxt.dart';
 /// 正方 9.0 选课（zzxk）接口：轮次、课程、教学班、提交与已选课程。
 extension JwxtCourseApi on JwxtClient {
   String get _courseReferer =>
-      '$_jwglxt$zfCourseIndexPath?gnmkdm=$zfCourseGnmkdm&layout=default';
+      '$_jwglxt$zfCourseIndexPath?doType=details&gnmkdm=$zfCourseGnmkdm&layout=default';
 
   Map<String, String> get _courseHeaders => {
     'Referer': _courseReferer,
@@ -12,22 +12,46 @@ extension JwxtCourseApi on JwxtClient {
   };
 
   String get _courseIndexUrl =>
-      '$_jwglxt$zfCourseIndexPath?gnmkdm=$zfCourseGnmkdm&layout=default';
+      '$_jwglxt$zfCourseIndexPath?doType=details&gnmkdm=$zfCourseGnmkdm&layout=default';
 
-  /// 选课轮次：先读首页隐藏域与 queryCourse 类别，再逐类别请求展示页拿最新的
-  /// xkkz_id / xkkz_xh；返回空表示当前没有开放选课。
+  String get _courseDetailsUrl =>
+      '$_jwglxt$zfCourseIndexPath?doType=details'
+      '&_t=${DateTime.now().millisecondsSinceEpoch}&gnmkdm=$zfCourseGnmkdm';
+
+  bool _courseAuthExpired(HttpResult r) => r.status == 401 || r.status == 403;
+
+  Never _courseReadFailed(int status) {
+    throw ApiError(coreT('campus.jwxt.courseHttpFailed', [status]), status);
+  }
+
+  /// 选课轮次：先 GET 页面壳，再 POST 详情取 queryCourse 类别与选课隐藏域；
+  /// 随后逐类别请求展示页补齐字段。返回空表示当前没有开放选课。
   Future<List<CourseScope>> courseScopes() async {
     if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
-    final resp = await _http.get(
+    final page = await _http.get(
       _courseIndexUrl,
       headers: {'Referer': '$_jwglxt/xtgl/index_initMenu.html'},
       redirect: false,
     );
-    if (_deadSession(resp)) _sessionLost();
-    if (isZfLoginPage(resp.text)) _sessionLost();
+    if (_deadSession(page) || _courseAuthExpired(page)) _sessionLost();
+    if (isZfLoginPage(page.text)) _sessionLost();
+    if (page.status < 200 || page.status >= 300) {
+      throw ApiError(coreT('campus.jwxt.courseIndexFailed', [page.status]));
+    }
+    final details = await _http.postForm(
+      _courseDetailsUrl,
+      {'offDetails': '1', 'gnmkdm': zfCourseGnmkdm, 'czdmKey': '00'},
+      headers: _courseHeaders,
+      redirect: false,
+    );
+    if (_deadSession(details) || _courseAuthExpired(details)) _sessionLost();
+    if (isZfLoginPage(details.text)) _sessionLost();
+    if (details.status < 200 || details.status >= 300) {
+      throw ApiError(coreT('campus.jwxt.courseIndexFailed', [details.status]));
+    }
 
     return loadZfCourseScopes(
-      indexHtml: resp.text,
+      indexHtml: details.text,
       loadDisplay: (cat, params) async {
         final display = await _http.postForm(
           '$_jwglxt$zfCourseDisplayPath?gnmkdm=$zfCourseGnmkdm',
@@ -35,9 +59,11 @@ extension JwxtCourseApi on JwxtClient {
           headers: _courseHeaders,
           redirect: false,
         );
-        if (_deadSession(display)) _sessionLost();
+        if (_deadSession(display) || _courseAuthExpired(display)) {
+          _sessionLost();
+        }
         if (isZfLoginPage(display.text)) _sessionLost();
-        if (display.status >= 400) {
+        if (display.status < 200 || display.status >= 300) {
           throw ApiError(
             coreT('campus.jwxt.scopeLoadFailed', [
               cat.name.isEmpty ? cat.category : cat.name,
@@ -70,8 +96,11 @@ extension JwxtCourseApi on JwxtClient {
       headers: _courseHeaders,
       redirect: false,
     );
-    if (_deadSession(resp)) _sessionLost();
+    if (_deadSession(resp) || _courseAuthExpired(resp)) _sessionLost();
     if (isZfLoginPage(resp.text)) _sessionLost();
+    if (resp.status < 200 || resp.status >= 300) {
+      _courseReadFailed(resp.status);
+    }
     final j = _parse(resp);
     if (j == null) {
       throw ApiError(
@@ -91,8 +120,11 @@ extension JwxtCourseApi on JwxtClient {
       headers: _courseHeaders,
       redirect: false,
     );
-    if (_deadSession(resp)) _sessionLost();
+    if (_deadSession(resp) || _courseAuthExpired(resp)) _sessionLost();
     if (isZfLoginPage(resp.text)) _sessionLost();
+    if (resp.status < 200 || resp.status >= 300) {
+      _courseReadFailed(resp.status);
+    }
     final j = _parse(resp);
     if (j == null) {
       throw ApiError(
@@ -139,8 +171,11 @@ extension JwxtCourseApi on JwxtClient {
       headers: _courseHeaders,
       redirect: false,
     );
-    if (_deadSession(resp)) _sessionLost();
+    if (_deadSession(resp) || _courseAuthExpired(resp)) _sessionLost();
     if (isZfLoginPage(resp.text)) _sessionLost();
+    if (resp.status < 200 || resp.status >= 300) {
+      _courseReadFailed(resp.status);
+    }
     final j = _parse(resp);
     if (j == null) {
       throw ApiError(

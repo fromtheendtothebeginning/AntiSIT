@@ -97,7 +97,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   }
 
   /// 加载选课轮次；成功后同时拉课程列表和全轮次已选状态。
-  Future<void> _loadScopes() async {
+  Future<void> _loadScopes({bool force = false}) async {
     if (!_canSelect) {
       setState(() => _loadingScopes = false);
       return;
@@ -107,7 +107,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _scopesErr = null;
     });
     try {
-      final scopes = await ApiClient.I.courseScopes();
+      final scopes = await ApiClient.I.courseScopes(force: force);
       if (!mounted) return;
       setState(() {
         _scopes = scopes;
@@ -122,10 +122,13 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _selectedTeacher.clear();
       });
       if (scopes.isEmpty) {
-        await _loadSelectionState();
+        await _loadSelectionState(force: force);
         return;
       }
-      await Future.wait([_loadOffers(reset: true), _loadSelectionState()]);
+      await Future.wait([
+        _loadOffers(reset: true, force: force),
+        _loadSelectionState(force: force),
+      ]);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -138,11 +141,18 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   /// 刷新当前轮的课程与全部已选课程。
   Future<void> _refreshAll() async {
     if (!_canSelect) return;
-    await Future.wait([_loadOffers(reset: true), _loadSelectionState()]);
+    await Future.wait([
+      _loadOffers(reset: true, force: true),
+      _loadSelectionState(force: true),
+    ]);
   }
 
   /// 分页加载课程（reset = 从头，more = 追加）。
-  Future<void> _loadOffers({bool reset = false, bool more = false}) async {
+  Future<void> _loadOffers({
+    bool reset = false,
+    bool more = false,
+    bool force = false,
+  }) async {
     final scope = _scope;
     if (scope == null || _loadingOffers) return;
     final seq = ++_offersSeq;
@@ -164,6 +174,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         scope,
         keyword: _keyword,
         start: start,
+        force: force,
       );
       if (!mounted || seq != _offersSeq) return;
       setState(() {
@@ -190,7 +201,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _sectionErrors.remove(key);
     });
     try {
-      final list = await ApiClient.I.courseSections(offer);
+      final list = await ApiClient.I.courseSections(offer, force: force);
       if (!mounted) return;
       setState(() => _sections[key] = list);
     } catch (e) {
@@ -227,10 +238,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   }
 
   /// 读取全部轮次的已选课程；任一轮失败都标记不完整。
-  Future<void> _loadSelectionState() async {
+  Future<void> _loadSelectionState({bool force = false}) async {
     if (!mounted) return;
     setState(() => _selectedLoading = true);
-    final snap = await loadSelectionSnapshot(_scopes);
+    final snap = await loadSelectionSnapshot(_scopes, force: force);
     if (!mounted) return;
     setState(() {
       _selected = [...snap.entries];
@@ -411,7 +422,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   /// 重新拉最新教学班，保证用当下的提交令牌而不是很久以前缓存的。
   Future<CourseGrabTarget> _refreshTarget(CourseGrabTarget target) async {
-    final list = await ApiClient.I.courseSections(target.offer);
+    final list = await ApiClient.I.courseSections(target.offer, force: true);
     for (final s in list) {
       if (s.id == target.section.id ||
           (target.section.selectionId.isNotEmpty &&
@@ -521,7 +532,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
                 ? crs('grab.rejected')
                 : result.message,
           );
-          await _loadSelectionState();
+          await _loadSelectionState(force: true);
         case CourseSelectStatus.networkRetryable:
         case CourseSelectStatus.unknown:
           _finishRun(
@@ -544,7 +555,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     CourseSelectResult result,
   ) async {
     final before = _selected.map(_identityOf).toSet();
-    await _loadSelectionState();
+    await _loadSelectionState(force: true);
     if (!mounted) return;
     final extras = _selected
         .where(

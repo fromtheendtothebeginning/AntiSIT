@@ -1,97 +1,105 @@
-# 正方教务 9.0 抢课接口（SIT）与待实测清单
+# 正方教务 9.0 抢课接口（SIT）与实测记录
 
-> 状态日期：2026-12-18。上应大选课系统已开放，但本机仍连不上教务，也**没有取得登录后的 SIT 选课请求/响应样本**，还没有做过真实选课提交。本文把能从官方手册、已有实测和参考实现确定的协议固定下来，其余明确列为待实测，不把推测写成已确认。
+> 状态日期：2026-12-18。已用已登录的 Edge 在 SIT 教务导出脱敏 HAR，确认首页两段式、类别参数、列表/教学班/已选响应形状，以及页面脚本的提交字段。真实选课提交、直连真机和服务器 CAS 链路仍未实测。原始 HAR 含个人身份信息，不入仓库；仓库夹具为合成数据。
 
 ## 1. 证据等级
 
 | 等级 | 内容 | 来源 |
 |---|---|---|
-| 已确认（学校侧） | 正方教务基址、登录地址、选课入口、统一认证从教务登录页跳转 | 学校公开页面 / 操作手册 / 历史真机验证 |
-| 已确认（参考实现） | 六个选课接口路径、`gnmkdm=N253512`、表单字段白名单、控制值语义、响应成功标记 | 开源参考实现 `zhengfang-apk`（`https://github.com/znjhahaha/zhengfang-apk`）的 9.0 协议实现 |
-| 已确认（历史真机） | 2026 级部分账号的正方教务密码与统一认证密码不同，必须经统一认证回跳 `/sso/jziotlogin` 才能进教务 | 本项目此前真机排查与记录 |
-| 未确认（本轮） | SIT 线上选课页是否使用 `jk` 教学班路径；真实提交的成功/满员/冲突/轮次关闭响应体 | 选课页未开放，无法登录抓包 |
+| 已确认（SIT 抓包） | 首页先 GET 壳、再 POST 详情；八个 `queryCourse` 类别与标签；列表/教学班/已选响应形状；`jsxx` 与 `sksj`/`jxdd` 格式；各请求字段集合 | 2026-12-18 已登录 Edge 导出的 HAR（脱敏总结，原始文件不入库） |
+| 已确认（SIT 页面脚本） | 提交字段、`jxb_ids=do_jxb_id`、`sxbj`、`jcxx_id`；`flag=1/3/6` 的页面判定 | 同一 HAR 中的教务页面 JS |
+| 已确认（历史/参考实现） | 正方教务基址、统一认证回跳、控制值配对语义、写操作不重放 | 历史真机排查、开源参考实现 `zhengfang-apk` |
+| 仍未验证 | 真实提交成功/满员/冲突响应体；`do_jxb_id` 刷新后是否变化；`xkkz_id` 有效期；`czdmKey=00` 是否为固定值；页面预检是否为服务端必需；真机直连与服务器 CAS 链路 | 本轮未做真实提交，本机直连仍不可达 |
 
-本轮只读探测结论：教务域名可达；未登录访问已知选课路径和不存在的 `/jwglxt/xsxk/` 路径都会被 302 到登录页，因此 **302 不能当接口存在的证据**。
+本轮未执行任何真实选课/退选提交；`flag=3/6` 来自页面脚本，不是实测提交响应。
 
 ## 2. 选课接口
 
 基址：`https://jwxt.sit.edu.cn`，教务根 `/jwglxt`，Query 固定 `gnmkdm=N253512`。
 
-| 方法 | 相对教务根的路径 | 用途 | 参数来源 |
+| 方法 | 相对教务根的路径 | 用途 | 参数/备注 |
 |---|---|---|---|
-| GET | `/xsxk/zzxkyzb_cxZzxkYzbIndex.html?gnmkdm=N253512&layout=default` | 选课首页：隐藏域 + `queryCourse(...)` 类别 | `Referer: /jwglxt/xtgl/index_initMenu.html` |
+| GET | `/xsxk/zzxkyzb_cxZzxkYzbIndex.html?doType=details&gnmkdm=N253512&layout=default` | 选课首页壳 | `Referer: /jwglxt/xtgl/index_initMenu.html`；约 20 个隐藏域，无 `queryCourse`、无 `xkxnm` |
+| POST | 同一路径 `?doType=details&_t=<毫秒>&gnmkdm=N253512` | 选课详情 | 表单 `offDetails=1&gnmkdm=N253512&czdmKey=00`；返回含 `xkxnm`/`xkxqm`、隐藏域与 8 个 `queryCourse` 的 HTML |
 | POST | `/xsxk/zzxkyzb_cxZzxkYzbDisplay.html` | 类别展示页：取该类别最新控制值 | 首页 + 当前类别合并后按展示页白名单取字段 |
 | POST | `/xsxk/zzxkyzb_cxZzxkYzbPartDisplay.html` | 可选课程列表（分页/搜索） | 首页/展示页隐藏域 + 当前类别 + 搜索词 |
+| POST | `/xsxk/zzxkyzbjk_cxJxbWithKchZzxkYzb.html` | 某门课的教学班列表 | 课程行 + 当前类别 |
 | POST | `/xsxk/zzxkyzb_cxZzxkYzbChoosedDisplay.html` | 已选课程（用于抢课结果确认） | 首页隐藏域 + 当前类别 |
-| POST | `/xsxk/zzxkyzbjk_cxJxbWithKchZzxkYzb.html` | 某门课的教学班列表 | 课程列表返回的课程行 + 当前类别 |
 | POST | `/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html` | 提交选课（写操作） | 课程行 + 教学班行 + 当前类别 |
 
-POST 头：`Referer` 为选课首页完整 URL，`X-Requested-With: XMLHttpRequest`，`Origin` 为教务根域。
+POST 头：`Referer` 为选课详情页完整 URL（`...Index.html?doType=details&gnmkdm=N253512&layout=default`），`X-Requested-With: XMLHttpRequest`，`Origin` 为教务根域。抓包中未观察到任何 CSRF 请求头；GET 壳里的 `csrftoken` 未被请求 JS 使用，协议中不要新增。`_t` 是毫秒时间戳。
 
-## 3. 参数规则（已锁定）
+## 3. 两段式首页、类别与控制值
 
-- 隐藏域只取 `<input type="hidden">`；控件值来自 `firstXkkzId` / `firstXkkzXh` 等首页字段和类别展示页回传。
-- `xkkz_id` 与 `xkkz_xh` 是**两个独立控制值**，只在能确认属于同一控制对时互相补缺：
-  - 两边都有值且冲突 → 保留原值，不覆盖；
-  - 一方为空且另一边有同 id 或同 xh → 只补空位；
-  - 两边都没有可匹配项（如只有 A 的 `xkkz_id`、只有 B 的 `xkkz_xh`）→ 不拼，展示页对不上的控制值也不透传。
-- `do_jxb_id` 是随教学班列表刷新的提交令牌；提交优先使用它，缺失才回退 `jxb_id`。
-- 展开教学班响应返回的 `xkkz_id` / `xkkz_xh` 也是最新控制值：行级优先，行级与根级冲突时只取行级，不把两边拼成一对；响应没给控制值时才回退课程/轮次上的值。这是按公开 9.0 协议补的，SIT 真机仍待确认。
-- 每个请求的字段都按参考实现白名单裁剪；不把无关隐藏域或整页字段原样回传。精确字段集合见：
-  - App：`packages/campus_core/lib/direct/course_select.dart`
-  - 服务端：`backend/campus/course_select.py`
-  - 自动化断言：`test/direct/course_select_protocol_test.dart`
-- 不新增未经证实的接口：当前不调用 `zzxkyzb_cxXkTitleMsg` 预检，不预先兼容无 `jk` 的旧版教学班路径，不实现退课/换课。
+- GET 首页只返回页面壳；`xkxnm`/`xkxqm`、`firstXkkzId`/`firstXkkzXh`、`firstKklxmc` 及请求相关隐藏域都在 POST 详情片段里。App 和服务器模式都只解析详情 HTML，不合并壳里的 `csrftoken`。
+- 类别写在锚点的 `onclick` 中：`queryCourse(this,'01','<xkkz_id>','2025','<zyh_id>','<xkkz_xh>')`，参数依次为类别码、`xkkz_id`、年级、专业、`xkkz_xh`；类别名取承载调用的 `<a>` 文本（去标签、解码实体），不能只靠隐藏域 `kklxmc`。
+- 抓包观察到 8 类：主修课程（`01`）；板块课(大学英语Ⅱ)、板块课(体育2)、板块课(大学英语4)、板块课(体育4)、板块课(体育（下）)（均为 `06`，控制值不同）；通识选修课（`10`）；非计划课程（`15`）。
+- `xkkz_id` 与 `xkkz_xh` 仍按控制对规则处理：两边都有且冲突时保留原值；一方为空且另一边有同 id 或同 xh 时才补空位；无法确认属于同一控制对时不拼接。
+- 展示页只带 `xkkz_id`（7 字段 + 控制值）；列表与教学班请求同时带可用的 `xkkz_id`/`xkkz_xh`。教学班响应本身不带控制值时，提交回退到课程/轮次上的控制值。
 
-## 4. 提交响应判定（已锁定）
+## 4. 请求字段与响应形状（与 2026-12-18 SIT 抓包对齐）
 
-HTTP 状态先分级：401/403 → 会话失效；429 → 可重试网络错；5xx → 结果未知。登录页/登录失效/验证码/冲突/学分上限/轮次关闭/已选/名额满按已知业务文案归类。
+- **课程列表（PartDisplay）**：在公共字段中补 `adzxk`、`kxqxsbj`；同时带 `xkkz_id` 与 `xkkz_xh`；`jg_id` 由 `jg_id_1` 回填；`jxbzbkg=1` 时 `jxbzb` 发送（可为空）；不再发送 `njdm_id_xs`、`zyh_id_xs`。返回对象 `{flag:1, tmpList:[...], sfxsjc:0}`；行内有 `kch_id,kcmc,kch,jxb_id,jxbmc,jxbxf,jxbzls,kklxdm,yxzrs,xxkbj,cxbj,fxbj...`，**没有 `jxbrl`、没有 `jsxx`**，因此容量可能为空、教师为空，不应把缺失的容量误判为满员。
+- **教学班**：在公共字段中补 `adzxk`、`kxqxsbj`、`dzm`（缺失时发空串）；同时带两个控制值。响应是**顶层数组**，行内有 `do_jxb_id,jxb_id,jsxx,sksj,jxdd,jxbrl,yxzrs,xf,qxh_id,xqumc,bxbj,fxbj...`，**没有 `kch_id`、`jxbmc`、`xkkz_id`/`xkkz_xh`**；解析时 `courseId` 取传入课程，控制值回退首页/展示页。
+- **已选课程**：响应是**顶层数组**，行内有 `do_jxb_id,jxb_id,kch_id,kcmc,jsxx,sksj,jxdd,xf,yxzrs,xkkz_id,qz,rlkz,rlzlkz...`。App 当前只解析名称、教师、时间、地点与课程/教学班 id。
+- **教师与时间清洗**：`jsxx` 全部是 `工号/姓名/职称`（例如 `1001/张明/讲师`，多个用逗号分隔）；App 解析层只取姓名并用顿号连接，避免 UI 把职称也当成老师。`sksj`/`jxdd` 用 `<br/>` 分段；地点重复段去重。真实时间格式如 `星期二第5-6节{1-10周}<br/>星期四第3-4节{1-3周(单)}`，混合格式如 `星期三第5-6节{3-15周(单),16周}` 必须逐段应用单双周，得到 `3,5,7,9,11,13,15,16`，不能对整段统一过滤。
+- 抓包中还观察到但本次未接入：`zzxkyzb_cxZkcZzxkYzb.html`（按 `jxb_ids` 查教学班）和 `zzxkyzb_cxXsXktsxx.html`（选课提示预检，无提示时返回纯文本 `1`）。
 
-只有在 HTTP 2xx 时才可能判提交成功，且成功只认：
+## 5. 提交参数与响应判定
 
-1. 响应正文 `trim()` 后（去掉首尾引号）为 `1`；
-2. JSON 的 `flag == "1"`；
-3. JSON 的 `success == true`（存在 `success` 字段时以它为准）；
-4. JSON 的 `code == "0"`。
+提交字段（来自页面 JS）：`kcmc,kch_id,jxb_ids,rwlx,rlkz,cdrlkz,rlzlkz,sxbj,xxkbj,cxbj,xkkz_id,kklxdm,njdm_id,zyh_id,xklc,xkxnm,xkxqm,qz,jcxx_id`。
 
-**不再把 `code=200` 或正文含「成功」当作成功**；`success=false` 即使 `flag=1` 也不是成功；非 2xx 即使带成功标记也不判成功。名额满的纯格式响应（如 `{"flag":"-1","msg":"60,TOKEN,0,"}`）仅作名额满处理，不判成功。
+- `jxb_ids` 取本次选中的教学班 `do_jxb_id`；当前 App 只支持单个教学班（页面可把多个 `do_jxb_id` 逗号拼接，未实现）。
+- `sxbj`：`rlkz`、`cdrlkz`、`rlzlkz` 任一为 `1` 时发 `1`，否则发 `0`。
+- `jcxx_id` 始终发送，当前没有教材选择，发空串；`qz` 只透传已有值，不凭空补；提交只带 `xkkz_id`，不带 `xkkz_xh`；不再发送 `xkly`、`sfkxq`。
+- 页面脚本的提交结果判定：`flag == "1"` 或 `"3"` 为成功；`flag == "3"` 可能提示“选课成功，免费学分已达上限”一类文案；`flag == "6"` 为“该教学班已选中”。解析器已在 HTTP 2xx 下优先处理 `flag=3`（避免被文本分类误判成学分上限）和 `flag=6`（`alreadySelected`，保留服务端消息），再走原有业务错误与成功标记判断。
+- 以上 `flag=3/6` 结论来自页面脚本，**不是实测提交响应**；非 2xx 即使带成功标记也不判成功。
+- 无法归类统一返回 `unknown`：抢课页面停止自动重试，并提示用户到「已选课程」核实。
 
-无法归类的响应统一返回 `unknown`：抢课页面立即停止自动重试，并提示用户到「已选课程」核实。
+名额满的纯格式响应（如 `{"flag":"-1","msg":"60,TOKEN,0,"}`）只作名额满处理。HTTP 状态分级：401/403 会话失效，429 可重试网络错，5xx 结果未知；登录页/验证码/冲突/学分上限/轮次关闭/已选/名额满按已知业务文案归类。
 
-## 5. 写一次与重试
+## 6. 写一次与重试
 
-- **直连**：`CampusDirect.selectCourse` 不再套登录重试 wrapper。提交只 POST 一次；响应是登录页/会话失效时清掉本地 Cookie 和登录态，返回 `sessionExpired`，不自动重登重发。
-- **服务器**：App 的提交请求传 `once: true`，202/401 不重放；服务端 `select` 只使用已建立的教务会话（`ensure_login=False`），没有会话就直接失败，不在写接口里登录或弹验证码，也不做会话重试。
-- **重试刷新**：抢课每轮尝试（包括满员后的重试）在提交前都会重新拉取一次教学班，使用当次返回的最新 `do_jxb_id`。刷新失败或结果未知立即停止。
+- **直连**：`CampusDirect.selectCourse` 不套登录重试 wrapper。提交只 POST 一次；会话失效时清掉本地 Cookie 和登录态并返回 `sessionExpired`，不自动重登重发。
+- **服务器**：App 的提交请求传 `once: true`，202/401 不重放；服务端 `select` 只使用已建立的教务会话（`ensure_login=False`），不在写接口里登录或弹验证码，也不做会话重试。
+- **重试刷新**：抢课每轮尝试（包括满员后的重试）在提交前都会重新拉取一次教学班，使用当次返回的最新 `do_jxb_id` 与可用控制值；刷新失败或结果未知立即停止。
 
-## 6. 服务器模式与直连的关系
+## 7. 服务器模式与直连的关系
 
-服务器模式只承担「凭据登录态 + 校园网隧道 + HTTP 转发」：
+服务器模式承担「凭据登录态 + 校园网隧道 + HTTP 转发」，但首页不再是单次透明转发：
 
-- 选课接口的路径、Query、字段白名单、控制值合并和响应解析全部由 App 的同一套代码构造/判定；服务端 `/api/campus-open/course-select/*` 不构造业务参数。
-- 读接口（首页/展示/列表/教学班/已选）在服务器侧先走统一认证 CAS（`mode=xg`，验证码由现有 `/api/campus-open/captcha` 处理），再用 `/sso/jziotlogin` 接管教务会话；不再拿统一身份认证密码去提交教务账号密码表单。
+- `/api/campus-open/course-select/scopes/index` 在服务端先 GET 首页壳、再 POST 详情，返回详情 HTML；App 继续用同一套 `loadZfCourseScopes` 解析类别。其它选课接口仍只转发 App 构造的字段。
+- 读接口在服务器侧先走统一认证 CAS（`mode=xg`，验证码由现有 `/api/campus-open/captcha` 处理），再用 `/sso/jziotlogin` 接管教务会话；不再拿统一身份认证密码去提交教务账号密码表单。
 - 请求携带的学号/密码变化时，服务器会丢弃旧的 CAS/教务会话和验证码 pending；验证码补全阶段沿用同一组请求凭据。
 - 写接口 `select` 不执行登录，因此不存在「提交后收到登录挑战 → 重放提交」的路径。
+- 服务器与 App 必须同步更新：只部署 App 而不更新服务端时，`scopes/index` 拿不到详情类别。部署服务器需用户明确要求。
 
-## 7. 选课页开放后的验收清单
+## 8. 接口错误语义与读缓存
 
-1. 在已登录的真实选课首页保存一份脱敏 HTML：确认 `queryCourse(...)` 的类别/控制值、隐藏域字段与当前解析一致。
-2. 按页面真实操作抓一轮列表、教学班、提交（先只点**已满**的教学班，避免误选）：
-   - 核对教学班路径是否带 `jk`，以及成功、名额满、冲突、轮次关闭的真实正文；
-   - 核对 `do_jxb_id` 是否每次教学班查询后变化，提交是否必须用最新值；
-   - 核对展开教学班是否返回 `xkkz_id` / `xkkz_xh`，提交是否必须用最新控制值；
-   - 核对 `Referer` 是否必须为选课首页。
-3. 直连模式在真机各提交一次「名额满」并确认只发出 1 次提交 POST；服务器模式重复同样检查。
-4. 服务器模式用 2026 级账号验证统一认证 → `/sso/jziotlogin` → 教务会话链路；观察验证码提示是否为统一身份认证。
-5. 若实测发现 SIT 使用旧路径或需要预检接口，先补脱敏样本和回归用例，再修改代码；不要先加猜测性 fallback。
+- **直连**：首页 GET/POST 与 display、offers、sections、selected 任一返回非 2xx 都抛错（首页/轮次沿用各自错误文案，列表/教学班/已选使用 `campus.jwxt.courseHttpFailed`），不再把错误页解析成空列表；401/403 先按会话失效清理 Cookie 与登录态，再由读接口 wrapper 重登一次。`selectCourse` 保持只提交一次、非 2xx 交给结果分类。
+- **App 服务器模式**：`scopes/index` 与 `scopes/display` 响应里的内层 `status` 也按 2xx 校验，非 2xx 抛错；缓存包装不改变错误类型，缺学号/密码的校验先于缓存查询。
+- **服务端代理**：`course_display` 和 `_json_response`（offers/sections/selected）对上游非 2xx 抛 `DektError`；`select_course` 原样返回 `(text, status)`，不自动重试。
+- **读缓存**（`CourseSelectCache`，仅进程内存、不落盘）覆盖四类读：轮次 `scopes` 60 秒、课程列表 `offers` 30 秒、教学班 `sections` 15 秒、已选 `selected` 15 秒。key 含模式/学校或服务器地址/账号与选课凭据摘要、轮次 id 与参数摘要；列表再加 keyword/start/pageSize，教学班再加课程 id 与控制参数摘要。
+- 缓存只存成功结果、不存异常；`selectCourse` 无论成功/满员/未确认/登录失效都在 `finally` 清空；会话失效、注销/清除会话、换账号自动清空；命名空间变化自动清空旧缓存。
+- 强制刷新：错误重试、下拉刷新（offers + selected）、查看已选、AI 计划审批前、提交后核实用 `force: true`；抢课每次准备与满员重试都用 `courseSections(force: true)` 取最新令牌；首次进入、搜索、分页、切换轮次与首次展开教学班允许命中短 TTL 缓存。轮次缓存不随页面下拉强制重拉，保持当前轮次选择。
 
-## 8. 本轮自动化覆盖
+## 9. 仍需在真机/真实提交完成的验收
 
-- `test/direct/course_select_parse_test.dart`：教学班根级/行级控制值解析与提交控制值优先级。
-- `test/direct/course_select_protocol_test.dart`：控制参数配对、五类请求精确字段集合、响应成功/失败判定。
-- `test/direct/mock_campus_server_test.dart`：直连提交会话失效时返回 `sessionExpired`、只发一次选课 POST，读请求才重登。
-- `test/course_select_server_test.dart`：服务器模式参数、202/401 不重放、写接口调用参数。
+1. 在校园网/VPN 真机分别用直连和服务器模式完成一次真实选课（先选**已满**教学班，避免误选），记录成功、满员、冲突、轮次关闭的真实正文与状态码。
+2. 核对 `do_jxb_id` 是否每次教学班查询后变化，提交是否必须使用最新值；核对 `xkkz_id` 是否随轮次/时间变化，以及 `czdmKey=00` 是否固定。
+3. 核对页面脚本的选课组/预检（`cxXsXktsxx`、`cxZkcZzxkYzb`）是否为服务端必需；当前 App 未调用，未做复制。
+4. 服务器模式用 2026 级账号验证统一认证 → `/sso/jziotlogin` → 教务会话链路；确认验证码提示来自统一身份认证。
+5. 若实测需要使用旧路径、预检接口或多教学班组合，先补脱敏样本和回归用例，再改代码；不要先加猜测性 fallback。
+
+## 10. 自动化覆盖
+
+- `test/direct/course_select_parse_test.dart`：`queryCourse` 锚点标签提取、教师/时间/地点清洗、控制值解析与提交参数。
+- `test/direct/course_select_protocol_test.dart`：控制参数配对、请求精确字段集合、`sxbj`/`jcxx_id`、`flag=3/6` 与非 2xx 判定。
+- `test/direct/course_select_sit_fixture_test.dart` + `test/fixtures/course_select/`：按 2026-12-18 SIT 结构制作的脱敏夹具（不含真实身份信息），覆盖两段式详情、类别名、列表/教学班/已选响应形状与请求字段。
+- `test/direct/mock_course_select_test.dart`：直连链路；mock 首页改为 GET 壳 + POST 详情；非 2xx/401 错误与写操作不重试。
+- `test/course_select_cache_test.dart`：缓存 TTL、命名空间清理、参数摘要，以及直连 `ApiClient` 缓存命中/force/会话失效清缓存。
+- `test/course_select_server_test.dart`：服务器模式参数、缓存命中/force/提交后失效、index/display 内层非 2xx、202/401 不重放、写接口调用参数。
 - `test/course_select_grab_refresh_test.dart`：满员重试前重新拉教学班并使用新 `do_jxb_id` 与 `xkkz_id`。
-- 后端 `tests/test_course_select_proxy.py`：CAS 接管教务、写接口不登录、凭据切换清理、请求凭据在验证码阶段复用。
+- 后端 `backend/tests/test_course_select_proxy.py`：首页 GET 壳 + POST 详情、display/offers/sections/selected 非 2xx、详情会话失效、CAS 接管教务、写接口不登录且保留原始非 2xx、凭据切换清理。
 
-以上测试不替代上节的真实选课验收；在选课页开放前，任何「真实提交成功」的说法都不成立。
+以上测试不替代真实选课验收；本轮没有做真实选课提交，也没有完成真机直连验证。

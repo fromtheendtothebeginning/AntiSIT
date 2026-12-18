@@ -1,0 +1,48 @@
+{
+  "flag": 1,
+  "tmpList": [
+    {
+      "kch_id": "K001",
+      "kcmc": "高等数学",
+      "kch": "MATH101",
+      "jxb_id": "JXB-OPT-1",
+      "jxbmc": "可选教学班",
+      "jxbxf": "4.0",
+      "jxbzls": "64",
+      "kklxdm": "01",
+      "yxzrs": "58",
+      "xxkbj": "0",
+      "cxbj": "0",
+      "fxbj": "0"
+    },
+    {
+      "kch_id": "K002",
+      "kcmc": "大学英语",
+      "kch": "ENG101",
+      "jxb_id": "JXB-OPT-2",
+      "jxbmc": "可选教学班",
+      "jxbxf": "2.0",
+      "jxbzls": "32",
+      "kklxdm": "06",
+      "yxzrs": "60",
+      "xxkbj": "1",
+      "cxbj": "1",
+      "fxbj": "0"
+    },
+    {
+      "kch_id": "K003",
+      "kcmc": "大学物理",
+      "kch": "PHY101",
+      "jxb_id": "JXB-OPT-3",
+      "jxbmc": "可选教学班",
+      "jxbxf": "3.0",
+      "jxbzls": "48",
+      "kklxdm": "01",
+      "yxzrs": "0",
+      "xxkbj": "0",
+      "cxbj": "0",
+      "fxbj": "1"
+    }
+  ],
+  "sfxsjc": 0
+}

@@ -94,6 +94,15 @@ class MockCampusServer {
   /// 测试用：下一次选课提交返回登录页并让服务端会话失效（写操作不能自动重登重发）。
   bool debugSelectExpiresSession = false;
 
+  /// 测试用：抢课读接口直接返回指定 HTTP 状态码（验证非 2xx 不会解析成空数据）。
+  int? debugCourseReadStatus;
+
+  /// 测试用：只让选课轮次 display 接口返回指定 HTTP 状态码。
+  int? debugCourseDisplayStatus;
+
+  /// 测试用：收到的选课提交请求次数（验证写操作不自动重试）。
+  int debugSelectCalls = 0;
+
   /// 测试用：最近一次选课提交的表单体（验证 jxb_ids / kch_id / 控制参数）。
   Map<String, String>? debugLastSelectForm;
 
@@ -101,6 +110,9 @@ class MockCampusServer {
   void debugResetCourseSelection() {
     debugSelectFailures = 0;
     debugSelectExpiresSession = false;
+    debugCourseReadStatus = null;
+    debugCourseDisplayStatus = null;
+    debugSelectCalls = 0;
     debugLastSelectForm = null;
     _selectedCourses.clear();
   }
@@ -127,12 +139,12 @@ class MockCampusServer {
 
   /// 模拟学校档案：四个系统都指向本机这一个服务（按路径区分）。
   SchoolProfile profile() => SchoolProfile(
-        name: schoolName,
-        authBase: '$baseUrl/authserver',
-        jwxtBase: baseUrl,
-        xgBase: baseUrl,
-        ecardBase: baseUrl,
-      );
+    name: schoolName,
+    authBase: '$baseUrl/authserver',
+    jwxtBase: baseUrl,
+    xgBase: baseUrl,
+    ecardBase: baseUrl,
+  );
 
   /// 启动（幂等）。端口几个候选，全部占用则抛错。
   Future<void> start() {
@@ -190,7 +202,8 @@ class MockCampusServer {
     }
     var s = sid == null ? null : _sessions[sid];
     if (s == null) {
-      sid = 'mock-${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(9999)}';
+      sid =
+          'mock-${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(9999)}';
       s = _MockSession();
       _sessions[sid] = s;
       res.headers.add('Set-Cookie', 'MOCKSID=$sid; Path=/; HttpOnly');
@@ -208,14 +221,26 @@ class MockCampusServer {
       final json = isJson && raw.isNotEmpty
           ? (jsonDecode(raw) as Map).cast<String, dynamic>()
           : const <String, dynamic>{};
-      final form = isJson ? const <String, String>{} : Uri.splitQueryString(raw);
+      final form = isJson
+          ? const <String, String>{}
+          : Uri.splitQueryString(raw);
       final s = _session(req, res);
 
-      if (path.startsWith('/jwglxt')) return await _jwxt(req, res, s, path, form);
-      if (path.startsWith('/authserver')) return await _cas(req, res, s, path, form);
-      if (path.startsWith('/zftal-xgxt-web')) return await _xg(req, res, s, path, form);
-      if (path.startsWith('/openservice')) return await _epay(req, res, s, path, json);
-      if (path.startsWith('/epeortal')) return _html(res, '<html><body>校园卡 H5（mock）</body></html>');
+      if (path.startsWith('/jwglxt')) {
+        return await _jwxt(req, res, s, path, form);
+      }
+      if (path.startsWith('/authserver')) {
+        return await _cas(req, res, s, path, form);
+      }
+      if (path.startsWith('/zftal-xgxt-web')) {
+        return await _xg(req, res, s, path, form);
+      }
+      if (path.startsWith('/openservice')) {
+        return await _epay(req, res, s, path, json);
+      }
+      if (path.startsWith('/epeortal')) {
+        return _html(res, '<html><body>校园卡 H5（mock）</body></html>');
+      }
       _text(res, 404, 'mock: 未实现的路径 $path', 'text/plain; charset=utf-8');
     } catch (e) {
       debugPrint('[mock] 处理 $path 出错：$e');
@@ -257,7 +282,9 @@ void _redirect(HttpResponse res, String location) {
 /// 填充块 0x00 || 块类型 || 非零填充 || 0x00 || 明文，跳过第一段非零字节即可。
 String _rsaDecrypt(String cipherB64) {
   try {
-    final m = _bigIntFromBytes(base64Decode(cipherB64)).modPow(_rsaPrivate, _rsaModulus);
+    final m = _bigIntFromBytes(
+      base64Decode(cipherB64),
+    ).modPow(_rsaPrivate, _rsaModulus);
     final bytes = _bytesFromBigInt(m);
     if (bytes.length < 11) return '';
     var i = bytes[0] == 0 ? 1 : 0;
@@ -301,7 +328,10 @@ List<int> _key16(String salt) {
 String _randomSalt() {
   const chars = 'ABCDEFGHJKMNPQRSTWXYZabcdefhijkmnprstwxyz2345678';
   final r = Random();
-  return List<String>.generate(16, (_) => chars[r.nextInt(chars.length)]).join();
+  return List<String>.generate(
+    16,
+    (_) => chars[r.nextInt(chars.length)],
+  ).join();
 }
 
 BigInt _bigIntFromBytes(List<int> bytes) {
