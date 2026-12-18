@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -15,33 +16,103 @@ import 'timetable_text.dart';
 /// 复用主课程表的周/日网格、翻页与底部导航，差异只在数据来源（不落盘、
 /// 不读写 TimetableStore）、表头不显示日期、不套用调休，也没有编辑入口。
 class TimetablePreviewPage extends StatefulWidget {
-  const TimetablePreviewPage({super.key, required this.data});
+  const TimetablePreviewPage({
+    super.key,
+    required this.data,
+    this.refresh,
+    this.fromCache = false,
+  });
 
   final TimetablePreviewData data;
+  final Future<TimetablePreviewData> Function()? refresh;
+  final bool fromCache;
 
   @override
   State<TimetablePreviewPage> createState() => _TimetablePreviewPageState();
 }
 
 class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
-  late final List<TtCourse> _courses;
-  late final Map<String, TimetablePreviewCourse> _meta;
+  late TimetablePreviewData _data;
+  late List<TtCourse> _courses;
+  late Map<String, TimetablePreviewCourse> _meta;
   final PageController _pc = PageController();
   final PageController _dayPc = PageController();
   final List<GlobalKey> _dayProbeKeys = List.generate(7, (_) => GlobalKey());
   int _shownWeek = 1;
   int _shownDay = 0;
   bool _dayView = false;
+  bool _fromCache = false;
+  bool _refreshing = false;
+  bool _refreshFailed = false;
   double _dayPagerH = 0;
 
-  int get _weekCount => widget.data.weekCount.clamp(1, kCoursePlanMaxWeeks);
+  int get _weekCount => _data.weekCount.clamp(1, kCoursePlanMaxWeeks);
 
   @override
   void initState() {
     super.initState();
-    final built = _expandPreviewCourses(widget.data);
+    _data = widget.data;
+    _fromCache = widget.fromCache;
+    _rebuildCourses();
+    if (widget.refresh != null &&
+        widget.fromCache &&
+        AppState.I.autoRefreshTools) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_refresh());
+      });
+    }
+  }
+
+  void _rebuildCourses() {
+    final built = _expandPreviewCourses(_data);
     _courses = built.$1;
     _meta = built.$2;
+  }
+
+  void _clampView() {
+    _shownWeek = _shownWeek.clamp(1, _weekCount);
+    _shownDay = _shownDay.clamp(0, 6);
+  }
+
+  void _syncControllers() {
+    if (!mounted) return;
+    final week = (_shownWeek - 1).clamp(0, _weekCount - 1);
+    if (_pc.hasClients) _pc.jumpToPage(week);
+    if (_dayView && _dayPc.hasClients) {
+      final day = ((_shownWeek - 1) * 7 + _shownDay).clamp(
+        0,
+        _weekCount * 7 - 1,
+      );
+      _dayPc.jumpToPage(day);
+    }
+  }
+
+  Future<void> _refresh() async {
+    final refresh = widget.refresh;
+    if (refresh == null || _refreshing) return;
+    setState(() {
+      _refreshing = true;
+      _refreshFailed = false;
+    });
+    try {
+      final data = await refresh();
+      if (!mounted) return;
+      setState(() {
+        _data = data;
+        _fromCache = false;
+        _refreshing = false;
+        _refreshFailed = false;
+        _rebuildCourses();
+        _clampView();
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncControllers());
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _refreshing = false;
+        _refreshFailed = true;
+      });
+    }
   }
 
   @override
@@ -312,7 +383,7 @@ class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
       extendBodyBehindAppBar: glassTopBarEnabled,
       appBar: glassAppBar(
         context,
-        title: Text(widget.data.title, overflow: TextOverflow.ellipsis),
+        title: Text(_data.title, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
             onPressed: _toggleView,
@@ -337,7 +408,14 @@ class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
                 ),
                 child: Column(
                   children: [
-                    if (widget.data.inferredWeeks)
+                    if (widget.refresh != null)
+                      ToolRefreshBar(
+                        refreshing: _refreshing,
+                        fromCache: _fromCache,
+                        failed: _refreshFailed,
+                        onRefresh: () => unawaited(_refresh()),
+                      ),
+                    if (_data.inferredWeeks)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                         child: Text(

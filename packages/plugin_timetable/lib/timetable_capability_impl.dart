@@ -9,9 +9,20 @@ class TimetableCapabilityImpl extends TimetableCapability {
   const TimetableCapabilityImpl();
 
   @override
-  Future<void> openPreview(BuildContext context, TimetablePreviewData data) {
+  Future<void> openPreview(
+    BuildContext context,
+    TimetablePreviewData data, {
+    Future<TimetablePreviewData> Function()? refresh,
+    bool fromCache = false,
+  }) {
     return Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => TimetablePreviewPage(data: data)),
+      MaterialPageRoute<void>(
+        builder: (_) => TimetablePreviewPage(
+          data: data,
+          refresh: refresh,
+          fromCache: fromCache,
+        ),
+      ),
     );
   }
 }

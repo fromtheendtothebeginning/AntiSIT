@@ -1,3 +1,5 @@
+import 'json_num.dart';
+
 /// 抢课预览课表的只读数据：只含周次/星期/节次，不含学期日期与调休。
 class TimetablePreviewData {
   const TimetablePreviewData({
@@ -13,6 +15,26 @@ class TimetablePreviewData {
 
   /// 是否有些课程缺少周次、按默认全周推算。
   final bool inferredWeeks;
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'weekCount': weekCount,
+    'courses': [for (final c in courses) c.toJson()],
+    'inferredWeeks': inferredWeeks,
+  };
+
+  factory TimetablePreviewData.fromJson(Map<String, dynamic> json) =>
+      TimetablePreviewData(
+        title: '${json['title'] ?? '抢课预览'}',
+        weekCount: asInt(json['weekCount']) ?? 1,
+        courses: [
+          if (json['courses'] is List)
+            for (final raw in json['courses'] as List)
+              if (raw is Map)
+                TimetablePreviewCourse.fromJson(raw.cast<String, dynamic>()),
+        ],
+        inferredWeeks: json['inferredWeeks'] == true,
+      );
 }
 
 /// 预览里的一条上课时段（同一门课的不同时段拆成多条）。
@@ -46,4 +68,39 @@ class TimetablePreviewCourse {
   final int endSlot;
   final Set<int> weeks;
   final bool weeksInferred;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'sectionName': sectionName,
+    'place': place,
+    'teachers': teachers,
+    'code': code,
+    'kind': kind,
+    'day': day,
+    'startSlot': startSlot,
+    'endSlot': endSlot,
+    'weeks': weeks.toList()..sort(),
+    'weeksInferred': weeksInferred,
+  };
+
+  factory TimetablePreviewCourse.fromJson(Map<String, dynamic> json) =>
+      TimetablePreviewCourse(
+        id: '${json['id'] ?? ''}',
+        name: '${json['name'] ?? ''}',
+        sectionName: '${json['sectionName'] ?? ''}',
+        place: '${json['place'] ?? ''}',
+        teachers: '${json['teachers'] ?? ''}',
+        code: '${json['code'] ?? ''}',
+        kind: '${json['kind'] ?? 'selected'}',
+        day: asInt(json['day']) ?? 0,
+        startSlot: asInt(json['startSlot']) ?? 0,
+        endSlot: asInt(json['endSlot']) ?? 0,
+        weeks: {
+          for (final w
+              in (json['weeks'] is List ? json['weeks'] as List : const []))
+            if (asInt(w) != null) asInt(w)!,
+        },
+        weeksInferred: json['weeksInferred'] == true,
+      );
 }

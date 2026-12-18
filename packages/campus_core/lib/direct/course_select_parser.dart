@@ -21,6 +21,20 @@ class CourseScope {
 
   /// 该轮次的全部控制参数（xkxnm/xkxqm/xkkz_id/xkkz_xh/kklxdm/njdm_id/zyh_id…）。
   final Map<String, String> params;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'term': term,
+    'params': params,
+  };
+
+  factory CourseScope.fromJson(Map<String, dynamic> json) => CourseScope(
+    id: _jsonString(json['id']),
+    name: _jsonString(json['name']),
+    term: _jsonString(json['term']),
+    params: _jsonStringMap(json['params']),
+  );
 }
 
 /// 可选课程（培养方案里的课程，展开后才有教学班）。
@@ -62,6 +76,32 @@ class CourseOffer {
     final left = capacity! - selected!;
     return left < 0 ? 0 : left;
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'teacher': teacher,
+    'time': time,
+    'location': location,
+    'credit': credit,
+    'capacity': capacity,
+    'selected': selected,
+    'scopeId': scopeId,
+    'raw': raw,
+  };
+
+  factory CourseOffer.fromJson(Map<String, dynamic> json) => CourseOffer(
+    id: _jsonString(json['id']),
+    name: _jsonString(json['name']),
+    teacher: _jsonString(json['teacher']),
+    time: _jsonString(json['time']),
+    location: _jsonString(json['location']),
+    credit: _jsonString(json['credit']),
+    capacity: asInt(json['capacity']),
+    selected: asInt(json['selected']),
+    scopeId: _jsonString(json['scopeId']),
+    raw: _jsonStringMap(json['raw']),
+  );
 }
 
 /// 教学班（同一门课的不同老师/时间）。
@@ -112,6 +152,36 @@ class CourseSection {
     final left = capacity! - selected!;
     return left < 0 ? 0 : left;
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'courseId': courseId,
+    'name': name,
+    'teacher': teacher,
+    'time': time,
+    'location': location,
+    'capacity': capacity,
+    'selected': selected,
+    'raw': raw,
+    'control': control.toJson(),
+  };
+
+  factory CourseSection.fromJson(Map<String, dynamic> json) => CourseSection(
+    id: _jsonString(json['id']),
+    courseId: _jsonString(json['courseId']),
+    name: _jsonString(json['name']),
+    teacher: _jsonString(json['teacher']),
+    time: _jsonString(json['time']),
+    location: _jsonString(json['location']),
+    capacity: asInt(json['capacity']),
+    selected: asInt(json['selected']),
+    raw: _jsonStringMap(json['raw']),
+    control: json['control'] is Map
+        ? ZfSelectionControl.fromJson(
+            (json['control'] as Map).cast<String, dynamic>(),
+          )
+        : const ZfSelectionControl(),
+  );
 }
 
 /// 已选课程。
@@ -141,6 +211,30 @@ class SelectedCourse {
 
   /// 上游原始字段，用于后续补全时间与附带课程关系。
   final Map<String, String> raw;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'teacher': teacher,
+    'courseId': courseId,
+    'sectionId': sectionId,
+    'time': time,
+    'location': location,
+    'credit': credit,
+    'raw': raw,
+  };
+
+  factory SelectedCourse.fromJson(Map<String, dynamic> json) => SelectedCourse(
+    id: _jsonString(json['id']),
+    name: _jsonString(json['name']),
+    teacher: _jsonString(json['teacher']),
+    courseId: _jsonString(json['courseId']),
+    sectionId: _jsonString(json['sectionId']),
+    time: _jsonString(json['time']),
+    location: _jsonString(json['location']),
+    credit: _jsonString(json['credit']),
+    raw: _jsonStringMap(json['raw']),
+  );
 }
 
 /// 选课请求的业务结果。
@@ -179,6 +273,14 @@ class ZfSelectionControl {
   final String xh;
 
   bool get isEmpty => id.isEmpty && xh.isEmpty;
+
+  Map<String, dynamic> toJson() => {'id': id, 'xh': xh};
+
+  factory ZfSelectionControl.fromJson(Map<String, dynamic> json) =>
+      ZfSelectionControl(
+        id: _jsonString(json['id']),
+        xh: _jsonString(json['xh']),
+      );
 
   /// 两组控制值是否冲突（两边都有值且不同）。
   bool conflictsWith(ZfSelectionControl other) =>
@@ -321,6 +423,16 @@ Map<String, String> _stringMapOf(Map raw) {
     if (s.isNotEmpty && s != 'null') out['$k'] = s;
   });
   return out;
+}
+
+String _jsonString(Object? v) => v == null ? '' : '$v';
+
+Map<String, String> _jsonStringMap(Object? raw) {
+  if (raw is! Map) return const {};
+  return {
+    for (final entry in raw.entries)
+      if (entry.value != null) '${entry.key}': '${entry.value}',
+  };
 }
 
 String _first(Map<String, String> raw, List<String> keys) {

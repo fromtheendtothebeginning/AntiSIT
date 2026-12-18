@@ -26,6 +26,12 @@ class CourseGrabTarget {
 String courseGroupKey(CourseOffer offer) =>
     '${offer.scopeId}|${offer.id.isNotEmpty ? offer.id : offer.name}';
 
+/// 轮次缓存的稳定 key：轮次 id + 全部控制参数摘要。
+String courseScopeCacheKey(CourseScope scope) => courseSelectFingerprint([
+  scope.id,
+  courseSelectParamsFingerprint(scope.params),
+]);
+
 /// 教师字段拆成姓名列表（去重并保留顺序）。
 /// 从教学班里收集教师名（去重并保留出现顺序）。
 List<String> teacherNamesFromSections(Iterable<CourseSection> sections) {
@@ -234,37 +240,65 @@ class SelectionSnapshot {
     required this.entries,
     required this.complete,
     this.error,
+    this.coursesByScope = const {},
   });
 
   final List<CoursePlanEntry> entries;
   final bool complete;
   final String? error;
+
+  /// 按 [courseScopeCacheKey] 保存各轮次原始已选列表，供持久缓存恢复。
+  final Map<String, List<SelectedCourse>> coursesByScope;
+}
+
+SelectionSnapshot selectionSnapshotFromCourses(
+  List<CourseScope> scopes,
+  Map<String, List<SelectedCourse>> coursesByScope, {
+  required bool complete,
+  String? error,
+}) {
+  final entries = <CoursePlanEntry>[];
+  final seen = <String>{};
+  for (final scope in scopes) {
+    final list = coursesByScope[courseScopeCacheKey(scope)];
+    if (list == null) continue;
+    for (final c in list) {
+      final e = selectedPlanEntry(scope, c);
+      final dedupe = e.sectionId.isNotEmpty
+          ? 'sec:${e.sectionId}'
+          : '${e.scopeId}|${e.offerId}|${e.name}|${e.rawTime}';
+      if (!seen.add(dedupe)) continue;
+      entries.add(e);
+    }
+  }
+  return SelectionSnapshot(
+    entries: List.unmodifiable(entries),
+    complete: complete,
+    error: error,
+    coursesByScope: {
+      for (final entry in coursesByScope.entries)
+        entry.key: List<SelectedCourse>.unmodifiable(entry.value),
+    },
+  );
 }
 
 Future<SelectionSnapshot> loadSelectionSnapshot(
   List<CourseScope> scopes, {
   bool force = false,
 }) async {
-  final entries = <CoursePlanEntry>[];
+  final coursesByScope = <String, List<SelectedCourse>>{};
   final errors = <String>[];
-  final seen = <String>{};
   for (final scope in scopes) {
     try {
-      final list = await ApiClient.I.selectedCourses(scope, force: force);
-      for (final c in list) {
-        final e = selectedPlanEntry(scope, c);
-        final dedupe = e.sectionId.isNotEmpty
-            ? 'sec:${e.sectionId}'
-            : '${e.scopeId}|${e.offerId}|${e.name}|${e.rawTime}';
-        if (!seen.add(dedupe)) continue;
-        entries.add(e);
-      }
+      coursesByScope[courseScopeCacheKey(scope)] = await ApiClient.I
+          .selectedCourses(scope, force: force);
     } catch (e) {
       errors.add('${scope.name}：${e is ApiError ? e.message : e}');
     }
   }
-  return SelectionSnapshot(
-    entries: List.unmodifiable(entries),
+  return selectionSnapshotFromCourses(
+    scopes,
+    coursesByScope,
     complete: errors.isEmpty,
     error: errors.isEmpty ? null : errors.join('\n'),
   );

@@ -6,6 +6,7 @@ import 'package:campus_core/campus_core.dart';
 
 import 'course_select_text.dart';
 import 'course_select_models.dart';
+import 'course_select_page_cache.dart';
 import 'course_ai_page.dart';
 import 'course_plan_page.dart';
 import 'course_select_widgets.dart';
@@ -40,7 +41,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
   @override
   void initState() {
     super.initState();
-    _loadScopes();
+    _bootstrap();
   }
 
   @override
@@ -294,14 +295,15 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                     child: _modeGate(),
                   )
                 : PageStateView(
-                    loading: _loadingScopes,
-                    error: _scopesErr == null
-                        ? null
-                        : _connectHint(_scopesErr!),
+                    loading: _loadingScopes && !_hasVisibleData,
+                    error: _scopesErr != null && !_hasVisibleData
+                        ? _connectHint(_scopesErr!)
+                        : null,
                     empty:
                         !_loadingScopes &&
                         _scopesErr == null &&
-                        _scopes.isEmpty,
+                        _scopes.isEmpty &&
+                        !_hasVisibleData,
                     emptyText: crs('page.emptyScopes'),
                     onRetry: () => _loadScopes(force: true),
                     child: RefreshIndicator(
@@ -312,6 +314,23 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
                         children: [
+                          ToolRefreshBar(
+                            refreshing: _refreshing,
+                            fromCache: _fromCache,
+                            failed: _refreshFailed,
+                            onRefresh: _refreshAll,
+                          ),
+                          if (_hasVisibleData && _scopesErr != null)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Text(
+                                _connectHint(_scopesErr!),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: SemColors.danger,
+                                ),
+                              ),
+                            ),
                           if (_scopes.length > 1) _scopeChips(),
                           _searchBar(),
                           if (_teacherQuery.isNotEmpty) _teacherLockBanner(),
@@ -670,8 +689,17 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     return AppCard(
       padding: const EdgeInsets.all(14),
       onTap: () {
-        setState(() => _expanded = expanded ? null : key);
-        if (!expanded) _loadSections(offer);
+        final next = expanded ? null : key;
+        setState(() {
+          _expanded = next;
+          if (next != null) _sectionErrors.remove(key);
+        });
+        if (next == null) {
+          unawaited(_writeScopeCache());
+        } else {
+          if (_sections.containsKey(key)) unawaited(_writeScopeCache());
+          _loadSections(offer);
+        }
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -711,24 +739,29 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 10),
                 child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-              )
-            else if (sectionErr != null)
-              Text(
-                sectionErr,
-                style: TextStyle(fontSize: 12, color: SemColors.danger),
-              )
-            else if (sections == null || sections.isEmpty)
-              Text(
-                crs('offer.noSections'),
-                style: TextStyle(fontSize: 12, color: SemColors.textMuted),
-              )
-            else
+              ),
+            if (sectionErr != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  sectionErr,
+                  style: TextStyle(fontSize: 12, color: SemColors.danger),
+                ),
+              ),
+            if (sections != null && sections.isNotEmpty)
               for (final section in sectionsForTeacher(
                 sections,
                 activeTeacher,
                 strict: true,
               ))
                 _sectionRow(offer, section),
+            if (!loading &&
+                sectionErr == null &&
+                (sections == null || sections.isEmpty))
+              Text(
+                crs('offer.noSections'),
+                style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+              ),
           ],
         ],
       ),

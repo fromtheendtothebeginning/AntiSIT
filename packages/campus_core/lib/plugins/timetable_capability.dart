@@ -10,5 +10,10 @@ import 'capability.dart';
 abstract class TimetableCapability implements PluginCapability {
   const TimetableCapability();
 
-  Future<void> openPreview(BuildContext context, TimetablePreviewData data);
+  Future<void> openPreview(
+    BuildContext context,
+    TimetablePreviewData data, {
+    Future<TimetablePreviewData> Function()? refresh,
+    bool fromCache = false,
+  });
 }

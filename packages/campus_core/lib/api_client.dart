@@ -719,6 +719,9 @@ class ApiClient {
     return 'server|${st.serverUrl}|${st.username ?? ''}|$cred';
   }
 
+  /// 抢课页面与预览课表持久缓存复用的账号命名空间摘要来源。
+  String get courseSelectCacheNamespace => _courseCacheNamespace();
+
   Future<T> _courseRead<T>({
     required bool force,
     required T? Function(CourseSelectCache cache, String namespace) read,

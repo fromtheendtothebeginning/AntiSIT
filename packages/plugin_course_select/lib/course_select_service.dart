@@ -41,6 +41,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   bool _selectedComplete = false;
   String? _selectedErr;
   int _selectionSeq = 0;
+  bool _hasCachedData = false;
+  bool _cacheWasComplete = false;
+  bool _fromCache = false;
+  bool _selectedFromCache = false;
 
   final List<CourseGrabTarget> _targets = [];
 
@@ -95,6 +99,23 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     return '$message\n${crs('page.campusNetworkHint')}';
   }
 
+  bool get _hasVisibleData =>
+      _hasCachedData ||
+      _scopes.isNotEmpty ||
+      _offers.isNotEmpty ||
+      _selected.isNotEmpty;
+
+  bool get _refreshing =>
+      _loadingScopes ||
+      _loadingOffers ||
+      _selectedLoading ||
+      _loadingSections.isNotEmpty;
+
+  bool get _refreshFailed =>
+      _scopesErr != null ||
+      _offersErr != null ||
+      (_selectedErr != null && !_selectedLoading);
+
   void _toast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -108,12 +129,91 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       );
   }
 
+  /// 启动：先恢复上一次落盘界面，再按设置决定是否自动刷新。
+  Future<void> _bootstrap() async {
+    final restored = await _restorePageCache();
+    if (!mounted) return;
+    if (restored && _cacheWasComplete && !AppState.I.autoRefreshTools) return;
+    await _loadScopes(force: restored, keepVisible: restored);
+  }
+
+  Future<bool> _restorePageCache() async {
+    if (!_canSelect || AppState.I.demo) return false;
+    final scopesCache = await CourseSelectPageCache.readScopes();
+    if (!mounted || scopesCache == null) return false;
+    final scopes = scopesCache.scopes;
+    final index = scopes.isEmpty
+        ? 0
+        : scopesCache.scopeIndex.clamp(0, scopes.length - 1);
+    final activeScope = scopes.isEmpty ? null : scopes[index];
+    final selectedCache = await CourseSelectPageCache.readSelected();
+    SelectionSnapshot? selectionSnap;
+    var selectedComplete = false;
+    if (selectedCache != null) {
+      selectedComplete = scopes.every(
+        (scope) => selectedCache.containsKey(courseScopeCacheKey(scope)),
+      );
+      selectionSnap = selectionSnapshotFromCourses(
+        scopes,
+        selectedCache,
+        complete: selectedComplete,
+      );
+    }
+    final view = activeScope == null
+        ? null
+        : await CourseSelectPageCache.readScopeView(activeScope);
+    if (!mounted) return false;
+    final expanded = view?.expanded;
+    final sections = view?.sections;
+    setState(() {
+      _scopes = scopes;
+      _scopeIndex = index;
+      _resetTeacherSearchState();
+      _offers = view?.offers ?? const [];
+      _rawOffers = view?.offers ?? const [];
+      _hasMore = view?.hasMore ?? false;
+      _sections.clear();
+      _sectionErrors.clear();
+      _loadingSections.clear();
+      _selectedTeacher.clear();
+      _expanded = null;
+      if (expanded != null && sections != null) {
+        _expanded = expanded;
+        _sections[expanded] = [...sections];
+      }
+      if (selectionSnap != null) {
+        _selected = [...selectionSnap.entries];
+        _selectedComplete = selectedComplete;
+        _selectedErr = null;
+      } else {
+        _selected = [];
+        _selectedComplete = false;
+        _selectedErr = null;
+      }
+      _selectedLoading = false;
+      _selectedFromCache = selectionSnap != null;
+      _loadingScopes = false;
+      _loadingOffers = false;
+      _hasCachedData = true;
+      _fromCache = true;
+      _cacheWasComplete =
+          selectionSnap != null &&
+          selectedComplete &&
+          (activeScope == null || view != null);
+    });
+    return true;
+  }
+
   /// 加载选课轮次；成功后同时拉课程列表和全轮次已选状态。
-  Future<void> _loadScopes({bool force = false}) async {
+  Future<void> _loadScopes({
+    bool force = false,
+    bool keepVisible = false,
+  }) async {
     if (!_canSelect) {
-      setState(() => _loadingScopes = false);
+      if (mounted) setState(() => _loadingScopes = false);
       return;
     }
+    final oldKey = _scope == null ? null : courseScopeCacheKey(_scope!);
     setState(() {
       _loadingScopes = true;
       _scopesErr = null;
@@ -121,27 +221,54 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     try {
       final scopes = await ApiClient.I.courseScopes(force: force);
       if (!mounted) return;
+      var newIndex = 0;
+      if (keepVisible && oldKey != null) {
+        final match = scopes.indexWhere(
+          (scope) => courseScopeCacheKey(scope) == oldKey,
+        );
+        if (match >= 0) newIndex = match;
+      }
+      final preserve =
+          keepVisible &&
+          _keyword.isEmpty &&
+          oldKey != null &&
+          newIndex < scopes.length &&
+          courseScopeCacheKey(scopes[newIndex]) == oldKey;
       setState(() {
         _scopes = scopes;
-        _scopeIndex = 0;
+        _scopeIndex = newIndex;
         _loadingScopes = false;
-        _offers = [];
-        _offersErr = null;
-        _hasMore = false;
-        _sections.clear();
-        _sectionErrors.clear();
-        _expanded = null;
-        _selectedTeacher.clear();
-        _resetTeacherSearchState();
+        if (!preserve) {
+          _offers = [];
+          _offersErr = null;
+          _hasMore = false;
+          _sections.clear();
+          _sectionErrors.clear();
+          _loadingSections.clear();
+          _expanded = null;
+          _selectedTeacher.clear();
+          _resetTeacherSearchState();
+        }
       });
+      unawaited(_writeScopesCache());
+      if (!mounted) return;
       if (scopes.isEmpty) {
         await _loadSelectionState(force: force);
+        if (mounted && _selectedComplete && _selectedErr == null) {
+          setState(() => _fromCache = false);
+        }
         return;
       }
       await Future.wait([
-        _loadOffers(reset: true, force: force),
+        _loadOffers(reset: true, force: force, preserveVisible: preserve),
         _loadSelectionState(force: force),
       ]);
+      if (!mounted) return;
+      if (preserve && _offersErr == null) await _refreshExpandedSection();
+      if (!mounted) return;
+      if (_offersErr == null && _selectedComplete && _selectedErr == null) {
+        setState(() => _fromCache = false);
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -151,13 +278,50 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     }
   }
 
-  /// 刷新当前轮的课程与全部已选课程。
+  /// 刷新当前轮次；重拉轮次但保留当前界面，直到新数据到达。
   Future<void> _refreshAll() async {
     if (!_canSelect) return;
-    await Future.wait([
-      _loadOffers(reset: true, force: true),
-      _loadSelectionState(force: true),
-    ]);
+    await _loadScopes(force: true, keepVisible: true);
+  }
+
+  Future<void> _writeScopesCache() {
+    return CourseSelectPageCache.writeScopes(
+      CachedCourseScopes(
+        scopes: List.unmodifiable(_scopes),
+        scopeIndex: _scopeIndex,
+      ),
+    );
+  }
+
+  /// 只缓存默认未搜索视图；搜索/教师结果不覆盖它。
+  Future<void> _writeScopeCache() async {
+    final scope = _scope;
+    if (scope == null || _keyword.isNotEmpty) return;
+    final expanded = _expanded;
+    final sections = expanded == null ? null : _sections[expanded];
+    await CourseSelectPageCache.writeScopeView(
+      scope,
+      CachedScopeView(
+        offers: List.unmodifiable(_rawOffers),
+        hasMore: _hasMore,
+        expanded: expanded,
+        sections: sections == null ? null : List.unmodifiable(sections),
+      ),
+    );
+  }
+
+  Future<void> _refreshExpandedSection() async {
+    final key = _expanded;
+    if (key == null) return;
+    CourseOffer? offer;
+    for (final candidate in [..._offers, ..._rawOffers]) {
+      if (courseGroupKey(candidate) == key) {
+        offer = candidate;
+        break;
+      }
+    }
+    if (offer == null) return;
+    await _loadSections(offer, force: true);
   }
 
   /// 清空教师搜索/兜底扫描的派生状态（不碰课程列表本身）。
@@ -181,16 +345,18 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     bool reset = false,
     bool more = false,
     bool force = false,
+    bool preserveVisible = false,
   }) async {
     final scope = _scope;
     if (scope == null) return;
     if (!reset && _loadingOffers) return;
     final seq = ++_offersSeq;
     final keyword = _keyword;
+    final keepVisible = reset && preserveVisible && keyword.isEmpty;
     setState(() {
       _loadingOffers = true;
       _offersErr = null;
-      if (reset) {
+      if (reset && !keepVisible) {
         _offers = [];
         _hasMore = false;
         _sections.clear();
@@ -218,6 +384,18 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _offers = resolved.offers;
         _teacherQuery = resolved.teacherMode ? keyword : '';
         _teacherLockNames = resolved.teacherMode ? resolved.teachers : const [];
+        if (reset) {
+          _selectedTeacher.clear();
+          final expanded = _expanded;
+          if (expanded != null &&
+              !resolved.offers.any(
+                (offer) => courseGroupKey(offer) == expanded,
+              )) {
+            _sections.remove(expanded);
+            _sectionErrors.remove(expanded);
+            _expanded = null;
+          }
+        }
         if (resolved.teacherMode) {
           for (final entry in resolved.locks.entries) {
             final previous = _selectedTeacher[entry.key];
@@ -238,6 +416,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
           _offersErr = crs('search.teacherCheckFailed', [resolved.failed]);
         }
       });
+      if (keyword.isEmpty && !resolved.teacherMode) {
+        unawaited(_writeScopeCache());
+      }
     } catch (e) {
       if (!mounted || seq != _offersSeq) return;
       setState(() => _offersErr = _errorText(e));
@@ -445,6 +626,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       if (!mounted) return;
       if (seq != null && seq != _offersSeq) return;
       setState(() => _sections[key] = list);
+      if (seq == null && _expanded == key) {
+        unawaited(_writeScopeCache());
+      }
     } catch (e) {
       if (!mounted) return;
       if (seq != null && seq != _offersSeq) return;
@@ -460,6 +644,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   /// 切换选课轮次：清空列表与教学班缓存后重新拉。
   void _switchScope(int index) {
     if (index == _scopeIndex) return;
+    final scope = _scopes[index];
+    final seq = ++_offersSeq;
     setState(() {
       _scopeIndex = index;
       _offers = [];
@@ -467,11 +653,58 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _hasMore = false;
       _sections.clear();
       _sectionErrors.clear();
+      _loadingSections.clear();
       _expanded = null;
       _selectedTeacher.clear();
       _resetTeacherSearchState();
+      _loadingOffers = true;
+      _fromCache = false;
     });
-    _loadOffers(reset: true);
+    unawaited(_writeScopesCache());
+    unawaited(_loadScopeViewAfterSwitch(scope, index, seq));
+  }
+
+  Future<void> _loadScopeViewAfterSwitch(
+    CourseScope scope,
+    int index,
+    int seq,
+  ) async {
+    final cached = _keyword.isEmpty
+        ? await CourseSelectPageCache.readScopeView(scope)
+        : null;
+    if (!mounted || seq != _offersSeq || _scopeIndex != index) return;
+    var hasView = false;
+    if (cached != null) {
+      setState(() {
+        _offers = cached.offers;
+        _rawOffers = cached.offers;
+        _hasMore = cached.hasMore;
+        _sections.clear();
+        _sectionErrors.clear();
+        _expanded = null;
+        if (cached.expanded != null && cached.sections != null) {
+          _expanded = cached.expanded;
+          _sections[cached.expanded!] = [...cached.sections!];
+        }
+        _loadingOffers = false;
+        _fromCache = true;
+        _hasCachedData = true;
+      });
+      hasView = true;
+    }
+    if (hasView && !AppState.I.autoRefreshTools) return;
+    await _loadOffers(reset: true, force: hasView, preserveVisible: hasView);
+    if (!mounted || _scopeIndex != index) return;
+    if (hasView && _offersErr == null) {
+      await _refreshExpandedSection();
+    }
+    if (mounted &&
+        _scopeIndex == index &&
+        _offersErr == null &&
+        _selectedComplete &&
+        _selectedErr == null) {
+      setState(() => _fromCache = false);
+    }
   }
 
   /// 按当前输入框内容搜索。
@@ -598,12 +831,19 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     setState(() => _selectedLoading = true);
     final snap = await loadSelectionSnapshot(_scopes, force: force);
     if (!mounted || seq != _selectionSeq) return;
+    final keepExisting = !snap.complete && _selected.isNotEmpty;
     setState(() {
-      _selected = [...snap.entries];
+      if (!keepExisting) _selected = [...snap.entries];
       _selectedComplete = snap.complete;
       _selectedErr = snap.error;
+      if (snap.complete) {
+        _selectedFromCache = false;
+      }
       _selectedLoading = false;
     });
+    if (snap.complete) {
+      unawaited(CourseSelectPageCache.writeSelected(snap.coursesByScope));
+    }
   }
 
   String _conflictSummary(List<CourseConflict> cs, CoursePlanEntry self) =>
@@ -672,14 +912,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   /// 打开只读预览课表（已选 + 待抢）。
   Future<void> _openPreview() async {
-    if (_selectedLoading) {
-      _toast(crs('preview.waitSelection'));
-      return;
-    }
-    if (!_selectedComplete) {
-      _toast(crs('preview.selectionIncomplete', [_selectedErr ?? '']));
-      return;
-    }
     final cap = PluginRegistry.I.capability<TimetableCapability>(
       PluginIds.timetable,
     );
@@ -687,8 +919,56 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _toast(crs('preview.unavailable'));
       return;
     }
+    final fresh = !_selectedLoading && _selectedComplete && !_selectedFromCache;
+    if (fresh) {
+      final data = buildTimetablePreview(_planEntries);
+      unawaited(CourseSelectPageCache.writePreview(data));
+      if (!mounted) return;
+      await cap.openPreview(context, data, refresh: _refreshPreviewData);
+      return;
+    }
+    final cached = await CourseSelectPageCache.readPreview();
+    if (!mounted) return;
+    if (cached != null) {
+      await cap.openPreview(
+        context,
+        cached,
+        refresh: _refreshPreviewData,
+        fromCache: true,
+      );
+      return;
+    }
+    if (_selectedComplete) {
+      final data = buildTimetablePreview(_planEntries);
+      unawaited(CourseSelectPageCache.writePreview(data));
+      if (!mounted) return;
+      await cap.openPreview(
+        context,
+        data,
+        refresh: _refreshPreviewData,
+        fromCache: true,
+      );
+      return;
+    }
+    if (_selectedLoading) {
+      _toast(crs('preview.waitSelection'));
+      return;
+    }
+    _toast(crs('preview.selectionIncomplete', [_selectedErr ?? '']));
+  }
+
+  /// 预览页内的刷新回调：强制重拉已选，再重建课表。
+  Future<TimetablePreviewData> _refreshPreviewData() async {
+    await _loadSelectionState(force: true);
+    if (!mounted) {
+      throw ApiError(crs('preview.selectionIncomplete', ['']));
+    }
+    if (!_selectedComplete) {
+      throw ApiError(crs('preview.selectionIncomplete', [_selectedErr ?? '']));
+    }
     final data = buildTimetablePreview(_planEntries);
-    await cap.openPreview(context, data);
+    unawaited(CourseSelectPageCache.writePreview(data));
+    return data;
   }
 
   /// 一键批准计划：先校验，再开始执行。
