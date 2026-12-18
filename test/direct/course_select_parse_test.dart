@@ -123,6 +123,40 @@ void main() {
       expect(sections.first.remaining, 1);
     });
 
+    test('教学班响应带回新控制值：根级被捕获，行级冲突时取行级', () {
+      final course = const CourseOffer(
+        id: 'K001', name: '高等数学', teacher: '', time: '', location: '',
+        credit: '', capacity: 60, selected: 60, scopeId: 'zf-0-1', raw: {},
+      );
+      final sections = parseZfCourseSections({
+        'xkkz_id': 'ROOT-ID',
+        'xkkz_xh': 'ROOT-XH',
+        'tmpList': [
+          {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
+          {'jxb_id': 'JXB2', 'do_jxb_id': 'TOKEN2', 'xkkz_id': 'ROW-ID'},
+        ],
+      }, course);
+      expect(sections[0].control.id, 'ROOT-ID');
+      expect(sections[0].control.xh, 'ROOT-XH');
+      expect(sections[1].control.id, 'ROW-ID');
+      expect(sections[1].control.xh, isEmpty,
+          reason: '行级 id 与根级冲突时只取行级，不拼根级 xh');
+    });
+
+    test('教学班根级控制值位于 data 内也能读到', () {
+      final course = const CourseOffer(
+        id: 'K001', name: '高等数学', teacher: '', time: '', location: '',
+        credit: '', capacity: null, selected: null, scopeId: 's', raw: {},
+      );
+      final sections = parseZfCourseSections({
+        'data': {
+          'xkkz_id': 'DATA-ID',
+          'tmpList': [{'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'}],
+        },
+      }, course);
+      expect(sections.single.control.id, 'DATA-ID');
+    });
+
     test('已选课程解析', () {
       final list = parseZfSelectedCourses({
         'tmpList': [
@@ -178,6 +212,35 @@ void main() {
       expect(selectParams['kch_id'], 'K001');
       expect(selectParams['kcmc'], '高等数学');
       expect(selectParams['kklxdm'], '1');
+    });
+
+    test('提交优先使用教学班响应带回的控制值；没带才回退课程上的旧值', () {
+      const offer = CourseOffer(
+        id: 'K001', name: '高等数学', teacher: '', time: '', location: '',
+        credit: '', capacity: null, selected: null, scopeId: 's',
+        raw: {'kklxdm': '1', 'xkkz_id': 'OLD-ID', 'xkxnm': '2026', 'xkxqm': '12'},
+      );
+      final fresh = buildZfSelectParams(
+        offer,
+        const CourseSection(
+          id: 'JXB1', courseId: 'K001', name: '01 班', teacher: '', time: '',
+          location: '', capacity: null, selected: null,
+          raw: {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
+          control: ZfSelectionControl(id: 'NEW-ID'),
+        ),
+      );
+      expect(fresh['xkkz_id'], 'NEW-ID');
+      expect(fresh['jxb_ids'], 'TOKEN1');
+
+      final old = buildZfSelectParams(
+        offer,
+        const CourseSection(
+          id: 'JXB1', courseId: 'K001', name: '01 班', teacher: '', time: '',
+          location: '', capacity: null, selected: null,
+          raw: {'jxb_id': 'JXB1', 'do_jxb_id': 'TOKEN1'},
+        ),
+      );
+      expect(old['xkkz_id'], 'OLD-ID');
     });
   });
 

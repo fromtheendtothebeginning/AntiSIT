@@ -293,7 +293,9 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                   )
                 : PageStateView(
                     loading: _loadingScopes,
-                    error: _scopesErr,
+                    error: _scopesErr == null
+                        ? null
+                        : _connectHint(_scopesErr!),
                     empty:
                         !_loadingScopes &&
                         _scopesErr == null &&

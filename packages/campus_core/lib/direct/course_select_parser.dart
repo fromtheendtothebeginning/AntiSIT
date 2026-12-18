@@ -76,6 +76,7 @@ class CourseSection {
     required this.capacity,
     required this.selected,
     required this.raw,
+    this.control = const ZfSelectionControl(),
   });
 
   final String id; // jxb_id
@@ -87,6 +88,10 @@ class CourseSection {
   final int? capacity;
   final int? selected;
   final Map<String, String> raw;
+
+  /// 最近一次教学班响应返回的控制值（可能来自响应根级或课程行）。
+  /// 为空表示响应没有给出，由提交参数回退到课程/轮次上的值。
+  final ZfSelectionControl control;
 
   /// 选课提交用的请求令牌（do_jxb_id，可能和 jxb_id 不同）。
   String get selectionId {
@@ -357,8 +362,43 @@ List<CourseOffer> parseZfCourseOffers(
 }
 
 /// 解析教学班列表 JSON。
+Map<String, String> _responseMeta(Object? json) {
+  final decoded = _decodeJson(json);
+  if (decoded is! Map) return const {};
+  final out = <String, String>{..._stringMapOf(decoded)};
+  for (final key in const ['data', 'result']) {
+    final nested = decoded[key];
+    if (nested is Map) out.addAll(_stringMapOf(nested));
+  }
+  return out;
+}
+
+/// 教学班响应里的控制值：行级更具体，冲突时只取行级，绝不把两边拼成一对。
+ZfSelectionControl _sectionControlOf(
+  Map<String, String> root,
+  Map<String, String> row,
+) {
+  final rootControl = ZfSelectionControl.fromMap(root);
+  final rowControl = ZfSelectionControl.fromMap(row);
+  if (rowControl.isEmpty) return rootControl;
+  if (rootControl.isEmpty) return rowControl;
+  final conflict =
+      (rowControl.id.isNotEmpty &&
+          rootControl.id.isNotEmpty &&
+          rowControl.id != rootControl.id) ||
+      (rowControl.xh.isNotEmpty &&
+          rootControl.xh.isNotEmpty &&
+          rowControl.xh != rootControl.xh);
+  if (conflict) return rowControl;
+  return ZfSelectionControl(
+    id: rowControl.id.isNotEmpty ? rowControl.id : rootControl.id,
+    xh: rowControl.xh.isNotEmpty ? rowControl.xh : rootControl.xh,
+  );
+}
+
 List<CourseSection> parseZfCourseSections(Object? json, CourseOffer course) {
   final out = <CourseSection>[];
+  final meta = _responseMeta(json);
   for (final raw in _rowsOf(json, const [
     'tmpList',
     'data',
@@ -380,6 +420,7 @@ List<CourseSection> parseZfCourseSections(Object? json, CourseOffer course) {
         capacity: asInt(_first(fields, const ['jxbrl', 'capacity'])),
         selected: asInt(_first(fields, const ['yxzrs', 'yxrs', 'selected'])),
         raw: fields,
+        control: _sectionControlOf(meta, fields),
       ),
     );
   }

@@ -264,7 +264,16 @@ Map<String, String> buildZfSelectParams(
     CourseOffer course, CourseSection section) {
   final merged = <String, String>{...course.raw, ...section.raw};
   final out = _pick(merged, _selectionFields);
-  _addControl(out, course.raw, both: false);
+  // 展开教学班可能随本次响应下发新的控制值；提交要用最近一次读到的值。
+  // 响应没给控制值时，才回退到课程/轮次上的旧值。
+  final control = section.control.isEmpty
+      ? ZfSelectionControl.fromMap(course.raw)
+      : section.control;
+  if (control.id.isNotEmpty) {
+    out['xkkz_id'] = control.id;
+  } else if (control.xh.isNotEmpty) {
+    out['xkkz_xh'] = control.xh;
+  }
   out['jxb_ids'] = section.selectionId;
   out['kch_id'] = course.id;
   final name = course.name.isNotEmpty ? course.name : (course.raw['kcmc'] ?? '');

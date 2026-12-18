@@ -8,7 +8,6 @@
   },
   "page": {
     "title": "抢课",
-    "adapting": "正在适配中",
     "selectedTooltip": "已选课程",
     "refreshTooltip": "刷新",
     "aiTooltip": "AI 选课助手",
@@ -18,7 +17,8 @@
     "emptyOffers": "这个轮次暂时没有课程",
     "noMatch": "没有匹配的课程",
     "loadMore": "加载更多",
-    "stop": "停止"
+    "stop": "停止",
+    "campusNetworkHint": "教务外网需要先连接校园网或校内 VPN；也可以在「我的 → 连接设置」改用服务器模式。"
   },
   "selected": {
     "title": "已选课程 · {0}",

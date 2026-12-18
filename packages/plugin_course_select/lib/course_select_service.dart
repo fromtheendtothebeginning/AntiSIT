@@ -74,6 +74,15 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   String _errorText(Object e) => e is ApiError ? e.message : e.toString();
 
+  /// 直连教务连不上时，把上应大外网需要校园网 / VPN 的用法说清楚。
+  String _connectHint(String message) {
+    if (!AppState.I.direct) return message;
+    if (!RegExp(r'超时|无法连接|连接失败|网络').hasMatch(message)) {
+      return message;
+    }
+    return '$message\n${crs('page.campusNetworkHint')}';
+  }
+
   void _toast(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -429,9 +438,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     // 满员重试时不能拿上一次查询缓存的旧令牌。
     // 刷新期间也占住执行槽：周期定时器不能再进一轮，避免并发刷新/重复提交。
     _runPreparing = true;
-    setState(
-      () => _runText = crs('grab.preparingTarget', [target.entry.name]),
-    );
+    setState(() => _runText = crs('grab.preparingTarget', [target.entry.name]));
     try {
       final fresh = await _refreshTarget(target);
       if (!mounted || !_runActive) return;

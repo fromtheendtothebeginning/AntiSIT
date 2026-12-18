@@ -14,6 +14,7 @@ void main() {
   late HttpServer server;
   late int sectionCount;
   late final List<String> selectTokens = [];
+  late final List<String> selectControls = [];
 
   Future<void> handle(HttpRequest req) async {
     final path = req.uri.path;
@@ -68,6 +69,7 @@ void main() {
         jsonEncode({
           'ok': true,
           'data': {
+            'xkkz_id': 'KZ-S$sectionCount',
             'tmpList': [
               {
                 'jxb_id': 'JXB1',
@@ -95,6 +97,7 @@ void main() {
       final parsed = jsonDecode(raw) as Map<String, dynamic>;
       final params = (parsed['params'] ?? const {}) as Map<String, dynamic>;
       selectTokens.add('${params['jxb_ids'] ?? ''}');
+      selectControls.add('${params['xkkz_id'] ?? ''}');
       final first = selectTokens.length == 1;
       req.response.write(
         jsonEncode({
@@ -130,6 +133,7 @@ void main() {
         ..password = 'unified-pw');
     sectionCount = 0;
     selectTokens.clear();
+    selectControls.clear();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     AppState.I.serverUrl = 'http://127.0.0.1:${server.port}';
     server.listen(handle);
@@ -176,6 +180,10 @@ void main() {
     // 展开课程时读了一次教学班；第一次提交前、重试提交前又各读一次。
     expect(sectionCount, 3);
     expect(selectTokens, ['TOKEN2', 'TOKEN3']);
+    expect(selectControls, [
+      'KZ-S2',
+      'KZ-S3',
+    ], reason: '每次重试都要用最近一次教学班响应里的控制值，不能沿用展开时的 KZ-S1');
 
     // 真 HTTP 客户端会把回池的空闲连接留 15 秒；测试收尾时推进假时钟让它释放，
     // 否则 fake_async 的 pending timer 检查会报错（页面本身已经结束抢课）。
