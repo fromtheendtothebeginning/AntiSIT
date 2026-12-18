@@ -7,30 +7,33 @@ CourseOffer _offer({
   String name = '高等数学',
   String teacher = '',
   String scopeId = 's1',
+  String time = '周一1-2节',
+  Map<String, String> raw = const {},
 }) => CourseOffer(
   id: id,
   name: name,
   teacher: teacher,
-  time: '周一1-2节',
+  time: time,
   location: 'A101',
   credit: '4.0',
   capacity: 60,
   selected: 10,
   scopeId: scopeId,
-  raw: const {},
+  raw: raw,
 );
 
-CourseSection _section(String id, String teacher) => CourseSection(
-  id: id,
-  courseId: 'K001',
-  name: id,
-  teacher: teacher,
-  time: '周一1-2节',
-  location: 'A101',
-  capacity: 60,
-  selected: 10,
-  raw: const {},
-);
+CourseSection _section(String id, String teacher, {String time = '周一1-2节'}) =>
+    CourseSection(
+      id: id,
+      courseId: 'K001',
+      name: id,
+      teacher: teacher,
+      time: time,
+      location: 'A101',
+      capacity: 60,
+      selected: 10,
+      raw: const {},
+    );
 
 void main() {
   test('同一 kch_id 的多位教师合并成一个组并保留顺序', () {
@@ -113,5 +116,83 @@ void main() {
       '课程行教师',
       '王老师',
     ]);
+  });
+
+  test('课程类型优先类别与性质，缺失时回退类别名/代码', () {
+    expect(
+      courseTypeLabel(_offer(raw: const {'kclbmc': '通识课', 'kcxzmc': '必修'})),
+      '通识课 · 必修',
+    );
+    expect(
+      courseTypeLabel(_offer(raw: const {'kclbmc': '通识选修课', 'kcxzmc': '选修'})),
+      '通识选修课',
+    );
+    expect(courseTypeLabel(_offer(raw: const {'kcxzmc': '必修'})), '必修');
+    expect(courseTypeLabel(_offer(raw: const {'kcbj': '主修'})), '主修');
+    expect(
+      courseTypeLabel(_offer(raw: const {'kklxmc': '板块课(体育)'})),
+      '板块课(体育)',
+    );
+    expect(courseTypeLabel(_offer(), scopeName: '通识选修课'), '通识选修课');
+    expect(courseTypeLabel(_offer(raw: const {'kklxdm': '10'})), '通识选修课');
+    expect(courseTypeLabel(_offer()), '');
+  });
+
+  test('同一课程教学班不冲突在前且保持稳定顺序，可屏蔽冲突项', () {
+    final scope = CourseScope(id: 's1', name: '主修', params: const {});
+    final selected = SelectedCourse(
+      id: 'SEL1',
+      name: '已选课',
+      teacher: '',
+      courseId: 'K900',
+      sectionId: 'SEL1',
+      time: '周一1-2节',
+      location: '',
+      credit: '',
+      raw: const {},
+    );
+    final plan = [selectedPlanEntry(scope, selected)];
+    final sections = [
+      _section('c1', '甲', time: '周一1-2节'),
+      _section('f1', '乙', time: '周二1-2节'),
+      _section('c2', '丙', time: '周一1-2节'),
+      _section('f2', '丁', time: '周三1-2节'),
+    ];
+
+    final ordered = orderSectionsByConflict(scope, _offer(), sections, plan);
+    expect(ordered.sections.map((s) => s.id), ['f1', 'f2', 'c1', 'c2']);
+    expect(ordered.hiddenCount, 0);
+
+    final hidden = orderSectionsByConflict(
+      scope,
+      _offer(),
+      sections,
+      plan,
+      hideConflicting: true,
+    );
+    expect(hidden.sections.map((s) => s.id), ['f1', 'f2']);
+    expect(hidden.hiddenCount, 2);
+
+    final noPlan = orderSectionsByConflict(
+      scope,
+      _offer(),
+      sections,
+      const [],
+      hideConflicting: true,
+    );
+    expect(noPlan.sections.map((s) => s.id), ['c1', 'f1', 'c2', 'f2']);
+    expect(noPlan.hiddenCount, 0);
+
+    final pending = targetPlanEntry(
+      scope,
+      _offer(id: 'K002', time: '周二1-2节'),
+      _section('p1', '戊', time: '周二1-2节'),
+    );
+    final withPending = orderSectionsByConflict(scope, _offer(), sections, [
+      ...plan,
+      pending,
+    ], hideConflicting: true);
+    expect(withPending.sections.map((s) => s.id), ['f2']);
+    expect(withPending.hiddenCount, 3);
   });
 }

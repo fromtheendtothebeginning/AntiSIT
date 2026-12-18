@@ -25,6 +25,8 @@ class CourseSelectPage extends StatefulWidget {
 
 class _CourseSelectPageState extends State<CourseSelectPage>
     with _CourseSelectService {
+  bool _hideConflicting = false;
+
   @override
   CourseScope? get _scope => _scopes.isEmpty || _scopeIndex >= _scopes.length
       ? null
@@ -333,6 +335,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                             ),
                           if (_scopes.length > 1) _scopeChips(),
                           _searchBar(),
+                          _conflictFilter(),
                           if (_teacherQuery.isNotEmpty) _teacherLockBanner(),
                           if (_teacherFallbackAvailable)
                             _teacherFallbackButton(),
@@ -483,6 +486,28 @@ class _CourseSelectPageState extends State<CourseSelectPage>
           child: Text(crs('search.button')),
         ),
       ],
+    ),
+  );
+
+  /// 屏蔽与已选/待抢课程时间冲突的教学班选项。
+  Widget _conflictFilter() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: FilterChip(
+        label: Text(crs('page.hideConflicts')),
+        selected: _hideConflicting,
+        onSelected: (value) => setState(() => _hideConflicting = value),
+        avatar: Icon(
+          _hideConflicting
+              ? Icons.visibility_off_rounded
+              : Icons.visibility_rounded,
+          size: 16,
+        ),
+        labelStyle: const TextStyle(fontSize: 12),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
     ),
   );
 
@@ -652,6 +677,8 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     final sectionErr = _sectionErrors[key];
     final selected = _selectedTeacherOf(group);
     final offer = selected.offer;
+    final scope = _scope;
+    final typeLabel = courseTypeLabel(offer, scopeName: scope?.name ?? '');
     final sectionTeachers = teacherNamesOfGroup(group, sections);
     final visibleTeachers = _teacherQuery.isEmpty
         ? sectionTeachers
@@ -686,6 +713,15 @@ class _CourseSelectPageState extends State<CourseSelectPage>
         _row(crs('offer.location', [offer.location])),
       if (offer.credit.isNotEmpty) _row(crs('offer.credit', [offer.credit])),
     ];
+    final visibleSections = sections == null || sections.isEmpty
+        ? const <CourseSection>[]
+        : sectionsForTeacher(sections, activeTeacher, strict: true);
+    final ordered = scope == null
+        ? (sections: visibleSections, hiddenCount: 0)
+        : orderSectionsByConflict(scope, offer, visibleSections, [
+            ..._selected,
+            ..._targets.map((t) => t.entry),
+          ], hideConflicting: _hideConflicting);
     return AppCard(
       padding: const EdgeInsets.all(14),
       onTap: () {
@@ -729,6 +765,11 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               ),
             ],
           ),
+          if (typeLabel.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Capsule(typeLabel, color: SemColors.textMuted),
+            ),
           if (rows.isNotEmpty) ...[
             const SizedBox(height: 6),
             for (final row in rows) row,
@@ -748,18 +789,20 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                   style: TextStyle(fontSize: 12, color: SemColors.danger),
                 ),
               ),
-            if (sections != null && sections.isNotEmpty)
-              for (final section in sectionsForTeacher(
-                sections,
-                activeTeacher,
-                strict: true,
-              ))
+            if (ordered.sections.isNotEmpty)
+              for (final section in ordered.sections)
                 _sectionRow(offer, section),
             if (!loading &&
                 sectionErr == null &&
-                (sections == null || sections.isEmpty))
+                ordered.sections.isEmpty &&
+                ordered.hiddenCount == 0)
               Text(
                 crs('offer.noSections'),
+                style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+              ),
+            if (_hideConflicting && ordered.hiddenCount > 0)
+              Text(
+                crs('offer.hiddenConflicts', [ordered.hiddenCount]),
                 style: TextStyle(fontSize: 12, color: SemColors.textMuted),
               ),
           ],

@@ -302,6 +302,8 @@ extension MockCampusJwxtRoutes on MockCampusServer {
                     {
                       'kch_id': 'K001',
                       'kcmc': '高等数学',
+                      'kclbmc': '公共基础课',
+                      'kcxzmc': '必修',
                       'jsxm': '李老师',
                       'sksj': '周一 1-2节',
                       'jxdd': 'A101',
@@ -312,6 +314,8 @@ extension MockCampusJwxtRoutes on MockCampusServer {
                     {
                       'kch_id': 'K002',
                       'kcmc': '大学英语',
+                      'kclbmc': '通识选修课',
+                      'kcxzmc': '选修',
                       'jsxm': '王老师',
                       'sksj': '周三 3-4节',
                       'jxdd': 'B202',
@@ -323,6 +327,8 @@ extension MockCampusJwxtRoutes on MockCampusServer {
                     {
                       'kch_id': 'K003',
                       'kcmc': '中国近现代史纲要',
+                      'kclbmc': '通识课',
+                      'kcxzmc': '必修',
                       'jsxm': '赵老师',
                       'sksj': '周五 5-6节',
                       'jxdd': 'C303',

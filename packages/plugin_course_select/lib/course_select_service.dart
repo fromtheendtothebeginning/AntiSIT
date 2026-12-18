@@ -850,10 +850,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       courseConflictSummary(cs, self);
 
   List<CourseConflict> _conflictsOf(CoursePlanEntry entry) {
-    final all = [..._selected, ..._targets.map((t) => t.entry), entry];
-    return findCourseConflicts(
-      all,
-    ).where((c) => c.a.key == entry.key || c.b.key == entry.key).toList();
+    return conflictsForCourseEntry(entry, [
+      ..._selected,
+      ..._targets.map((t) => t.entry),
+    ]);
   }
 
   /// 加入待抢计划：先挡掉已选、重复、同课多班和确定冲突。

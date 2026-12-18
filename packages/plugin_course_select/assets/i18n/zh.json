@@ -16,6 +16,7 @@
     "emptyScopes": "当前没有开放的选课轮次",
     "emptyOffers": "这个轮次暂时没有课程",
     "noMatch": "没有匹配的课程",
+    "hideConflicts": "屏蔽冲突",
     "loadMore": "加载更多",
     "stop": "停止",
     "campusNetworkHint": "教务外网需要先连接校园网或校内 VPN；也可以在「我的 → 连接设置」改用服务器模式。"
@@ -92,7 +93,8 @@
     "grabButton": "抢课",
     "addToPlan": "加入计划",
     "inPlan": "已加入计划",
-    "conflictLine": "与 {0} 时间冲突"
+    "conflictLine": "与 {0} 时间冲突",
+    "hiddenConflicts": "已屏蔽 {0} 个冲突教学班"
   },
   "capacity": {
     "full": "已满",

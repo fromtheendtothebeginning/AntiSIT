@@ -26,6 +26,39 @@ class CourseGrabTarget {
 String courseGroupKey(CourseOffer offer) =>
     '${offer.scopeId}|${offer.id.isNotEmpty ? offer.id : offer.name}';
 
+/// 课程类型标签：优先课程类别与性质，缺失时回退到选课类别/轮次名。
+String courseTypeLabel(CourseOffer offer, {String scopeName = ''}) {
+  String pick(String key) => (offer.raw[key] ?? '').trim();
+  String merge(String a, String b) {
+    final la = a.toLowerCase();
+    final lb = b.toLowerCase();
+    if (la == lb || la.contains(lb) || lb.contains(la)) {
+      return a.length >= b.length ? a : b;
+    }
+    return '$a · $b';
+  }
+
+  final category = pick('kclbmc');
+  final nature = pick('kcxzmc');
+  if (category.isNotEmpty && nature.isNotEmpty) return merge(category, nature);
+  if (category.isNotEmpty) return category;
+  if (nature.isNotEmpty) return nature;
+  for (final key in const ['kcbj', 'kklxmc']) {
+    final value = pick(key);
+    if (value.isNotEmpty) return value;
+  }
+  final name = scopeName.trim();
+  if (name.isNotEmpty) return name;
+  final code = pick('kklxdm');
+  return switch (code) {
+    '1' || '01' => '主修课程',
+    '6' || '06' => '板块课',
+    '10' => '通识选修课',
+    '15' => '非计划课程',
+    _ => '',
+  };
+}
+
 /// 轮次缓存的稳定 key：轮次 id + 全部控制参数摘要。
 String courseScopeCacheKey(CourseScope scope) => courseSelectFingerprint([
   scope.id,
@@ -232,6 +265,54 @@ String courseConflictSummary(List<CourseConflict> cs, CoursePlanEntry self) {
     out.add('${other.name}（${c.times.map(describeCourseMeeting).join('、')}）');
   }
   return out.join('、');
+}
+
+/// 单个计划条目与既有计划（已选 + 待抢）之间的冲突。
+List<CourseConflict> conflictsForCourseEntry(
+  CoursePlanEntry entry,
+  Iterable<CoursePlanEntry> planEntries,
+) {
+  final all = [...planEntries, entry];
+  return findCourseConflicts(
+    all,
+  ).where((c) => c.a.key == entry.key || c.b.key == entry.key).toList();
+}
+
+/// 某门课某个教学班与既有计划的冲突。
+List<CourseConflict> conflictsForCourseSection(
+  CourseScope scope,
+  CourseOffer offer,
+  CourseSection section,
+  Iterable<CoursePlanEntry> planEntries,
+) => conflictsForCourseEntry(
+  targetPlanEntry(scope, offer, section),
+  planEntries,
+);
+
+/// 同一课程的教学班稳定排序：不冲突在前，冲突在后；可只保留不冲突项。
+({List<CourseSection> sections, int hiddenCount}) orderSectionsByConflict(
+  CourseScope scope,
+  CourseOffer offer,
+  List<CourseSection> sections,
+  Iterable<CoursePlanEntry> planEntries, {
+  bool hideConflicting = false,
+}) {
+  final free = <CourseSection>[];
+  final conflicted = <CourseSection>[];
+  for (final section in sections) {
+    if (conflictsForCourseSection(scope, offer, section, planEntries).isEmpty) {
+      free.add(section);
+    } else {
+      conflicted.add(section);
+    }
+  }
+  if (hideConflicting) {
+    return (sections: List.unmodifiable(free), hiddenCount: conflicted.length);
+  }
+  return (
+    sections: List.unmodifiable([...free, ...conflicted]),
+    hiddenCount: 0,
+  );
 }
 
 /// 一次已选状态读取的结果：任一轮次失败都算不完整（一键计划必须等它成功）。
