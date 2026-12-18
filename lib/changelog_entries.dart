@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.11',
+    date: '2026-12-18',
+    notes: [
+      '抢课提交按教务实测校准：补齐页面要求的 qz、rwlx 等默认字段，并按课程标题全文提交，修复选择教务可选课程时误报“非法操作”',
+      '通识课程卡片统一显示「通识课」，展开教学班后补充「选修 / 必修」性质',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0-dev.10',
     date: '2026-12-18',
     notes: [
