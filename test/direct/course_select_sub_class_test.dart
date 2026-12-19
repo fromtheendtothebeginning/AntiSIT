@@ -3,69 +3,158 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_course_select/course_select_models.dart';
 
 void main() {
-  const html = '''
-<form id="ajaxForm">
-  <input type="hidden" name="current_xsdm" value="00">
-  <input type="hidden" id="xsmc_00" value="理论">
-  <input type="hidden" id="select_jxb_00" value="">
-  <input type="hidden" id="select_do_jxb_00" name="select_do_jxb" value="">
-  <table><tr id="sub_tr_JXB_A1">
-    <td class="jsxm">李老师</td><td class="sksj">周一第1-2节</td><td class="jxdd">A101</td>
-    <input type="hidden" name="do_jxb_id" value="TOKEN_A1">
-  </tr><tr id="sub_tr_JXB_A2">
-    <td class="jsxm">王老师</td><td class="sksj">周二第3-4节</td><td class="jxdd">B202</td>
-    <input type="hidden" name="do_jxb_id" value="TOKEN_A2">
-  </tr></table>
-  <input type="hidden" name="current_xsdm" value="01">
-  <input type="hidden" id="xsmc_01" value="实验">
-  <input type="hidden" id="select_do_jxb_01" name="select_do_jxb" value="">
-  <table><tr id="sub_tr_JXB_B1">
-    <td class="jsxm">赵老师</td><td class="sksj">周三第5-6节</td><td class="jxdd">C303</td>
-    <input type="radio" value="TOKEN_B1_LONG_123456" onclick="pick('01')">
-  </tr></table>
-</form>''';
+  final displayRows = [
+    {
+      'rwn1': '1',
+      'rwn2': '1',
+      'xsdm': '01',
+      'xsmc': '理论',
+      'jxb_id': 'JXB_P',
+      'do_jxb_id': 'TOKEN_P',
+      'jxbmc': '2650889',
+      'jsxx': '3589/孙怀英/讲师',
+      'sksj': '星期二第5-6节{1-10周}',
+      'jxdd': '一教A108',
+    },
+    {
+      'rwn1': '2',
+      'rwn2': '1',
+      'xsdm': '02',
+      'xsmc': '实验',
+      'jxb_id': 'JXB_LAB',
+      'do_jxb_id': 'TOKEN_LAB',
+      'jxbmc': '2650889A',
+      'jsxx': '3589/孙怀英/讲师',
+      'sksj': '星期四第3-4节{2-4周(双),5-10周}',
+      'jxdd': '七科A512',
+    },
+    {
+      'rwn1': '2',
+      'rwn2': '1',
+      'xsdm': '02',
+      'xsmc': '实验',
+      'jxb_id': 'JXB_LAB2',
+      'do_jxb_id': 'TOKEN_LAB2',
+      'jxbmc': '2650890A',
+      'jsxx': '1234/王老师/讲师;2345/赵老师/助教',
+      'sksj': '星期一第1-2节<br/>星期三第3-4节',
+      'jxdd': 'A101<br/>A101',
+    },
+  ];
 
   const offer = CourseOffer(
     id: 'K1',
-    name: '物理',
-    teacher: '李老师',
-    time: '周一第1-2节',
-    location: 'A101',
+    name: 'JAVA程序设计',
+    teacher: '孙怀英',
+    time: '星期二第5-6节',
+    location: '一教A108',
     credit: '2',
     capacity: 30,
     selected: 1,
     scopeId: 'S1',
-    raw: {},
+    raw: {
+      'xkxnm': '2026',
+      'xkxqm': '12',
+      'qzz': '100',
+      'xkly': '0',
+      'zyfx_id': 'wfx',
+      'bh_id': 'BH-1',
+      'zyh_id': 'ZY-1',
+      'njdm_id': '2025',
+      'kklxdm': '01',
+      'xh_id': 'XH-1',
+      'sfkknj': '1',
+      'gnjkxdnj': '0',
+      'sfkkzy': '0',
+      'sfznkx': '0',
+      'bklx_id': '0',
+      'xklc': '1',
+      'kkbk': '0',
+      'kkbkdj': '0',
+      'bklbkcj': '0',
+      'bhbcyxkjxb': '0',
+      'kzybkxy': '0',
+      'rwlx': '1',
+      'fxbj': '0',
+      'cxbj': '0',
+      'zcongbj': '0',
+      'txbsfrl': '0',
+    },
   );
   const section = CourseSection(
     id: 'JXB_P',
     courseId: 'K1',
-    name: '物理01班',
-    teacher: '李老师',
-    time: '周一第1-2节',
-    location: 'A101',
+    name: '2650889',
+    teacher: '孙怀英',
+    time: '星期二第5-6节',
+    location: '一教A108',
     capacity: 30,
     selected: 1,
     raw: {'jxbzls': '2', 'do_jxb_id': 'TOKEN_P'},
   );
 
-  group('子教学班弹窗解析', () {
-    test('按类别读取候选并保留顺序与令牌', () {
-      final groups = parseZfSubClassGroups(html);
-      expect(groups.map((g) => g.xsdm), ['00', '01']);
-      expect(groups[0].xsmc, '理论');
-      expect(groups[0].options.map((o) => o.jxbId), ['JXB_A1', 'JXB_A2']);
-      expect(groups[0].options.first.doJxbId, 'TOKEN_A1');
-      expect(groups[0].options.first.teacher, '李老师');
-      expect(groups[0].options.first.time, '周一第1-2节');
-      expect(groups[1].options.single.doJxbId, 'TOKEN_B1_LONG_123456');
+  group('子教学班 display JSON 解析', () {
+    test('跳过主班头行，按 xsdm 分组并保留顺序与令牌', () {
+      final groups = parseZfSubClassGroups(displayRows);
+      expect(groups.map((g) => g.xsdm), ['02']);
+      expect(groups.single.xsmc, '实验');
+      expect(groups.single.options.map((o) => o.jxbId), [
+        'JXB_LAB',
+        'JXB_LAB2',
+      ]);
+      expect(groups.single.options.first.doJxbId, 'TOKEN_LAB');
+      expect(groups.single.options.first.name, '2650889A');
+      expect(groups.single.options.first.teacher, '孙怀英');
+      expect(groups.single.options.first.time, '星期四第3-4节{2-4周(双),5-10周}');
+      expect(groups.single.options.first.location, '七科A512');
+      expect(groups.single.options.last.teacher, '王老师、赵老师');
+      expect(groups.single.options.last.time, '星期一第1-2节；星期三第3-4节');
+      expect(groups.single.options.last.location, 'A101');
     });
 
-    test('无法识别的页面抛错而不是返回空组', () {
+    test('兼容 tmpList 包装', () {
+      final groups = parseZfSubClassGroups({'tmpList': displayRows});
+      expect(groups.single.options, hasLength(2));
+    });
+
+    test('没有可选子班时抛错而不是返回空组', () {
       expect(
         () => parseZfSubClassGroups('<html>login</html>'),
         throwsA(isA<ApiError>()),
       );
+      expect(
+        () => parseZfSubClassGroups([displayRows.first]),
+        throwsA(isA<ApiError>()),
+      );
+    });
+  });
+
+  group('课程行 jxbzls 继承', () {
+    test('教学班缺少 jxbzls 时继承课程行并标记含子班', () {
+      final offers = parseZfCourseOffers({
+        'tmpList': [
+          {
+            'kch_id': 'K1',
+            'kcmc': 'JAVA程序设计',
+            'jxb_id': 'JXB_P',
+            'jxbmc': '2650889',
+            'jxbzls': '2',
+          },
+        ],
+      }, scopeId: 'S1');
+      final sections = parseZfCourseSections({
+        'tmpList': [
+          {
+            'jxb_id': 'JXB_P',
+            'do_jxb_id': 'TOKEN_P',
+            'jxbmc': '2650889',
+            'jsxx': '3589/孙怀英/讲师',
+          },
+        ],
+      }, offers.single);
+      expect(offers.single.hasSubClasses, isTrue);
+      expect(sections.single.raw['jxbzls'], '2');
+      expect(sections.single.hasSubClasses, isTrue);
     });
   });
 
@@ -112,19 +201,75 @@ void main() {
       );
     });
 
-    test('选课提交按顺序拼全部子班令牌且不额外加父令牌', () {
+    test('选课提交按父令牌在前、子令牌顺序拼接', () {
       final out = buildZfSelectParams(
         offer,
         section,
-        subClassTokens: ['TOKEN_B1', 'TOKEN_A1'],
+        subClassTokens: ['TOKEN_LAB', 'TOKEN_LAB2'],
       );
-      expect(out['jxb_ids'], 'TOKEN_B1,TOKEN_A1');
+      expect(out['jxb_ids'], 'TOKEN_P,TOKEN_LAB,TOKEN_LAB2');
     });
 
-    test('弹窗与已选子班参数', () {
+    test('普通教学班仍只提交自己的令牌', () {
+      const plain = CourseSection(
+        id: 'JXB',
+        courseId: 'K1',
+        name: '普通班',
+        teacher: '',
+        time: '',
+        location: '',
+        capacity: null,
+        selected: null,
+        raw: {'jxbzls': '1', 'do_jxb_id': 'TOKEN_ONLY'},
+      );
+      expect(buildZfSelectParams(offer, plain)['jxb_ids'], 'TOKEN_ONLY');
+    });
+
+    test('弹窗、display 与已选子班参数', () {
       final dialog = buildZfSubClassParams(offer, section);
-      expect(dialog['jxbzls'], '2');
+      expect(dialog['jxb_id'], 'JXB_P');
       expect(dialog['do_jxb_id'], 'TOKEN_P');
+      expect(dialog['jxbzls'], '2');
+      expect(dialog['syqz'], '100');
+      expect(dialog['rwlx'], '1');
+      expect(dialog['fxbj'], '0');
+      expect(dialog['cxbj'], '0');
+      expect(dialog['zcongbj'], '0');
+
+      final display = buildZfSubClassDisplayParams(offer, section);
+      expect(display['xkxnm'], '2026');
+      expect(display['xkxqm'], '12');
+      expect(display['xkly'], '0');
+      expect(display['jxb_id'], 'TOKEN_P');
+      expect(display['jxbzls'], '2');
+      expect(display['cdrlkz'], '0');
+      expect(display['rlkz'], '0');
+      expect(display['rlzlkz'], '0');
+      expect(display['rwlx'], '1');
+      expect(display['syqz'], '100');
+      expect(display['zyfx_id'], 'wfx');
+      expect(display['bh_id'], 'BH-1');
+      expect(display['zyh_id'], 'ZY-1');
+      expect(display['txbsfrl'], '0');
+      expect(display['njdm_id'], '2025');
+      expect(display['sfkknj'], '1');
+      expect(display['gnjkxdnj'], '0');
+      expect(display['sfkkzy'], '0');
+      expect(display['zh'], '');
+      expect(display['sfznkx'], '0');
+      expect(display['kklxdm'], '01');
+      expect(display['xh_id'], 'XH-1');
+      expect(display['bklx_id'], '0');
+      expect(display['xklc'], '1');
+      expect(display['kkbk'], '0');
+      expect(display['kkbkdj'], '0');
+      expect(display['bklbkcj'], '0');
+      expect(display['bhbcyxkjxb'], '0');
+      expect(display['fxbj'], '0');
+      expect(display['cxbj'], '0');
+      expect(display['kzybkxy'], '0');
+      expect(display['zcongbj'], '0');
+
       final selectedParams = buildZfSelectedSubClassParams(
         const CourseScope(
           id: 'S1',
@@ -166,13 +311,13 @@ void main() {
   group('计划与冲突包含子班时间', () {
     test('子班选择进入条目时间且未选时标记缺失', () {
       const choice = CourseSubClassChoice(
-        xsdm: '00',
+        xsdm: '02',
         xsmc: '实验',
-        jxbId: 'JXB_B1',
-        name: '实验B1',
-        teacher: '赵老师',
-        time: '周三第5-6节',
-        location: 'C303',
+        jxbId: 'JXB_LAB',
+        name: '2650889A',
+        teacher: '孙怀英',
+        time: '星期四第3-4节',
+        location: '七科A512',
       );
       final scope = const CourseScope(id: 'S1', name: '主修', params: {});
       final target = CourseGrabTarget(
@@ -184,9 +329,9 @@ void main() {
       expect(target.needsSubClassChoice, isTrue);
       final picked = target.withSubClasses([choice]);
       expect(picked.needsSubClassChoice, isFalse);
-      expect(picked.entry.rawTime, contains('周一第1-2节'));
-      expect(picked.entry.rawTime, contains('周三第5-6节'));
-      expect(picked.entry.location, contains('C303'));
+      expect(picked.entry.rawTime, contains('星期二第5-6节'));
+      expect(picked.entry.rawTime, contains('星期四第3-4节'));
+      expect(picked.entry.location, contains('七科A512'));
     });
   });
 }

@@ -134,14 +134,18 @@ extension JwxtCourseApi on JwxtClient {
     return parseZfCourseSections(j, offer);
   }
 
-  /// 父子教学班的选择弹窗（读请求）：返回 HTML，由 App 解析类别与候选。
+  /// 父子教学班的选择弹窗 + 选项列表（两次只读请求）。
+  ///
+  /// 弹窗 HTML 只返回隐藏域与容器，真正的可选子班来自紧随其后的
+  /// `zzxkyzb_xkZyDisplayZzxkYzbZjxb.html` JSON。
   Future<List<CourseSubClassGroup>> subClassGroups(
     CourseOffer offer,
     CourseSection section,
   ) async {
     if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
     final resp = await _http.postForm(
-      '$_jwglxt$zfSubClassDialogPath?time=${DateTime.now().millisecondsSinceEpoch}',
+      '$_jwglxt$zfSubClassDialogPath'
+      '?time=${DateTime.now().millisecondsSinceEpoch}&gnmkdm=$zfCourseGnmkdm',
       buildZfSubClassParams(offer, section),
       headers: _courseHeaders,
       redirect: false,
@@ -154,7 +158,25 @@ extension JwxtCourseApi on JwxtClient {
         resp.status,
       );
     }
-    return parseZfSubClassGroups(resp.text);
+    final display = await _http.postForm(
+      '$_jwglxt$zfSubClassDisplayPath?gnmkdm=$zfCourseGnmkdm',
+      buildZfSubClassDisplayParams(offer, section),
+      headers: _courseHeaders,
+      redirect: false,
+    );
+    if (_deadSession(display) || _courseAuthExpired(display)) _sessionLost();
+    if (isZfLoginPage(display.text)) _sessionLost();
+    if (display.status < 200 || display.status >= 300) {
+      throw ApiError(
+        coreT('campus.jwxt.subClassDialogFailed', [display.status]),
+        display.status,
+      );
+    }
+    final j = _parse(display);
+    if (j == null) {
+      throw ApiError(coreT('campus.courseSelect.subClassPageUnreadable'));
+    }
+    return parseZfSubClassGroups(j);
   }
 
   /// 已选课程里父子教学班的子班行（读请求）。

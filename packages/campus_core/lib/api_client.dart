@@ -836,24 +836,28 @@ class ApiClient {
     );
   }
 
-  /// 父子教学班的选择弹窗（只读，不进缓存）：类别与候选子教学班。
+  /// 父子教学班的选择弹窗 + 选项列表（只读，不进缓存）。
   Future<List<CourseSubClassGroup>> subClassGroups(
     CourseOffer offer,
     CourseSection section,
   ) async {
     if (AppState.I.demo) return DemoData.subClassGroups(offer, section);
     _validateServerCourseCreds();
-    final params = buildZfSubClassParams(offer, section);
+    final dialogParams = buildZfSubClassParams(offer, section);
     if (_useDirect) return CampusDirect.I.subClassGroups(offer, section);
-    final r = await _serverCourseCall(
+    final dialog = await _serverCourseCall(
       '/api/campus-open/course-select/sub-classes',
-      params: params,
+      params: dialogParams,
     );
-    final body = '${r['body'] ?? ''}';
+    final body = '${dialog['body'] ?? ''}';
     if (isZfLoginPage(body)) {
       throw ApiError(coreT('campus.jwxt.notLoggedIn'), 401, false, true);
     }
-    return parseZfSubClassGroups(body);
+    final display = await _serverCourseCall(
+      '/api/campus-open/course-select/sub-class-display',
+      params: buildZfSubClassDisplayParams(offer, section),
+    );
+    return parseZfSubClassGroups(display['data']);
   }
 
   /// 已选课程里的子教学班（只读，不进缓存；退课前必须现取）。

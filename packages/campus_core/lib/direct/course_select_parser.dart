@@ -78,6 +78,14 @@ class CourseOffer {
     return left < 0 ? 0 : left;
   }
 
+  /// 教学班类别数（正方 `jxbzls`）；大于 1 表示有需要在选课前逐类选择的子教学班。
+  int get classKindCount {
+    final v = (raw['jxbzls'] ?? '').trim();
+    return int.tryParse(v) ?? 1;
+  }
+
+  bool get hasSubClasses => classKindCount > 1;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -753,6 +761,10 @@ List<CourseSection> parseZfCourseSections(Object? json, CourseOffer course) {
   ])) {
     if (raw is! Map) continue;
     final fields = _stringMapOf(raw);
+    if (_first(fields, const ['jxbzls']).isEmpty) {
+      final inherited = (course.raw['jxbzls'] ?? '').trim();
+      if (inherited.isNotEmpty) fields['jxbzls'] = inherited;
+    }
     final id = _first(fields, const ['jxb_id', 'do_jxb_id']);
     if (id.isEmpty) continue;
     out.add(
@@ -776,158 +788,43 @@ List<CourseSection> parseZfCourseSections(Object? json, CourseOffer course) {
   return out;
 }
 
-/// 解码单个 HTML 属性值。
-String _decodeAttr(String raw) => decodeZfEntities(raw).trim();
-
-Map<String, String> _tagAttrs(String tag) {
-  final out = <String, String>{};
-  final re = RegExp(r'''([:\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')''');
-  for (final m in re.allMatches(tag)) {
-    final key = (m.group(1) ?? '').toLowerCase();
-    final value = m.group(2) ?? m.group(3) ?? '';
-    if (key.isNotEmpty) out[key] = _decodeAttr(value);
-  }
-  return out;
-}
-
-String _htmlByClass(String html, String cls) {
-  final esc = RegExp.escape(cls);
-  final re = RegExp(
-    '''<[^>]*\\bclass\\s*=\\s*["'][^"']*\\b$esc\\b[^"']*["'][^>]*>([\\s\\S]*?)</''',
-    caseSensitive: false,
-  );
-  final m = re.firstMatch(html);
-  return m == null ? '' : zfHtmlToText(m.group(1) ?? '');
-}
-
-String? _doTokenFromRow(String rowHtml, String jxbId) {
-  final short = jxbId.toLowerCase();
-  bool acceptable(String value) {
-    final v = value.trim();
-    if (v.isEmpty || v.toLowerCase() == short) return false;
-    if (RegExp(r'^\d{1,3}$').hasMatch(v)) return false;
-    return v.length >= 12;
-  }
-
-  // 1. 行内 input / 属性明确写着 do_jxb_id（字段名大小写、下划线都不固定）。
-  final inputRe = RegExp(r'<input\b[^>]*>', caseSensitive: false);
-  for (final m in inputRe.allMatches(rowHtml)) {
-    final tag = m.group(0)!;
-    final attrs = _tagAttrs(tag);
-    final marker = '${attrs['name'] ?? ''} ${attrs['id'] ?? ''}';
-    if (marker.toLowerCase().contains('do_jxb')) {
-      final value = (attrs['value'] ?? '').trim();
-      if (value.isNotEmpty) return value;
-    }
-  }
-  final tagRe = RegExp(r'<[^>]+>');
-  for (final m in tagRe.allMatches(rowHtml)) {
-    final attrs = _tagAttrs(m.group(0)!);
-    for (final e in attrs.entries) {
-      if (e.key.contains('do_jxb') || e.key.contains('dojxb')) {
-        if (acceptable(e.value)) return e.value;
-      }
-    }
-  }
-
-  // 2. onclick / data-* 里的长字符串候选（真实 do_jxb_id 是长加密串）。
-  final candidates = <String>[];
-  final quotedRe = RegExp(r'''['"]([^'"]{12,})['"]''');
-  for (final m in tagRe.allMatches(rowHtml)) {
-    final attrs = _tagAttrs(m.group(0)!);
-    for (final e in attrs.entries) {
-      if (!e.key.startsWith('on') && !e.key.startsWith('data-')) continue;
-      for (final q in quotedRe.allMatches(e.value)) {
-        final c = q.group(1) ?? '';
-        if (acceptable(c)) candidates.add(c);
-      }
-    }
-  }
-  if (candidates.isNotEmpty) {
-    candidates.sort((a, b) => b.length.compareTo(a.length));
-    return candidates.first;
-  }
-
-  // 3. 行内 radio / 按钮的 value 是加密令牌（排除行本身 jxb_id 与两位类别号）。
-  for (final m in inputRe.allMatches(rowHtml)) {
-    final attrs = _tagAttrs(m.group(0)!);
-    final value = (attrs['value'] ?? '').trim();
-    if (acceptable(value)) return value;
-  }
-  return null;
-}
-
-/// 解析主子教学班选择弹窗 HTML（`zzxkyzb_xkZyZzxkYzbZjxb.html`）。
+/// 解析父子教学班选项 JSON（`zzxkyzb_xkZyDisplayZzxkYzbZjxb.html`）。
 ///
-/// 页面结构：`current_xsdm` / `xsmc_<xsdm>` 标出类别，候选行 id 为
-/// `sub_tr_<jxb_id>`，行内含 `jsxm` / `sksj` / `jxdd` 与 do_jxb_id 令牌。
-/// 无法识别出任何完整类别时抛 [ApiError]，绝不返回空组让上层误提交。
-List<CourseSubClassGroup> parseZfSubClassGroups(String html) {
-  final markers = <({int pos, String xsdm})>[];
-  final names = <String, String>{};
-  final inputRe = RegExp(r'<input\b[^>]*>', caseSensitive: false);
-  for (final m in inputRe.allMatches(html)) {
-    final attrs = _tagAttrs(m.group(0)!);
-    final name = (attrs['name'] ?? '').trim().toLowerCase();
-    final id = (attrs['id'] ?? '').trim();
-    final value = (attrs['value'] ?? '').trim();
-    if (name == 'current_xsdm' && value.isNotEmpty) {
-      markers.add((pos: m.start, xsdm: value));
-    }
-    for (final prefix in const ['xsmc_', 'select_jxb_', 'select_do_jxb_']) {
-      if (id.startsWith(prefix) && id.length > prefix.length) {
-        final xsdm = id.substring(prefix.length);
-        markers.add((pos: m.start, xsdm: xsdm));
-        if (prefix == 'xsmc_' && value.isNotEmpty) names[xsdm] = value;
-      }
-    }
-  }
-  markers.sort((a, b) => a.pos.compareTo(b.pos));
+/// 顶层数组第一行通常是 `rwn1=1` 的主教学班描述（理论），不是可选项；其余行
+/// 才按 `xsdm` 分组、按出现顺序生成可选类别。无有效选项时抛 [ApiError]，绝不
+/// 返回空组让上层误提交。
+List<CourseSubClassGroup> parseZfSubClassGroups(Object? json) {
   final order = <String>[];
-  for (final m in markers) {
-    if (!order.contains(m.xsdm)) order.add(m.xsdm);
-  }
-
-  final rowRe = RegExp(
-    r'''<tr\b[^>]*\bid\s*=\s*["']sub_tr_([^"']+)["'][^>]*>([\s\S]*?)</tr>''',
-    caseSensitive: false,
-  );
+  final names = <String, String>{};
   final optionsByGroup = <String, List<CourseSubClassOption>>{};
   final seen = <String>{};
-  for (final m in rowRe.allMatches(html)) {
-    final rowTag = m.group(0)!.split('>').first;
-    final rowInner = m.group(2) ?? '';
-    final jxbId = _decodeAttr(m.group(1) ?? '');
-    if (jxbId.isEmpty) continue;
-    final rowHtml = '$rowTag>$rowInner';
-    var xsdm = '';
-    for (final marker in markers) {
-      if (marker.pos > m.start) break;
-      xsdm = marker.xsdm;
-    }
-    if (xsdm.isEmpty) {
-      final inline = RegExp(
-        r'''(?:select_jxb_|select_do_jxb_|xsmc_)([^'"\s>)]+)''',
-      ).firstMatch(rowHtml);
-      xsdm = inline?.group(1) ?? '';
-    }
-    if (xsdm.isEmpty) continue;
-    final doJxbId = _doTokenFromRow(rowHtml, jxbId);
-    if (doJxbId == null) continue;
-    final xsmc = names[xsdm] ?? xsdm;
-    final teacher = _htmlByClass(rowInner, 'jsxm');
-    final jxbmc = _htmlByClass(rowInner, 'jxbmc');
+  for (final raw in _rowsOf(json, const ['tmpList', 'data', 'items'])) {
+    if (raw is! Map) continue;
+    final fields = _stringMapOf(raw);
+    if (_first(fields, const ['rwn1']) == '1') continue;
+    final xsdm = _first(fields, const ['xsdm']);
+    final jxbId = _first(fields, const ['jxb_id']);
+    final doJxbId = _first(fields, const ['do_jxb_id']);
+    if (xsdm.isEmpty || jxbId.isEmpty || doJxbId.isEmpty) continue;
+    final xsmc = _first(fields, const ['xsmc']);
+    final teacher = _teacherOf(fields);
+    final jxbmc = _first(fields, const ['jxbmc']);
     final option = CourseSubClassOption(
       xsdm: xsdm,
-      xsmc: xsmc,
+      xsmc: xsmc.isEmpty ? xsdm : xsmc,
       jxbId: jxbId,
       doJxbId: doJxbId,
       name: jxbmc.isNotEmpty ? jxbmc : (teacher.isNotEmpty ? teacher : jxbId),
       teacher: teacher,
-      time: _htmlByClass(rowInner, 'sksj'),
-      location: _htmlByClass(rowInner, 'jxdd'),
-      raw: {'jxb_id': jxbId, 'do_jxb_id': doJxbId, 'xsdm': xsdm, 'xsmc': xsmc},
+      time: _scheduleText(_first(fields, const ['sksj', 'sksjmc'])),
+      location: _scheduleText(
+        _first(fields, const ['jxdd', 'skdd']),
+        dedupe: true,
+      ),
+      raw: fields,
     );
+    if (!order.contains(xsdm)) order.add(xsdm);
+    if (xsmc.isNotEmpty && (names[xsdm] ?? '').isEmpty) names[xsdm] = xsmc;
     if (!seen.add('$xsdm|$jxbId')) continue;
     optionsByGroup.putIfAbsent(xsdm, () => []).add(option);
   }

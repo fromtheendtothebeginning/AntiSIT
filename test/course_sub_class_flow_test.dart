@@ -10,32 +10,55 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   late HttpServer server;
-  var subClassCalls = 0;
+  var dialogCalls = 0;
+  var displayCalls = 0;
   var selectCalls = 0;
   final selectBodies = <Map<String, dynamic>>[];
   var selectBody = '1';
 
-  String dialogHtml(String tokenA, String tokenB) =>
-      '''
-<form id="ajaxForm">
-  <input type="hidden" name="current_xsdm" value="00">
-  <input type="hidden" id="xsmc_00" value="理论">
-  <input type="hidden" id="select_do_jxb_00" name="select_do_jxb" value="">
-  <table><tr id="sub_tr_JXB-THEORY">
-    <td class="jsxm">王老师</td><td class="sksj">周一第1-2节</td><td class="jxdd">A101</td>
-    <input type="hidden" name="do_jxb_id" value="$tokenA">
-  </tr><tr id="sub_tr_JXB-THEORY2">
-    <td class="jsxm">孙老师</td><td class="sksj">周二第1-2节</td><td class="jxdd">A102</td>
-    <input type="hidden" name="do_jxb_id" value="$tokenA-2">
-  </tr></table>
-  <input type="hidden" name="current_xsdm" value="01">
-  <input type="hidden" id="xsmc_01" value="实验">
-  <input type="hidden" id="select_do_jxb_01" name="select_do_jxb" value="">
-  <table><tr id="sub_tr_JXB-LAB">
-    <td class="jsxm">赵老师</td><td class="sksj">周三第5-6节</td><td class="jxdd">C303</td>
-    <input type="radio" value="$tokenB" onclick="pick('01')">
-  </tr></table>
-</form>''';
+  List<Map<String, dynamic>> displayRows(bool fresh) => [
+    {
+      'rwn1': '1',
+      'rwn2': '1',
+      'xsdm': '00',
+      'xsmc': '理论',
+      'jxb_id': 'JXB-P',
+      'do_jxb_id': 'DOES-P-1234567890',
+    },
+    {
+      'rwn1': '2',
+      'rwn2': '1',
+      'xsdm': '00',
+      'xsmc': '理论',
+      'jxb_id': 'JXB-THEORY',
+      'do_jxb_id': fresh ? 'DO_A_FRESH_1234567890' : 'DO_A_OLD_1234567890',
+      'jsxx': '1/王老师/讲师',
+      'sksj': '周一第1-2节',
+      'jxdd': 'A101',
+    },
+    {
+      'rwn1': '2',
+      'rwn2': '1',
+      'xsdm': '00',
+      'xsmc': '理论',
+      'jxb_id': 'JXB-THEORY2',
+      'do_jxb_id': fresh ? 'DO_A2_FRESH_1234567890' : 'DO_A2_OLD_1234567890',
+      'jsxx': '2/孙老师/讲师',
+      'sksj': '周二第1-2节',
+      'jxdd': 'A102',
+    },
+    {
+      'rwn1': '2',
+      'rwn2': '1',
+      'xsdm': '01',
+      'xsmc': '实验',
+      'jxb_id': 'JXB-LAB',
+      'do_jxb_id': fresh ? 'DO_B_FRESH_1234567890' : 'DO_B_OLD_1234567890',
+      'jsxx': '3/赵老师/讲师',
+      'sksj': '周三第5-6节',
+      'jxdd': 'C303',
+    },
+  ];
 
   Future<void> handle(HttpRequest req) async {
     final path = req.uri.path;
@@ -79,6 +102,7 @@ void main() {
                 'kcmc': '大学物理',
                 'sksj': '周一第1-2节',
                 'jxdd': 'A101',
+                'jxbzls': '2',
               },
             ],
           },
@@ -97,24 +121,24 @@ void main() {
                 'jsxm': '李老师',
                 'sksj': '周一第1-2节',
                 'jxdd': 'A101',
-                'jxbzls': '2',
               },
             ],
           },
         }),
       );
     } else if (path == '/api/campus-open/course-select/sub-classes') {
-      subClassCalls++;
-      final fresh = subClassCalls > 1;
+      dialogCalls++;
       req.response.write(
         jsonEncode({
           'ok': true,
-          'body': dialogHtml(
-            fresh ? 'DO_A_FRESH_1234567890' : 'DO_A_OLD_1234567890',
-            fresh ? 'DO_B_FRESH_1234567890' : 'DO_B_OLD_1234567890',
-          ),
+          'body': '<form id="ajaxForm"><div id="sub-panel-zzxk"></div></form>',
           'status': 200,
         }),
+      );
+    } else if (path == '/api/campus-open/course-select/sub-class-display') {
+      displayCalls++;
+      req.response.write(
+        jsonEncode({'ok': true, 'data': displayRows(displayCalls > 1)}),
       );
     } else if (path == '/api/campus-open/course-select/selected') {
       req.response.write(
@@ -162,7 +186,8 @@ void main() {
         ..studentId = '25110001'
         ..password = 'unified-pw');
     AppState.I.serverUrl = 'http://127.0.0.1:${server.port}';
-    subClassCalls = 0;
+    dialogCalls = 0;
+    displayCalls = 0;
     selectCalls = 0;
     selectBodies.clear();
     selectBody = '1';
@@ -230,9 +255,10 @@ void main() {
     await waitFor(tester, () => selectCalls == 1);
     expect(
       selectBodies.single['jxb_ids'],
-      'DO_A_FRESH_1234567890,DO_B_FRESH_1234567890',
+      'DOES-P-1234567890,DO_A_FRESH_1234567890,DO_B_FRESH_1234567890',
     );
-    expect(subClassCalls, greaterThanOrEqualTo(2));
+    expect(dialogCalls, greaterThanOrEqualTo(2));
+    expect(displayCalls, greaterThanOrEqualTo(2));
     await waitFor(
       tester,
       () => find.textContaining('选课成功').evaluate().isNotEmpty,

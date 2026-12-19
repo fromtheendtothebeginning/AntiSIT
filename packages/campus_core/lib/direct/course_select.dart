@@ -22,6 +22,8 @@ const String zfSelectCoursePath = '/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html';
 const String zfDropCoursePath = '/xsxk/zzxkyzb_tuikBcZzxkYzb.html';
 const String zfCourseSectionsPath = '/xsxk/zzxkyzbjk_cxJxbWithKchZzxkYzb.html';
 const String zfSubClassDialogPath = '/xsxk/zzxkyzb_xkZyZzxkYzbZjxb.html';
+const String zfSubClassDisplayPath =
+    '/xsxk/zzxkyzb_xkZyDisplayZzxkYzbZjxb.html';
 const String zfSelectedSubClassesPath = '/xsxk/zzxkyzb_cxZkcZzxkYzb.html';
 
 /// 取页面里 `<input type="hidden" name="x" value="y">` 的隐藏域。
@@ -416,7 +418,15 @@ Map<String, String> buildZfSelectParams(
   if (subClassTokens.isNotEmpty && tokens.length != subClassTokens.length) {
     throw ApiError(coreT('campus.courseSelect.subClassTokenMissing'));
   }
-  out['jxb_ids'] = tokens.isEmpty ? section.selectionId : tokens.join(',');
+  // 页面 DOM 中 select_do_jxb_00（父班 do_jxb_id）排在所有子班隐藏域之前，
+  // 最终 jxb_ids 是「父令牌 + 各子班令牌」。
+  final allTokens = <String>[
+    if (tokens.isNotEmpty) section.selectionId,
+    ...tokens,
+  ];
+  out['jxb_ids'] = allTokens.isEmpty
+      ? section.selectionId
+      : allTokens.join(',');
   out['kch_id'] = course.id;
   // 页面脚本会固定提交这些控制值：rwlx 默认 1，rlkz/cdrlkz/rlzlkz、
   // xxkbj/cxbj 默认 0；qz 在非权重选课下页面显式传 "0"（此前漏传导致
@@ -463,18 +473,71 @@ Map<String, String> buildZfSubClassParams(
   }
 
   final rawKinds = (section.raw['jxbzls'] ?? '').trim();
+  final syqz = pick('syqz', pick('qzz', '0'));
   return {
     'jxb_id': section.id,
     'do_jxb_id': section.selectionId,
-    'jxbzls': rawKinds.isEmpty ? '2' : rawKinds,
+    'jxbzls': rawKinds.isEmpty ? pick('jxbzls', '2') : rawKinds,
     'rwlx': pick('rwlx', '1'),
     'zcongbj': pick('zcongbj', '0'),
-    'syqz': pick('syqz', '0'),
+    'syqz': syqz,
     'rlkz': pick('rlkz', '0'),
     'fxbj': pick('fxbj', '0'),
     'cxbj': pick('cxbj', '0'),
     'rlzlkz': pick('rlzlkz', '0'),
     'cdrlkz': pick('cdrlkz', '0'),
+  };
+}
+
+/// 拉取父子教学班可选子班列表的参数（`zzxkyzb_xkZyDisplayZzxkYzbZjxb.html`）。
+///
+/// 真实页面中 `jxb_id` 传父教学班的 `do_jxb_id`；其余控制字段来自选课首页 /
+/// 展示页隐藏域，缺失时按 SIT 页面实测值兜底（非权重模式 `syqz` 取 `qzz`）。
+Map<String, String> buildZfSubClassDisplayParams(
+  CourseOffer course,
+  CourseSection section,
+) {
+  final merged = <String, String>{...course.raw, ...section.raw};
+  String pick(String key, String fallback) {
+    final v = (merged[key] ?? '').trim();
+    return v.isEmpty ? fallback : v;
+  }
+
+  final rawKinds = (section.raw['jxbzls'] ?? '').trim();
+  final syqz = pick('syqz', pick('qzz', '0'));
+  return {
+    'xkxnm': pick('xkxnm', ''),
+    'xkxqm': pick('xkxqm', ''),
+    'xkly': pick('xkly', '0'),
+    'jxb_id': section.selectionId,
+    'jxbzls': rawKinds.isEmpty ? pick('jxbzls', '2') : rawKinds,
+    'cdrlkz': pick('cdrlkz', '0'),
+    'rlkz': pick('rlkz', '0'),
+    'rlzlkz': pick('rlzlkz', '0'),
+    'rwlx': pick('rwlx', '1'),
+    'syqz': syqz,
+    'zyfx_id': pick('zyfx_id', ''),
+    'bh_id': pick('bh_id', ''),
+    'zyh_id': pick('zyh_id', ''),
+    'txbsfrl': pick('txbsfrl', '0'),
+    'njdm_id': pick('njdm_id', ''),
+    'sfkknj': pick('sfkknj', '1'),
+    'gnjkxdnj': pick('gnjkxdnj', '0'),
+    'sfkkzy': pick('sfkkzy', '0'),
+    'zh': pick('zh', ''),
+    'sfznkx': pick('sfznkx', '0'),
+    'kklxdm': pick('kklxdm', ''),
+    'xh_id': pick('xh_id', ''),
+    'bklx_id': pick('bklx_id', '0'),
+    'xklc': pick('xklc', '1'),
+    'kkbk': pick('kkbk', '0'),
+    'kkbkdj': pick('kkbkdj', '0'),
+    'bklbkcj': pick('bklbkcj', '0'),
+    'bhbcyxkjxb': pick('bhbcyxkjxb', '0'),
+    'fxbj': pick('fxbj', '0'),
+    'cxbj': pick('cxbj', '0'),
+    'kzybkxy': pick('kzybkxy', '0'),
+    'zcongbj': pick('zcongbj', '0'),
   };
 }
 
