@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_course_select/course_ai_page.dart';
 import 'package:plugin_course_select/course_ai_markdown.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _AiFeature extends FeaturePlugin {
   const _AiFeature();
@@ -26,6 +27,7 @@ class _FakeAi implements AiCapability {
     this.textChunks = const [],
     this.gate,
     this.streamError,
+    this.textBeforeGate = false,
   });
 
   final AiChatReply reply;
@@ -33,6 +35,7 @@ class _FakeAi implements AiCapability {
   final List<String> textChunks;
   final Completer<void>? gate;
   final Object? streamError;
+  final bool textBeforeGate;
   int streamCalls = 0;
 
   @override
@@ -54,6 +57,7 @@ class _FakeAi implements AiCapability {
     List<AiToolSpec> tools = const [],
     int? maxTokens,
     String reasoningEffort = '',
+    AiCancelToken? cancel,
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
   }) async {
@@ -62,9 +66,22 @@ class _FakeAi implements AiCapability {
     for (final chunk in reasoningChunks) {
       onReasoning?.call(chunk);
     }
-    if (gate != null) await gate!.future;
-    for (final chunk in textChunks) {
-      onText?.call(chunk);
+    if (gate != null) {
+      if (textBeforeGate) {
+        for (final chunk in textChunks) {
+          onText?.call(chunk);
+        }
+      }
+      await gate!.future;
+      if (!textBeforeGate) {
+        for (final chunk in textChunks) {
+          onText?.call(chunk);
+        }
+      }
+    } else {
+      for (final chunk in textChunks) {
+        onText?.call(chunk);
+      }
     }
     return reply;
   }
@@ -78,6 +95,7 @@ void main() {
 
   setUp(() {
     previous = PluginRegistry.I;
+    SharedPreferences.setMockInitialValues({});
   });
 
   tearDown(() {
@@ -189,5 +207,140 @@ void main() {
 
     expect(find.textContaining('AI 这次没有完成分析'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('新开会话后可在历史会话里恢复旧会话', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    bool hasMarkdown(String fragment) => tester
+        .widgetList<CourseAiMarkdown>(find.byType(CourseAiMarkdown))
+        .any((w) => w.data.contains(fragment));
+
+    useAi(_FakeAi(reply: const AiChatReply(text: '第一次回答', usedTools: true)));
+    await tester.pumpWidget(page());
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '第一个问题');
+    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    await tester.pump();
+    await waitFor(tester, () => hasMarkdown('第一次回答'));
+
+    await tester.tap(find.byIcon(Icons.add_comment_outlined));
+    await tester.pump();
+    await waitFor(tester, () => find.text('第一个问题').evaluate().isEmpty);
+    expect(find.textContaining('告诉我你想抢的课程'), findsOneWidget);
+
+    useAi(_FakeAi(reply: const AiChatReply(text: '第二次回答', usedTools: true)));
+    await tester.enterText(find.byType(TextField), '第二个问题');
+    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    await tester.pump();
+    await waitFor(tester, () => hasMarkdown('第二次回答'));
+
+    await tester.tap(find.byIcon(Icons.history_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('第一个问题'), findsOneWidget);
+    expect(find.text('第二个问题'), findsWidgets);
+    await tester.tap(find.text('第一个问题'));
+    await tester.pumpAndSettle();
+    await waitFor(tester, () => hasMarkdown('第一次回答'));
+    expect(find.text('第一个问题'), findsOneWidget);
+    expect(find.text('第二个问题'), findsNothing);
+  });
+
+  testWidgets('停止生成立即恢复输入并显示已停止，不显示失败', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final gate = Completer<void>();
+    final ai = _FakeAi(
+      reply: const AiChatReply(text: '最终回答', reasoning: '思考', usedTools: true),
+      reasoningChunks: const ['思考中'],
+      textChunks: const ['半截'],
+      gate: gate,
+    );
+    useAi(ai);
+    await tester.pumpWidget(page());
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '帮我抢课');
+    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    await tester.pump();
+    await waitFor(tester, () => find.text('思考过程').evaluate().isNotEmpty);
+    expect(find.byIcon(Icons.stop_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.stop_rounded));
+    await tester.pump();
+    expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
+    expect(find.textContaining('已停止本次生成'), findsOneWidget);
+    expect(find.textContaining('AI 这次没有完成分析'), findsNothing);
+
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('AI 这次没有完成分析'), findsNothing);
+    expect(find.textContaining('已停止本次生成'), findsOneWidget);
+  });
+
+  testWidgets('用户向上滚动后，流式完成不再强制跳到底部', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final gate = Completer<void>();
+    final longText = List.generate(
+      80,
+      (i) => '第 $i 行内容，用来撑出可滚动的长回答',
+    ).join('\n');
+    useAi(
+      _FakeAi(
+        reply: AiChatReply(text: longText, usedTools: true),
+        textChunks: [longText],
+        gate: gate,
+        textBeforeGate: true,
+      ),
+    );
+    await tester.pumpWidget(page());
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '长回答');
+    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    await tester.pump();
+    await waitFor(
+      tester,
+      () => tester
+          .widgetList<CourseAiMarkdown>(find.byType(CourseAiMarkdown))
+          .any((w) => w.data.contains('第 79 行内容')),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    final scrollable = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(scrollable.position.maxScrollExtent, greaterThan(100));
+    await tester.drag(find.byType(ListView), const Offset(0, 400));
+    await tester.pump();
+    final afterDrag = scrollable.position.pixels;
+    expect(scrollable.position.maxScrollExtent - afterDrag, greaterThan(32));
+
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      scrollable.position.maxScrollExtent - scrollable.position.pixels,
+      greaterThan(32),
+    );
+    gate.complete();
+    await tester.pump();
+    await waitFor(
+      tester,
+      () => tester.widget<TextField>(find.byType(TextField)).enabled == true,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      scrollable.position.maxScrollExtent - scrollable.position.pixels,
+      greaterThan(32),
+      reason: '跟随关闭后完成回答不应跳到底部',
+    );
   });
 }

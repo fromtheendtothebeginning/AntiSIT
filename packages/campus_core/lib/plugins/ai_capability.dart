@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:typed_data';
 
+import '../api_error.dart';
 import 'capability.dart';
 
 /// 一条调休规则：与课表 store 的 `TtAdjust` 同形（date + type + day）。
@@ -11,10 +13,10 @@ class HolidayRule {
   final int? day; // follow 时 0-6（0=周一）
 
   Map<String, dynamic> toJson() => {
-        'date': date,
-        'type': type,
-        if (day != null) 'day': day,
-      };
+    'date': date,
+    'type': type,
+    if (day != null) 'day': day,
+  };
 }
 
 /// 一条对话消息（OpenAI 兼容形状，供 Agent 循环使用）。
@@ -40,15 +42,21 @@ class AiChatMessage {
       AiChatMessage(role: 'system', content: text);
   factory AiChatMessage.user(String text) =>
       AiChatMessage(role: 'user', content: text);
-  factory AiChatMessage.assistant(String text, {List<AiToolCall> toolCalls = const []}) =>
-      AiChatMessage(role: 'assistant', content: text, toolCalls: toolCalls);
+  factory AiChatMessage.assistant(
+    String text, {
+    List<AiToolCall> toolCalls = const [],
+  }) => AiChatMessage(role: 'assistant', content: text, toolCalls: toolCalls);
   factory AiChatMessage.tool(String callId, String text) =>
       AiChatMessage(role: 'tool', content: text, toolCallId: callId);
 }
 
 /// 模型要求调用的一次工具。
 class AiToolCall {
-  const AiToolCall({required this.id, required this.name, required this.argumentsJson});
+  const AiToolCall({
+    required this.id,
+    required this.name,
+    required this.argumentsJson,
+  });
 
   final String id;
   final String name;
@@ -92,6 +100,32 @@ class AiChatReply {
 
   /// 本次请求是否真的带了 tools（false = 走的是纯文本降级）。
   final bool usedTools;
+}
+
+/// 取消令牌：AI 对话/工具循环跨层传递，页面点「停止」时取消。
+class AiCancelToken {
+  final Completer<void> _cancelled = Completer<void>();
+
+  bool get isCancelled => _cancelled.isCompleted;
+
+  Future<void> get whenCancelled => _cancelled.future;
+
+  void cancel() {
+    if (!_cancelled.isCompleted) _cancelled.complete();
+  }
+}
+
+/// 请求被用户主动取消（不是业务错误，页面不应显示为失败）。
+class AiCancelledException implements Exception {
+  const AiCancelledException();
+
+  @override
+  String toString() => 'AiCancelledException';
+}
+
+/// 模型输出撞上 token 上限且没有产出可用内容（与普通网络/空回复区分）。
+class AiTruncatedException extends ApiError {
+  AiTruncatedException(super.message);
 }
 
 /// AI 识图能力（提供方：AI 设置插件 `PluginIds.ai`）。
@@ -146,6 +180,7 @@ abstract class AiCapability implements PluginCapability {
     List<AiToolSpec> tools = const [],
     int? maxTokens,
     String reasoningEffort = '',
+    AiCancelToken? cancel,
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
   });

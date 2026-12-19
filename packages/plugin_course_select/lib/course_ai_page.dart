@@ -7,6 +7,7 @@ import 'package:campus_core/campus_core.dart';
 
 import 'course_ai_service.dart';
 import 'course_ai_markdown.dart';
+import 'course_ai_session.dart';
 import 'course_select_models.dart';
 import 'course_select_text.dart';
 
@@ -33,61 +34,6 @@ class CourseAiPage extends StatefulWidget {
   State<CourseAiPage> createState() => _CourseAiPageState();
 }
 
-enum _ToolRunState { running, done, failed }
-
-class _ToolCallView {
-  _ToolCallView({
-    required this.callId,
-    required this.name,
-    required this.argumentsJson,
-    required this.round,
-  });
-
-  final String callId;
-  final String name;
-  final String argumentsJson;
-  final int round;
-  _ToolRunState state = _ToolRunState.running;
-  String resultText = '';
-  String error = '';
-  bool expanded = false;
-}
-
-class _ToolGroupView {
-  _ToolGroupView({required this.round, required this.readOnly});
-
-  final int round;
-  final bool readOnly;
-  final List<_ToolCallView> calls = [];
-  bool expanded = true;
-  bool closed = false;
-
-  bool get failed => calls.any((c) => c.state == _ToolRunState.failed);
-
-  int get failedCount =>
-      calls.where((c) => c.state == _ToolRunState.failed).length;
-}
-
-class _AiLine {
-  _AiLine.user(this.text)
-    : user = true,
-      reasoning = '',
-      streaming = false,
-      thinkingExpanded = false;
-
-  _AiLine.assistant({this.text = '', this.streaming = false})
-    : user = false,
-      reasoning = '',
-      thinkingExpanded = false;
-
-  final bool user;
-  String text;
-  String reasoning;
-  bool streaming;
-  bool thinkingExpanded;
-  final List<_ToolGroupView> toolGroups = [];
-}
-
 class _ClipResult {
   const _ClipResult(this.text, this.clipped);
   final String text;
@@ -97,11 +43,29 @@ class _ClipResult {
 class _CourseAiPageState extends State<CourseAiPage> {
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
-  final List<_AiLine> _lines = [];
   bool _sending = false;
-  CourseAiProposal? _proposal;
   Timer? _streamTimer;
+  Timer? _saveTimer;
   int _runToken = 0;
+  late CourseAiSession _current;
+  List<CourseAiSession> _sessions = [];
+  bool _currentSaved = false;
+  late final Future<void> _loadFuture;
+  int _newIdSeed = 0;
+  AiCancelToken? _activeCancel;
+  CourseAiLine? _activeAiLine;
+  Completer<void>? _runDone;
+  Future<void> _saveChain = Future<void>.value();
+  bool _followOutput = true;
+  bool _nearBottom = true;
+  bool _programmaticScroll = false;
+  static const double _nearBottomSlack = 32;
+
+  List<CourseAiLine> get _lines => _current.lines;
+
+  CourseAiProposal? get _proposal => _current.proposal;
+
+  set _proposal(CourseAiProposal? value) => _current.proposal = value;
 
   AiCapability? get _ai =>
       PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
@@ -109,15 +73,99 @@ class _CourseAiPageState extends State<CourseAiPage> {
   @override
   void initState() {
     super.initState();
-    _lines.add(_AiLine.assistant(text: crs('ai.greeting')));
+    _current = _makeNewSession();
+    _scroll.addListener(_onScroll);
+    _loadFuture = _loadSessions();
   }
 
   @override
   void dispose() {
+    _runToken++;
+    _activeCancel?.cancel();
     _streamTimer?.cancel();
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    if (_currentSaved || _sessions.isNotEmpty) _enqueueSave();
+    _scroll.removeListener(_onScroll);
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  CourseAiSession _makeNewSession() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return CourseAiSession(
+      id: '${DateTime.now().microsecondsSinceEpoch}_${_newIdSeed++}',
+      title: crs('ai.untitled'),
+      createdAt: now,
+      updatedAt: now,
+      lines: [
+        CourseAiLine.assistant(text: crs('ai.greeting'), ephemeral: true),
+      ],
+    );
+  }
+
+  Future<void> _loadSessions() async {
+    final snapshot = await CourseAiSessionStore.load();
+    if (!mounted || snapshot.sessions.isEmpty) return;
+    final chosen = snapshot.sessions.firstWhere(
+      (s) => s.id == snapshot.currentId,
+      orElse: () => snapshot.sessions.first,
+    );
+    setState(() {
+      _sessions = snapshot.sessions;
+      _current = chosen;
+      _currentSaved = true;
+      _followOutput = true;
+      _nearBottom = true;
+    });
+    _scrollToEnd(animated: false);
+  }
+
+  String _titleFrom(String text) {
+    final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (compact.isEmpty) return crs('ai.untitled');
+    final runes = compact.runes;
+    return runes.length <= 24 ? compact : String.fromCharCodes(runes.take(24));
+  }
+
+  String _formatTime(int ms) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(ms);
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${dt.year}-${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}';
+  }
+
+  void _scheduleSave({bool immediate = false}) {
+    if (!_currentSaved && _sessions.isEmpty) return;
+    if (!immediate) {
+      _saveTimer?.cancel();
+      _saveTimer = Timer(const Duration(milliseconds: 400), () {
+        _saveTimer = null;
+        _enqueueSave();
+      });
+      return;
+    }
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    _enqueueSave();
+  }
+
+  void _enqueueSave() {
+    if (!_currentSaved && _sessions.isEmpty) return;
+    final snapshot = CourseAiSessionSnapshot(
+      currentId: _currentSaved ? _current.id : null,
+      sessions: List<CourseAiSession>.of(_sessions),
+    );
+    _saveChain = _saveChain.then((_) async {
+      await CourseAiSessionStore.save(snapshot);
+    });
+  }
+
+  void _markChanged({bool immediate = false}) {
+    if (_currentSaved) {
+      _current.updatedAt = DateTime.now().millisecondsSinceEpoch;
+    }
+    _scheduleSave(immediate: immediate);
   }
 
   void _toast(String message) {
@@ -134,15 +182,38 @@ class _CourseAiPageState extends State<CourseAiPage> {
       if (!mounted || !_scroll.hasClients) return;
       final end = _scroll.position.maxScrollExtent;
       if (animated) {
-        _scroll.animateTo(
-          end,
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-        );
+        _programmaticScroll = true;
+        _scroll
+            .animateTo(
+              end,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+            )
+            .whenComplete(() => _programmaticScroll = false);
       } else {
+        _programmaticScroll = true;
         _scroll.jumpTo(end);
+        _programmaticScroll = false;
       }
     });
+  }
+
+  bool get _isNearBottom {
+    if (!_scroll.hasClients) return true;
+    final p = _scroll.position;
+    return p.maxScrollExtent - p.pixels <= _nearBottomSlack;
+  }
+
+  void _onScroll() {
+    final near = _isNearBottom;
+    _nearBottom = near;
+    if (_programmaticScroll) return;
+    _followOutput = near;
+  }
+
+  void _scrollToEndIfFollowing({bool animated = true}) {
+    if (!_followOutput || !_nearBottom) return;
+    _scrollToEnd(animated: animated);
   }
 
   void _scheduleStreamRefresh() {
@@ -152,32 +223,35 @@ class _CourseAiPageState extends State<CourseAiPage> {
       _streamTimer = null;
       if (!mounted) return;
       setState(() {});
-      _scrollToEnd(animated: false);
+      if (_followOutput && _nearBottom) _scrollToEnd(animated: false);
     });
   }
 
-  void _appendStreamText(int run, _AiLine line, String delta) {
+  void _appendStreamText(int run, CourseAiLine line, String delta) {
     if (!mounted || run != _runToken || !line.streaming) return;
     line.text += delta;
     _scheduleStreamRefresh();
+    _markChanged();
   }
 
-  void _appendStreamReasoning(int run, _AiLine line, String delta) {
+  void _appendStreamReasoning(int run, CourseAiLine line, String delta) {
     if (!mounted || run != _runToken || !line.streaming) return;
     line.reasoning += delta;
     _scheduleStreamRefresh();
+    _markChanged();
   }
 
-  void _resetStreamText(int run, _AiLine line) {
+  void _resetStreamText(int run, CourseAiLine line) {
     if (!mounted || run != _runToken || !line.streaming) return;
     line.text = '';
     _scheduleStreamRefresh();
+    _markChanged(immediate: true);
   }
 
-  void _applyToolEvent(int run, _AiLine line, CourseAiToolEvent event) {
-    if (!mounted || run != _runToken) return;
+  void _applyToolEvent(int run, CourseAiLine line, CourseAiToolEvent event) {
+    if (!mounted || run != _runToken || !line.streaming) return;
     if (event.phase == CourseAiToolPhase.start) {
-      _ToolGroupView? group;
+      CourseAiToolGroupView? group;
       if (event.readOnly) {
         for (final g in line.toolGroups.reversed) {
           if (g.round == event.round && g.readOnly && !g.closed) {
@@ -194,12 +268,15 @@ class _CourseAiPageState extends State<CourseAiPage> {
         }
       }
       if (group == null) {
-        group = _ToolGroupView(round: event.round, readOnly: event.readOnly);
+        group = CourseAiToolGroupView(
+          round: event.round,
+          readOnly: event.readOnly,
+        );
         line.toolGroups.add(group);
       }
       group.expanded = true;
       group.calls.add(
-        _ToolCallView(
+        CourseAiToolCallView(
           callId: event.callId,
           name: event.name,
           argumentsJson: event.argumentsJson,
@@ -207,8 +284,8 @@ class _CourseAiPageState extends State<CourseAiPage> {
         ),
       );
     } else {
-      _ToolCallView? call;
-      _ToolGroupView? group;
+      CourseAiToolCallView? call;
+      CourseAiToolGroupView? group;
       for (final g in line.toolGroups) {
         for (final c in g.calls) {
           if (c.callId == event.callId) {
@@ -220,7 +297,9 @@ class _CourseAiPageState extends State<CourseAiPage> {
         if (call != null) break;
       }
       if (call != null && group != null) {
-        call.state = event.ok ? _ToolRunState.done : _ToolRunState.failed;
+        call.state = event.ok
+            ? CourseAiToolState.done
+            : CourseAiToolState.failed;
         call.resultText = event.resultText;
         call.error = event.error;
         if (event.batchDone || !group.readOnly) {
@@ -230,13 +309,14 @@ class _CourseAiPageState extends State<CourseAiPage> {
       }
     }
     _scheduleStreamRefresh();
+    _markChanged();
   }
 
-  void _failOpenTools(_AiLine line, String message) {
+  void _failOpenTools(CourseAiLine line, String message) {
     for (final g in line.toolGroups) {
       for (final c in g.calls) {
-        if (c.state == _ToolRunState.running) {
-          c.state = _ToolRunState.failed;
+        if (c.state == CourseAiToolState.running) {
+          c.state = CourseAiToolState.failed;
           c.error = message;
         }
       }
@@ -247,28 +327,218 @@ class _CourseAiPageState extends State<CourseAiPage> {
     }
   }
 
+  void _stopOpenTools(CourseAiLine line) {
+    for (final g in line.toolGroups) {
+      for (final c in g.calls) {
+        if (c.state == CourseAiToolState.running) {
+          c.state = CourseAiToolState.cancelled;
+          c.error = crs('ai.stopped');
+        }
+      }
+      if (!g.closed) {
+        g.closed = true;
+        g.expanded = false;
+      }
+    }
+  }
+
+  void _syncHistory(CourseAiSession session, CourseAiRunner? runner) {
+    if (runner == null) return;
+    session.history
+      ..clear()
+      ..addAll(runner.history);
+  }
+
+  void _stopGeneration() {
+    if (!_sending) return;
+    _activeCancel?.cancel();
+    _streamTimer?.cancel();
+    _streamTimer = null;
+    final aiLine = _activeAiLine;
+    if (!mounted) return;
+    setState(() {
+      _sending = false;
+      if (aiLine != null && aiLine.streaming) {
+        aiLine.streaming = false;
+        aiLine.stopped = true;
+        aiLine.notice = crs('ai.stopped');
+        _stopOpenTools(aiLine);
+      }
+    });
+    _markChanged(immediate: true);
+    _scrollToEndIfFollowing();
+  }
+
+  Future<void> _cancelActiveAndWait() async {
+    if (_sending) {
+      _stopGeneration();
+    } else {
+      _activeCancel?.cancel();
+    }
+    final done = _runDone;
+    if (done != null) await done.future;
+  }
+
+  Future<void> _switchToSession(CourseAiSession? target) async {
+    await _loadFuture;
+    if (!mounted) return;
+    if (target != null && identical(target, _current)) return;
+    await _cancelActiveAndWait();
+    if (!mounted) return;
+    _streamTimer?.cancel();
+    _streamTimer = null;
+    setState(() {
+      if (target == null) {
+        _current = _makeNewSession();
+        _currentSaved = false;
+      } else {
+        _current = target;
+        _currentSaved = true;
+      }
+      _sending = false;
+      _followOutput = true;
+      _nearBottom = true;
+    });
+    _scheduleSave(immediate: true);
+    _scrollToEnd(animated: false);
+  }
+
+  Future<void> _openHistory() async {
+    await _loadFuture;
+    if (!mounted) return;
+    final sessions = List<CourseAiSession>.of(_sessions)
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: SemColors.card,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 480),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          crs('ai.history'),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (sessions.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+                    child: Text(
+                      crs('ai.historyEmpty'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: SemColors.textMuted,
+                      ),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: sessions.length,
+                      itemBuilder: (context, index) {
+                        final s = sessions[index];
+                        final isCurrent = _currentSaved && s.id == _current.id;
+                        return ListTile(
+                          title: Text(
+                            s.title.trim().isEmpty
+                                ? crs('ai.untitled')
+                                : s.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(_formatTime(s.updatedAt)),
+                          trailing: isCurrent
+                              ? Text(
+                                  crs('ai.current'),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: SemColors.accent,
+                                  ),
+                                )
+                              : null,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            _switchToSession(s);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _send() async {
+    if (_sending) return;
+    await _loadFuture;
+    if (!mounted) return;
+    final pending = _runDone;
+    if (pending != null) await pending.future;
+    if (!mounted || _sending) return;
     final text = _input.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (text.isEmpty) return;
     final ai = _ai;
     if (ai == null) {
       _toast(crs('ai.notReady'));
       return;
     }
+    final session = _current;
     final run = ++_runToken;
-    final userLine = _AiLine.user(text);
-    final aiLine = _AiLine.assistant(streaming: true);
+    final cancel = AiCancelToken();
+    _activeCancel = cancel;
+    final done = Completer<void>();
+    _runDone = done;
+    final firstUser = !session.lines.any((l) => l.user);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final userLine = CourseAiLine.user(text);
+    final aiLine = CourseAiLine.assistant(streaming: true);
     _input.clear();
+    if (!_currentSaved) {
+      session.title = _titleFrom(text);
+    } else if (firstUser) {
+      session.title = _titleFrom(text);
+    }
+    session.updatedAt = now;
     setState(() {
-      _lines.add(userLine);
-      _lines.add(aiLine);
-      _sending = true;
+      session.lines.add(userLine);
+      session.lines.add(aiLine);
       _proposal = null;
+      _sending = true;
+      _activeAiLine = aiLine;
+      _followOutput = true;
+      _nearBottom = true;
     });
+    if (!_currentSaved) {
+      _sessions.insert(0, session);
+      _currentSaved = true;
+    }
     _scrollToEnd();
+    _markChanged(immediate: true);
+    CourseAiRunner? runner;
     try {
       await ai.load();
-      final runner = CourseAiRunner(
+      if (!mounted || run != _runToken || cancel.isCancelled) return;
+      runner = CourseAiRunner(
         ai: ai,
         scopes: widget.scopes,
         selected: widget.selected,
@@ -276,27 +546,69 @@ class _CourseAiPageState extends State<CourseAiPage> {
         selectedErr: widget.selectedErr,
         initialScope: widget.initialScope,
         pendingTargets: widget.currentTargets,
+        history: session.history,
       );
       final result = await runner.generate(
         text,
+        cancel: cancel,
         onText: (delta) => _appendStreamText(run, aiLine, delta),
         onReasoning: (delta) => _appendStreamReasoning(run, aiLine, delta),
         onTextReset: () => _resetStreamText(run, aiLine),
-        onToolEvent: (event) => _applyToolEvent(run, aiLine, event),
+        onToolEvent: (event) {
+          if (!mounted || run != _runToken) return;
+          _applyToolEvent(run, aiLine, event);
+          if (event.phase == CourseAiToolPhase.end && event.batchDone) {
+            _syncHistory(session, runner);
+            if (identical(_current, session)) {
+              _markChanged(immediate: true);
+            }
+          }
+        },
       );
-      if (!mounted || run != _runToken) return;
+      _syncHistory(session, runner);
+      if (!mounted || run != _runToken || !identical(_current, session)) {
+        return;
+      }
+      if (cancel.isCancelled || !aiLine.streaming) {
+        _markChanged(immediate: true);
+        return;
+      }
       _streamTimer?.cancel();
       _streamTimer = null;
       setState(() {
         _sending = false;
         aiLine.streaming = false;
+        aiLine.stopped = false;
+        aiLine.notice = '';
         aiLine.text = result.text.isEmpty ? crs('ai.noAnswer') : result.text;
         aiLine.reasoning = result.reasoning;
         _proposal = result.proposal;
       });
-      _scrollToEnd();
+      _markChanged(immediate: true);
+      _scrollToEndIfFollowing();
     } catch (e) {
-      if (!mounted || run != _runToken) return;
+      _syncHistory(session, runner);
+      final cancelled = e is AiCancelledException || cancel.isCancelled;
+      if (cancelled ||
+          !mounted ||
+          run != _runToken ||
+          !identical(_current, session)) {
+        if (mounted && run == _runToken && identical(_current, session)) {
+          _streamTimer?.cancel();
+          _streamTimer = null;
+          if (aiLine.streaming) {
+            setState(() {
+              _sending = false;
+              aiLine.streaming = false;
+              aiLine.stopped = true;
+              aiLine.notice = crs('ai.stopped');
+              _stopOpenTools(aiLine);
+            });
+          }
+          _markChanged(immediate: true);
+        }
+        return;
+      }
       _streamTimer?.cancel();
       _streamTimer = null;
       setState(() {
@@ -306,10 +618,15 @@ class _CourseAiPageState extends State<CourseAiPage> {
           e is ApiError ? e.message : e.toString(),
         ]);
         _failOpenTools(aiLine, failure);
-        final partial = aiLine.text.trimRight();
-        aiLine.text = partial.isEmpty ? failure : '$partial\n\n$failure';
+        aiLine.notice = failure;
       });
-      _scrollToEnd();
+      _markChanged(immediate: true);
+      _scrollToEndIfFollowing();
+    } finally {
+      if (identical(_activeCancel, cancel)) _activeCancel = null;
+      if (identical(_activeAiLine, aiLine)) _activeAiLine = null;
+      if (identical(_runDone, done)) _runDone = null;
+      if (!done.isCompleted) done.complete();
     }
   }
 
@@ -378,7 +695,7 @@ class _CourseAiPageState extends State<CourseAiPage> {
     return _ClipResult(String.fromCharCodes(runes.take(maxChars)), true);
   }
 
-  Widget _thinkingPanel(_AiLine line) {
+  Widget _thinkingPanel(CourseAiLine line) {
     final expanded = line.thinkingExpanded;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -387,7 +704,13 @@ class _CourseAiPageState extends State<CourseAiPage> {
         InkWell(
           borderRadius: BorderRadius.circular(6),
           onTap: () {
-            setState(() => line.thinkingExpanded = !line.thinkingExpanded);
+            setState(() {
+              line.thinkingExpanded = !line.thinkingExpanded;
+              if (line.streaming && line.thinkingExpanded) {
+                _followOutput = false;
+              }
+            });
+            _markChanged();
           },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
@@ -507,13 +830,16 @@ class _CourseAiPageState extends State<CourseAiPage> {
     );
   }
 
-  Widget _toolCallRow(_ToolCallView call) {
-    final failed = call.state == _ToolRunState.failed;
-    final running = call.state == _ToolRunState.running;
+  Widget _toolCallRow(CourseAiToolCallView call) {
+    final failed = call.state == CourseAiToolState.failed;
+    final running = call.state == CourseAiToolState.running;
+    final cancelled = call.state == CourseAiToolState.cancelled;
     final statusText = running
         ? crs('ai.tool.statusRunning')
         : failed
         ? crs('ai.tool.statusFailed')
+        : cancelled
+        ? crs('ai.tool.statusStopped')
         : crs('ai.tool.statusDone');
     final statusColor = running
         ? SemColors.accent
@@ -597,6 +923,12 @@ class _CourseAiPageState extends State<CourseAiPage> {
                     crs('ai.tool.result'),
                     failed
                         ? (call.error.isEmpty ? call.resultText : call.error)
+                        : cancelled
+                        ? (call.resultText.isNotEmpty
+                              ? call.resultText
+                              : (call.error.isEmpty
+                                    ? crs('ai.stopped')
+                                    : call.error))
                         : _prettyJson(call.resultText),
                     maxChars: 8000,
                     isError: failed,
@@ -608,15 +940,19 @@ class _CourseAiPageState extends State<CourseAiPage> {
     );
   }
 
-  Widget _toolGroupCard(_ToolGroupView group) {
+  Widget _toolGroupCard(CourseAiToolGroupView group) {
     final running = !group.closed;
     final title = running
         ? crs('ai.tool.running', [group.calls.length])
+        : group.cancelled
+        ? crs('ai.tool.stopped', [group.calls.length])
         : group.failed
         ? crs('ai.tool.failed', [group.calls.length, group.failedCount])
         : crs('ai.tool.done', [group.calls.length]);
     final dotColor = running
         ? SemColors.accent
+        : group.cancelled
+        ? SemColors.textMuted
         : group.failed
         ? SemColors.danger
         : SemColors.success;
@@ -679,7 +1015,7 @@ class _CourseAiPageState extends State<CourseAiPage> {
     );
   }
 
-  Widget _assistantLine(BuildContext context, _AiLine line) {
+  Widget _assistantLine(BuildContext context, CourseAiLine line) {
     final openTool = line.toolGroups.any((g) => !g.closed);
     final hasText = line.text.trim().isNotEmpty;
     final children = <Widget>[];
@@ -718,7 +1054,9 @@ class _CourseAiPageState extends State<CourseAiPage> {
           ],
         ),
       );
-    } else if (!line.streaming && line.toolGroups.isEmpty) {
+    } else if (!line.streaming &&
+        line.toolGroups.isEmpty &&
+        line.notice.trim().isEmpty) {
       children.add(
         Text(
           crs('ai.noAnswer'),
@@ -726,6 +1064,19 @@ class _CourseAiPageState extends State<CourseAiPage> {
             fontSize: 13.5,
             height: 1.5,
             color: SemColors.textPrimary,
+          ),
+        ),
+      );
+    }
+    if (line.notice.trim().isNotEmpty) {
+      if (children.isNotEmpty) children.add(const SizedBox(height: 7));
+      children.add(
+        Text(
+          line.notice,
+          style: TextStyle(
+            fontSize: 12.5,
+            height: 1.5,
+            color: line.stopped ? SemColors.textMuted : SemColors.danger,
           ),
         ),
       );
@@ -748,7 +1099,7 @@ class _CourseAiPageState extends State<CourseAiPage> {
     );
   }
 
-  Widget _userLine(BuildContext context, _AiLine line) {
+  Widget _userLine(BuildContext context, CourseAiLine line) {
     final maxWidth = MediaQuery.sizeOf(context).width * 0.82;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -776,7 +1127,7 @@ class _CourseAiPageState extends State<CourseAiPage> {
     );
   }
 
-  Widget _message(BuildContext context, _AiLine line) =>
+  Widget _message(BuildContext context, CourseAiLine line) =>
       line.user ? _userLine(context, line) : _assistantLine(context, line);
 
   Widget _proposalCard() {
@@ -911,11 +1262,18 @@ class _CourseAiPageState extends State<CourseAiPage> {
                 ),
               ),
               const SizedBox(width: 6),
-              IconButton.filled(
-                tooltip: crs('ai.send'),
-                onPressed: _sending ? null : _send,
-                icon: const Icon(Icons.arrow_upward_rounded),
-              ),
+              if (_sending)
+                IconButton.filled(
+                  tooltip: crs('ai.stopGeneration'),
+                  onPressed: _stopGeneration,
+                  icon: const Icon(Icons.stop_rounded),
+                )
+              else
+                IconButton.filled(
+                  tooltip: crs('ai.send'),
+                  onPressed: _send,
+                  icon: const Icon(Icons.arrow_upward_rounded),
+                ),
             ],
           ),
         ),
@@ -928,7 +1286,22 @@ class _CourseAiPageState extends State<CourseAiPage> {
     final topInset = glassTopInset(context);
     return Scaffold(
       extendBodyBehindAppBar: glassTopBarEnabled,
-      appBar: glassAppBar(context, title: Text(crs('ai.title'))),
+      appBar: glassAppBar(
+        context,
+        title: Text(crs('ai.title')),
+        actions: [
+          IconButton(
+            tooltip: crs('ai.newSession'),
+            onPressed: () => _switchToSession(null),
+            icon: const Icon(Icons.add_comment_outlined),
+          ),
+          IconButton(
+            tooltip: crs('ai.history'),
+            onPressed: _openHistory,
+            icon: const Icon(Icons.history_rounded),
+          ),
+        ],
+      ),
       body: GlassFadedBody(
         barHeight: topInset,
         child: Column(

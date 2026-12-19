@@ -414,11 +414,10 @@ class AiVision {
       );
     }
     if (reply.text.isEmpty && reply.toolCalls.isEmpty) {
-      throw ApiError(
-        reply.finishReason == 'length'
-            ? ait('error.truncated')
-            : ait('error.empty'),
-      );
+      if (reply.finishReason == 'length') {
+        throw AiTruncatedException(ait('error.truncated'));
+      }
+      throw ApiError(ait('error.empty'));
     }
     return reply;
   }
@@ -431,13 +430,16 @@ class AiVision {
     int? maxTokens,
     Duration? timeout,
     String reasoningEffort = '',
+    AiCancelToken? cancel,
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
   }) async {
+    if (cancel?.isCancelled ?? false) throw const AiCancelledException();
     await load();
     if (!_config.ready) {
       throw ApiError(ait('error.notConfigured'));
     }
+    if (cancel?.isCancelled ?? false) throw const AiCancelledException();
     final tokens =
         maxTokens ??
         PluginConfig.intOf('plugin_ai', 'maxTokens.chatWithTools', 2048);
@@ -459,10 +461,12 @@ class AiVision {
         reasoningEffort: reasoningEffort,
         timeout: to,
         usedTools: tools.isNotEmpty,
+        cancel: cancel,
         onText: onText,
         onReasoning: onReasoning,
       );
     } on ApiError catch (e) {
+      if (cancel?.isCancelled ?? false) throw const AiCancelledException();
       if (!_looksLikeStreamUnsupported(e.message)) rethrow;
       // 有些兼容端点不认 stream：退回普通请求，全文一次回调。
       final reply = await chatWithTools(
@@ -471,6 +475,7 @@ class AiVision {
         maxTokens: tokens,
         timeout: to,
       );
+      if (cancel?.isCancelled ?? false) throw const AiCancelledException();
       if (reply.reasoning.isNotEmpty) onReasoning?.call(reply.reasoning);
       if (reply.text.isNotEmpty) onText?.call(reply.text);
       return reply;
@@ -491,9 +496,11 @@ class AiVision {
     String reasoningEffort = '',
     required Duration timeout,
     required bool usedTools,
+    AiCancelToken? cancel,
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
   }) async {
+    if (cancel?.isCancelled ?? false) throw const AiCancelledException();
     final body = buildMessagesPayload(
       _config,
       messages,
@@ -508,10 +515,12 @@ class AiVision {
         body,
         timeout,
         usedTools: usedTools,
+        cancel: cancel,
         onText: onText,
         onReasoning: onReasoning,
       );
     } on ApiError catch (e) {
+      if (cancel?.isCancelled ?? false) throw const AiCancelledException();
       if (tools.isEmpty || !_looksLikeToolsUnsupported(e.message)) rethrow;
       final fallback = buildMessagesPayload(
         _config,
@@ -526,6 +535,7 @@ class AiVision {
         fallback,
         timeout,
         usedTools: false,
+        cancel: cancel,
         onText: onText,
         onReasoning: onReasoning,
       );
@@ -537,6 +547,7 @@ class AiVision {
     Map<String, dynamic> body,
     Duration timeout, {
     required bool usedTools,
+    AiCancelToken? cancel,
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
   }) {
@@ -546,6 +557,7 @@ class AiVision {
       body,
       timeout,
       usedTools: usedTools,
+      cancel: cancel,
       onText: onText,
       onReasoning: onReasoning,
     );

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -19,14 +20,17 @@ void main() {
   tearDown(() => AiVision.clientOverride = null);
 
   Future<void> configured() => AiVision.I.save(
-      AiConfig(enabled: true, providerId: 'deepseek', model: 'deepseek-flash')
-        ..setApiKey('sk-test'));
+    AiConfig(enabled: true, providerId: 'deepseek', model: 'deepseek-flash')
+      ..setApiKey('sk-test'),
+  );
 
   /// 按顺序回放响应，返回记录下来的请求体。
   List<Map<String, dynamic>> stub(List<Map<String, dynamic>> replies) {
     final bodies = <Map<String, dynamic>>[];
     AiVision.clientOverride = MockClient((req) async {
-      bodies.add(jsonDecode(utf8.decode(req.bodyBytes)) as Map<String, dynamic>);
+      bodies.add(
+        jsonDecode(utf8.decode(req.bodyBytes)) as Map<String, dynamic>,
+      );
       final r = replies[bodies.length - 1];
       return http.Response.bytes(utf8.encode(jsonEncode(r)), 200);
     });
@@ -35,23 +39,30 @@ void main() {
 
   /// 一次对话响应：思考型模型会另外带回 reasoning_content，正式回答在 content。
   Map<String, dynamic> reply(String content, String finishReason) => {
-        'choices': [
-          {
-            'message': {'content': content, 'reasoning_content': '（推理）'},
-            'finish_reason': finishReason,
-          }
-        ],
-      };
+    'choices': [
+      {
+        'message': {'content': content, 'reasoning_content': '（推理）'},
+        'finish_reason': finishReason,
+      },
+    ],
+  };
 
   test('首次空回答：自动关掉思考重试一次，第二次拿到结果', () async {
     await configured();
     final bodies = stub([reply('', 'length'), reply('成功', 'stop')]);
 
-    final out = await AiVision.I.describeImage(Uint8List(4), prompt: '请只回复两个字：成功');
+    final out = await AiVision.I.describeImage(
+      Uint8List(4),
+      prompt: '请只回复两个字：成功',
+    );
 
     expect(out, '成功');
     expect(bodies.length, 2, reason: '空回答要重试，但只重试一次');
-    expect(bodies.first.containsKey('thinking'), isFalse, reason: '首次按模型默认（思考开启）发');
+    expect(
+      bodies.first.containsKey('thinking'),
+      isFalse,
+      reason: '首次按模型默认（思考开启）发',
+    );
     expect(bodies.last['thinking'], {'type': 'disabled'}, reason: '重试必须显式关思考');
   });
 
@@ -61,7 +72,9 @@ void main() {
 
     await expectLater(
       AiVision.I.describeImage(Uint8List(4), prompt: 'x'),
-      throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('截断'))),
+      throwsA(
+        isA<ApiError>().having((e) => e.message, 'message', contains('截断')),
+      ),
     );
   });
 
@@ -71,7 +84,9 @@ void main() {
 
     await expectLater(
       AiVision.I.describeImage(Uint8List(4), prompt: 'x', thinkingOff: true),
-      throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('未返回内容'))),
+      throwsA(
+        isA<ApiError>().having((e) => e.message, 'message', contains('未返回内容')),
+      ),
     );
     expect(bodies.length, 1);
     expect(bodies.single['thinking'], {'type': 'disabled'});
@@ -79,9 +94,15 @@ void main() {
 
   test('识别校历：请求自带关思考字段，一次到位', () async {
     await configured();
-    final bodies = stub([reply('[{"date": "2026-10-01", "type": "off"}]', 'stop')]);
+    final bodies = stub([
+      reply('[{"date": "2026-10-01", "type": "off"}]', 'stop'),
+    ]);
 
-    final rules = await parseHolidayImage(Uint8List(4), startDate: '2026-09-01', weekCount: 18);
+    final rules = await parseHolidayImage(
+      Uint8List(4),
+      startDate: '2026-09-01',
+      weekCount: 18,
+    );
 
     expect(bodies.length, 1, reason: '校历解析不该靠重试兜底，首请求就要关思考');
     expect(bodies.single['thinking'], {'type': 'disabled'});
@@ -119,33 +140,45 @@ void main() {
 
     test('没配置模型：报「尚未配置」并指向 AI 设置', () async {
       // 单例是进程级的：前面的用例已 configured()，这里显式存一份「关着」的配置
-      await AiVision.I
-          .save(AiConfig(enabled: false, providerId: 'deepseek', model: '')..setApiKey(''));
+      await AiVision.I.save(
+        AiConfig(enabled: false, providerId: 'deepseek', model: '')
+          ..setApiKey(''),
+      );
       await expectLater(
         AiVision.I.chat('x'),
-        throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('AI 设置'))),
+        throwsA(
+          isA<ApiError>().having(
+            (e) => e.message,
+            'message',
+            contains('AI 设置'),
+          ),
+        ),
       );
     });
   });
 
   group('chatWithTools（拓展工坊 Agent 的底层）', () {
-    Map<String, dynamic> toolReply(String name, String args, {String id = 'call_1'}) => {
-          'choices': [
-            {
-              'message': {
-                'content': '',
-                'tool_calls': [
-                  {
-                    'id': id,
-                    'type': 'function',
-                    'function': {'name': name, 'arguments': args},
-                  }
-                ],
+    Map<String, dynamic> toolReply(
+      String name,
+      String args, {
+      String id = 'call_1',
+    }) => {
+      'choices': [
+        {
+          'message': {
+            'content': '',
+            'tool_calls': [
+              {
+                'id': id,
+                'type': 'function',
+                'function': {'name': name, 'arguments': args},
               },
-              'finish_reason': 'tool_calls',
-            }
-          ],
-        };
+            ],
+          },
+          'finish_reason': 'tool_calls',
+        },
+      ],
+    };
 
     const spec = AiToolSpec(
       name: 'write_file',
@@ -162,7 +195,9 @@ void main() {
 
     test('原生工具调用：请求带 tools / tool_choice，回复解析出 name 与参数', () async {
       await configured();
-      final bodies = stub([toolReply('write_file', '{"path":"main.js","content":"x"}')]);
+      final bodies = stub([
+        toolReply('write_file', '{"path":"main.js","content":"x"}'),
+      ]);
 
       final reply = await AiVision.I.chatWithTools(
         [AiChatMessage.system('你是拓展工坊'), AiChatMessage.user('写个页面')],
@@ -172,40 +207,65 @@ void main() {
       expect(reply.usedTools, isTrue);
       expect(reply.toolCalls.single.name, 'write_file');
       expect(reply.toolCalls.single.id, 'call_1');
-      expect(jsonDecode(reply.toolCalls.single.argumentsJson)['path'], 'main.js');
+      expect(
+        jsonDecode(reply.toolCalls.single.argumentsJson)['path'],
+        'main.js',
+      );
       expect(bodies.single['tool_choice'], 'auto');
-      expect((bodies.single['tools'] as List).single['function']['name'], 'write_file');
+      expect(
+        (bodies.single['tools'] as List).single['function']['name'],
+        'write_file',
+      );
     });
 
     test('多轮：assistant 的 tool_calls 与 tool 结果按协议回传', () async {
       await configured();
       final bodies = stub([reply('好了', 'stop')]);
 
-      await AiVision.I.chatWithTools([
-        AiChatMessage.system('s'),
-        AiChatMessage.user('u'),
-        AiChatMessage.assistant('', toolCalls: const [
-          AiToolCall(id: 'call_9', name: 'read_file', argumentsJson: '{"path":"main.js"}'),
-        ]),
-        AiChatMessage.tool('call_9', '文件内容'),
-      ], tools: const [spec]);
+      await AiVision.I.chatWithTools(
+        [
+          AiChatMessage.system('s'),
+          AiChatMessage.user('u'),
+          AiChatMessage.assistant(
+            '',
+            toolCalls: const [
+              AiToolCall(
+                id: 'call_9',
+                name: 'read_file',
+                argumentsJson: '{"path":"main.js"}',
+              ),
+            ],
+          ),
+          AiChatMessage.tool('call_9', '文件内容'),
+        ],
+        tools: const [spec],
+      );
 
       final msgs = bodies.single['messages'] as List;
       expect(msgs[2]['role'], 'assistant');
       expect(msgs[2]['tool_calls'][0]['id'], 'call_9');
       expect(msgs[2]['tool_calls'][0]['function']['name'], 'read_file');
-      expect(msgs[3], {'role': 'tool', 'content': '文件内容', 'tool_call_id': 'call_9'});
+      expect(msgs[3], {
+        'role': 'tool',
+        'content': '文件内容',
+        'tool_call_id': 'call_9',
+      });
     });
 
     test('提供商不认 tools：自动去掉 tools 重试，标记 usedTools=false', () async {
       await configured();
       final bodies = <Map<String, dynamic>>[];
       AiVision.clientOverride = MockClient((req) async {
-        bodies.add(jsonDecode(utf8.decode(req.bodyBytes)) as Map<String, dynamic>);
+        bodies.add(
+          jsonDecode(utf8.decode(req.bodyBytes)) as Map<String, dynamic>,
+        );
         if (bodies.length == 1) {
           return http.Response('{"error":"tools unsupported"}', 400);
         }
-        return http.Response.bytes(utf8.encode(jsonEncode(reply('好的', 'stop'))), 200);
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(reply('好的', 'stop'))),
+          200,
+        );
       });
 
       final out = await AiVision.I.chatWithTools(
@@ -244,18 +304,24 @@ void main() {
       final chunks = [
         {
           'choices': [
-            {'delta': {'reasoning_content': '先想'}}
-          ]
+            {
+              'delta': {'reasoning_content': '先想'},
+            },
+          ],
         },
         {
           'choices': [
-            {'delta': {'content': '你'}}
-          ]
+            {
+              'delta': {'content': '你'},
+            },
+          ],
         },
         {
           'choices': [
-            {'delta': {'content': '好'}}
-          ]
+            {
+              'delta': {'content': '好'},
+            },
+          ],
         },
         {
           'choices': [
@@ -266,11 +332,11 @@ void main() {
                     'index': 0,
                     'id': 'call_s',
                     'function': {'name': 'read_file', 'arguments': '{"path"'},
-                  }
-                ]
-              }
-            }
-          ]
+                  },
+                ],
+              },
+            },
+          ],
         },
         {
           'choices': [
@@ -280,17 +346,20 @@ void main() {
                   {
                     'index': 0,
                     'function': {'arguments': ':"main.js"}'},
-                  }
-                ]
+                  },
+                ],
               },
               'finish_reason': 'tool_calls',
-            }
-          ]
+            },
+          ],
         },
       ];
-      final sse = '${chunks.map((c) => 'data: ${jsonEncode(c)}\n\n').join()}data: [DONE]\n\n';
+      final sse =
+          '${chunks.map((c) => 'data: ${jsonEncode(c)}\n\n').join()}data: [DONE]\n\n';
       AiVision.clientOverride = MockClient.streaming((req, bodyStream) async {
-        bodies.add(jsonDecode(await bodyStream.bytesToString()) as Map<String, dynamic>);
+        bodies.add(
+          jsonDecode(await bodyStream.bytesToString()) as Map<String, dynamic>,
+        );
         return http.StreamedResponse(
           Stream.fromIterable([utf8.encode(sse)]),
           200,
@@ -315,6 +384,55 @@ void main() {
       expect(out.toolCalls.single.name, 'read_file');
       expect(out.toolCalls.single.argumentsJson, '{"path":"main.js"}');
       expect(out.finishReason, 'tool_calls');
+    });
+
+    test('流式请求带取消令牌：取消后立即抛出 AiCancelledException', () async {
+      await configured();
+      final controller = StreamController<List<int>>();
+      AiVision.clientOverride = MockClient.streaming((req, bodyStream) async {
+        await bodyStream.bytesToString();
+        return http.StreamedResponse(
+          controller.stream,
+          200,
+          headers: {'content-type': 'text/event-stream'},
+        );
+      });
+      final token = AiCancelToken();
+      final future = AiVision.I.chatWithToolsStream(
+        [AiChatMessage.user('x')],
+        tools: const [spec],
+        cancel: token,
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      token.cancel();
+      await expectLater(future, throwsA(isA<AiCancelledException>()));
+      await controller.close();
+    });
+
+    test('流式回复撞上长度上限且无内容：抛出类型化截断异常', () async {
+      await configured();
+      final sse =
+          'data: ${jsonEncode({
+            'choices': [
+              {'delta': <String, dynamic>{}, 'finish_reason': 'length'},
+            ],
+          })}\n\ndata: [DONE]\n\n';
+      AiVision.clientOverride = MockClient.streaming((req, bodyStream) async {
+        await bodyStream.bytesToString();
+        return http.StreamedResponse(
+          Stream.fromIterable([utf8.encode(sse)]),
+          200,
+          headers: {'content-type': 'text/event-stream'},
+        );
+      });
+
+      await expectLater(
+        AiVision.I.chatWithToolsStream(
+          [AiChatMessage.user('x')],
+          tools: const [spec],
+        ),
+        throwsA(isA<AiTruncatedException>()),
+      );
     });
   });
 }

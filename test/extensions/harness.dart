@@ -247,6 +247,7 @@ class FakeAiCapability implements AiCapability {
     List<AiToolSpec> tools = const [],
     int? maxTokens,
     String reasoningEffort = '',
+    AiCancelToken? cancel,
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
   }) async {

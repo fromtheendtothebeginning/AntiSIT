@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -116,16 +117,20 @@ Future<AiChatReply> parseChatStream(
   required String providerLabel,
   required bool usedTools,
   required Duration timeout,
+  AiCancelToken? cancel,
   void Function(String delta)? onText,
   void Function(String delta)? onReasoning,
 }) async {
+  if (cancel?.isCancelled ?? false) throw const AiCancelledException();
   // 端点忽略了 stream：响应是一整份 JSON，把完整回答当成一次增量。
   final contentType = (res.headers['content-type'] ?? '').toLowerCase();
   if (!contentType.contains('event-stream')) {
-    final reply = parseChatReply(
-      decodeJsonBody(await res.stream.toBytes().timeout(timeout)),
-      usedTools: usedTools,
+    final bytes = await _withCancel(
+      res.stream.toBytes().timeout(timeout),
+      cancel,
     );
+    if (cancel?.isCancelled ?? false) throw const AiCancelledException();
+    final reply = parseChatReply(decodeJsonBody(bytes), usedTools: usedTools);
     if (reply.reasoning.isNotEmpty) onReasoning?.call(reply.reasoning);
     if (reply.text.isNotEmpty) onText?.call(reply.text);
     return reply;
@@ -135,12 +140,15 @@ Future<AiChatReply> parseChatStream(
   final reasoning = StringBuffer();
   final calls = <int, _StreamToolCall>{};
   var finishReason = '';
+  final lines = res.stream
+      .transform(utf8.decoder)
+      .transform(const LineSplitter())
+      .timeout(timeout);
+  final iterator = StreamIterator<String>(lines);
   try {
-    final lines = res.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .timeout(timeout);
-    await for (final line in lines) {
+    while (await _withCancel(iterator.moveNext(), cancel)) {
+      if (cancel?.isCancelled ?? false) throw const AiCancelledException();
+      final line = iterator.current;
       final raw = line.trim();
       if (raw.isEmpty || raw.startsWith(':') || !raw.startsWith('data:')) {
         continue;
@@ -201,10 +209,17 @@ Future<AiChatReply> parseChatStream(
       final fr = choice['finish_reason'];
       if (fr is String && fr.isNotEmpty) finishReason = fr;
     }
+  } on AiCancelledException {
+    rethrow;
   } catch (e) {
+    if (cancel?.isCancelled ?? false) throw const AiCancelledException();
     if (e is ApiError) rethrow;
     throw ApiError(ait('error.stream', [providerLabel, e]));
+  } finally {
+    await iterator.cancel();
   }
+
+  if (cancel?.isCancelled ?? false) throw const AiCancelledException();
 
   final toolCalls = <AiToolCall>[];
   final keys = calls.keys.toList()..sort();
@@ -227,9 +242,10 @@ Future<AiChatReply> parseChatStream(
   final finalText = text.toString().trim();
   final finalReasoning = reasoning.toString().trim();
   if (finalText.isEmpty && toolCalls.isEmpty) {
-    throw ApiError(
-      finishReason == 'length' ? ait('error.truncated') : ait('error.empty'),
-    );
+    if (finishReason == 'length') {
+      throw AiTruncatedException(ait('error.truncated'));
+    }
+    throw ApiError(ait('error.empty'));
   }
   return AiChatReply(
     text: finalText,
@@ -238,4 +254,13 @@ Future<AiChatReply> parseChatStream(
     finishReason: finishReason,
     usedTools: usedTools,
   );
+}
+
+Future<T> _withCancel<T>(Future<T> future, AiCancelToken? cancel) {
+  if (cancel == null) return future;
+  if (cancel.isCancelled) return Future<T>.error(const AiCancelledException());
+  return Future.any<T>([
+    future,
+    cancel.whenCancelled.then<T>((_) => throw const AiCancelledException()),
+  ]);
 }

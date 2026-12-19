@@ -41,7 +41,9 @@
     "dropRefreshFailed": "已提交退课，但刷新已选列表失败：{0}",
     "dropSessionExpired": "登录状态已失效，请重新验证后再试",
     "dropMissingToken": "缺少当前退课凭证，请刷新已选列表后再试",
-    "dropInProgress": "正在退课，请稍候"
+    "dropInProgress": "正在退课，请稍候",
+    "dropNotSubmitted": "退课请求尚未提交（校园网隧道正在建立），请稍后重试",
+    "dropServerOutdated": "服务器尚未部署退课接口，请更新或部署服务端后再试"
   },
   "gate": {
     "lead": "服务器模式抢课需要先在「我的 → 连接设置」配置服务器地址，并填写学号和统一身份认证密码。",
@@ -152,6 +154,14 @@
     "greeting": "告诉我你想抢的课程或要求，我会先看已选课程和教学班时间，再给出无冲突的待抢方案。批准前不会提交任何选课。",
     "hint": "例如：想抢一门周三晚上的通识课，别和已选冲突",
     "send": "发送",
+    "newSession": "新开会话",
+    "history": "历史会话",
+    "historyEmpty": "还没有历史会话",
+    "current": "当前会话",
+    "untitled": "新会话",
+    "stopGeneration": "停止生成",
+    "stopped": "已停止本次生成",
+    "truncated": "AI 输出超过长度上限，关闭思考重试后仍未完成；请换一个模型或把问题拆分后再试。",
     "analyzing": "AI 正在分析选课情况…",
     "noAnswer": "AI 没有给出明确回答，可以换个说法再试。",
     "failed": "AI 这次没有完成分析：{0}",
@@ -174,6 +184,8 @@
       "statusRunning": "运行中",
       "statusDone": "完成",
       "statusFailed": "失败",
+      "statusStopped": "已中断",
+      "stopped": "已中断 {0} 个操作",
       "names": {
         "get_selection_state": "读取已选状态",
         "list_all_courses": "读取全部可选课程",

@@ -74,7 +74,8 @@ class CourseAiRunner {
     required this.selectedErr,
     this.initialScope,
     this.pendingTargets = const [],
-  });
+    List<AiChatMessage> history = const [],
+  }) : _history = List<AiChatMessage>.of(history);
 
   final AiCapability ai;
   final List<CourseScope> scopes;
@@ -83,6 +84,9 @@ class CourseAiRunner {
   final String? selectedErr;
   final CourseScope? initialScope;
   final List<CourseGrabTarget> pendingTargets;
+
+  final List<AiChatMessage> _history;
+  List<AiChatMessage> get history => List.unmodifiable(_history);
 
   final Map<String, CourseOffer> _offers = {};
   final Map<String, List<CourseSection>> _sections = {};
@@ -96,6 +100,20 @@ class CourseAiRunner {
   static const int _maxTargetsDefault = 5;
   static const int _maxRoundsDefault = 6;
   static const int _maxCallsDefault = 16;
+  static const int _maxTokensDefault = 8192;
+  static const int _contextCharsDefault = 60000;
+
+  static int get _maxTokens => PluginConfig.intOf(
+    kCourseSelectTextId,
+    'ai.maxTokens',
+    _maxTokensDefault,
+  ).clamp(512, 32768);
+
+  static int get _contextChars => PluginConfig.intOf(
+    kCourseSelectTextId,
+    'ai.contextChars',
+    _contextCharsDefault,
+  ).clamp(4000, 400000);
 
   static int get _maxTargets => PluginConfig.intOf(
     kCourseSelectTextId,
@@ -199,6 +217,7 @@ class CourseAiRunner {
       '7. 页面里已有的待抢目标会在 get_selection_state 的 pending_targets 里；propose_plan 提交的是新的一整套待抢方案，用户批准后会替换旧计划。',
       '8. 同一门课已经选上（或你已经提出其中一个教学班）时，不要再提它的其他教学班。',
       '9. list_all_courses 报错时不要声称已读取全部课程，按提示用 keyword 或 scopeId 缩小范围再查。',
+      '10. 优先依据已有工具结果继续推进；需要继续查询时立即调用工具，不要只说“接下来查看……”就结束。最终方案前应先完成必要查询。',
       '当前轮次：${scope?.name ?? '未知'}（id=${scope?.id ?? ''}）。',
     ].join('\n');
   }
@@ -213,47 +232,85 @@ class CourseAiRunner {
     void Function(String delta)? onReasoning,
     void Function()? onTextReset,
     void Function(CourseAiToolEvent event)? onToolEvent,
+    AiCancelToken? cancel,
   }) async {
     _accepted = null;
-    final messages = <AiChatMessage>[
-      AiChatMessage.system(_systemPrompt()),
-      AiChatMessage.user(request.trim()),
-    ];
+    _checkCancel(cancel);
+    final trimmed = _trimmedHistory();
+    _history
+      ..clear()
+      ..addAll(trimmed);
+    final messages = <AiChatMessage>[AiChatMessage.system(_systemPrompt())];
+    messages.addAll(_history);
+    final userMessage = AiChatMessage.user(request.trim());
+    messages.add(userMessage);
+    _history.add(userMessage);
     final reasoning = StringBuffer();
     var lastText = '';
     var calls = 0;
     for (var round = 0; round < _maxRounds; round++) {
+      _checkCancel(cancel);
       if (round > 0) onTextReset?.call();
       var roundText = '';
-      var roundReasoning = '';
-      final reply = await ai.chatWithToolsStream(
-        messages,
-        tools: _tools,
-        maxTokens: 1600,
-        onText: (delta) {
-          if (delta.isEmpty) return;
-          roundText += delta;
-          onText?.call(delta);
-        },
-        onReasoning: (delta) {
-          if (delta.isEmpty) return;
-          roundReasoning += delta;
-          reasoning.write(delta);
-          onReasoning?.call(delta);
-        },
-      );
-      // 有些兼容端点不返回增量回调：兜底把完整内容各补发一次。
-      if (roundReasoning.isEmpty && reply.reasoning.isNotEmpty) {
-        reasoning.write(reply.reasoning);
-        onReasoning?.call(reply.reasoning);
+      AiChatReply? reply;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        _checkCancel(cancel);
+        if (attempt > 0) onTextReset?.call();
+        var roundReasoning = '';
+        roundText = '';
+        try {
+          final r = await ai.chatWithToolsStream(
+            messages,
+            tools: _tools,
+            maxTokens: _maxTokens,
+            reasoningEffort: attempt == 0 ? '' : 'none',
+            cancel: cancel,
+            onText: (delta) {
+              if (delta.isEmpty || _cancelled(cancel)) return;
+              roundText += delta;
+              onText?.call(delta);
+            },
+            onReasoning: (delta) {
+              if (delta.isEmpty || _cancelled(cancel)) return;
+              roundReasoning += delta;
+              reasoning.write(delta);
+              onReasoning?.call(delta);
+            },
+          );
+          _checkCancel(cancel);
+          // 有些兼容端点不返回增量回调：兜底把完整内容各补发一次。
+          if (roundReasoning.isEmpty && r.reasoning.isNotEmpty) {
+            reasoning.write(r.reasoning);
+            onReasoning?.call(r.reasoning);
+          }
+          if (roundText.isEmpty && r.text.isNotEmpty) {
+            roundText = r.text;
+            onText?.call(r.text);
+          }
+          if (r.finishReason == 'length') {
+            if (attempt == 0) continue;
+            onTextReset?.call();
+            throw AiTruncatedException(crs('ai.truncated'));
+          }
+          reply = r;
+          break;
+        } on AiCancelledException {
+          _appendPartialAssistant(roundText);
+          rethrow;
+        } on AiTruncatedException catch (e) {
+          if (_cancelled(cancel)) throw const AiCancelledException();
+          if (attempt == 0) continue;
+          onTextReset?.call();
+          throw AiTruncatedException(e.message);
+        }
       }
-      if (roundText.isEmpty && reply.text.isNotEmpty) {
-        onText?.call(reply.text);
+      if (reply == null) {
+        throw AiTruncatedException(crs('ai.truncated'));
       }
       final resultReasoning = reasoning.toString().trim();
       if (reply.text.trim().isNotEmpty) lastText = reply.text.trim();
       if (!reply.usedTools) {
-        return CourseAiResult(
+        return _finish(
           text: lastText.isEmpty
               ? '当前 AI 提供商不支持工具调用，无法读取课程或生成可执行方案。'
               : lastText,
@@ -261,19 +318,39 @@ class CourseAiRunner {
         );
       }
       if (reply.toolCalls.isEmpty) {
-        return CourseAiResult(
+        return _finish(
           text: lastText.isEmpty ? '没有找到合适的方案，请换个说法再试。' : lastText,
           reasoning: resultReasoning,
           proposal: _accepted,
         );
       }
-      messages.add(
-        AiChatMessage.assistant(reply.text, toolCalls: reply.toolCalls),
-      );
-      for (var i = 0; i < reply.toolCalls.length; i++) {
-        if (calls >= _maxCalls) break;
+      _checkCancel(cancel);
+      final batch = reply.toolCalls;
+      _append(AiChatMessage.assistant(reply.text, toolCalls: batch), messages);
+      var stopped = false;
+      final answeredCalls = <String>{};
+      for (var i = 0; i < batch.length; i++) {
+        final call = batch[i];
+        if (stopped ||
+            calls >= _maxCalls ||
+            _accepted != null ||
+            _cancelled(cancel)) {
+          final reason = _cancelled(cancel)
+              ? '用户已中断本次分析'
+              : _accepted != null
+              ? '方案已生成，其余工具调用未执行'
+              : '已达到工具调用上限，未执行';
+          _append(
+            AiChatMessage.tool(
+              call.id,
+              jsonEncode({'ok': false, 'error': reason}),
+            ),
+            messages,
+          );
+          answeredCalls.add(call.id);
+          continue;
+        }
         calls++;
-        final call = reply.toolCalls[i];
         final readOnly = call.name != 'propose_plan';
         onToolEvent?.call(
           CourseAiToolEvent(
@@ -287,7 +364,13 @@ class CourseAiRunner {
         );
         Map<String, Object?> out;
         try {
-          out = await _runTool(call);
+          out = await _runTool(call, cancel: cancel);
+          if (_cancelled(cancel)) {
+            out = {'ok': false, 'error': '用户已中断本次分析'};
+          }
+        } on AiCancelledException {
+          out = {'ok': false, 'error': '用户已中断本次分析'};
+          stopped = true;
         } catch (e) {
           out = {'ok': false, 'error': e is ApiError ? e.message : '工具执行失败：$e'};
         }
@@ -299,9 +382,11 @@ class CourseAiRunner {
             ? rawError.join('；')
             : '$rawError';
         final batchDone =
-            i == reply.toolCalls.length - 1 ||
+            i == batch.length - 1 ||
             calls >= _maxCalls ||
-            _accepted != null;
+            _accepted != null ||
+            stopped ||
+            _cancelled(cancel);
         onToolEvent?.call(
           CourseAiToolEvent(
             callId: call.id,
@@ -316,12 +401,28 @@ class CourseAiRunner {
             error: errorText,
           ),
         );
-        messages.add(AiChatMessage.tool(call.id, jsonEncode(out)));
-        if (_accepted != null) break;
+        _append(AiChatMessage.tool(call.id, jsonEncode(out)), messages);
+        answeredCalls.add(call.id);
+      }
+      if (_cancelled(cancel)) {
+        // 整批未执行的调用已补「中断」工具结果，保证 transcript 合法。
+        for (final call in batch) {
+          if (!answeredCalls.contains(call.id)) {
+            _append(
+              AiChatMessage.tool(
+                call.id,
+                jsonEncode({'ok': false, 'error': '用户已中断本次分析'}),
+              ),
+              messages,
+            );
+            answeredCalls.add(call.id);
+          }
+        }
+        throw const AiCancelledException();
       }
       if (_accepted != null) {
         final p = _accepted!;
-        return CourseAiResult(
+        return _finish(
           text: lastText.isEmpty ? p.summary : lastText,
           reasoning: resultReasoning,
           proposal: p,
@@ -329,10 +430,78 @@ class CourseAiRunner {
       }
       if (calls >= _maxCalls) break;
     }
-    return CourseAiResult(
+    return _finish(
       text: lastText.isEmpty ? '分析轮次已用完，还没有形成可执行方案。可以补充课程名或放宽要求后再试。' : lastText,
       reasoning: reasoning.toString().trim(),
     );
+  }
+
+  static bool _cancelled(AiCancelToken? cancel) => cancel?.isCancelled ?? false;
+
+  static void _checkCancel(AiCancelToken? cancel) {
+    if (_cancelled(cancel)) throw const AiCancelledException();
+  }
+
+  void _append(AiChatMessage message, List<AiChatMessage> messages) {
+    _history.add(message);
+    messages.add(message);
+  }
+
+  void _appendPartialAssistant(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    if (_history.isNotEmpty) {
+      final last = _history.last;
+      if (last.role == 'assistant' &&
+          last.toolCalls.isEmpty &&
+          last.content.trim() == t) {
+        return;
+      }
+    }
+    _history.add(AiChatMessage.assistant(t));
+  }
+
+  CourseAiResult _finish({
+    required String text,
+    required String reasoning,
+    CourseAiProposal? proposal,
+  }) {
+    _appendPartialAssistant(text);
+    return CourseAiResult(text: text, reasoning: reasoning, proposal: proposal);
+  }
+
+  List<AiChatMessage> _trimmedHistory() {
+    final turns = <List<AiChatMessage>>[];
+    for (final m in _history) {
+      if (m.role == 'system') continue;
+      if (m.role == 'user') {
+        turns.add([m]);
+      } else if (turns.isNotEmpty) {
+        turns.last.add(m);
+      }
+    }
+    if (turns.isEmpty) return const [];
+    final budget = _contextChars;
+    final kept = <List<AiChatMessage>>[];
+    var used = 0;
+    for (var i = turns.length - 1; i >= 0; i--) {
+      final cost = _turnCost(turns[i]);
+      if (kept.isNotEmpty && used + cost > budget) break;
+      kept.add(turns[i]);
+      used += cost;
+    }
+    return [for (final turn in kept.reversed) ...turn];
+  }
+
+  int _turnCost(List<AiChatMessage> turn) {
+    var n = 0;
+    for (final m in turn) {
+      n += m.content.length + m.toolCallId.length;
+      for (final c in m.toolCalls) {
+        n += c.id.length + c.name.length + c.argumentsJson.length;
+      }
+    }
+    return n;
   }
 
   Map<String, dynamic> _args(String raw) {
@@ -353,14 +522,18 @@ class CourseAiRunner {
     return null;
   }
 
-  Future<Map<String, Object?>> _runTool(AiToolCall call) async {
+  Future<Map<String, Object?>> _runTool(
+    AiToolCall call, {
+    AiCancelToken? cancel,
+  }) async {
     try {
+      _checkCancel(cancel);
       final args = _args(call.argumentsJson);
       switch (call.name) {
         case 'get_selection_state':
           return _getSelectionState();
         case 'list_all_courses':
-          return await _listAllCourses(args);
+          return await _listAllCourses(args, cancel);
         case 'search_courses':
           return await _searchCourses(args);
         case 'list_sections':
@@ -370,6 +543,8 @@ class CourseAiRunner {
         default:
           return {'ok': false, 'error': '未知工具：${call.name}'};
       }
+    } on AiCancelledException {
+      rethrow;
     } catch (e) {
       return {'ok': false, 'error': e is ApiError ? e.message : '工具执行失败：$e'};
     }
@@ -482,7 +657,9 @@ class CourseAiRunner {
 
   Future<Map<String, Object?>> _listAllCourses(
     Map<String, dynamic> args,
+    AiCancelToken? cancel,
   ) async {
+    _checkCancel(cancel);
     final keyword = _str(args, 'keyword');
     if (keyword.length > 40) {
       return {'ok': false, 'error': '关键词太长（最多 40 字）'};
@@ -505,11 +682,13 @@ class CourseAiRunner {
     final summaries = <Map<String, Object?>>[];
     var totalPages = 0;
     for (final scope in targets) {
+      _checkCancel(cancel);
       var start = 0;
       var count = 0;
       var pages = 0;
       final seen = <String>{};
       while (true) {
+        _checkCancel(cancel);
         if (pages >= _allCoursesMaxPagesPerScope ||
             totalPages >= _allCoursesMaxPages) {
           return {
@@ -527,6 +706,7 @@ class CourseAiRunner {
           start: start,
           pageSize: _allCoursesPageSize,
         );
+        _checkCancel(cancel);
         pages++;
         totalPages++;
         if (page.isEmpty) break;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_course_select/course_ai_service.dart';
@@ -10,6 +12,8 @@ class _FakeAi implements AiCapability {
   final bool emitCallbacks;
   final List<List<AiChatMessage>> seenMessages = [];
   List<AiToolSpec> seenTools = const [];
+  final List<String> seenEfforts = [];
+  final List<int?> seenMaxTokens = [];
   int index = 0;
   int streamCalls = 0;
 
@@ -47,10 +51,13 @@ class _FakeAi implements AiCapability {
     List<AiToolSpec> tools = const [],
     int? maxTokens,
     String reasoningEffort = '',
+    AiCancelToken? cancel,
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
   }) async {
     streamCalls++;
+    seenEfforts.add(reasoningEffort);
+    seenMaxTokens.add(maxTokens);
     seenMessages.add([...messages]);
     seenTools = tools;
     final reply = replies[index++];
@@ -59,6 +66,35 @@ class _FakeAi implements AiCapability {
       _emit(reply.text, onText);
     }
     return reply;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StreamCancelAi implements AiCapability {
+  final Completer<void> started = Completer<void>();
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  bool get available => true;
+
+  @override
+  Future<AiChatReply> chatWithToolsStream(
+    List<AiChatMessage> messages, {
+    List<AiToolSpec> tools = const [],
+    int? maxTokens,
+    String reasoningEffort = '',
+    AiCancelToken? cancel,
+    void Function(String delta)? onText,
+    void Function(String delta)? onReasoning,
+  }) async {
+    onText?.call('已经说了一半');
+    started.complete();
+    await cancel!.whenCancelled;
+    throw const AiCancelledException();
   }
 
   @override
@@ -251,5 +287,251 @@ void main() {
     expect(reasonings, ['完整思考']);
     expect(result.text, '完整回答');
     expect(result.reasoning, '完整思考');
+  });
+
+  test('下一轮提问会带上上一轮 assistant、工具调用与工具结果', () async {
+    final ai = _FakeAi([
+      const AiChatReply(
+        text: '先查看已选。',
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 'call-1',
+            name: 'get_selection_state',
+            argumentsJson: '{}',
+          ),
+        ],
+      ),
+      const AiChatReply(text: '已选高数。', usedTools: true),
+      const AiChatReply(text: '好的，继续抢周三通识。', usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+
+    await runner.generate('我现在选了什么？');
+    await runner.generate('那帮我推荐一门');
+
+    final messages = ai.seenMessages.last;
+    expect(messages.map((m) => m.role).toList(), [
+      'system',
+      'user',
+      'assistant',
+      'tool',
+      'assistant',
+      'user',
+    ]);
+    expect(messages[1].content, '我现在选了什么？');
+    expect(messages[2].toolCalls.single.id, 'call-1');
+    expect(messages[3].toolCallId, 'call-1');
+    expect(messages[3].content, contains('高数'));
+    expect(messages[4].content, '已选高数。');
+    expect(messages[5].content, '那帮我推荐一门');
+    expect(ai.seenMaxTokens, [8192, 8192, 8192]);
+    expect(runner.history.map((m) => m.role).toList(), [
+      'user',
+      'assistant',
+      'tool',
+      'assistant',
+      'user',
+      'assistant',
+    ]);
+  });
+
+  test('上下文按完整 user 轮次裁剪，保留最近轮次与工具配对', () async {
+    final oldQuestion = '旧问题${List.filled(30000, '旧').join()}';
+    final oldAnswer = '旧回答${List.filled(30000, '答').join()}';
+    final ai = _FakeAi([const AiChatReply(text: '新回答', usedTools: true)]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+      history: [
+        AiChatMessage.user(oldQuestion),
+        AiChatMessage.assistant(oldAnswer),
+        AiChatMessage.user('最近问题'),
+        AiChatMessage.assistant(
+          '查一下',
+          toolCalls: const [
+            AiToolCall(
+              id: 'call-1',
+              name: 'get_selection_state',
+              argumentsJson: '{}',
+            ),
+          ],
+        ),
+        AiChatMessage.tool('call-1', '{"ok":true}'),
+        AiChatMessage.assistant('最近回答'),
+      ],
+    );
+
+    await runner.generate('新问题');
+
+    final messages = ai.seenMessages.single;
+    expect(messages.first.role, 'system');
+    expect(messages.map((m) => m.content), isNot(contains(oldQuestion)));
+    expect(messages.map((m) => m.content), isNot(contains(oldAnswer)));
+    expect(messages.map((m) => m.role).toList(), [
+      'system',
+      'user',
+      'assistant',
+      'tool',
+      'assistant',
+      'user',
+    ]);
+    expect(messages[1].content, '最近问题');
+    expect(messages[2].toolCalls.single.id, 'call-1');
+    expect(messages[3].toolCallId, 'call-1');
+    expect(messages[4].content, '最近回答');
+    expect(messages[5].content, '新问题');
+  });
+
+  test('截断时清掉部分文本，关闭思考重试，且不执行截断轮工具调用', () async {
+    final ai = _FakeAi([
+      const AiChatReply(
+        text: '半截回答',
+        finishReason: 'length',
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 'call-bad',
+            name: 'get_selection_state',
+            argumentsJson: '{}',
+          ),
+        ],
+      ),
+      const AiChatReply(text: '完整回答', usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+    final texts = <String>[];
+    final toolEvents = <CourseAiToolEvent>[];
+    var resets = 0;
+
+    final result = await runner.generate(
+      '帮我',
+      onText: texts.add,
+      onTextReset: () {
+        resets++;
+        texts.clear();
+      },
+      onToolEvent: toolEvents.add,
+    );
+
+    expect(ai.seenEfforts, ['', 'none']);
+    expect(resets, 1);
+    expect(texts.join(), '完整回答');
+    expect(toolEvents, isEmpty);
+    expect(ai.seenMessages.length, 2);
+    expect(ai.seenMessages.last.any((m) => m.role == 'tool'), isFalse);
+    expect(result.text, '完整回答');
+    expect(runner.history.any((m) => m.content.contains('半截回答')), isFalse);
+    expect(runner.history.last.role, 'assistant');
+    expect(runner.history.last.content, '完整回答');
+  });
+
+  test('关闭思考重试后仍截断，抛出明确截断异常且不污染历史', () async {
+    final ai = _FakeAi([
+      const AiChatReply(text: '半截一', finishReason: 'length', usedTools: true),
+      const AiChatReply(text: '半截二', finishReason: 'length', usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+
+    await expectLater(
+      runner.generate('帮我', onTextReset: () {}),
+      throwsA(isA<AiTruncatedException>()),
+    );
+    expect(ai.seenEfforts, ['', 'none']);
+    expect(runner.history.map((m) => m.role).toList(), ['user']);
+    expect(runner.history.any((m) => m.content.contains('半截')), isFalse);
+  });
+
+  test('流式生成被取消时保留已生成的部分文本', () async {
+    final ai = _StreamCancelAi();
+    final token = AiCancelToken();
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+
+    final future = runner.generate('帮我', cancel: token);
+    await ai.started.future;
+    token.cancel();
+    await expectLater(future, throwsA(isA<AiCancelledException>()));
+
+    expect(runner.history.map((m) => m.role).toList(), ['user', 'assistant']);
+    expect(runner.history.last.content, '已经说了一半');
+  });
+
+  test('工具执行中取消会给整批 tool_calls 补齐中断结果', () async {
+    final ai = _FakeAi([
+      const AiChatReply(
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 'c1',
+            name: 'get_selection_state',
+            argumentsJson: '{}',
+          ),
+          AiToolCall(
+            id: 'c2',
+            name: 'get_selection_state',
+            argumentsJson: '{}',
+          ),
+        ],
+      ),
+    ]);
+    final token = AiCancelToken();
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+
+    await expectLater(
+      runner.generate(
+        '中断',
+        cancel: token,
+        onToolEvent: (event) {
+          if (event.phase == CourseAiToolPhase.start) token.cancel();
+        },
+      ),
+      throwsA(isA<AiCancelledException>()),
+    );
+
+    final history = runner.history;
+    expect(history.map((m) => m.role).toList(), [
+      'user',
+      'assistant',
+      'tool',
+      'tool',
+    ]);
+    expect(history[1].toolCalls.length, 2);
+    expect(history[2].toolCallId, 'c1');
+    expect(history[3].toolCallId, 'c2');
+    expect(history[2].content, contains('用户已中断本次分析'));
+    expect(history[3].content, contains('用户已中断本次分析'));
   });
 }

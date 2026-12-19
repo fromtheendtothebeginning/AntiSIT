@@ -40,8 +40,12 @@ class AiCapabilityImpl implements AiCapability {
     required String startDate,
     required int weekCount,
     String mime = 'image/png',
-  }) =>
-      tasks.parseHolidayImage(image, startDate: startDate, weekCount: weekCount, mime: mime);
+  }) => tasks.parseHolidayImage(
+    image,
+    startDate: startDate,
+    weekCount: weekCount,
+    mime: mime,
+  );
 
   @override
   Future<String> chat(String prompt, {String? system, int? maxTokens}) =>
@@ -52,9 +56,11 @@ class AiCapabilityImpl implements AiCapability {
     List<AiChatMessage> messages, {
     List<AiToolSpec> tools = const [],
     int? maxTokens,
-  }) =>
-      AiVision.I.chatWithTools(messages,
-          tools: tools, maxTokens: maxTokens ?? 2048);
+  }) => AiVision.I.chatWithTools(
+    messages,
+    tools: tools,
+    maxTokens: maxTokens ?? 2048,
+  );
 
   @override
   Future<AiChatReply> chatWithToolsStream(
@@ -62,13 +68,16 @@ class AiCapabilityImpl implements AiCapability {
     List<AiToolSpec> tools = const [],
     int? maxTokens,
     String reasoningEffort = '',
+    AiCancelToken? cancel,
     void Function(String delta)? onText,
     void Function(String delta)? onReasoning,
-  }) =>
-      AiVision.I.chatWithToolsStream(messages,
-          tools: tools,
-          maxTokens: maxTokens ?? 2048,
-          reasoningEffort: reasoningEffort,
-          onText: onText,
-          onReasoning: onReasoning);
+  }) => AiVision.I.chatWithToolsStream(
+    messages,
+    tools: tools,
+    maxTokens: maxTokens ?? 2048,
+    reasoningEffort: reasoningEffort,
+    cancel: cancel,
+    onText: onText,
+    onReasoning: onReasoning,
+  );
 }

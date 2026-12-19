@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -183,9 +184,11 @@ Future<AiChatReply> sendChatStream(
   Map<String, dynamic> body,
   Duration timeout, {
   required bool usedTools,
+  AiCancelToken? cancel,
   void Function(String delta)? onText,
   void Function(String delta)? onReasoning,
 }) async {
+  if (cancel?.isCancelled ?? false) throw const AiCancelledException();
   final url = '${c.baseUrl.replaceAll(RegExp(r'/+$'), '')}/chat/completions';
   http.StreamedResponse res;
   try {
@@ -194,12 +197,17 @@ Future<AiChatReply> sendChatStream(
       ..headers['Authorization'] = 'Bearer ${c.effectiveApiKey}'
       ..headers['Accept'] = 'text/event-stream'
       ..body = jsonEncode(body);
-    res = await client.send(req).timeout(timeout);
+    res = await _withCancel(client.send(req).timeout(timeout), cancel);
   } catch (e) {
+    if (e is AiCancelledException) rethrow;
     throw ApiError(ait('error.request', [c.provider.label, e]));
   }
+  if (cancel?.isCancelled ?? false) throw const AiCancelledException();
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    final bytes = await res.stream.toBytes().timeout(timeout);
+    final bytes = await _withCancel(
+      res.stream.toBytes().timeout(timeout),
+      cancel,
+    );
     final detail = utf8.decode(bytes, allowMalformed: true);
     throw ApiError(
       ait('error.http', [
@@ -213,7 +221,17 @@ Future<AiChatReply> sendChatStream(
     providerLabel: c.provider.label,
     usedTools: usedTools,
     timeout: timeout,
+    cancel: cancel,
     onText: onText,
     onReasoning: onReasoning,
   );
+}
+
+Future<T> _withCancel<T>(Future<T> future, AiCancelToken? cancel) {
+  if (cancel == null) return future;
+  if (cancel.isCancelled) return Future<T>.error(const AiCancelledException());
+  return Future.any<T>([
+    future,
+    cancel.whenCancelled.then<T>((_) => throw const AiCancelledException()),
+  ]);
 }
