@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.18',
+    date: '2026-12-19',
+    notes: [
+      '修复课表同一天时间重叠的课程 / 日程文字互相叠压：改为并排分栏，完全重复的课程只显示一张',
+      '修复 AI 选课助手「历史会话」弹层与底部输入栏透出下层内容的问题',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0-dev.17',
     date: '2026-12-19',
     notes: [
