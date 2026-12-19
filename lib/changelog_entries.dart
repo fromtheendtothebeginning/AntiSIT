@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.15',
+    date: '2026-12-19',
+    notes: [
+      '抢课遇到「该教学班有子教学班未选」时按学校明确拒绝展示原因并刷新教学班列表，不再误报「提交结果不确定」',
+      '退课请求缺省按学校页面规则补齐 txbsfrl；服务器模式退课需服务端部署对应接口后可用',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0-dev.14',
     date: '2026-12-19',
     notes: [
