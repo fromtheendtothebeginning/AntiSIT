@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.19',
+    date: '2026-12-19',
+    notes: [
+      '修复抢课预览课表课程代码显示真实 kch，不再显示教务内部长 ID；只有内部 ID 时不展示该行',
+      '多时段课程在网格中分别显示对应地点，详情汇总全部时段与配对地点',
+      'AI 选课助手支持一次批量查询最多 8 门课程的教学班并按星期、节次、余量、冲突筛选，提高查询预算',
+      'AI 选课查询预算耗尽时会先给出结算方案或说明结果与缺口，不再直接提示分析轮次已用完',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0-dev.18',
     date: '2026-12-19',
     notes: [
