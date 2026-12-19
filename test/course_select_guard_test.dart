@@ -15,6 +15,7 @@ void main() {
   var selectMode = 'success';
   var selectedCalls = 0;
   var selectCalls = 0;
+  var sectionCalls = 0;
 
   Future<void> handle(HttpRequest req) async {
     final path = req.uri.path;
@@ -70,6 +71,7 @@ void main() {
         }),
       );
     } else if (path == '/api/campus-open/course-select/sections') {
+      sectionCalls++;
       final courseId = '${params['kch_id'] ?? ''}';
       final rows = courseId == 'K002'
           ? [
@@ -134,6 +136,8 @@ void main() {
           'ok': true,
           'body': selectMode == 'reject'
               ? '{"flag":"0","msg":"警告:你正在非法操作！"}'
+              : selectMode == 'childClass'
+              ? '{"flag":"-1","msg":"该教学班有子教学班未选，请刷新页面重新选择！"}'
               : '1',
           'status': 200,
         }),
@@ -174,6 +178,7 @@ void main() {
     selectMode = 'success';
     selectedCalls = 0;
     selectCalls = 0;
+    sectionCalls = 0;
     AppState.I.serverUrl = 'http://127.0.0.1:${server.port}';
   });
 
@@ -296,8 +301,37 @@ void main() {
       () => find.textContaining('学校拒绝了本次选课').evaluate().isNotEmpty,
     );
     await waitFor(tester, () => anyGrabEnabled(tester));
+    await waitFor(tester, () => find.textContaining('正在刷新').evaluate().isEmpty);
     expect(selectCalls, 1);
     expect(find.textContaining('结果不确定'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('子教学班未选作为学校拒绝显示并刷新，不再误报结果不确定', (tester) async {
+    selectedMode = 'empty';
+    selectMode = 'childClass';
+    await useLargeWindow(tester);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await openCourse(tester, '高等数学');
+    await waitFor(tester, () => find.text('高等数学01班').evaluate().isNotEmpty);
+    await waitFor(tester, () => anyGrabEnabled(tester));
+    final sectionsBefore = sectionCalls;
+    await tester.tap(find.widgetWithText(FilledButton, '抢课').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '开始抢课'));
+    await tester.pump();
+    await waitFor(
+      tester,
+      () => find.textContaining('学校拒绝了本次选课').evaluate().isNotEmpty,
+    );
+    expect(find.textContaining('子教学班未选'), findsWidgets);
+    expect(find.textContaining('结果不确定'), findsNothing);
+    await waitFor(tester, () => anyGrabEnabled(tester));
+    await waitFor(tester, () => find.textContaining('正在刷新').evaluate().isEmpty);
+    expect(selectCalls, 1);
+    expect(sectionCalls, greaterThan(sectionsBefore));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });

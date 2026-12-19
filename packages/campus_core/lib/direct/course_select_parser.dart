@@ -653,13 +653,20 @@ CourseSelectStatus _classify(String message) {
   if (RegExp(r'学分上限|超过学分|超出学分|学分限制').hasMatch(message)) {
     return CourseSelectStatus.creditLimit;
   }
-  if (RegExp(r'未开始|未开放|已结束|选课时间已过|退课时间已过|不在选课时间|当前不属于选课阶段|只可退课').hasMatch(message)) {
+  if (RegExp(
+    r'未开始|未开放|已结束|选课时间已过|退课时间已过|不在选课时间|当前不属于选课阶段|只可退课',
+  ).hasMatch(message)) {
     return CourseSelectStatus.roundClosed;
   }
   if (RegExp(r'已选该|已经选|重复选课|已选此|已选中').hasMatch(message)) {
     return CourseSelectStatus.alreadySelected;
   }
   if (message.contains('非法操作')) return CourseSelectStatus.rejected;
+  // 正方会在教学班带子教学班时要求先刷新页面选子班；这是明确业务拒绝，
+  // 不能归到 unknown 再提示「提交结果不确定」误导用户去核对已选。
+  if (RegExp(r'有子教学班|子教学班未选').hasMatch(message)) {
+    return CourseSelectStatus.rejected;
+  }
   if (RegExp(r'已满|无余量|名额不足|容量不足|人数已满').hasMatch(message)) {
     return CourseSelectStatus.noCapacity;
   }

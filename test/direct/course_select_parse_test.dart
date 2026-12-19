@@ -400,6 +400,13 @@ void main() {
         parseZfSelectResponse('{"flag":"-1","msg":"名额不足"}', 200).status,
         CourseSelectStatus.noCapacity,
       );
+      expect(
+        parseZfSelectResponse(
+          '{"flag":"-1","msg":"该教学班有子教学班未选，请刷新页面重新选择！"}',
+          200,
+        ).status,
+        CourseSelectStatus.rejected,
+      );
     });
 
     test('登录页 / 401 = 会话失效', () {

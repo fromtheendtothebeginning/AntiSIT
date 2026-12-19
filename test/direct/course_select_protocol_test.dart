@@ -534,6 +534,19 @@ void main() {
         expect(r.ok, isFalse, reason: body);
       }
     });
+
+    test('子教学班未选是学校明确拒绝并保留原文，不退成结果不确定', () {
+      for (final body in const [
+        '{"flag":"-1","msg":"该教学班有子教学班未选，请刷新页面重新选择！"}',
+        '该教学班有子教学班未选，请刷新页面重新选择！',
+        '<div>该教学班有子教学班未选，请刷新页面重新选择！</div>',
+      ]) {
+        final r = parseZfSelectResponse(body, 200);
+        expect(r.status, CourseSelectStatus.rejected, reason: body);
+        expect(r.message, contains('子教学班未选'), reason: body);
+        expect(r.ok, isFalse, reason: body);
+      }
+    });
   });
 
   group('退课参数与响应', () {

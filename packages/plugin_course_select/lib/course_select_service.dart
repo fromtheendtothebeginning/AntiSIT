@@ -1261,7 +1261,12 @@ mixin _CourseSelectService on State<CourseSelectPage> {
                 ? crs('grab.rejected')
                 : crs('grab.schoolRejected', [result.message]),
           );
-          await _loadSelectionState(force: true);
+          // 学校拒绝（如「有子教学班未选，请刷新页面重新选择」）后刷新已选和
+          // 当前课程教学班，让页面回到可重新选择的状态；写请求仍只提交一次。
+          await Future.wait([
+            _loadSelectionState(force: true),
+            _loadSections(target.offer, force: true),
+          ]);
         case CourseSelectStatus.networkRetryable:
         case CourseSelectStatus.unknown:
           _finishRun(
