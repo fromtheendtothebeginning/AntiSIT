@@ -155,12 +155,35 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
     final key = _key(course);
     setState(() => _droppingKey = key);
     CourseSelectResult? result;
+    Object? failure;
     try {
       result = await ApiClient.I.dropCourse(widget.scope, course);
-    } catch (_) {
-      result = null;
+    } catch (e) {
+      failure = e;
     }
     if (!mounted) return;
+    if (failure != null) {
+      final status = failure is ApiError ? failure.code : null;
+      if (status == 401) {
+        setState(() => _droppingKey = null);
+        _toast(crs('selected.dropSessionExpired'));
+        return;
+      }
+      if (status == 202) {
+        setState(() => _droppingKey = null);
+        _toast(crs('selected.dropNotSubmitted'));
+        return;
+      }
+      if (status == 404 || !writeOutcomeUncertain(failure)) {
+        setState(() => _droppingKey = null);
+        final msg = status == 404
+            ? crs('selected.dropServerOutdated')
+            : _errText(failure);
+        _toast(crs('selected.dropFailed', [msg]));
+        return;
+      }
+      result = null;
+    }
     if (result != null && result.status == CourseSelectStatus.success) {
       setState(() {
         _courses = _courses.where((c) => !_sameCourse(c, course)).toList();

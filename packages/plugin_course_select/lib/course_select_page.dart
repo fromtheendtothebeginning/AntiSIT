@@ -711,12 +711,12 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               padding: const EdgeInsets.only(top: 6),
               child: Capsule(typeLabel, color: SemColors.textMuted),
             ),
-          if (rows.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            for (final row in rows) row,
-          ],
           if (expanded) ...[
             const SizedBox(height: 10),
+            if (rows.isNotEmpty) ...[
+              for (final row in rows) row,
+              const SizedBox(height: 6),
+            ],
             if (loading)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 10),

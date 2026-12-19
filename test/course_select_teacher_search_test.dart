@@ -49,7 +49,7 @@ void main() {
       final keyword = '${params['filter_list[0]'] ?? ''}';
       lastKeyword = keyword;
       final all = [
-        {'kch_id': 'K001', 'kcmc': '高等数学'},
+        {'kch_id': 'K001', 'kcmc': '高等数学', 'sksj': '周一第1-2节', 'xf': '4.0'},
         {'kch_id': 'K002', 'kcmc': '大学英语'},
         {'kch_id': 'K003', 'kcmc': '大学语文'},
       ];
@@ -216,6 +216,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('高等数学01班'), findsOneWidget);
     expect(find.text('高等数学02班'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('课程卡片收起时隐藏教师选择与时间地点学分，展开后才显示', (tester) async {
+    await useLargeWindow(tester);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(tester, () => searchEnabled(tester));
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.textContaining('时间：'), findsNothing);
+    expect(find.textContaining('学分：'), findsNothing);
+    await openCourse(tester, '高等数学');
+    await waitFor(tester, () => find.text('高等数学01班').evaluate().isNotEmpty);
+    expect(find.widgetWithText(ChoiceChip, '全部'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, '张明'), findsOneWidget);
+    expect(find.textContaining('时间：'), findsOneWidget);
+    expect(find.textContaining('学分：'), findsOneWidget);
+    await openCourse(tester, '高等数学');
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.textContaining('时间：'), findsNothing);
+    expect(find.textContaining('学分：'), findsNothing);
+    expect(find.text('高等数学01班'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });

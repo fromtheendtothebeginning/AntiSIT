@@ -106,23 +106,28 @@ void main() {
         if (dropBehavior == 'success' || dropBehavior == 'unknownRemoved') {
           selectedRows.removeWhere((r) => r['do_jxb_id'] == params['jxb_ids']);
         }
-        if (dropBehavior == 'unknownRemoved' ||
-            dropBehavior == 'unknownStill') {
-          payloadBody = '';
-          payloadStatus = 500;
-        } else if (dropBehavior == 'rejected') {
-          payloadBody = jsonEncode({'flag': '-1', 'msg': '警告:你正在非法操作！'});
-        } else if (dropBehavior == 'session') {
-          payloadBody = '';
-          payloadStatus = 401;
+        if (dropBehavior == 'missing') {
+          req.response.statusCode = 404;
+          req.response.write(jsonEncode({'detail': 'Not Found'}));
+        } else {
+          if (dropBehavior == 'unknownRemoved' ||
+              dropBehavior == 'unknownStill') {
+            payloadBody = '';
+            payloadStatus = 500;
+          } else if (dropBehavior == 'rejected') {
+            payloadBody = jsonEncode({'flag': '-1', 'msg': '警告:你正在非法操作！'});
+          } else if (dropBehavior == 'session') {
+            payloadBody = '';
+            payloadStatus = 401;
+          }
+          req.response.write(
+            jsonEncode({
+              'ok': true,
+              'body': payloadBody,
+              'status': payloadStatus,
+            }),
+          );
         }
-        req.response.write(
-          jsonEncode({
-            'ok': true,
-            'body': payloadBody,
-            'status': payloadStatus,
-          }),
-        );
       } else {
         req.response.statusCode = 404;
         req.response.write(jsonEncode({'detail': 'not found'}));
@@ -271,6 +276,24 @@ void main() {
     );
     expect(dropHits, 0);
     expect(find.text('缺凭证课程'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('服务端退课接口 404 时明确失败，不误报未确认也不重读', (tester) async {
+    dropBehavior = 'missing';
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '退课'));
+    await waitFor(
+      tester,
+      () => find.textContaining('退课失败：服务器尚未部署退课接口').evaluate().isNotEmpty,
+    );
+    expect(find.textContaining('结果未确认'), findsNothing);
+    expect(dropHits, 1);
+    expect(selectedHits, 1, reason: '明确失败不触发结果未确认重读');
+    expect(find.text('高等数学'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 300));
   });
 }
