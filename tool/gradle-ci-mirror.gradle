@@ -1,0 +1,42 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+// CI 专用：Flutter 自带的 included build（packages/flutter_tools/gradle）不会继承
+// android/settings.gradle.kts 的仓库设置，插件解析默认走 Gradle Plugin Portal，
+// 其重定向到 Maven Central 遇到 429 时 Gradle 会直接失败。这里在每个 build
+// （含 included build）的 settings 评估完成后，把 Google 官方 Central 镜像
+// 插到插件与依赖仓库第一位；原本没有声明插件仓库的 build 保留 Plugin Portal 兜底。
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def putMirrorFirst = { repos ->
+    def existing = repos.findAll { it instanceof MavenArtifactRepository && it.url.toString().startsWith(mirrorUrl) }
+    def mirror
+    if (!existing.isEmpty()) {
+        mirror = existing.first()
+        repos.remove(mirror)
+    } else {
+        mirror = repos.maven {
+            name = 'GoogleCentralMirror'
+            url = mirrorUrl
+        }
+        repos.remove(mirror)
+    }
+    repos.add(0, mirror)
+}
+
+settingsEvaluated { settings ->
+    def pluginRepos = settings.pluginManagement.repositories
+    if (pluginRepos.isEmpty()) {
+        pluginRepos.maven {
+            name = 'GoogleCentralMirror'
+            url = mirrorUrl
+        }
+        pluginRepos.gradlePluginPortal()
+    }
+    putMirrorFirst(pluginRepos)
+
+    def depRepos = settings.dependencyResolutionManagement.repositories
+    if (!depRepos.isEmpty()) {
+        putMirrorFirst(depRepos)
+    }
+    println "[ci-mirror] ${settings.rootDir.name} plugins=${pluginRepos.collect { it.name }} deps=${depRepos.collect { it.name }}"
+}

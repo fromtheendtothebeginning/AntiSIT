@@ -137,6 +137,15 @@ jobs:
             exit 1
           fi
 
+      - name: 安装 Gradle Central 镜像 init script
+        # Flutter 自带的 included build（packages/flutter_tools/gradle）不继承
+        # settings.gradle.kts 的仓库顺序，默认插件仓库是 Gradle Plugin Portal，
+        # 它转发到 Maven Central 遇到 429 时 Gradle 会直接失败、不换源。
+        # 放进 ~/.gradle/init.d，让所有 build（含 included build）都先用镜像。
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cp tool/gradle-ci-mirror.gradle "$HOME/.gradle/init.d/90-central-mirror.gradle"
+
       - name: 构建 APK
         env:
           ICP_BEIAN: ${{ vars.ICP_BEIAN }}
