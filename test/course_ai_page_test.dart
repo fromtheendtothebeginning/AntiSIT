@@ -343,4 +343,25 @@ void main() {
       reason: '跟随关闭后完成回答不应跳到底部',
     );
   });
+
+  testWidgets('历史会话弹层与底部输入栏为不透明背景', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    useAi(_FakeAi(reply: const AiChatReply(text: '回答', usedTools: true)));
+    await tester.pumpWidget(page());
+    await tester.pump();
+
+    final bar = tester.widget<Container>(
+      find.byKey(const ValueKey('course-ai-input-bar')),
+    );
+    final barColor = (bar.decoration as BoxDecoration).color!;
+    expect(barColor.toARGB32() >> 24, 0xFF, reason: '输入栏不透底');
+
+    await tester.tap(find.byIcon(Icons.history_rounded));
+    await tester.pumpAndSettle();
+    final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+    expect(sheet.backgroundColor, isNotNull);
+    expect(sheet.backgroundColor!.toARGB32() >> 24, 0xFF, reason: '历史会话弹层不透底');
+  });
 }

@@ -223,30 +223,95 @@ Widget buildWeekGrid({
                                     ),
                                   ),
                                 ),
-                                child: Stack(
-                                  children: [
-                                    for (final c in dayCourses)
-                                      buildCourseBlock(
-                                        course: c,
-                                        colISO: columnISO(tt, week, di),
-                                        onTap: () => onCourseTap(c, week),
-                                      ),
-                                    for (final e in dayEvents)
-                                      ...buildEventBlocks(
-                                        tt: tt,
-                                        week: week,
-                                        day: di,
-                                        event: e,
-                                        colISO: columnISO(tt, week, di),
-                                        // 真重叠的日程改用不透明底色，避免文字互相透上来
-                                        solid: eventOverlaps(
-                                          e,
-                                          dayEvents,
-                                          dayCourses,
+                                child: LayoutBuilder(
+                                  builder: (context, box) {
+                                    final columnW = box.maxWidth;
+                                    // 完全相同的重复课程条目只画一张卡（仅显示层去重，不改数据）。
+                                    final courses = <TtCourse>[];
+                                    final seen = <String>{};
+                                    for (final c in dayCourses) {
+                                      final key =
+                                          '${c.name}|${c.place}|${c.teachers}|'
+                                          '${c.day}|${c.slotStart}|${c.slotEnd}|'
+                                          '${c.weekType}|${c.weekStart}|${c.weekEnd}|'
+                                          '${c.code}|${c.clazz}';
+                                      if (seen.add(key)) courses.add(c);
+                                    }
+                                    // 同一列里时间真的重叠的课 / 日程并排分栏；
+                                    // 按分钟区间判断，首尾相接不算重叠。
+                                    final spans = <(int, int)>[
+                                      for (final c in courses)
+                                        (
+                                          hm(
+                                            TimetableStore.slotStarts[c
+                                                .slotStart
+                                                .clamp(0, 10)],
+                                          ),
+                                          hm(
+                                            TimetableStore.slotEnds[c.slotEnd
+                                                .clamp(0, 10)],
+                                          ),
                                         ),
-                                        onTap: () => onEventTap(e),
-                                      ),
-                                  ],
+                                      for (final e in dayEvents)
+                                        (
+                                          hm(
+                                            eventTimesInColumn(
+                                              tt,
+                                              e,
+                                              week,
+                                              di,
+                                            ).$1,
+                                          ),
+                                          hm(
+                                            eventTimesInColumn(
+                                              tt,
+                                              e,
+                                              week,
+                                              di,
+                                            ).$2,
+                                          ),
+                                        ),
+                                    ];
+                                    final lanes = assignTtLanes(spans);
+                                    final courseCount = courses.length;
+                                    return Stack(
+                                      children: [
+                                        for (var i = 0; i < courses.length; i++)
+                                          buildCourseBlock(
+                                            course: courses[i],
+                                            colISO: columnISO(tt, week, di),
+                                            onTap: () =>
+                                                onCourseTap(courses[i], week),
+                                            columnWidth: columnW,
+                                            lane: lanes[i].lane,
+                                            lanes: lanes[i].lanes,
+                                          ),
+                                        for (
+                                          var i = 0;
+                                          i < dayEvents.length;
+                                          i++
+                                        )
+                                          ...buildEventBlocks(
+                                            tt: tt,
+                                            week: week,
+                                            day: di,
+                                            event: dayEvents[i],
+                                            colISO: columnISO(tt, week, di),
+                                            // 真重叠的日程改用不透明底色，避免文字互相透上来
+                                            solid: eventOverlaps(
+                                              dayEvents[i],
+                                              dayEvents,
+                                              dayCourses,
+                                            ),
+                                            onTap: () =>
+                                                onEventTap(dayEvents[i]),
+                                            columnWidth: columnW,
+                                            lane: lanes[courseCount + i].lane,
+                                            lanes: lanes[courseCount + i].lanes,
+                                          ),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
                             );

@@ -14,6 +14,9 @@ Widget buildCourseBlock({
   required TtCourse course,
   required String colISO,
   required VoidCallback onTap,
+  required double columnWidth,
+  int lane = 0,
+  int lanes = 1,
 }) {
   final past = courseIsPast(course, colISO) && AppState.I.dimCompleted;
   final rowStart = course.slotStart.clamp(0, 10);
@@ -21,12 +24,18 @@ Widget buildCourseBlock({
   final top = weekRowY(rowStart);
   final height = (rowEnd - rowStart) * kSlotH - 4;
   final (placePrefix, placeCode) = _splitPlace(course.place);
+  final (left, width) = _laneRect(columnWidth, lane, lanes);
+  // 并排的卡片用不透明底色：隔着栏缝也不能透出下层网格或其他块的字。
+  final blockColor = lanes > 1
+      ? Color.alphaBlend(courseBlockColor(course.name), SemColors.bg)
+      : courseBlockColor(course.name);
   return Positioned(
     top: top + 2,
     height: height,
-    left: 2,
-    right: 2,
+    left: left,
+    width: width,
     child: InkWell(
+      key: ValueKey('tt-course-${course.id}'),
       borderRadius: BorderRadius.circular(8),
       onTap: onTap,
       child: Opacity(
@@ -35,7 +44,7 @@ Widget buildCourseBlock({
         child: Container(
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: past ? SemColors.neutralSoft : courseBlockColor(course.name),
+            color: past ? SemColors.neutralSoft : blockColor,
             borderRadius: BorderRadius.circular(8),
           ),
           child: ClipRRect(
@@ -250,12 +259,16 @@ List<Widget> buildEventBlocks({
   required String colISO,
   required bool solid,
   required VoidCallback onTap,
+  required double columnWidth,
+  int lane = 0,
+  int lanes = 1,
 }) {
   // 自定义重复的时刻各段自己带：这一天命中哪一段，就用那一场的时刻画。
   final (startText, endText) = eventTimesInColumn(tt, event, week, day);
   final sm = hm(startText);
   final em = hm(endText);
   if (sm < 0 || em < 0) return const [];
+  final (left, width) = _laneRect(columnWidth, lane, lanes);
   var first = -1;
   for (var s = 0; s <= 10; s++) {
     final bMin = hm(TimetableStore.slotStarts[s]);
@@ -273,9 +286,10 @@ List<Widget> buildEventBlocks({
       Positioned(
         top: gapTop + 2,
         height: kGapH - 4,
-        left: 2,
-        right: 2,
+        left: left,
+        width: width,
         child: GestureDetector(
+          key: ValueKey('tt-event-${event.id}'),
           onTap: onTap,
           child: Opacity(
             opacity:
@@ -327,9 +341,10 @@ List<Widget> buildEventBlocks({
     Positioned(
       top: top + 2,
       height: math.max(bottom - top - 4, 8),
-      left: 2,
-      right: 2,
+      left: left,
+      width: width,
       child: GestureDetector(
+        key: ValueKey('tt-event-${event.id}'),
         onTap: onTap,
         child: Opacity(
           // 时间过了的日程跟课一样压暗（0.55，与课程块 / 日视图卡片一致）
@@ -567,6 +582,17 @@ Widget _eventCardBody(
         ),
     ],
   );
+}
+
+/// 同一列按 [lane] / [lanes] 算出块的左边缘与宽度；单栏保持原来的 2px 边距。
+(double, double) _laneRect(double columnWidth, int lane, int lanes) {
+  const gap = 2.0;
+  final usable = math.max(columnWidth - 4, 1.0);
+  final count = lanes < 1 ? 1 : lanes;
+  if (count == 1) return (2.0, usable);
+  final index = lane.clamp(0, count - 1);
+  final width = math.max((usable - gap * (count - 1)) / count, 1.0);
+  return (2.0 + index * (width + gap), width);
 }
 
 /// 重叠的日程改用不透明底色：半透明卡叠半透明卡会让下面的文字透上来。

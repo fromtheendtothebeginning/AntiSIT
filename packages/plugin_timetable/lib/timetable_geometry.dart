@@ -189,6 +189,70 @@ bool eventOverlaps(TtEvent e, List<TtEvent> events, List<TtCourse> courses) {
   return false;
 }
 
+/// 同一列中一个时间块的并排栏位安排。
+class TtLane {
+  const TtLane(this.lane, this.lanes);
+
+  /// 从 0 起的栏位序号。
+  final int lane;
+
+  /// 本重叠簇的总栏数。
+  final int lanes;
+}
+
+/// 给同一列的时间块分配并排栏位。
+///
+/// 输入是每个块的（开始分钟, 结束分钟），返回按输入顺序对应的 [TtLane]。
+/// 只有真正重叠（首尾相接不算）的块才会分栏；同一个重叠簇里的块共用同一个
+/// 总栏数，这样簇内卡片等宽，不会出现有的半宽、有的整宽。
+List<TtLane> assignTtLanes(List<(int, int)> spans) {
+  final n = spans.length;
+  final result = List<TtLane>.filled(n, const TtLane(0, 1));
+  if (n == 0) return result;
+  final order = List<int>.generate(n, (i) => i)
+    ..sort((a, b) {
+      final byStart = spans[a].$1.compareTo(spans[b].$1);
+      if (byStart != 0) return byStart;
+      final byEnd = spans[a].$2.compareTo(spans[b].$2);
+      if (byEnd != 0) return byEnd;
+      return a.compareTo(b);
+    });
+  var i = 0;
+  while (i < n) {
+    final cluster = <int>[order[i]];
+    var maxEnd = spans[order[i]].$2;
+    var j = i + 1;
+    while (j < n) {
+      final idx = order[j];
+      final (start, end) = spans[idx];
+      // 与簇内所有块都不重叠（首尾相接算不重叠）就另起一簇。
+      if (start >= maxEnd) break;
+      cluster.add(idx);
+      if (end > maxEnd) maxEnd = end;
+      j++;
+    }
+    final laneEnds = <int>[];
+    final laneIndexes = <int>[];
+    for (final idx in cluster) {
+      final (start, end) = spans[idx];
+      var lane = laneEnds.indexWhere((laneEnd) => laneEnd <= start);
+      if (lane < 0) {
+        laneEnds.add(end);
+        lane = laneEnds.length - 1;
+      } else if (end > laneEnds[lane]) {
+        laneEnds[lane] = end;
+      }
+      laneIndexes.add(lane);
+    }
+    final lanes = laneEnds.length;
+    for (var k = 0; k < cluster.length; k++) {
+      result[cluster[k]] = TtLane(laneIndexes[k], lanes);
+    }
+    i = j;
+  }
+  return result;
+}
+
 /// 按与 [Text] 相同的样式 / 宽度 / 文字缩放量高度，供卡片决定放哪几行。
 double measureTextHeight(
   BuildContext context,

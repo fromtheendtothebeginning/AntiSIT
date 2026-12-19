@@ -411,7 +411,8 @@ class _CourseAiPageState extends State<CourseAiPage> {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: SemColors.card,
+      // 弹层压在会话内容上，必须是不透明底；card 是 55% 玻璃色，会透出下层字。
+      backgroundColor: Color.alphaBlend(SemColors.menuBg, SemColors.bg),
       builder: (sheetContext) {
         return SafeArea(
           child: ConstrainedBox(
@@ -1217,8 +1218,10 @@ class _CourseAiPageState extends State<CourseAiPage> {
 
   Widget _inputBar(BuildContext context) {
     return Container(
+      key: const ValueKey('course-ai-input-bar'),
       decoration: BoxDecoration(
-        color: SemColors.card,
+        // 输入栏固定在滚动消息下方，不透明底避免消息文字从栏后透出来。
+        color: Color.alphaBlend(SemColors.card, SemColors.bg),
         border: Border(top: BorderSide(color: SemColors.border)),
       ),
       padding: EdgeInsets.fromLTRB(
