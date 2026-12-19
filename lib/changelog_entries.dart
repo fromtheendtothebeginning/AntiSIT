@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.1',
+    date: '2026-12-19',
+    notes: [
+      '修复服务器模式下成绩详情不显示教师、课程号、班级号与开课学院的问题：旧快照自动失效，成绩刷新强制获取最新数据',
+      '本机旧成绩缓存升级后自动失效，重新进入成绩页即可看到完整课程信息',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0',
     date: '2026-12-19',
     notes: [
