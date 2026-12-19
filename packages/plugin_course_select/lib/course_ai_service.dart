@@ -585,13 +585,15 @@ class CourseAiRunner {
           },
       ],
       'pending_targets': [
-        for (final e in pending)
+        for (final t in pendingTargets)
           {
-            'scopeId': e.scopeId,
-            'offerId': e.offerId,
-            'sectionId': e.sectionId,
-            'name': e.name,
-            'section': e.sectionName,
+            'scopeId': t.entry.scopeId,
+            'offerId': t.entry.offerId,
+            'sectionId': t.section.id,
+            'name': t.entry.name,
+            'section': t.entry.sectionName,
+            'needsSubClassChoice': t.needsSubClassChoice,
+            'subClasses': [for (final c in t.subClasses) c.label],
           },
       ],
       'conflicts': [
@@ -801,6 +803,8 @@ class CourseAiRunner {
         'remaining': s.remaining,
         'alreadyFull': s.isFull,
         'alreadySelected': already,
+        'needsSubClassChoice': s.hasSubClasses,
+        'classKindCount': s.classKindCount,
         'meetings': _meetingsJson([e]),
         'scheduleKnown': e.hasSchedule,
         'conflictWith': [

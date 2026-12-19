@@ -83,6 +83,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   CoursePlanValidation get _planValidation => validateCoursePlan(_planEntries);
 
+  bool get _hasMissingSubClassChoice =>
+      _targets.any((t) => t.needsSubClassChoice);
+
   CourseGrabTarget? get _currentRunTarget =>
       _runActive && _queueIndex >= 0 && _queueIndex < _queue.length
       ? _queue[_queueIndex]
@@ -856,9 +859,69 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     ]);
   }
 
+  /// 弹出子教学班选择层；取消返回 null。读取失败在选择层内展示并可重试。
+  Future<List<CourseSubClassChoice>?> _chooseSubClasses(
+    CourseOffer offer,
+    CourseSection section, {
+    List<CourseSubClassChoice> current = const [],
+  }) {
+    return showCourseSubClassPicker(
+      context,
+      offer: offer,
+      section: section,
+      current: current,
+    );
+  }
+
+  /// 从教学班行加入计划：有子教学班时先让用户选完各类别再交给 [_addTarget]。
+  Future<void> _addSectionToPlan(
+    CourseOffer offer,
+    CourseSection section,
+  ) async {
+    if (_runActive || _starting) return;
+    final scope = _scope;
+    if (scope == null) return;
+    var target = CourseGrabTarget(
+      scope: scope,
+      offer: offer,
+      section: section,
+      entry: targetPlanEntry(scope, offer, section),
+    );
+    if (section.hasSubClasses) {
+      final picked = await _chooseSubClasses(offer, section);
+      if (picked == null || !mounted) return;
+      target = target.withSubClasses(picked);
+    }
+    await _addTarget(target);
+  }
+
+  /// 待抢计划里更换某个目标的子教学班；取消返回 null。
+  Future<CourseGrabTarget?> _editTargetSubClasses(
+    CourseGrabTarget target,
+  ) async {
+    if (!target.section.hasSubClasses) return target;
+    final picked = await _chooseSubClasses(
+      target.offer,
+      target.section,
+      current: target.subClasses,
+    );
+    if (picked == null) return null;
+    final updated = target.withSubClasses(picked);
+    if (!mounted) return updated;
+    setState(() {
+      final i = _targets.indexWhere((t) => t.entry.key == target.entry.key);
+      if (i >= 0) _targets[i] = updated;
+    });
+    return updated;
+  }
+
   /// 加入待抢计划：先挡掉已选、重复、同课多班和确定冲突。
   Future<void> _addTarget(CourseGrabTarget target) async {
     if (_runActive || _starting) return;
+    if (target.needsSubClassChoice) {
+      _toast(crs('subclass.missing'));
+      return;
+    }
     if (_selectedLoading) {
       _toast(crs('selected.loading'));
       return;
@@ -982,6 +1045,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _toast(crs('plan.empty'));
       return;
     }
+    if (_hasMissingSubClassChoice) {
+      _toast(crs('plan.missingSubClass'));
+      return;
+    }
     final v = _planValidation;
     if (!v.ok) {
       _toast(v.errors.join('\n'));
@@ -1005,6 +1072,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _toast(crs('plan.empty'));
         return;
       }
+      if (_hasMissingSubClassChoice) {
+        _toast(crs('plan.missingSubClass'));
+        return;
+      }
       _startRun(List<CourseGrabTarget>.from(_targets));
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -1016,7 +1087,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     if (_runActive || _starting) return;
     final scope = _scope;
     if (scope == null) return;
-    final target = CourseGrabTarget(
+    var target = CourseGrabTarget(
       scope: scope,
       offer: offer,
       section: section,
@@ -1035,6 +1106,11 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _toast(_selectedConflictMessage(initial, target.entry));
       return;
     }
+    if (section.hasSubClasses) {
+      final picked = await _chooseSubClasses(offer, section);
+      if (picked == null || !mounted) return;
+      target = target.withSubClasses(picked);
+    }
     _starting = true;
     setState(() {});
     try {
@@ -1042,6 +1118,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       final warning = conflicts.isEmpty
           ? ''
           : '\n\n${crs('plan.conflictWarning', [_conflictSummary(conflicts, target.entry)])}';
+      final subLine = target.subClasses.isEmpty
+          ? ''
+          : '\n${crs('subclass.summary', [target.subClasses.map((c) => c.label).join('、')])}';
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -1054,6 +1133,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
                       : section.name,
                   _grabIntervalMs ~/ 1000,
                 ]) +
+                subLine +
                 warning,
             style: const TextStyle(fontSize: 13.5, height: 1.6),
           ),
@@ -1108,17 +1188,67 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     _runTick();
   }
 
-  /// 重新拉最新教学班，保证用当下的提交令牌而不是很久以前缓存的。
-  Future<CourseGrabTarget> _refreshTarget(CourseGrabTarget target) async {
+  /// 重新拉最新教学班与子教学班弹窗：提交令牌每次都会变，旧令牌不能复用。
+  Future<({CourseGrabTarget target, List<String> subClassTokens})>
+  _refreshTarget(CourseGrabTarget target) async {
     final list = await ApiClient.I.courseSections(target.offer, force: true);
+    CourseSection? fresh;
     for (final s in list) {
       if (s.id == target.section.id ||
           (target.section.selectionId.isNotEmpty &&
               s.selectionId == target.section.selectionId)) {
-        return target.withSection(s);
+        fresh = s;
+        break;
       }
     }
-    throw ApiError(crs('grab.sectionGone'));
+    if (fresh == null) throw ApiError(crs('grab.sectionGone'));
+    final next = target.withSection(fresh);
+    if (!fresh.hasSubClasses && target.subClasses.isEmpty) {
+      return (target: next, subClassTokens: const <String>[]);
+    }
+    if (!fresh.hasSubClasses) {
+      throw ApiError(crs('grab.subClassUnavailable'));
+    }
+    if (target.subClasses.isEmpty) {
+      throw ApiError(crs('plan.missingSubClass'));
+    }
+    final List<CourseSubClassGroup> groups;
+    try {
+      groups = await ApiClient.I.subClassGroups(target.offer, fresh);
+    } catch (e) {
+      throw ApiError(crs('grab.subClassRefreshFailed', [_errorText(e)]));
+    }
+    final tokens = <String>[];
+    final used = <String>{};
+    for (final group in groups) {
+      CourseSubClassChoice? choice;
+      for (final c in target.subClasses) {
+        if (c.xsdm == group.xsdm) {
+          choice = c;
+          break;
+        }
+      }
+      if (choice == null) {
+        throw ApiError(crs('grab.subClassUnavailable'));
+      }
+      CourseSubClassOption? option;
+      for (final o in group.options) {
+        if (o.jxbId == choice.jxbId) {
+          option = o;
+          break;
+        }
+      }
+      if (option == null || option.doJxbId.trim().isEmpty) {
+        throw ApiError(crs('grab.subClassUnavailable'));
+      }
+      tokens.add(option.doJxbId.trim());
+      used.add('${group.xsdm}|${choice.jxbId}');
+    }
+    if (tokens.length != target.subClasses.length ||
+        target.subClasses.any((c) => !used.contains('${c.xsdm}|${c.jxbId}'))) {
+      throw ApiError(crs('grab.subClassUnavailable'));
+    }
+    return (target: next, subClassTokens: tokens);
   }
 
   /// 单次提交：只按结果码决定继续等待还是整批停下。
@@ -1133,6 +1263,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       return;
     }
     var target = _queue[_queueIndex];
+    var subClassTokens = const <String>[];
     // 每次提交尝试前都重新拉最新教学班：do_jxb_id 是随列表刷新的提交令牌，
     // 满员重试时不能拿上一次查询缓存的旧令牌。
     // 刷新期间也占住执行槽：周期定时器不能再进一轮，避免并发刷新/重复提交。
@@ -1178,7 +1309,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _finishRun(message: crs('grab.stopped'));
         return;
       }
-      target = fresh;
+      target = fresh.target;
+      subClassTokens = fresh.subClassTokens;
       _queue[_queueIndex] = target;
     } catch (e) {
       if (!mounted) return;
@@ -1200,7 +1332,11 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     try {
       final CourseSelectResult result;
       try {
-        result = await ApiClient.I.selectCourse(target.offer, target.section);
+        result = await ApiClient.I.selectCourse(
+          target.offer,
+          target.section,
+          subClassTokens: subClassTokens,
+        );
       } catch (e) {
         if (!mounted) return;
         final msg = _errorText(e);

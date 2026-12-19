@@ -155,7 +155,9 @@
       "scopeLoadFailed": "选课轮次「{0}」加载失败（HTTP {1}）",
       "offerParseFailed": "选课列表解析失败（教务返回的不是 JSON）：{0}",
       "sectionParseFailed": "教学班列表解析失败（教务返回的不是 JSON）：{0}",
-      "selectedParseFailed": "已选课程解析失败（教务返回的不是 JSON）：{0}"
+      "selectedParseFailed": "已选课程解析失败（教务返回的不是 JSON）：{0}",
+      "subClassDialogFailed": "子教学班选择页加载失败（HTTP {0}）",
+      "selectedSubClassesParseFailed": "已选子教学班解析失败（教务返回的不是 JSON）：{0}"
     },
     "xg": {
       "sessionLost": "学工登录已失效，请重新查询",
@@ -226,7 +228,11 @@
       "dropSuccess": "退课成功",
       "dropUnknown": "教务没有返回明确的退课结果，请刷新已选课程确认",
       "dropMissingCourseId": "缺少课程编号，请刷新已选课程后再试",
-      "dropMissingToken": "缺少当前退课凭证，请刷新已选课程后再试"
+      "dropMissingToken": "缺少当前退课凭证，请刷新已选课程后再试",
+      "subClassRequired": "这个教学班有子教学班，需要先为每个类别选择子教学班",
+      "subClassTokenMissing": "子教学班凭证缺失，请重新选择子教学班",
+      "subClassPageUnreadable": "教务子教学班选择页无法识别（页面可能已改版），请刷新后重试",
+      "subClassDropRequired": "这个教学班含子教学班，缺少子教学班凭证，不能只退父教学班"
     }
   },
   "connect": {

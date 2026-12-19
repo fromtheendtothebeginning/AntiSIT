@@ -132,7 +132,8 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
       builder: (ctx) => AlertDialog(
         title: Text(crs('selected.dropConfirmTitle')),
         content: Text(
-          crs('selected.dropConfirmBody', [course.name, teacher]),
+          crs('selected.dropConfirmBody', [course.name, teacher]) +
+              (course.hasSubClasses ? crs('selected.dropConfirmSub') : ''),
           style: const TextStyle(fontSize: 13.5, height: 1.6),
         ),
         actions: [
@@ -328,6 +329,7 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
     final key = _key(course);
     final dropping = _droppingKey == key;
     final meta = <String>[
+      if (course.hasSubClasses) crs('selected.hasSubClasses'),
       if (course.teacher.trim().isNotEmpty)
         crs('offer.teacher', [course.teacher.trim()]),
       if (course.time.trim().isNotEmpty)

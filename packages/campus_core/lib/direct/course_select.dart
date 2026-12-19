@@ -21,6 +21,8 @@ const String zfSelectedCoursesPath =
 const String zfSelectCoursePath = '/xsxk/zzxkyzbjk_xkBcZyZzxkYzb.html';
 const String zfDropCoursePath = '/xsxk/zzxkyzb_tuikBcZzxkYzb.html';
 const String zfCourseSectionsPath = '/xsxk/zzxkyzbjk_cxJxbWithKchZzxkYzb.html';
+const String zfSubClassDialogPath = '/xsxk/zzxkyzb_xkZyZzxkYzbZjxb.html';
+const String zfSelectedSubClassesPath = '/xsxk/zzxkyzb_cxZkcZzxkYzb.html';
 
 /// 取页面里 `<input type="hidden" name="x" value="y">` 的隐藏域。
 Map<String, String> parseZfHiddenFields(String html) {
@@ -383,8 +385,9 @@ Map<String, String> buildZfSectionParams(CourseOffer course) {
 /// 选课提交参数。
 Map<String, String> buildZfSelectParams(
   CourseOffer course,
-  CourseSection section,
-) {
+  CourseSection section, {
+  List<String> subClassTokens = const [],
+}) {
   final merged = <String, String>{...course.raw, ...section.raw};
   final out = _pick(merged, _selectionFields);
   // 展开教学班可能随本次响应下发新的控制值；提交要用最近一次读到的值。
@@ -403,7 +406,17 @@ Map<String, String> buildZfSelectParams(
     return value.isEmpty ? fallback : value;
   }
 
-  out['jxb_ids'] = section.selectionId;
+  final tokens = [
+    for (final token in subClassTokens)
+      if (token.trim().isNotEmpty) token.trim(),
+  ];
+  if (section.hasSubClasses && tokens.isEmpty) {
+    throw ApiError(coreT('campus.courseSelect.subClassRequired'));
+  }
+  if (subClassTokens.isNotEmpty && tokens.length != subClassTokens.length) {
+    throw ApiError(coreT('campus.courseSelect.subClassTokenMissing'));
+  }
+  out['jxb_ids'] = tokens.isEmpty ? section.selectionId : tokens.join(',');
   out['kch_id'] = course.id;
   // 页面脚本会固定提交这些控制值：rwlx 默认 1，rlkz/cdrlkz/rlzlkz、
   // xxkbj/cxbj 默认 0；qz 在非权重选课下页面显式传 "0"（此前漏传导致
@@ -438,6 +451,59 @@ Map<String, String> buildZfSelectParams(
   return out;
 }
 
+/// 拉取父子教学班选择弹窗的参数（对应页面 openDjxbWin 的 data）。
+Map<String, String> buildZfSubClassParams(
+  CourseOffer course,
+  CourseSection section,
+) {
+  final merged = <String, String>{...course.raw, ...section.raw};
+  String pick(String key, String fallback) {
+    final v = (merged[key] ?? '').trim();
+    return v.isEmpty ? fallback : v;
+  }
+
+  final rawKinds = (section.raw['jxbzls'] ?? '').trim();
+  return {
+    'jxb_id': section.id,
+    'do_jxb_id': section.selectionId,
+    'jxbzls': rawKinds.isEmpty ? '2' : rawKinds,
+    'rwlx': pick('rwlx', '1'),
+    'zcongbj': pick('zcongbj', '0'),
+    'syqz': pick('syqz', '0'),
+    'rlkz': pick('rlkz', '0'),
+    'fxbj': pick('fxbj', '0'),
+    'cxbj': pick('cxbj', '0'),
+    'rlzlkz': pick('rlzlkz', '0'),
+    'cdrlkz': pick('cdrlkz', '0'),
+  };
+}
+
+/// 查询已选父子教学班的子教学班行（按父 jxb_id 列表批量查）。
+Map<String, String> buildZfSelectedSubClassParams(
+  CourseScope scope,
+  List<SelectedCourse> selected,
+) {
+  final ids = <String>[];
+  for (final c in selected) {
+    final id = c.sectionJxbId.trim();
+    if (id.isNotEmpty && !ids.contains(id)) ids.add(id);
+  }
+  if (ids.isEmpty) return const {};
+  final p = scope.params;
+  String pick(String key) => (p[key] ?? '').trim();
+  final control = ZfSelectionControl.fromMap(p);
+  return {
+    'jxb_ids': ids.join(','),
+    if (control.id.isNotEmpty) 'xkkz_id': control.id,
+    if (pick('bklx_id').isNotEmpty) 'bklx_id': pick('bklx_id'),
+    if (pick('kklxdm').isNotEmpty) 'kklxdm': pick('kklxdm'),
+    if (pick('xklc').isNotEmpty) 'xklc': pick('xklc'),
+    if (pick('rlkz').isNotEmpty) 'rlkz': pick('rlkz'),
+    if (pick('zyh_id').isNotEmpty) 'zyh_id': pick('zyh_id'),
+    if (pick('njdm_id').isNotEmpty) 'njdm_id': pick('njdm_id'),
+  };
+}
+
 /// 已选课程列表请求参数。
 Map<String, String> buildZfSelectedParams(Map<String, String> scopeParams) {
   final out = _pick(scopeParams, _selectedFields);
@@ -451,8 +517,9 @@ Map<String, String> buildZfSelectedParams(Map<String, String> scopeParams) {
 /// 不能使用旧缓存或教学班展开时拿到的 `selectionId`。
 Map<String, String> buildZfDropParams(
   CourseScope scope,
-  SelectedCourse course,
-) {
+  SelectedCourse course, {
+  List<String> childTokens = const [],
+}) {
   String pick(String key) {
     final fromRow = (course.raw[key] ?? '').trim();
     if (fromRow.isNotEmpty) return fromRow;
@@ -470,9 +537,17 @@ Map<String, String> buildZfDropParams(
   if (token.isEmpty) {
     throw ApiError(coreT('campus.courseSelect.dropMissingToken'));
   }
+  final tokens = <String>[
+    token,
+    for (final child in childTokens)
+      if (child.trim().isNotEmpty) child.trim(),
+  ];
+  if (course.hasSubClasses && tokens.length < 2) {
+    throw ApiError(coreT('campus.courseSelect.subClassDropRequired'));
+  }
   return {
     'kch_id': courseId,
-    'jxb_ids': token,
+    'jxb_ids': tokens.join(','),
     'xkxnm': pick('xkxnm'),
     'xkxqm': pick('xkxqm'),
     // SIT 页面脚本与已选行通常不带 txbsfrl，页面退课固定传 0；缺失时不能发空串。

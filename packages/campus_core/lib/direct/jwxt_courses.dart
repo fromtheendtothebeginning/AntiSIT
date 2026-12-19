@@ -134,18 +134,72 @@ extension JwxtCourseApi on JwxtClient {
     return parseZfCourseSections(j, offer);
   }
 
+  /// 父子教学班的选择弹窗（读请求）：返回 HTML，由 App 解析类别与候选。
+  Future<List<CourseSubClassGroup>> subClassGroups(
+    CourseOffer offer,
+    CourseSection section,
+  ) async {
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
+    final resp = await _http.postForm(
+      '$_jwglxt$zfSubClassDialogPath?time=${DateTime.now().millisecondsSinceEpoch}',
+      buildZfSubClassParams(offer, section),
+      headers: _courseHeaders,
+      redirect: false,
+    );
+    if (_deadSession(resp) || _courseAuthExpired(resp)) _sessionLost();
+    if (isZfLoginPage(resp.text)) _sessionLost();
+    if (resp.status < 200 || resp.status >= 300) {
+      throw ApiError(
+        coreT('campus.jwxt.subClassDialogFailed', [resp.status]),
+        resp.status,
+      );
+    }
+    return parseZfSubClassGroups(resp.text);
+  }
+
+  /// 已选课程里父子教学班的子班行（读请求）。
+  Future<List<SelectedSubClass>> selectedSubClasses(
+    CourseScope scope,
+    List<SelectedCourse> selected,
+  ) async {
+    final body = buildZfSelectedSubClassParams(scope, selected);
+    if (body.isEmpty) return const [];
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
+    final resp = await _http.postForm(
+      '$_jwglxt$zfSelectedSubClassesPath?gnmkdm=$zfCourseGnmkdm',
+      body,
+      headers: _courseHeaders,
+      redirect: false,
+    );
+    if (_deadSession(resp) || _courseAuthExpired(resp)) _sessionLost();
+    if (isZfLoginPage(resp.text)) _sessionLost();
+    if (resp.status < 200 || resp.status >= 300) {
+      _courseReadFailed(resp.status);
+    }
+    final j = _parse(resp);
+    if (j == null) {
+      throw ApiError(
+        coreT('campus.jwxt.selectedSubClassesParseFailed', [
+          loginPageSnippet(resp.text),
+        ]),
+      );
+    }
+    return parseZfSelectedSubClasses(j);
+  }
+
   /// 提交一次选课（写操作）；名额满等业务结果通过 [CourseSelectResult] 返回。
   ///
   /// 只 POST 一次：登录页/会话失效只清掉本地登录态并返回 sessionExpired，不再抛
   /// sessionLost 让上层自动重登后重发。
   Future<CourseSelectResult> selectCourse(
     CourseOffer offer,
-    CourseSection section,
-  ) async {
+    CourseSection section, {
+    List<String> subClassTokens = const [],
+  }) async {
     if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
     final resp = await _http.postForm(
       '$_jwglxt$zfSelectCoursePath?gnmkdm=$zfCourseGnmkdm',
-      buildZfSelectParams(offer, section),
+      buildZfSelectParams(offer, section, subClassTokens: subClassTokens),
       headers: _courseHeaders,
       redirect: false,
     );
@@ -167,10 +221,11 @@ extension JwxtCourseApi on JwxtClient {
   /// 只 POST 一次；会话失效只清本地登录态并返回 sessionExpired，不自动重登重发。
   Future<CourseSelectResult> dropCourse(
     CourseScope scope,
-    SelectedCourse course,
-  ) async {
+    SelectedCourse course, {
+    List<String> childTokens = const [],
+  }) async {
     if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
-    final body = buildZfDropParams(scope, course);
+    final body = buildZfDropParams(scope, course, childTokens: childTokens);
     final resp = await _http.postForm(
       '$_jwglxt$zfDropCoursePath?gnmkdm=$zfCourseGnmkdm',
       body,

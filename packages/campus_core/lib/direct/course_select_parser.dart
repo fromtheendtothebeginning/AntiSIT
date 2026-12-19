@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 
+import '../api_error.dart';
 import '../core_text.dart';
 import '../json_num.dart';
 
@@ -139,6 +140,14 @@ class CourseSection {
     return v.isEmpty ? id : v;
   }
 
+  /// 教学班类别数（正方 `jxbzls`）；大于 1 表示有需要在选课前逐类选择的子教学班。
+  int get classKindCount {
+    final v = (raw['jxbzls'] ?? '').trim();
+    return int.tryParse(v) ?? 1;
+  }
+
+  bool get hasSubClasses => classKindCount > 1;
+
   /// 是否已满（有容量与已选人数且已达上限）。
   bool get isFull =>
       capacity != null &&
@@ -184,6 +193,178 @@ class CourseSection {
   );
 }
 
+/// 父子教学班中某一类别（理论 / 实验等）下可选的子教学班。
+class CourseSubClassOption {
+  const CourseSubClassOption({
+    required this.xsdm,
+    required this.xsmc,
+    required this.jxbId,
+    required this.doJxbId,
+    required this.name,
+    required this.teacher,
+    required this.time,
+    required this.location,
+    this.raw = const {},
+  });
+
+  final String xsdm;
+  final String xsmc;
+  final String jxbId;
+  final String doJxbId;
+  final String name;
+  final String teacher;
+  final String time;
+  final String location;
+  final Map<String, String> raw;
+
+  Map<String, dynamic> toJson() => {
+    'xsdm': xsdm,
+    'xsmc': xsmc,
+    'jxbId': jxbId,
+    'doJxbId': doJxbId,
+    'name': name,
+    'teacher': teacher,
+    'time': time,
+    'location': location,
+    'raw': raw,
+  };
+
+  factory CourseSubClassOption.fromJson(Map<String, dynamic> json) =>
+      CourseSubClassOption(
+        xsdm: _jsonString(json['xsdm']),
+        xsmc: _jsonString(json['xsmc']),
+        jxbId: _jsonString(json['jxbId']),
+        doJxbId: _jsonString(json['doJxbId']),
+        name: _jsonString(json['name']),
+        teacher: _jsonString(json['teacher']),
+        time: _jsonString(json['time']),
+        location: _jsonString(json['location']),
+        raw: _jsonStringMap(json['raw']),
+      );
+}
+
+/// 一个教学班类别的子教学班候选。
+class CourseSubClassGroup {
+  const CourseSubClassGroup({
+    required this.xsdm,
+    required this.xsmc,
+    required this.options,
+  });
+
+  final String xsdm;
+  final String xsmc;
+  final List<CourseSubClassOption> options;
+
+  Map<String, dynamic> toJson() => {
+    'xsdm': xsdm,
+    'xsmc': xsmc,
+    'options': [for (final o in options) o.toJson()],
+  };
+
+  factory CourseSubClassGroup.fromJson(Map<String, dynamic> json) {
+    final rawOptions = json['options'];
+    return CourseSubClassGroup(
+      xsdm: _jsonString(json['xsdm']),
+      xsmc: _jsonString(json['xsmc']),
+      options: rawOptions is List
+          ? [
+              for (final o in rawOptions)
+                if (o is Map)
+                  CourseSubClassOption.fromJson(Map<String, dynamic>.from(o)),
+            ]
+          : const [],
+    );
+  }
+}
+
+/// 用户为父教学班选定的一个子教学班（只保存稳定身份与展示信息，不含临时令牌）。
+class CourseSubClassChoice {
+  const CourseSubClassChoice({
+    required this.xsdm,
+    required this.xsmc,
+    required this.jxbId,
+    required this.name,
+    required this.teacher,
+    required this.time,
+    required this.location,
+  });
+
+  factory CourseSubClassChoice.fromOption(CourseSubClassOption option) =>
+      CourseSubClassChoice(
+        xsdm: option.xsdm,
+        xsmc: option.xsmc,
+        jxbId: option.jxbId,
+        name: option.name,
+        teacher: option.teacher,
+        time: option.time,
+        location: option.location,
+      );
+
+  final String xsdm;
+  final String xsmc;
+  final String jxbId;
+  final String name;
+  final String teacher;
+  final String time;
+  final String location;
+
+  Map<String, dynamic> toJson() => {
+    'xsdm': xsdm,
+    'xsmc': xsmc,
+    'jxbId': jxbId,
+    'name': name,
+    'teacher': teacher,
+    'time': time,
+    'location': location,
+  };
+
+  factory CourseSubClassChoice.fromJson(Map<String, dynamic> json) =>
+      CourseSubClassChoice(
+        xsdm: _jsonString(json['xsdm']),
+        xsmc: _jsonString(json['xsmc']),
+        jxbId: _jsonString(json['jxbId']),
+        name: _jsonString(json['name']),
+        teacher: _jsonString(json['teacher']),
+        time: _jsonString(json['time']),
+        location: _jsonString(json['location']),
+      );
+
+  bool sameOption(String otherXsdm, String otherJxbId) =>
+      xsdm == otherXsdm && jxbId == otherJxbId;
+
+  /// 弹窗里的类别名优先于本地缓存的类别名。
+  String get label {
+    final title = xsmc.trim();
+    final who = teacher.trim().isNotEmpty ? teacher.trim() : name.trim();
+    if (title.isEmpty) return who;
+    if (who.isEmpty) return title;
+    return '$title：$who';
+  }
+}
+
+/// 已选父子教学班查询返回的子教学班行（含临时令牌，只用于展示冲突与退课）。
+class SelectedSubClass {
+  const SelectedSubClass({
+    required this.parentJxbId,
+    required this.doJxbId,
+    required this.xsdm,
+    required this.xsmc,
+    required this.teacher,
+    required this.time,
+    required this.location,
+    this.raw = const {},
+  });
+
+  final String parentJxbId;
+  final String doJxbId;
+  final String xsdm;
+  final String xsmc;
+  final String teacher;
+  final String time;
+  final String location;
+  final Map<String, String> raw;
+}
+
 /// 已选课程。
 class SelectedCourse {
   const SelectedCourse({
@@ -211,6 +392,19 @@ class SelectedCourse {
 
   /// 上游原始字段，用于后续补全时间与附带课程关系。
   final Map<String, String> raw;
+
+  /// 已选行对应的父教学班 id（`jxb_id`；`id` 是提交/退课令牌）。
+  String get sectionJxbId {
+    final v = (raw['jxb_id'] ?? '').trim();
+    return v.isNotEmpty ? v : sectionId;
+  }
+
+  int get classKindCount {
+    final v = (raw['jxbzls'] ?? '').trim();
+    return int.tryParse(v) ?? 1;
+  }
+
+  bool get hasSubClasses => classKindCount > 1;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -576,6 +770,208 @@ List<CourseSection> parseZfCourseSections(Object? json, CourseOffer course) {
         selected: asInt(_first(fields, const ['yxzrs', 'yxrs', 'selected'])),
         raw: fields,
         control: _sectionControlOf(meta, fields),
+      ),
+    );
+  }
+  return out;
+}
+
+/// 解码单个 HTML 属性值。
+String _decodeAttr(String raw) => decodeZfEntities(raw).trim();
+
+Map<String, String> _tagAttrs(String tag) {
+  final out = <String, String>{};
+  final re = RegExp(r'''([:\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')''');
+  for (final m in re.allMatches(tag)) {
+    final key = (m.group(1) ?? '').toLowerCase();
+    final value = m.group(2) ?? m.group(3) ?? '';
+    if (key.isNotEmpty) out[key] = _decodeAttr(value);
+  }
+  return out;
+}
+
+String _htmlByClass(String html, String cls) {
+  final esc = RegExp.escape(cls);
+  final re = RegExp(
+    '''<[^>]*\\bclass\\s*=\\s*["'][^"']*\\b$esc\\b[^"']*["'][^>]*>([\\s\\S]*?)</''',
+    caseSensitive: false,
+  );
+  final m = re.firstMatch(html);
+  return m == null ? '' : zfHtmlToText(m.group(1) ?? '');
+}
+
+String? _doTokenFromRow(String rowHtml, String jxbId) {
+  final short = jxbId.toLowerCase();
+  bool acceptable(String value) {
+    final v = value.trim();
+    if (v.isEmpty || v.toLowerCase() == short) return false;
+    if (RegExp(r'^\d{1,3}$').hasMatch(v)) return false;
+    return v.length >= 12;
+  }
+
+  // 1. 行内 input / 属性明确写着 do_jxb_id（字段名大小写、下划线都不固定）。
+  final inputRe = RegExp(r'<input\b[^>]*>', caseSensitive: false);
+  for (final m in inputRe.allMatches(rowHtml)) {
+    final tag = m.group(0)!;
+    final attrs = _tagAttrs(tag);
+    final marker = '${attrs['name'] ?? ''} ${attrs['id'] ?? ''}';
+    if (marker.toLowerCase().contains('do_jxb')) {
+      final value = (attrs['value'] ?? '').trim();
+      if (value.isNotEmpty) return value;
+    }
+  }
+  final tagRe = RegExp(r'<[^>]+>');
+  for (final m in tagRe.allMatches(rowHtml)) {
+    final attrs = _tagAttrs(m.group(0)!);
+    for (final e in attrs.entries) {
+      if (e.key.contains('do_jxb') || e.key.contains('dojxb')) {
+        if (acceptable(e.value)) return e.value;
+      }
+    }
+  }
+
+  // 2. onclick / data-* 里的长字符串候选（真实 do_jxb_id 是长加密串）。
+  final candidates = <String>[];
+  final quotedRe = RegExp(r'''['"]([^'"]{12,})['"]''');
+  for (final m in tagRe.allMatches(rowHtml)) {
+    final attrs = _tagAttrs(m.group(0)!);
+    for (final e in attrs.entries) {
+      if (!e.key.startsWith('on') && !e.key.startsWith('data-')) continue;
+      for (final q in quotedRe.allMatches(e.value)) {
+        final c = q.group(1) ?? '';
+        if (acceptable(c)) candidates.add(c);
+      }
+    }
+  }
+  if (candidates.isNotEmpty) {
+    candidates.sort((a, b) => b.length.compareTo(a.length));
+    return candidates.first;
+  }
+
+  // 3. 行内 radio / 按钮的 value 是加密令牌（排除行本身 jxb_id 与两位类别号）。
+  for (final m in inputRe.allMatches(rowHtml)) {
+    final attrs = _tagAttrs(m.group(0)!);
+    final value = (attrs['value'] ?? '').trim();
+    if (acceptable(value)) return value;
+  }
+  return null;
+}
+
+/// 解析主子教学班选择弹窗 HTML（`zzxkyzb_xkZyZzxkYzbZjxb.html`）。
+///
+/// 页面结构：`current_xsdm` / `xsmc_<xsdm>` 标出类别，候选行 id 为
+/// `sub_tr_<jxb_id>`，行内含 `jsxm` / `sksj` / `jxdd` 与 do_jxb_id 令牌。
+/// 无法识别出任何完整类别时抛 [ApiError]，绝不返回空组让上层误提交。
+List<CourseSubClassGroup> parseZfSubClassGroups(String html) {
+  final markers = <({int pos, String xsdm})>[];
+  final names = <String, String>{};
+  final inputRe = RegExp(r'<input\b[^>]*>', caseSensitive: false);
+  for (final m in inputRe.allMatches(html)) {
+    final attrs = _tagAttrs(m.group(0)!);
+    final name = (attrs['name'] ?? '').trim().toLowerCase();
+    final id = (attrs['id'] ?? '').trim();
+    final value = (attrs['value'] ?? '').trim();
+    if (name == 'current_xsdm' && value.isNotEmpty) {
+      markers.add((pos: m.start, xsdm: value));
+    }
+    for (final prefix in const ['xsmc_', 'select_jxb_', 'select_do_jxb_']) {
+      if (id.startsWith(prefix) && id.length > prefix.length) {
+        final xsdm = id.substring(prefix.length);
+        markers.add((pos: m.start, xsdm: xsdm));
+        if (prefix == 'xsmc_' && value.isNotEmpty) names[xsdm] = value;
+      }
+    }
+  }
+  markers.sort((a, b) => a.pos.compareTo(b.pos));
+  final order = <String>[];
+  for (final m in markers) {
+    if (!order.contains(m.xsdm)) order.add(m.xsdm);
+  }
+
+  final rowRe = RegExp(
+    r'''<tr\b[^>]*\bid\s*=\s*["']sub_tr_([^"']+)["'][^>]*>([\s\S]*?)</tr>''',
+    caseSensitive: false,
+  );
+  final optionsByGroup = <String, List<CourseSubClassOption>>{};
+  final seen = <String>{};
+  for (final m in rowRe.allMatches(html)) {
+    final rowTag = m.group(0)!.split('>').first;
+    final rowInner = m.group(2) ?? '';
+    final jxbId = _decodeAttr(m.group(1) ?? '');
+    if (jxbId.isEmpty) continue;
+    final rowHtml = '$rowTag>$rowInner';
+    var xsdm = '';
+    for (final marker in markers) {
+      if (marker.pos > m.start) break;
+      xsdm = marker.xsdm;
+    }
+    if (xsdm.isEmpty) {
+      final inline = RegExp(
+        r'''(?:select_jxb_|select_do_jxb_|xsmc_)([^'"\s>)]+)''',
+      ).firstMatch(rowHtml);
+      xsdm = inline?.group(1) ?? '';
+    }
+    if (xsdm.isEmpty) continue;
+    final doJxbId = _doTokenFromRow(rowHtml, jxbId);
+    if (doJxbId == null) continue;
+    final xsmc = names[xsdm] ?? xsdm;
+    final teacher = _htmlByClass(rowInner, 'jsxm');
+    final jxbmc = _htmlByClass(rowInner, 'jxbmc');
+    final option = CourseSubClassOption(
+      xsdm: xsdm,
+      xsmc: xsmc,
+      jxbId: jxbId,
+      doJxbId: doJxbId,
+      name: jxbmc.isNotEmpty ? jxbmc : (teacher.isNotEmpty ? teacher : jxbId),
+      teacher: teacher,
+      time: _htmlByClass(rowInner, 'sksj'),
+      location: _htmlByClass(rowInner, 'jxdd'),
+      raw: {'jxb_id': jxbId, 'do_jxb_id': doJxbId, 'xsdm': xsdm, 'xsmc': xsmc},
+    );
+    if (!seen.add('$xsdm|$jxbId')) continue;
+    optionsByGroup.putIfAbsent(xsdm, () => []).add(option);
+  }
+
+  final groups = <CourseSubClassGroup>[];
+  for (final xsdm in order) {
+    final options = optionsByGroup[xsdm] ?? const <CourseSubClassOption>[];
+    if (options.isEmpty) continue;
+    groups.add(
+      CourseSubClassGroup(
+        xsdm: xsdm,
+        xsmc: names[xsdm] ?? xsdm,
+        options: List.unmodifiable(options),
+      ),
+    );
+  }
+  if (groups.isEmpty) {
+    throw ApiError(coreT('campus.courseSelect.subClassPageUnreadable'));
+  }
+  return List.unmodifiable(groups);
+}
+
+/// 解析已选父子教学班的子班行（`zzxkyzb_cxZkcZzxkYzb.html`）。
+List<SelectedSubClass> parseZfSelectedSubClasses(Object? json) {
+  final out = <SelectedSubClass>[];
+  for (final raw in _rowsOf(json, const ['tmpList', 'data', 'items'])) {
+    if (raw is! Map) continue;
+    final fields = _stringMapOf(raw);
+    final parent = _first(fields, const ['fjxb_id', 'f_jxb_id']);
+    final token = _first(fields, const ['do_jxb_id']);
+    if (parent.isEmpty || token.isEmpty) continue;
+    out.add(
+      SelectedSubClass(
+        parentJxbId: parent,
+        doJxbId: token,
+        xsdm: _first(fields, const ['xsdm']),
+        xsmc: _first(fields, const ['xsmc']),
+        teacher: _teacherOf(fields),
+        time: _scheduleText(_first(fields, const ['sksj', 'sksjmc'])),
+        location: _scheduleText(
+          _first(fields, const ['jxdd', 'skdd']),
+          dedupe: true,
+        ),
+        raw: fields,
       ),
     );
   }

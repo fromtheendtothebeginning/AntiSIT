@@ -530,24 +530,42 @@ class CampusDirect {
         return _jwxt!.courseSections(offer);
       }, _ensureJwxt);
 
+  Future<List<CourseSubClassGroup>> subClassGroups(
+    CourseOffer offer,
+    CourseSection section,
+  ) => _withReloginT(() async {
+    await _ensureJwxt();
+    return _jwxt!.subClassGroups(offer, section);
+  }, _ensureJwxt);
+
+  Future<List<SelectedSubClass>> selectedSubClasses(
+    CourseScope scope,
+    List<SelectedCourse> selected,
+  ) => _withReloginT(() async {
+    await _ensureJwxt();
+    return _jwxt!.selectedSubClasses(scope, selected);
+  }, _ensureJwxt);
+
   /// 提交一次选课；名额满等业务结果用返回值表达，登录失效也只用返回值表达。
   ///
   /// 登录失效不能走 [_withReloginT]：写操作提交一次后绝不自动重登重发。
   Future<CourseSelectResult> selectCourse(
     CourseOffer offer,
-    CourseSection section,
-  ) async {
+    CourseSection section, {
+    List<String> subClassTokens = const [],
+  }) async {
     await _ensureJwxt();
-    return _jwxt!.selectCourse(offer, section);
+    return _jwxt!.selectCourse(offer, section, subClassTokens: subClassTokens);
   }
 
   /// 退课（写操作）：只提交一次，不套登录重试。
   Future<CourseSelectResult> dropCourse(
     CourseScope scope,
-    SelectedCourse course,
-  ) async {
+    SelectedCourse course, {
+    List<String> childTokens = const [],
+  }) async {
     await _ensureJwxt();
-    return _jwxt!.dropCourse(scope, course);
+    return _jwxt!.dropCourse(scope, course, childTokens: childTokens);
   }
 
   Future<List<SelectedCourse>> selectedCourses(CourseScope scope) =>

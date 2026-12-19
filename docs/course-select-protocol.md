@@ -11,6 +11,7 @@
 | 已确认（SIT 真实提交） | 选课成功返回 `{"flag":"1"}`；退课成功返回 `"1"`；提交字段与 App 修复后的字段逐项一致 | 2026-12-18 已登录浏览器实测（不冲突的《形势与政策（4）》，选中后立即退课，已选数 9→10→9） |
 | 已确认（历史/参考实现） | 正方教务基址、统一认证回跳、控制值配对语义、写操作不重放 | 历史真机排查、开源参考实现 `zhengfang-apk` |
 | 仍未验证 | 满员/冲突/轮次关闭的真实提交响应体；`do_jxb_id` 每次刷新是否变化；`xkkz_id` 有效期；`czdmKey=00` 是否为固定值；页面预检是否为服务端必需；真机直连与服务器 CAS 链路 | 本轮只实测了正常选中的成功响应与退课成功响应 |
+| 按页面 JS 实现、尚未抓包验证 | 子教学班（`jxbzls>1`）弹窗 HTML/已选子班 JSON 的真实字段与 DOM；提交时父/子 `do_jxb_id` 拼接后的真实成功/拒绝响应 | 来自 `zzxkYzbChoosedZy.js` 的 `openDjxbWin`/`saveDjxbCourseBc`/`delCourse`/`getZjxbByIds` 逻辑；解析器按推测结构实现，需要真实脱敏夹具校准 |
 
 本轮已执行真实选课/退课提交：浏览器正常选中返回 `{"flag":"1"}`，退课返回 `"1"`；随后用修复后的 App 参数再选中、退课一次，结果相同，最终课程未选。`flag=3/6` 仍来自页面脚本，不是实测提交响应。
 
@@ -48,11 +49,21 @@ POST 头：`Referer` 为选课详情页完整 URL（`...Index.html?doType=detail
 - **教师与时间清洗**：`jsxx` 全部是 `工号/姓名/职称`（例如 `1001/张明/讲师`，多个用逗号分隔）；App 解析层只取姓名并用顿号连接，避免 UI 把职称也当成老师。`sksj`/`jxdd` 用 `<br/>` 分段；地点重复段去重。真实时间格式如 `星期二第5-6节{1-10周}<br/>星期四第3-4节{1-3周(单)}`，混合格式如 `星期三第5-6节{3-15周(单),16周}` 必须逐段应用单双周，得到 `3,5,7,9,11,13,15,16`，不能对整段统一过滤。
 - 抓包中还观察到但本次未接入：`zzxkyzb_cxZkcZzxkYzb.html`（按 `jxb_ids` 查教学班）和 `zzxkyzb_cxXsXktsxx.html`（选课提示预检，无提示时返回纯文本 `1`）。
 
+### 子教学班（父子教学班）
+
+- **判定**：教学班行 `jxbzls` 为子教学班类别数，缺省为 1；大于 1 视为含子教学班。列表字段随行透传到教学班 `hasSubClasses`。
+- **读取弹窗**：有子教学班的父教学班在抢课前必须读取选择弹窗。`POST /xsxk/zzxkyzb_xkZyZzxkYzbZjxb.html?time=<毫秒>&gnmkdm=N253512`（页面脚本用 `load(href, data)`，即 POST），表单字段：`jxb_id`（父 `jxb_id`）、`do_jxb_id`（父 `do_jxb_id`）、`jxbzls`、`rwlx`、`zcongbj`、`syqz`、`rlkz`、`fxbj`、`cxbj`、`rlzlkz`、`cdrlkz`（缺省 `jxbzls=2`、`rwlx=1`，其余 `0`）。
+- **弹窗结构（按页面 JS/解析器约定，尚未真实采样）**：以 `current_xsdm`、`xsmc_<xsdm>`、`select_jxb_<xsdm>`、`select_do_jxb_<xsdm>` 定位类别并保持顺序；候选行 `<tr id="sub_tr_<子jxb_id>">`，行内取 `.jsxm/.jxbmc/.sksj/.jxdd` 和 `do_jxb_id` 令牌（隐藏域 `name/id`、`data-*`/`onclick` 或 radio `value`）。解析不出任何完整类别时抛错，不返回空组。
+- **逐类选择与提交**：App 按 `xsdm` 分组逐类单选，全部类别选完后才能确认；抢课确认、计划页批准和每轮提交前都拒绝缺少子班选择的目标。提交 `jxb_ids` 为所选子教学班令牌按弹窗类别顺序以英文逗号拼接（`buildZfSelectParams(subClassTokens: ...)`），**不额外前插父令牌**；缺少任一令牌时在发请求前抛错。每次尝试前重新拉取弹窗，按保存的稳定 `(xsdm, 子 jxb_id)` 匹配最新选项并取最新 `do_jxb_id`；选项消失、类别变化或读取失败立即停止，不提交写请求。
+- **已选子班查询**：`POST /xsxk/zzxkyzb_cxZkcZzxkYzb.html?gnmkdm=N253512`（页面 JS `getZjxbByIds`），表单至少带父 `jxb_ids`（逗号拼接）、可用时的 `xkkz_id`，以及 scope 中存在的 `bklx_id/kklxdm/xklc/rlkz/zyh_id/njdm_id`；响应按数组或 `tmpList/data/items` 取行，行内识别 `fjxb_id/f_jxb_id`（父）、`do_jxb_id`（子）、`xsdm/xsmc/jsxx/sksj/jxdd`。仅保存稳定 id 与展示信息，临时令牌不落盘缓存。
+- **含子班退课**：先查询当前已选子班令牌。查询失败或未返回子班行时直接拒绝，且明确标记为写请求尚未发出；成功后 `jxb_ids` 为当前已选行的父 `do_jxb_id` 加全部子 `do_jxb_id`，按 `父,子1,子2...` 逗号拼接，再提交一次退课。子班查询失败不触发「结果未确认」提示。
+
 ## 5. 提交参数与响应判定
 
 提交字段（来自页面 JS）：`kcmc,kch_id,jxb_ids,rwlx,rlkz,cdrlkz,rlzlkz,sxbj,xxkbj,cxbj,xkkz_id,kklxdm,njdm_id,zyh_id,xklc,xkxnm,xkxqm,qz,jcxx_id`。
 
 - `jxb_ids` 取本次选中的教学班 `do_jxb_id`；当前 App 只支持单个教学班（页面可把多个 `do_jxb_id` 逗号拼接，未实现）。
+- 含子教学班时 `jxb_ids` 改为所选子班令牌按类别顺序拼接，详见上一节；普通教学班仍取单个 `do_jxb_id`。
 - `sxbj`：`rlkz`、`cdrlkz`、`rlzlkz` 任一为 `1` 时发 `1`，否则发 `0`。
 - `qz`：非权重选课时页面脚本固定传 `"0"`（真实成功请求已确认）；此前 App 因列表行没有 `qz` 而漏传，导致教务返回「非法操作」。App 现在透传已有值，缺失时补 `"0"`。
 - `kcmc` 取页面左侧课程标题单元格的完整文本：`(课程号)课程名 - 学分数 学分`（真实成功请求示例 `(B1280004)形势与政策（4） - 0.5 学分`）。
@@ -86,6 +97,7 @@ POST 头：`Referer` 为选课详情页完整 URL（`...Index.html?doType=detail
 - 请求携带的学号/密码变化时，服务器会丢弃旧的 CAS/教务会话和验证码 pending；验证码补全阶段沿用同一组请求凭据。
 - 写接口 `select` 不执行登录，因此不存在「提交后收到登录挑战 → 重放提交」的路径。
 - 服务器新增 `POST /api/campus-open/course-select/drop`，与 `select` 一样只使用已建立的教务会话转发 `params`，返回 `{"ok": true, "body": ..., "status": ...}`；App `ApiClient.dropCourse` 按同一套 `parseZfDropResponse` 解析。
+- 服务器新增两个读接口：`POST /api/campus-open/course-select/sub-classes` 返回 `{"ok": true, "body": html, "status": status}`（教务子教学班弹窗原文），`POST /api/campus-open/course-select/selected-sub-classes` 返回 `{"ok": true, "data": 原始 JSON}`；均按读接口规则对会话失效重试一次，上游非 2xx 抛错，不自动重试写请求。App 与服务器需要同步部署这两个路由才能支持含子班课程。
 - 服务器与 App 必须同步更新：只部署 App 而不更新服务端时，`scopes/index` 拿不到详情类别。部署服务器需用户明确要求。
 
 ## 8. 接口错误语义与读缓存
@@ -119,6 +131,8 @@ POST 头：`Referer` 为选课详情页完整 URL（`...Index.html?doType=detail
 - `test/course_selected_page_test.dart`：已选二级页加载/空态/失败重试、退课确认与取消、缺凭证拒绝、成功移除、结果未确认重读核对、明确失败与会话失效。
 - `test/demo_course_drop_test.dart`：演示模式已选课程可退课，重复退课明确拒绝。
 - `test/course_select_grab_refresh_test.dart`：满员重试前重新拉教学班并使用新 `do_jxb_id` 与 `xkkz_id`。
-- 后端 `backend/tests/test_course_select_proxy.py`：首页 GET 壳 + POST 详情、display/offers/sections/selected 非 2xx、详情会话失效、CAS 接管教务、选课/退课写接口不登录且保留原始非 2xx、凭据切换清理。
+- 后端 `backend/tests/test_course_select_proxy.py`：首页 GET 壳 + POST 详情、display/offers/sections/selected 非 2xx、详情会话失效、CAS 接管教务、选课/退课写接口不登录且保留原始非 2xx、凭据切换清理；子班弹窗 POST 时间戳/表单/非 2xx/会话失效与已选子班 JSON 错误处理。
+- `test/direct/course_select_sub_class_test.dart`：子班弹窗/已选子班解析与错误页、父/子令牌拼接、退课参数合并、计划时间合并。
+- `test/course_sub_class_flow_test.dart`、`test/course_selected_page_test.dart`：逐类选择、确认前禁用、提交前重新取最新子令牌并一次提交、含子班退课先查子班且查询失败零写请求。
 
 以上测试不替代真实选课验收；本轮完成了浏览器与 App 参数的真实选中/退试验证，但未完成真机直连与服务器模式验证。

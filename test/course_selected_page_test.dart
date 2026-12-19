@@ -23,8 +23,12 @@ void main() {
   late String baseUrl;
   late List<Map<String, dynamic>> selectedRows;
   late List<Map<String, dynamic>> dropBodies;
+  late List<Map<String, dynamic>> selectedSubClassRows;
+  late List<Map<String, dynamic>> selectedSubClassBodies;
   var selectedHits = 0;
   var dropHits = 0;
+  var subClassHits = 0;
+  var subClassFail = false;
   var dropBehavior = 'success';
   Completer<void>? dropGate;
 
@@ -74,8 +78,12 @@ void main() {
       row('TOKEN-2', 'JXB-2', 'K002', '大学英语', '李老师'),
     ];
     dropBodies = [];
+    selectedSubClassRows = [];
+    selectedSubClassBodies = [];
     selectedHits = 0;
     dropHits = 0;
+    subClassHits = 0;
+    subClassFail = false;
     dropBehavior = 'success';
     dropGate = null;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -126,6 +134,18 @@ void main() {
               'body': payloadBody,
               'status': payloadStatus,
             }),
+          );
+        }
+      } else if (path ==
+          '/api/campus-open/course-select/selected-sub-classes') {
+        subClassHits++;
+        selectedSubClassBodies.add(params);
+        if (subClassFail) {
+          req.response.statusCode = 500;
+          req.response.write(jsonEncode({'detail': '子教学班读取失败'}));
+        } else {
+          req.response.write(
+            jsonEncode({'ok': true, 'data': selectedSubClassRows}),
           );
         }
       } else {
@@ -294,6 +314,70 @@ void main() {
     expect(dropHits, 1);
     expect(selectedHits, 1, reason: '明确失败不触发结果未确认重读');
     expect(find.text('高等数学'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('含子教学班退课先取子班并一次提交父+子令牌', (tester) async {
+    selectedRows = [
+      {...row('TOKEN-P', 'JXB-P', 'K010', '普通物理', '王老师'), 'jxbzls': '2'},
+    ];
+    selectedSubClassRows = [
+      {
+        'fjxb_id': 'JXB-P',
+        'do_jxb_id': 'CHILD-TOKEN-A',
+        'xsdm': '00',
+        'xsmc': '理论',
+        'sksj': '周一1-2节',
+      },
+      {
+        'fjxb_id': 'JXB-P',
+        'do_jxb_id': 'CHILD-TOKEN-B',
+        'xsdm': '01',
+        'xsmc': '实验',
+        'sksj': '周三5-6节',
+      },
+    ];
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('普通物理').evaluate().isNotEmpty);
+    expect(find.textContaining('含子教学班'), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('会一并退掉已选子教学班'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '退课'));
+    await waitFor(tester, () => dropHits == 1);
+    expect(selectedSubClassBodies.single['jxb_ids'], 'JXB-P');
+    expect(dropBodies.single['jxb_ids'], 'TOKEN-P,CHILD-TOKEN-A,CHILD-TOKEN-B');
+    expect(dropHits, 1);
+    expect(subClassHits, 1);
+    await waitFor(
+      tester,
+      () => find.textContaining('退课成功').evaluate().isNotEmpty,
+    );
+    await waitFor(tester, () => selectedHits >= 2);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('读取子教学班失败时绝不发退课请求', (tester) async {
+    selectedRows = [
+      {...row('TOKEN-P', 'JXB-P', 'K010', '普通物理', '王老师'), 'jxbzls': '2'},
+    ];
+    subClassFail = true;
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('普通物理').evaluate().isNotEmpty);
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '退课'));
+    await waitFor(
+      tester,
+      () => find.textContaining('退课失败：').evaluate().isNotEmpty,
+    );
+    expect(dropHits, 0);
+    expect(subClassHits, 1);
+    expect(find.textContaining('结果未确认'), findsNothing);
+    expect(find.text('普通物理'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 300));
   });
 }

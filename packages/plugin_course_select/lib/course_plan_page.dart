@@ -19,6 +19,7 @@ class CoursePlanPage extends StatefulWidget {
     required this.selectedErr,
     required this.onRemove,
     required this.onPreview,
+    this.onEditSubClasses,
   });
 
   final List<CourseGrabTarget> initialTargets;
@@ -28,6 +29,7 @@ class CoursePlanPage extends StatefulWidget {
   final String? selectedErr;
   final ValueChanged<String> onRemove;
   final VoidCallback onPreview;
+  final Future<CourseGrabTarget?> Function(CourseGrabTarget)? onEditSubClasses;
 
   @override
   State<CoursePlanPage> createState() => _CoursePlanPageState();
@@ -51,14 +53,26 @@ class _CoursePlanPageState extends State<CoursePlanPage> {
     Navigator.of(context).pop(true);
   }
 
+  Future<void> _editSubClasses(int index) async {
+    final edit = widget.onEditSubClasses;
+    if (edit == null) return;
+    final current = _targets[index];
+    final updated = await edit(current);
+    if (!mounted || updated == null) return;
+    final at = _targets.indexWhere((t) => t.entry.key == current.entry.key);
+    if (at >= 0) setState(() => _targets[at] = updated);
+  }
+
   @override
   Widget build(BuildContext context) {
     final topInset = glassTopInset(context);
     final v = validateCoursePlan(_planEntries);
+    final missingSubClass = _targets.any((t) => t.needsSubClassChoice);
     final blocked =
         widget.selectedLoading ||
         !widget.selectedComplete ||
         _targets.isEmpty ||
+        missingSubClass ||
         !v.ok;
     return Scaffold(
       extendBodyBehindAppBar: glassTopBarEnabled,
@@ -94,6 +108,7 @@ class _CoursePlanPageState extends State<CoursePlanPage> {
                     ..._targetRows(v),
                   if (v.errors.isNotEmpty ||
                       v.warnings.isNotEmpty ||
+                      missingSubClass ||
                       !widget.selectedComplete)
                     Padding(
                       padding: const EdgeInsets.only(top: 6, bottom: 4),
@@ -103,13 +118,17 @@ class _CoursePlanPageState extends State<CoursePlanPage> {
                             crs('plan.selectionIncomplete', [
                               widget.selectedErr ?? '',
                             ]),
+                          if (missingSubClass) crs('plan.missingSubClass'),
                           ...v.errors,
                           ...v.warnings,
                         ].join('\n'),
                         style: TextStyle(
                           fontSize: 12,
                           height: 1.5,
-                          color: v.errors.isNotEmpty || !widget.selectedComplete
+                          color:
+                              v.errors.isNotEmpty ||
+                                  missingSubClass ||
+                                  !widget.selectedComplete
                               ? SemColors.danger
                               : SemColors.info,
                         ),
@@ -183,6 +202,41 @@ class _CoursePlanPageState extends State<CoursePlanPage> {
                           ),
                         ),
                       ),
+                    if (t.section.hasSubClasses) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        t.subClasses.isEmpty
+                            ? crs('subclass.missing')
+                            : crs('subclass.summary', [
+                                t.subClasses.map((c) => c.label).join('、'),
+                              ]),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: t.subClasses.isEmpty
+                              ? SemColors.danger
+                              : SemColors.textSecondary,
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: widget.onEditSubClasses == null
+                              ? null
+                              : () => _editSubClasses(i),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            minimumSize: const Size(0, 28),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: Text(
+                            t.subClasses.isEmpty
+                                ? crs('subclass.choose')
+                                : crs('subclass.edit'),
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

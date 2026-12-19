@@ -7,19 +7,44 @@ class CourseGrabTarget {
     required this.offer,
     required this.section,
     required this.entry,
+    this.subClasses = const [],
   });
 
   final CourseScope scope;
   final CourseOffer offer;
   final CourseSection section;
   final CoursePlanEntry entry;
+  final List<CourseSubClassChoice> subClasses;
+
+  bool get needsSubClassChoice => section.hasSubClasses && subClasses.isEmpty;
 
   CourseGrabTarget withSection(CourseSection s) => CourseGrabTarget(
     scope: scope,
     offer: offer,
     section: s,
-    entry: targetPlanEntry(scope, offer, s),
+    entry: targetPlanEntry(scope, offer, s, subClasses: subClasses),
+    subClasses: subClasses,
   );
+
+  CourseGrabTarget withSubClasses(List<CourseSubClassChoice> choices) =>
+      CourseGrabTarget(
+        scope: scope,
+        offer: offer,
+        section: section,
+        entry: targetPlanEntry(scope, offer, section, subClasses: choices),
+        subClasses: List.unmodifiable(choices),
+      );
+}
+
+String _mergeCourseText(Iterable<String> values) {
+  final out = <String>[];
+  for (final raw in values) {
+    for (final part in raw.split(RegExp(r'[；;]+'))) {
+      final v = part.trim();
+      if (v.isNotEmpty && !out.contains(v)) out.add(v);
+    }
+  }
+  return out.join('；');
 }
 
 /// 同一门课在列表里的分组 key（同一 kch_id 的多位教师合并展示）。
@@ -265,19 +290,35 @@ String _sectionKeyOf(SelectedCourse c) => c.sectionId.isNotEmpty
     : (c.id.isNotEmpty ? c.id : c.courseId);
 
 /// 已选课程接口的一行 → 计划条目（时间来自已选接口原样给的字段）。
-CoursePlanEntry selectedPlanEntry(CourseScope scope, SelectedCourse c) {
+CoursePlanEntry selectedPlanEntry(
+  CourseScope scope,
+  SelectedCourse c, {
+  List<SelectedSubClass> subClasses = const [],
+}) {
   final sid = _sectionKeyOf(c);
-  final meetings = parseCourseMeetings(c.time);
+  final time = _mergeCourseText([
+    c.time,
+    for (final sub in subClasses) sub.time,
+  ]);
+  final location = _mergeCourseText([
+    c.location,
+    for (final sub in subClasses) sub.location,
+  ]);
+  final teacher = _mergeCourseText([
+    c.teacher,
+    for (final sub in subClasses) sub.teacher,
+  ]);
+  final meetings = parseCourseMeetings(time);
   return CoursePlanEntry(
     key: 'selected:${scope.id}|$sid|${c.name}',
     scopeId: scope.id,
     offerId: c.courseId,
     sectionId: sid,
     name: c.name,
-    teacher: c.teacher,
-    location: c.location,
+    teacher: teacher,
+    location: location,
     credit: c.credit,
-    rawTime: c.time,
+    rawTime: time,
     meetings: meetings,
     kind: CoursePlanKind.selected,
   );
@@ -287,13 +328,22 @@ CoursePlanEntry selectedPlanEntry(CourseScope scope, SelectedCourse c) {
 CoursePlanEntry targetPlanEntry(
   CourseScope scope,
   CourseOffer offer,
-  CourseSection section,
-) {
-  final rawTime = section.time.isNotEmpty ? section.time : offer.time;
-  final location = section.location.isNotEmpty
-      ? section.location
-      : offer.location;
-  final teacher = section.teacher.isNotEmpty ? section.teacher : offer.teacher;
+  CourseSection section, {
+  List<CourseSubClassChoice> subClasses = const [],
+}) {
+  final baseTime = section.time.isNotEmpty ? section.time : offer.time;
+  final rawTime = _mergeCourseText([
+    baseTime,
+    for (final sub in subClasses) sub.time,
+  ]);
+  final location = _mergeCourseText([
+    section.location.isNotEmpty ? section.location : offer.location,
+    for (final sub in subClasses) sub.location,
+  ]);
+  final teacher = _mergeCourseText([
+    section.teacher.isNotEmpty ? section.teacher : offer.teacher,
+    for (final sub in subClasses) sub.teacher,
+  ]);
   return CoursePlanEntry(
     key: 'target:${scope.id}|${offer.id}|${section.id}',
     scopeId: scope.id,
@@ -336,9 +386,10 @@ List<CourseConflict> conflictsForCourseSection(
   CourseScope scope,
   CourseOffer offer,
   CourseSection section,
-  Iterable<CoursePlanEntry> planEntries,
-) => conflictsForCourseEntry(
-  targetPlanEntry(scope, offer, section),
+  Iterable<CoursePlanEntry> planEntries, {
+  List<CourseSubClassChoice> subClasses = const [],
+}) => conflictsForCourseEntry(
+  targetPlanEntry(scope, offer, section, subClasses: subClasses),
   planEntries,
 );
 
@@ -390,14 +441,24 @@ SelectionSnapshot selectionSnapshotFromCourses(
   Map<String, List<SelectedCourse>> coursesByScope, {
   required bool complete,
   String? error,
+  Map<String, List<SelectedSubClass>> subClassesByScope = const {},
 }) {
   final entries = <CoursePlanEntry>[];
   final seen = <String>{};
   for (final scope in scopes) {
     final list = coursesByScope[courseScopeCacheKey(scope)];
     if (list == null) continue;
+    final scopeSubClasses =
+        subClassesByScope[courseScopeCacheKey(scope)] ?? const [];
     for (final c in list) {
-      final e = selectedPlanEntry(scope, c);
+      final e = selectedPlanEntry(
+        scope,
+        c,
+        subClasses: [
+          for (final sub in scopeSubClasses)
+            if (sub.parentJxbId == c.sectionJxbId) sub,
+        ],
+      );
       final dedupe = e.sectionId.isNotEmpty
           ? 'sec:${e.sectionId}'
           : '${e.scopeId}|${e.offerId}|${e.name}|${e.rawTime}';
@@ -421,11 +482,23 @@ Future<SelectionSnapshot> loadSelectionSnapshot(
   bool force = false,
 }) async {
   final coursesByScope = <String, List<SelectedCourse>>{};
+  final subClassesByScope = <String, List<SelectedSubClass>>{};
   final errors = <String>[];
   for (final scope in scopes) {
     try {
-      coursesByScope[courseScopeCacheKey(scope)] = await ApiClient.I
-          .selectedCourses(scope, force: force);
+      final key = courseScopeCacheKey(scope);
+      final list = await ApiClient.I.selectedCourses(scope, force: force);
+      coursesByScope[key] = list;
+      if (list.any((c) => c.hasSubClasses)) {
+        try {
+          subClassesByScope[key] = await ApiClient.I.selectedSubClasses(
+            scope,
+            list,
+          );
+        } catch (e) {
+          errors.add('${scope.name}：${e is ApiError ? e.message : e}');
+        }
+      }
     } catch (e) {
       errors.add('${scope.name}：${e is ApiError ? e.message : e}');
     }
@@ -435,5 +508,6 @@ Future<SelectionSnapshot> loadSelectionSnapshot(
     coursesByScope,
     complete: errors.isEmpty,
     error: errors.isEmpty ? null : errors.join('\n'),
+    subClassesByScope: subClassesByScope,
   );
 }

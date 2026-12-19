@@ -263,6 +263,16 @@ class DemoData {
     ];
   }
 
+  static List<CourseSubClassGroup> subClassGroups(
+    CourseOffer offer,
+    CourseSection section,
+  ) => const [];
+
+  static List<SelectedSubClass> selectedSubClasses(
+    CourseScope scope,
+    List<SelectedCourse> selected,
+  ) => const [];
+
   /// 演示模式下「已选课程」（先放一门，方便看列表不是空的）。
   static final Map<String, SelectedCourse> _demoSelected = {
     'o-music|o-music-s1': const SelectedCourse(

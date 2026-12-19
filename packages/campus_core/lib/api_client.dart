@@ -836,18 +836,68 @@ class ApiClient {
     );
   }
 
-  Future<CourseSelectResult> selectCourse(
+  /// 父子教学班的选择弹窗（只读，不进缓存）：类别与候选子教学班。
+  Future<List<CourseSubClassGroup>> subClassGroups(
     CourseOffer offer,
     CourseSection section,
   ) async {
+    if (AppState.I.demo) return DemoData.subClassGroups(offer, section);
+    _validateServerCourseCreds();
+    final params = buildZfSubClassParams(offer, section);
+    if (_useDirect) return CampusDirect.I.subClassGroups(offer, section);
+    final r = await _serverCourseCall(
+      '/api/campus-open/course-select/sub-classes',
+      params: params,
+    );
+    final body = '${r['body'] ?? ''}';
+    if (isZfLoginPage(body)) {
+      throw ApiError(coreT('campus.jwxt.notLoggedIn'), 401, false, true);
+    }
+    return parseZfSubClassGroups(body);
+  }
+
+  /// 已选课程里的子教学班（只读，不进缓存；退课前必须现取）。
+  Future<List<SelectedSubClass>> selectedSubClasses(
+    CourseScope scope,
+    List<SelectedCourse> selected,
+  ) async {
+    if (AppState.I.demo) {
+      return DemoData.selectedSubClasses(scope, selected);
+    }
+    _validateServerCourseCreds();
+    final params = buildZfSelectedSubClassParams(scope, selected);
+    if (params.isEmpty) return const [];
+    if (_useDirect) {
+      return CampusDirect.I.selectedSubClasses(scope, selected);
+    }
+    final r = await _serverCourseCall(
+      '/api/campus-open/course-select/selected-sub-classes',
+      params: params,
+    );
+    return parseZfSelectedSubClasses(r['data']);
+  }
+
+  Future<CourseSelectResult> selectCourse(
+    CourseOffer offer,
+    CourseSection section, {
+    List<String> subClassTokens = const [],
+  }) async {
     if (AppState.I.demo) return DemoData.selectCourse(offer, section);
     try {
       if (_useDirect) {
-        return await CampusDirect.I.selectCourse(offer, section);
+        return await CampusDirect.I.selectCourse(
+          offer,
+          section,
+          subClassTokens: subClassTokens,
+        );
       }
       final r = await _serverCourseCall(
         '/api/campus-open/course-select/select',
-        params: buildZfSelectParams(offer, section),
+        params: buildZfSelectParams(
+          offer,
+          section,
+          subClassTokens: subClassTokens,
+        ),
         once: true,
       );
       final body = '${r['body'] ?? ''}';
@@ -864,13 +914,40 @@ class ApiClient {
     SelectedCourse course,
   ) async {
     if (AppState.I.demo) return DemoData.dropCourse(scope, course);
+    var childTokens = const <String>[];
+    if (course.hasSubClasses) {
+      final List<SelectedSubClass> rows;
+      try {
+        rows = await selectedSubClasses(scope, [course]);
+      } catch (e) {
+        // 这是退课前的读请求，失败说明写请求尚未发出；标记确定未提交，
+        // 避免上层按「结果不确定」提示用户去核对退课。
+        if (e is ApiError) {
+          throw ApiError(e.message, e.code, false, e.sessionLost);
+        }
+        throw ApiError('$e', null, false);
+      }
+      childTokens = [
+        for (final row in rows)
+          if (row.parentJxbId == course.sectionJxbId &&
+              row.doJxbId.trim().isNotEmpty)
+            row.doJxbId.trim(),
+      ];
+      if (childTokens.isEmpty) {
+        throw ApiError(coreT('campus.courseSelect.subClassDropRequired'));
+      }
+    }
     try {
       if (_useDirect) {
-        return await CampusDirect.I.dropCourse(scope, course);
+        return await CampusDirect.I.dropCourse(
+          scope,
+          course,
+          childTokens: childTokens,
+        );
       }
       final r = await _serverCourseCall(
         '/api/campus-open/course-select/drop',
-        params: buildZfDropParams(scope, course),
+        params: buildZfDropParams(scope, course, childTokens: childTokens),
         once: true,
       );
       final body = '${r['body'] ?? ''}';

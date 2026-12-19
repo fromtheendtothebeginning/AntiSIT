@@ -11,6 +11,7 @@ import 'course_ai_page.dart';
 import 'course_plan_page.dart';
 import 'course_selected_page.dart';
 import 'course_select_widgets.dart';
+import 'course_sub_class_picker.dart';
 
 part 'course_select_service.dart';
 
@@ -176,6 +177,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
           selectedErr: _selectedErr,
           onRemove: _removeTarget,
           onPreview: _openPreview,
+          onEditSubClasses: _editTargetSubClasses,
         ),
       ),
     );
@@ -813,6 +815,16 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                     ),
                     const SizedBox(width: 6),
                     _capacityCapsule(section.capacity, section.selected),
+                    if (section.hasSubClasses) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        crs('offer.subClassBadge'),
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          color: SemColors.accent,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 if (detail.isNotEmpty) ...[
@@ -848,7 +860,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                   (inPlan ? crs('offer.inPlan') : crs('offer.addToPlan')),
               onPressed: _runActive || _starting || inPlan || blockedBySelection
                   ? null
-                  : () => _addTarget(target),
+                  : () => _addSectionToPlan(offer, section),
               icon: Icon(
                 inPlan
                     ? Icons.playlist_add_check_rounded
