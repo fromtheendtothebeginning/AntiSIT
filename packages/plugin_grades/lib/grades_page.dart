@@ -35,6 +35,10 @@ List<String> gradeTags(Map<String, dynamic> g) => [
 
 String _tag(Object? v) => '${v ?? ''}'.trim();
 
+/// 成绩页本机缓存 key：v2 起带上版本，旧版无课程展示字段的缓存不再读取。
+String gradesPageCacheKey(String xnm, String xqm) =>
+    'grades:v2:${xnm.isEmpty ? 'all' : xnm}:${xqm.isEmpty ? 'all' : xqm}';
+
 class _GradesPageState extends State<GradesPage> {
   bool _loading = true;
   String? _err;
@@ -50,7 +54,7 @@ class _GradesPageState extends State<GradesPage> {
 
   /// 缓存按筛选条件隔离：切学期时先显示该学期上次的结果。
   static String _cacheKey(String xnm, String xqm) =>
-      'grades:${xnm.isEmpty ? 'all' : xnm}:${xqm.isEmpty ? 'all' : xqm}';
+      gradesPageCacheKey(xnm, xqm);
 
   @override
   void initState() {
@@ -83,7 +87,7 @@ class _GradesPageState extends State<GradesPage> {
     _err = null;
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
     if (_loading && _all.isNotEmpty) return;
     final xnm = _xnm;
     final xqm = _xqm;
@@ -97,6 +101,7 @@ class _GradesPageState extends State<GradesPage> {
       final r = await ApiClient.I.grades(
         xnm: xnm.isEmpty ? null : xnm,
         xqm: xqm.isEmpty ? null : xqm,
+        force: force,
       );
       if (_xnm != xnm || _xqm != xqm) return; // 期间切了筛选，别把旧结果盖上去。
       final data = r['data'] as Map<String, dynamic>? ?? {};
@@ -115,6 +120,9 @@ class _GradesPageState extends State<GradesPage> {
       if (mounted) setState(() => _loading = false);
     }
   }
+
+  /// 下拉刷新 / 刷新条：绕过服务端快照，强制取实时成绩。
+  Future<void> _refresh() => _load(force: true);
 
   Future<void> _pickTerm() async {
     if (!mounted) return;
@@ -231,7 +239,7 @@ class _GradesPageState extends State<GradesPage> {
               child: RefreshIndicator(
                 // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
                 edgeOffset: topInset,
-                onRefresh: _load,
+                onRefresh: _refresh,
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 20),
@@ -240,7 +248,7 @@ class _GradesPageState extends State<GradesPage> {
                       refreshing: _loading,
                       fromCache: _fromCache,
                       failed: _refreshFailed,
-                      onRefresh: _load,
+                      onRefresh: _refresh,
                     ),
                     AppCard(
                       child: Row(

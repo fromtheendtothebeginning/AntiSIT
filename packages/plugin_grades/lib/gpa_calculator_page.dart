@@ -22,7 +22,7 @@ class GpaCalculatorPage extends StatefulWidget {
 
 class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
   /// 「全部学期」的缓存键：与成绩单页不带筛选时同一个键，两边互相顶上。
-  static const String _cacheKey = 'grades:all:all';
+  static const String _cacheKey = 'grades:v2:all:all';
 
   bool _loading = false;
   bool _refreshFailed = false;

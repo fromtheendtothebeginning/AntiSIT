@@ -212,7 +212,7 @@
   "items": {
     "score":     { "payload": { "ok": true, "data": { } }, "fetched_at": "…" },
     "credits":   { "payload": { "ok": true, "records": [ ] }, "fetched_at": "…" },
-    "grades":    { "payload": { "ok": true, "data": { } }, "fetched_at": "…" },
+    "grades":    { "payload": { "ok": true, "data": { } }, "fetched_at": "…", "schema": 2 },
     "academic":  { "payload": { "ok": true, "data": { } }, "fetched_at": "…" },
     "activities":{ "payload": { "ok": true, "data": [ ] }, "fetched_at": "…" },
     "signed":    { "payload": { "ok": true, "activities": [ ] }, "fetched_at": "…" },
@@ -226,6 +226,7 @@
 - `items` 只包含最后一次成功的结果；没有缓存时为空。`timetable.weeks` 的键是周次字符串，值为原 `/timetable/week` 响应。
 - 校园码（55 秒过期）、成绩分项、活动详情和写操作不进快照，仍走实时接口。
 - 快照缺失或超过 24 小时时，客户端应回退实时接口。
+- 成绩快照带 `schema: 2`；旧版无版本或版本不符的成绩条目，服务端不再返回，客户端应回退实时 `/api/campus-open/grades`。App 侧读到缺少 `jsxm / kch / jxbmc / kkbmmc` 的旧成绩缓存也必须回退实时；用户主动刷新（下拉 / 刷新条）必须跳过快照。
 
 ---
 

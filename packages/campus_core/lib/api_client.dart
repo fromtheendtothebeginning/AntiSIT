@@ -476,13 +476,20 @@ class ApiClient {
   }
 
   /// xnm/xqm 均不传时返回全部学期成绩 + terms 列表。
-  Future<Map<String, dynamic>> grades({String? xnm, String? xqm}) async {
+  ///
+  /// [force] = 用户主动刷新：跳过服务端快照直接查实时接口。旧版快照里的
+  /// 成绩行没有课程展示字段时也回退实时，避免升级后一直显示旧缓存。
+  Future<Map<String, dynamic>> grades({
+    String? xnm,
+    String? xqm,
+    bool force = false,
+  }) async {
     if (_useDirect) return CampusDirect.I.grades(xnm: xnm, xqm: xqm);
     final allTerms =
         (xnm == null || xnm.isEmpty) && (xqm == null || xqm.isEmpty);
-    if (allTerms) {
+    if (allTerms && !force) {
       final cached = await _cached('grades');
-      if (cached != null) return cached;
+      if (cached != null && _gradesHaveDisplayFields(cached)) return cached;
     }
     return _call(
       'GET',
@@ -492,6 +499,22 @@ class ApiClient {
         if (xqm != null && xqm.isNotEmpty) 'xqm': xqm,
       },
       tunnel: true,
+    );
+  }
+
+  /// 成绩行是否已带课程详情展示字段：旧快照 / 旧缓存没有这些键。
+  static bool _gradesHaveDisplayFields(Map<String, dynamic> payload) {
+    final data = payload['data'];
+    final rows = data is Map ? data['grades'] : null;
+    if (rows is! List) return false;
+    if (rows.isEmpty) return true;
+    return rows.every(
+      (row) =>
+          row is Map &&
+          (row.containsKey('jsxm') ||
+              row.containsKey('kch') ||
+              row.containsKey('jxbmc') ||
+              row.containsKey('kkbmmc')),
     );
   }
 

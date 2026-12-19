@@ -56,6 +56,23 @@ void main() {
         req.response.write(
           jsonEncode({'ok': true, 'zs': body['zs'], 'live': true}),
         );
+      } else if (path == '/api/campus-open/grades') {
+        req.response.write(
+          jsonEncode({
+            'ok': true,
+            'data': {
+              'grades': [
+                {
+                  'kcmc': '高等数学',
+                  'jsxm': '张三',
+                  'kch': 'B1221031',
+                  'jxbmc': '2501387',
+                  'kkbmmc': '数学学院',
+                },
+              ],
+            },
+          }),
+        );
       } else if (path == '/api/campus-open/activities/a1/signup') {
         req.response.write(jsonEncode({'ok': true, 'data': {}}));
       } else {
@@ -165,6 +182,81 @@ void main() {
 
     expect(r['data']['live'], isTrue);
     expect(hits, contains('/api/campus-open/score'));
+  });
+
+  test('成绩快照缺少课程展示字段时回退实时接口', () async {
+    items = {
+      'grades': {
+        'payload': {
+          'ok': true,
+          'data': {
+            'grades': [
+              {'kcmc': '高等数学', 'cj': '92'},
+            ],
+          },
+        },
+        'fetched_at': stamp,
+      },
+    };
+
+    final r = await ApiClient.I.grades();
+
+    expect(r['data']['grades'][0]['jsxm'], '张三');
+    expect(hits, contains('/api/campus-open/grades'));
+  });
+
+  test('成绩快照带课程展示字段时命中快照', () async {
+    items = {
+      'grades': {
+        'payload': {
+          'ok': true,
+          'data': {
+            'grades': [
+              {
+                'kcmc': '旧缓存课程',
+                'jsxm': '李四',
+                'kch': 'B1',
+                'jxbmc': 'J1',
+                'kkbmmc': '数学学院',
+              },
+            ],
+          },
+        },
+        'fetched_at': stamp,
+      },
+    };
+
+    final r = await ApiClient.I.grades();
+
+    expect(r['data']['grades'][0]['jsxm'], '李四');
+    expect(hits, ['/api/campus-open/snapshot']);
+  });
+
+  test('成绩主动刷新强制绕过快照', () async {
+    items = {
+      'grades': {
+        'payload': {
+          'ok': true,
+          'data': {
+            'grades': [
+              {
+                'kcmc': '旧缓存课程',
+                'jsxm': '李四',
+                'kch': 'B1',
+                'jxbmc': 'J1',
+                'kkbmmc': '数学学院',
+              },
+            ],
+          },
+        },
+        'fetched_at': stamp,
+      },
+    };
+
+    final r = await ApiClient.I.grades(force: true);
+
+    expect(r['data']['grades'][0]['jsxm'], '张三');
+    expect(hits, ['/api/campus-open/grades']);
   });
 
   test('旧服务器没有快照接口时回退实时且不再重试', () async {

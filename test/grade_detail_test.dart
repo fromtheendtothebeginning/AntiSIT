@@ -421,22 +421,24 @@ void main() {
     });
 
     testWidgets('窄屏多位教师换行不溢出', (tester) async {
-      await open(
-        tester,
-        {
-          'kcmc': '高等数学(上)',
-          'cj': '92',
-          'jxb_id': 'j-long',
-          'xh_id': 'xh-long',
-          'jsxm': '张三;李四;王五;赵六;钱七;孙八',
-          'kch': 'B1221031',
-          'jxbmc': '2501387',
-          'kkbmmc': '数学学院',
-        },
-        size: const Size(720, 1800),
-      );
+      await open(tester, {
+        'kcmc': '高等数学(上)',
+        'cj': '92',
+        'jxb_id': 'j-long',
+        'xh_id': 'xh-long',
+        'jsxm': '张三;李四;王五;赵六;钱七;孙八',
+        'kch': 'B1221031',
+        'jxbmc': '2501387',
+        'kkbmmc': '数学学院',
+      }, size: const Size(720, 1800));
       expect(tester.takeException(), isNull);
       expect(find.text('张三、李四、王五、赵六、钱七、孙八'), findsOneWidget);
+    });
+
+    test('成绩页本机缓存 key 已升到 v2，旧缓存不再读取', () {
+      expect(gradesPageCacheKey('', ''), 'grades:v2:all:all');
+      expect(gradesPageCacheKey('2025', '3'), 'grades:v2:2025:3');
+      expect(gradesPageCacheKey('', ''), isNot('grades:all:all'));
     });
   });
 }
