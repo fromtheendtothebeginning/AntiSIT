@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.0-dev.17',
+    date: '2026-12-19',
+    notes: [
+      '修复含子教学班课程抢课被拒：按真实教务选项选择子教学班，提交时同时携带父教学班与已选子教学班凭证',
+      '修复子教学班未被识别、只提交主教学班的问题；服务器模式所需接口已同步更新',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.0-dev.16',
     date: '2026-12-19',
     notes: [
