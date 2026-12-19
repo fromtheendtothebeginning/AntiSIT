@@ -32,6 +32,11 @@ List<Map<String, dynamic>> parseJwxtGradeRows(Iterable<Object?> raw) {
       'xqmmc': it['xqmmc'],
       'xnmmc': it['xnmmc'],
       'sfxwkc': it['sfxwkc'],
+      // 成绩详情弹层展示：教师 / 课程号 / 班级号 / 开课学院。
+      'jsxm': it['jsxm'],
+      'kch': readableCourseCode([it['kch'], it['kch_id'], it['kcb_id']]),
+      'jxbmc': it['jxbmc'],
+      'kkbmmc': it['kkbmmc'],
       'jxb_id': it['jxb_id'],
       'xh_id': it['xh_id'],
       'xnm': it['xnm'],

@@ -78,9 +78,40 @@ void main() {
     });
   });
 
+  group('成绩行课程信息', () {
+    test('保留教师、课程号、班级号与开课学院；GUID 课程号回退到可读代码', () {
+      final rows = parseJwxtGradeRows([
+        {
+          'kcmc': '高等数学(上)',
+          'cj': '92',
+          'kch': 'B1221031',
+          'jsxm': '张三;李四',
+          'jxbmc': '2501387',
+          'kkbmmc': '数学学院',
+          'jxb_id': 'JXB1',
+        },
+        {
+          'kcmc': '毛泽东思想和中国特色社会主义理论体系概论',
+          'cj': '88',
+          'kch': '385F94B64B058BEFE065E2219BB20201',
+          'kch_id': 'B1221004',
+        },
+      ]);
+      expect(rows[0]['kch'], 'B1221031');
+      expect(rows[0]['jsxm'], '张三;李四');
+      expect(rows[0]['jxbmc'], '2501387');
+      expect(rows[0]['kkbmmc'], '数学学院');
+      expect(rows[1]['kch'], 'B1221004', reason: '32 位内部 ID 不能当课程号展示');
+    });
+  });
+
   group('弹层', () {
-    Future<void> open(WidgetTester tester, Map<String, dynamic> grade) async {
-      tester.view.physicalSize = const Size(1080, 2400);
+    Future<void> open(
+      WidgetTester tester,
+      Map<String, dynamic> grade, {
+      Size size = const Size(1080, 2400),
+    }) async {
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({});
@@ -148,6 +179,8 @@ void main() {
                 'cj': '92',
                 'jxb_id': 'j-1',
                 'xh_id': 'xh-1',
+                'jsxm': '李老师',
+                'kch': 'B1221031',
               },
               loadDetail: (_) async => throw ApiError('Not Found', 404),
             ),
@@ -163,6 +196,8 @@ void main() {
       expect(find.text('成绩详情加载失败'), findsNothing);
       expect(find.textContaining('服务器还没更新'), findsOneWidget);
       expect(find.textContaining('92'), findsWidgets, reason: '总评仍然要能看到');
+      expect(find.text('李老师'), findsOneWidget, reason: '课程信息不依赖分项接口');
+      expect(find.text('B1221031'), findsOneWidget);
     });
 
     testWidgets('服务器模式：成绩行没有内部编号 → 说「后端版本旧」，不说「这门课没有编号」', (tester) async {
@@ -346,6 +381,62 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await pumpSheet();
       expect(calls, 2, reason: '空分项不缓存：学校可能之后补公开，别把「没有」当成结论存下来');
+    });
+
+    testWidgets('显示教师、课程号、班级号与开课学院', (tester) async {
+      await open(tester, {
+        'kcmc': '高等数学(上)',
+        'cj': '92',
+        'jxb_id': 'j-info',
+        'xh_id': 'xh-info',
+        'jsxm': '张三;李四',
+        'kch': 'B1221031',
+        'jxbmc': '2501387',
+        'kkbmmc': '数学学院',
+      });
+      expect(find.text('教师'), findsOneWidget);
+      expect(find.text('张三、李四'), findsOneWidget);
+      expect(find.text('课程号'), findsOneWidget);
+      expect(find.text('B1221031'), findsOneWidget);
+      expect(find.text('班级号'), findsOneWidget);
+      expect(find.text('2501387'), findsOneWidget);
+      expect(find.text('开课学院'), findsOneWidget);
+      expect(find.text('数学学院'), findsOneWidget);
+    });
+
+    testWidgets('没有分项编号时课程信息照常显示，空字段不占行', (tester) async {
+      await open(tester, {
+        'kcmc': '体育(二)',
+        'cj': '合格',
+        'jsxm': '王老师',
+        'kch': 'B1221090',
+      });
+      expect(find.text('教师'), findsOneWidget);
+      expect(find.text('王老师'), findsOneWidget);
+      expect(find.text('课程号'), findsOneWidget);
+      expect(find.text('B1221090'), findsOneWidget);
+      expect(find.text('班级号'), findsNothing);
+      expect(find.text('开课学院'), findsNothing);
+      expect(find.textContaining('只能看总评'), findsOneWidget);
+    });
+
+    testWidgets('窄屏多位教师换行不溢出', (tester) async {
+      await open(
+        tester,
+        {
+          'kcmc': '高等数学(上)',
+          'cj': '92',
+          'jxb_id': 'j-long',
+          'xh_id': 'xh-long',
+          'jsxm': '张三;李四;王五;赵六;钱七;孙八',
+          'kch': 'B1221031',
+          'jxbmc': '2501387',
+          'kkbmmc': '数学学院',
+        },
+        size: const Size(720, 1800),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('张三、李四、王五、赵六、钱七、孙八'), findsOneWidget);
     });
   });
 }

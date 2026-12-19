@@ -6,6 +6,23 @@ import 'grade_detail_cache.dart';
 import 'grades_page.dart';
 import 'grades_text.dart';
 
+/// 课程信息行：教师 / 课程号 / 班级号 / 开课学院；空字段不生成行。
+List<MapEntry<String, String>> _gradeInfoRows(Map<String, dynamic> g) {
+  String text(Object? v) => '${v ?? ''}'.trim();
+  String teachers(Object? v) => text(v)
+      .split(RegExp(r'[;；,，、]'))
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .join('、');
+  final code = readableCourseCode([g['kch'], g['kch_id'], g['kcb_id']]);
+  return [
+    MapEntry(gr('detail.teacher'), teachers(g['jsxm'])),
+    MapEntry(gr('detail.courseCode'), code),
+    MapEntry(gr('detail.classNo'), text(g['jxbmc'])),
+    MapEntry(gr('detail.college'), text(g['kkbmmc'])),
+  ].where((e) => e.value.isNotEmpty).toList();
+}
+
 /// 一门课的成绩详情：平时 / 期中 / 期末各自的比例与得分（+ 总评）。
 ///
 /// 数据从哪来：正方**成绩详情页**（`cjcx_cxCjxqGjh.html`）的 `#subtab` 表，
@@ -131,8 +148,9 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
   Widget build(BuildContext context) {
     final g = widget.grade;
     final tags = gradeTags(g);
+    final info = _gradeInfoRows(g);
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -177,6 +195,10 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
                     ),
                 ],
               ),
+            ],
+            if (info.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              for (final row in info) _infoRow(row.key, row.value),
             ],
             const SizedBox(height: 12),
             if (_loading)
@@ -360,6 +382,32 @@ class _GradeDetailSheetState extends State<GradeDetailSheet> {
       fontSize: 13,
       fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
       color: color ?? SemColors.textPrimary,
+    ),
+  );
+
+  Widget _infoRow(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 72,
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              color: SemColors.textPrimary,
+              height: 1.35,
+            ),
+          ),
+        ),
+      ],
     ),
   );
 

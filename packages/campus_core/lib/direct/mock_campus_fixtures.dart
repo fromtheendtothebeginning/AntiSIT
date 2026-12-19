@@ -65,6 +65,11 @@ Map<String, Object?> _grade(String kcmc, String cj, String xf, String lb, String
       // 模拟服务缺了这两列，客户端就只查到总评、测不出「分项拿不到」与「拿得到」的差别。
       'jxb_id': 'mock-jxb-${kcmc.hashCode}',
       'xh_id': 'mock-xh-25110001',
+      // 真实成绩列表也带课程信息：成绩详情弹层直接展示，不再额外请求。
+      'jsxm': '李老师',
+      'kch': 'MOCK-${kcmc.hashCode.abs()}',
+      'jxbmc': '${kcmc.hashCode.abs() % 9000 + 1000}',
+      'kkbmmc': '演示学院',
     };
 
 /// 两个学期的成绩：xnm/xqm 传空时返回全部，客户端据此生成学期列表。

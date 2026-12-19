@@ -206,6 +206,8 @@ packages/plugin_timetable/
   右上角那个图标，成绩单停用它就跟着停用、入口也一起消失。计算器**自己拉全部学期成绩**
   （与成绩单页当前的学期筛选无关），别再把它接回「只算成绩页那一批」。
 - 成绩单上点任意一门课 → 底部弹层给出**平时 / 期中 / 期末的比例与得分**（+ 总评）。
+  弹层上方同时显示课程信息（教师 / 课程号 / 班级号 / 开课学院），直接取成绩行上的
+  `jsxm / kch / jxbmc / kkbmmc`；空字段和旧缓存缺失的字段只隐藏对应行，不额外请求接口。
   数据来自正方成绩详情页 `cjcx_cxCjxqGjh.html` 的 `#subtab`（见 `docs/jwxt-grade-detail-api.md`）：
   列表接口只给总评，所以分项是按点击现拉的，不预热全部课程。直连与服务器模式各有一条同名接口
   （`JwxtClient.gradeDetail` / `/api/campus-open/grades/detail`）。

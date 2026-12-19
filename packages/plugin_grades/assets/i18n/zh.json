@@ -50,6 +50,10 @@
   "detail": {
     "title": "成绩详情",
     "subtitle": "平时 / 期中 / 期末各自的权重与得分",
+    "teacher": "教师",
+    "courseCode": "课程号",
+    "classNo": "班级号",
+    "college": "开课学院",
     "itemHeader": "分项",
     "ratioHeader": "占比",
     "scoreHeader": "得分",

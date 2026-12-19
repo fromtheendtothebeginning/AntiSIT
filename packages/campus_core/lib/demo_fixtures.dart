@@ -79,12 +79,25 @@ List<Map<String, dynamic>> get _grades25 => [
   _g('中国近现代史纲要', '92', '2.0', 4.2, '必修', '考查', '2025-2026学年', '第一学期'),
 ];
 
+/// 演示成绩的课程信息（教师 / 课程号 / 班级号 / 开课学院）。
+const Map<String, List<String>> _demoGradeMeta = {
+  '高等数学(上)': ['张老师', 'B1221031', '2501387', '数理学院'],
+  '大学英语(一)': ['李老师', 'B1221045', '2501388', '外国语学院'],
+  '程序设计基础': ['王老师', 'B1221076', '2501391', '计算机学院'],
+  '思想道德与法治': ['赵老师', 'B1221003', '2501379', '马克思主义学院'],
+  '大学体育(一)': ['陈老师', 'B1221090', '2501402', '体育教学部'],
+  '军事理论': ['刘老师', 'B1221012', '2501380', '学生工作部'],
+  '线性代数': ['周老师', 'B1221032', '2501521', '数理学院'],
+  '中国近现代史纲要': ['吴老师', 'B1221004', '2501518', '马克思主义学院'],
+};
+
 /// 演示成绩行。
 ///
 /// 除总评外还要给**成绩详情要用的内部字段**（jxb_id / xh_id / xnm / xqm）：
 /// 演示模式下点开某门课看「平时 / 期中 / 期末」时，靠这四个去取假的分项数据。
 Map<String, dynamic> _g(String kcmc, String cj, String xf, num jd, String lb, String fs, String xn, String xq) {
   final xnm = RegExp(r'^([0-9]{4})').firstMatch(xn)?.group(1) ?? '';
+  final meta = _demoGradeMeta[kcmc] ?? const ['李老师', 'B1221001', '2501001', '演示学院'];
   return {
     'kcmc': kcmc, 'cj': cj, 'xf': xf, 'jd': jd, 'xfjd': jd * (double.tryParse(xf) ?? 0),
     'kclbmc': lb, 'kcxzmc': '主修', 'khfsmc': fs,
@@ -94,6 +107,7 @@ Map<String, dynamic> _g(String kcmc, String cj, String xf, num jd, String lb, St
     'xnm': xnm, 'xqm': xq == '第二学期' ? '12' : '3',
     // 演示用的内部 ID：真实数据由正方返回，这里造两个稳定值供详情接口查。
     'jxb_id': 'demo-jxb-${kcmc.hashCode}', 'xh_id': 'demo-xh-25110001',
+    'jsxm': meta[0], 'kch': meta[1], 'jxbmc': meta[2], 'kkbmmc': meta[3],
   };
 }
 

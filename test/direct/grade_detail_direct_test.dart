@@ -46,6 +46,22 @@ void main() {
     }
   });
 
+  test('列表页带回来的教师、课程号、班级号与开课学院可用于详情展示', () async {
+    final c = await loggedIn();
+    final all = await c.grades(MockCampusServer.studentId);
+    final g = (all['grades'] as List).cast<Map<String, dynamic>>().first;
+    expect('${g['jsxm'] ?? ''}'.trim(), isNotEmpty);
+    expect('${g['jxbmc'] ?? ''}'.trim(), isNotEmpty);
+    expect('${g['kkbmmc'] ?? ''}'.trim(), isNotEmpty);
+    final kch = '${g['kch'] ?? ''}'.trim();
+    expect(kch, isNotEmpty);
+    expect(
+      RegExp(r'^[0-9A-Fa-f]{32}$').hasMatch(kch),
+      isFalse,
+      reason: '课程号不能是老师内部 GUID',
+    );
+  });
+
   test('详情页：拿到平时 30% / 期中 20% / 期末 50% 与总评', () async {
     final c = await loggedIn();
     final all = await c.grades(MockCampusServer.studentId);
