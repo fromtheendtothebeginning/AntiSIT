@@ -475,6 +475,7 @@ Map<String, String> buildZfDropParams(
     'jxb_ids': token,
     'xkxnm': pick('xkxnm'),
     'xkxqm': pick('xkxqm'),
-    'txbsfrl': pick('txbsfrl'),
+    // SIT 页面脚本与已选行通常不带 txbsfrl，页面退课固定传 0；缺失时不能发空串。
+    'txbsfrl': pick('txbsfrl').isEmpty ? '0' : pick('txbsfrl'),
   };
 }

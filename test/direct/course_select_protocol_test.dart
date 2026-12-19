@@ -583,6 +583,16 @@ void main() {
       expect(params['xkxqm'], '12');
       expect(params['txbsfrl'], 'SCOPE-FLAG');
 
+      final defaults = buildZfDropParams(
+        const CourseScope(
+          id: 's2',
+          name: '主修选课',
+          params: {'xkxnm': '2025', 'xkxqm': '12'},
+        ),
+        course,
+      );
+      expect(defaults['txbsfrl'], '0', reason: '已选行和轮次都没有时按页面默认传 0');
+
       expect(
         () => buildZfDropParams(
           scope,

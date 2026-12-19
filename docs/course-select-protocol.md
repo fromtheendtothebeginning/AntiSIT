@@ -67,7 +67,7 @@ POST 头：`Referer` 为选课详情页完整 URL（`...Index.html?doType=detail
 
 - 退课接口为 `POST /jwglxt/xsxk/zzxkyzb_tuikBcZzxkYzb.html?gnmkdm=N253512`；2026-12-18 SIT 真实提交确认表单字段为 `kch_id`、`jxb_ids`、`xkxnm`、`xkxqm`、`txbsfrl`，成功响应为纯文本 `1`。
 - `jxb_ids` 必须取**当前重新拉取的已选行**里的 `do_jxb_id`（App 的 `SelectedCourse.id`），不能复用教学班展开或旧缓存里的 `selectionId`；实测观察到重新加载已选列表后 `do_jxb_id` 可能与提交前不同。
-- `kch_id` 取当前已选行 `courseId`（缺失回退 raw 的 `kch_id`）；`xkxnm`/`xkxqm`、`txbsfrl` 优先取当前已选行 raw，缺失回退当前轮次 `scope.params`，`txbsfrl` 仍缺失发空串。`kch_id` 或 `jxb_ids` 为空时 App 直接拒绝提交，不发不完整写请求。
+- `kch_id` 取当前已选行 `courseId`（缺失回退 raw 的 `kch_id`）；`xkxnm`/`xkxqm`、`txbsfrl` 优先取当前已选行 raw，缺失回退当前轮次 `scope.params`；`txbsfrl` 仍缺失时固定发 `0`（SIT 页面脚本与开源实现均固定传 `0`，空串会导致退课失败）。`kch_id` 或 `jxb_ids` 为空时 App 直接拒绝提交，不发不完整写请求。
 - 退课解析不复用选课专用的 `flag=3/6` 成功标记：仅 HTTP 2xx 且正文为 `1`（含 JSON 字符串/数字形式）判成功；登录页/401/403 判会话失效，429 判网络错误，5xx/未知正文判 `unknown`，其余业务文案按既有分类。结果 `unknown` 时 App 不自动重试，改为强制重读已选列表核对：课程已消失按成功，仍在则保留并提示刷新核实。
 
 ## 6. 写一次与重试
