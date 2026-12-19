@@ -113,6 +113,44 @@ void main() {
     expect(preview.courses.single.weeks, [1, 2, 3]);
   });
 
+  test('旧预览缓存版本作废，新缓存保留归组 key，旧 JSON 缺字段可解析', () async {
+    final oldKey =
+        'course_select.preview.v1.${courseSelectFingerprint(ApiClient.I.courseSelectCacheNamespace)}';
+    await ToolPageCache.write(oldKey, {'data': _preview.toJson()});
+    expect(await CourseSelectPageCache.readPreview(), isNull);
+
+    const withKey = TimetablePreviewData(
+      title: '抢课预览',
+      weekCount: 3,
+      courses: [
+        TimetablePreviewCourse(
+          id: 'pv-0',
+          name: '高等数学',
+          sectionName: '01 班',
+          place: 'A101',
+          teachers: '李老师',
+          code: 'K001',
+          kind: 'selected',
+          day: 0,
+          startSlot: 0,
+          endSlot: 1,
+          weeks: {1, 2},
+          weeksInferred: false,
+          courseKey: 'selected:s1|JXB1',
+        ),
+      ],
+    );
+    await CourseSelectPageCache.writePreview(withKey);
+    final restored = await CourseSelectPageCache.readPreview();
+    expect(restored?.courses.single.courseKey, 'selected:s1|JXB1');
+    expect(restored?.courses.single.code, 'K001');
+
+    final oldCourse = Map<String, dynamic>.from(
+      _preview.toJson()['courses'][0] as Map,
+    )..remove('courseKey');
+    expect(TimetablePreviewCourse.fromJson(oldCourse).courseKey, isEmpty);
+  });
+
   test('持久缓存按账号隔离并可容忍损坏数据', () async {
     final scope = _scope();
     final scopeKey = courseScopeCacheKey(scope);

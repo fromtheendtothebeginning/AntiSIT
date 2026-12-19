@@ -52,6 +52,7 @@ class TimetablePreviewCourse {
     required this.endSlot,
     required this.weeks,
     required this.weeksInferred,
+    this.courseKey = '',
   });
 
   final String id;
@@ -69,6 +70,9 @@ class TimetablePreviewCourse {
   final Set<int> weeks;
   final bool weeksInferred;
 
+  /// 同一条计划项（课程/教学班）的归组标识；旧缓存数据可能为空。
+  final String courseKey;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -82,6 +86,7 @@ class TimetablePreviewCourse {
     'endSlot': endSlot,
     'weeks': weeks.toList()..sort(),
     'weeksInferred': weeksInferred,
+    'courseKey': courseKey,
   };
 
   factory TimetablePreviewCourse.fromJson(Map<String, dynamic> json) =>
@@ -102,5 +107,6 @@ class TimetablePreviewCourse {
             if (asInt(w) != null) asInt(w)!,
         },
         weeksInferred: json['weeksInferred'] == true,
+        courseKey: '${json['courseKey'] ?? ''}',
       );
 }

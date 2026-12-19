@@ -112,4 +112,81 @@ void main() {
     expect(find.textContaining('没有提供周次'), findsOneWidget);
     expect(find.textContaining('/'), findsNothing);
   });
+
+  testWidgets('多时段详情列出全部时间与配对地点，并显示可读课程代码', (tester) async {
+    final data = TimetablePreviewData(
+      title: '抢课预览',
+      weekCount: 12,
+      courses: [
+        TimetablePreviewCourse(
+          id: 'pv-0',
+          name: '计算机组成原理',
+          sectionName: '01 班',
+          place: '二教F107',
+          teachers: '林捷',
+          code: 'B2180022',
+          kind: 'selected',
+          day: 0,
+          startSlot: 6,
+          endSlot: 7,
+          weeks: {for (var w = 1; w <= 12; w++) w},
+          weeksInferred: false,
+          courseKey: 'selected:course-1',
+        ),
+        TimetablePreviewCourse(
+          id: 'pv-1',
+          name: '计算机组成原理',
+          sectionName: '01 班',
+          place: '二教F102',
+          teachers: '林捷',
+          code: 'B2180022',
+          kind: 'selected',
+          day: 3,
+          startSlot: 6,
+          endSlot: 7,
+          weeks: {for (var w = 1; w <= 12; w++) w},
+          weeksInferred: false,
+          courseKey: 'selected:course-1',
+        ),
+      ],
+    );
+    await pumpPreview(tester, data);
+    await tester.tap(find.text('计算机组成原理').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('周一 第7-8节 · 1-12周\n周四 第7-8节 · 1-12周'), findsOneWidget);
+    expect(find.text('周一 第7-8节 二教F107；周四 第7-8节 二教F102'), findsOneWidget);
+    expect(find.text('林捷'), findsWidgets);
+    expect(find.text('B2180022'), findsOneWidget);
+    expect(find.textContaining('385F94'), findsNothing);
+  });
+
+  testWidgets('详情不把 32 位 GUID 内部 ID 当课程代码', (tester) async {
+    const data = TimetablePreviewData(
+      title: '抢课预览',
+      weekCount: 3,
+      courses: [
+        TimetablePreviewCourse(
+          id: 'pv-0',
+          name: '毛概',
+          sectionName: '01 班',
+          place: 'A101',
+          teachers: '王老师',
+          code: '385F94B64B058BEFE065E2219BB20201',
+          kind: 'selected',
+          day: 0,
+          startSlot: 0,
+          endSlot: 1,
+          weeks: {1, 2},
+          weeksInferred: false,
+        ),
+      ],
+    );
+    await pumpPreview(tester, data);
+    await tester.tap(find.text('毛概'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('385F94'), findsNothing);
+    expect(find.text('课程代码'), findsNothing);
+  });
 }

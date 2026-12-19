@@ -1,5 +1,6 @@
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_course_select/course_select_models.dart';
 
 void main() {
   group('上课时间解析', () {
@@ -164,6 +165,84 @@ void main() {
       expect(data.inferredWeeks, isTrue);
       expect(data.courses.last.name, '体育');
       expect(data.courses.last.weeks.length, 20);
+    });
+
+    test('课程代码取可读 kch，多时段地点按顺序对齐且保留归组 key', () {
+      const scope = CourseScope(id: 's1', name: '主修', params: {});
+      const selected = SelectedCourse(
+        id: '2650887',
+        name: '计算机组成原理',
+        teacher: '林捷',
+        courseId: '385F94B64B058BEFE065E2219BB20201',
+        sectionId: 'JXB-1',
+        time: '星期一第7-8节{1-12周}；星期四第7-8节{1-12周}',
+        location: '二教F107；二教F102',
+        raw: {'kch': 'B2180022', 'kch_id': '385F94B64B058BEFE065E2219BB20201'},
+      );
+      final entry = selectedPlanEntry(scope, selected);
+      expect(entry.code, 'B2180022');
+      expect(entry.offerId, '385F94B64B058BEFE065E2219BB20201');
+      final data = buildTimetablePreview([entry]);
+      expect(data.courses, hasLength(2));
+      for (final c in data.courses) {
+        expect(c.code, 'B2180022');
+        expect(c.courseKey, entry.key);
+      }
+      expect(data.courses.map((c) => c.day).toList(), [0, 3]);
+      expect(data.courses.map((c) => c.place).toList(), ['二教F107', '二教F102']);
+      expect(data.courses.first.startSlot, 6);
+      expect(data.courses.first.endSlot, 7);
+      expect(data.courses.first.weeks, {for (var w = 1; w <= 12; w++) w});
+    });
+
+    test('只有 GUID 内部 ID 时不展示成课程代码，目标课程也从 kch 取码', () {
+      const scope = CourseScope(id: 's1', name: '通识', params: {});
+      const offer = CourseOffer(
+        id: '385F94B64B058BEFE065E2219BB20201',
+        name: '通识课',
+        teacher: '',
+        time: '',
+        location: '',
+        credit: '',
+        capacity: 60,
+        selected: 1,
+        scopeId: 's1',
+        raw: {'kch': 'G1001'},
+      );
+      const section = CourseSection(
+        id: 'JXB-1',
+        courseId: '385F94B64B058BEFE065E2219BB20201',
+        name: '01班',
+        teacher: '',
+        time: '周三5-6节',
+        location: 'B202',
+        capacity: 60,
+        selected: 1,
+        raw: {},
+      );
+      final entry = targetPlanEntry(scope, offer, section);
+      expect(entry.code, 'G1001');
+      final data = buildTimetablePreview([entry]);
+      expect(data.courses.single.code, 'G1001');
+      final guidOnly = buildTimetablePreview([
+        CoursePlanEntry(
+          key: 'target:guid',
+          scopeId: 's1',
+          offerId: '385F94B64B058BEFE065E2219BB20201',
+          sectionId: 'JXB-2',
+          name: '毛概',
+          rawTime: '周三5-6节',
+          meetings: parseCourseMeetings('周三5-6节'),
+        ),
+      ]);
+      expect(guidOnly.courses.single.code, isEmpty);
+    });
+
+    test('地点分段数与时段数不一致时保守显示整段，空地点保持为空', () {
+      expect(previewMeetingPlaces('A；B', 2), ['A', 'B']);
+      expect(previewMeetingPlaces('A；B；C', 2), ['A；B；C', 'A；B；C']);
+      expect(previewMeetingPlaces('A', 2), ['A', 'A']);
+      expect(previewMeetingPlaces('', 2), ['', '']);
     });
   });
 }

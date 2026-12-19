@@ -104,21 +104,36 @@ void main() {
         );
       } else if (path == '/api/campus-open/course-select/sections') {
         final kch = '${params['kch_id'] ?? ''}';
+        final wednesday = kch == 'C002';
+        final many = kch == 'C003';
         req.response.write(
           jsonEncode({
             'ok': true,
             'data': {
               'tmpList': [
-                {
-                  'jxb_id': 'JXB-$kch',
-                  'do_jxb_id': 'TOKEN-$kch',
-                  'jxbmc': '01班',
-                  'jsxm': '教师',
-                  'sksj': '周一 1-2节',
-                  'jxdd': 'A101',
-                  'jxbrl': '100',
-                  'yxzrs': '1',
-                },
+                if (many)
+                  for (var i = 0; i < 25; i++)
+                    {
+                      'jxb_id': 'JXB-C003-$i',
+                      'do_jxb_id': 'TOKEN-C003-$i',
+                      'jxbmc': '${i + 1}班',
+                      'jsxm': '教师',
+                      'sksj': '周一 1-2节',
+                      'jxdd': 'A101',
+                      'jxbrl': '100',
+                      'yxzrs': '1',
+                    },
+                if (!many)
+                  {
+                    'jxb_id': 'JXB-$kch',
+                    'do_jxb_id': 'TOKEN-$kch',
+                    'jxbmc': '01班',
+                    'jsxm': '教师',
+                    'sksj': wednesday ? '周三 5-6节' : '周一 1-2节',
+                    'jxdd': wednesday ? 'B202' : 'A101',
+                    'jxbrl': wednesday ? '1' : '100',
+                    'yxzrs': '1',
+                  },
               ],
             },
           }),
@@ -335,12 +350,263 @@ void main() {
       AiChatReply(
         usedTools: true,
         toolCalls: [
-          for (var i = 0; i < 17; i++)
+          for (var i = 0; i < 25; i++)
             AiToolCall(
               id: 't$i',
               name: 'get_selection_state',
               argumentsJson: '{}',
             ),
+        ],
+      ),
+      const AiChatReply(text: '查询预算用完了，先说明目前结果。', usedTools: true),
+    ]);
+    final events = <CourseAiToolEvent>[];
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: scopes(),
+      selected: const [],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+    final result = await runner.generate('读取状态', onToolEvent: events.add);
+    expect(result.text, '查询预算用完了，先说明目前结果。');
+    expect(
+      events.where((e) => e.phase == CourseAiToolPhase.start),
+      hasLength(24),
+    );
+    expect(
+      events.where((e) => e.phase == CourseAiToolPhase.end),
+      hasLength(24),
+    );
+    final lastEnd = events.where((e) => e.phase == CourseAiToolPhase.end).last;
+    expect(lastEnd.callId, 't23');
+    expect(lastEnd.batchDone, isTrue);
+    expect(events.where((e) => e.callId == 't24'), isEmpty);
+    expect(ai.seenTools.map((t) => t.name).toList(), ['propose_plan']);
+  });
+
+  test('list_sections 支持批量查询、过滤、单条错误隔离与上限校验', () async {
+    final ai = _FakeAi([
+      const AiChatReply(
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 's1',
+            name: 'search_courses',
+            argumentsJson: '{"scopeId":"s1","keyword":"课程"}',
+          ),
+        ],
+      ),
+      AiChatReply(
+        usedTools: true,
+        toolCalls: [
+          const AiToolCall(
+            id: 'f1',
+            name: 'list_sections',
+            argumentsJson:
+                '{"scopeId":"s1","offerIds":["C001","C002"],"weekday":0,"minStartPeriod":1,"maxEndPeriod":2}',
+          ),
+          const AiToolCall(
+            id: 'f2',
+            name: 'list_sections',
+            argumentsJson:
+                '{"scopeId":"s1","offerIds":["C001","C002"],"weekday":0,"minStartPeriod":1,"maxEndPeriod":2,"conflictFree":true}',
+          ),
+          const AiToolCall(
+            id: 'f3',
+            name: 'list_sections',
+            argumentsJson:
+                '{"scopeId":"s1","offerIds":["C001","C002"],"weekday":2,"minStartPeriod":5,"maxEndPeriod":6,"conflictFree":true}',
+          ),
+          const AiToolCall(
+            id: 'f4',
+            name: 'list_sections',
+            argumentsJson:
+                '{"scopeId":"s1","offerIds":["C001","C002","C003","C004","C005","C006","C007","C008","C009"]}',
+          ),
+        ],
+      ),
+      const AiChatReply(text: '批量查询完成。', usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: scopes(),
+      selected: [
+        CoursePlanEntry(
+          key: 'selected:s1|sec|已选冲突课',
+          scopeId: 's1',
+          offerId: 'selected-offer',
+          sectionId: 'selected-sec',
+          name: '已选冲突课',
+          rawTime: '周一1-2节{第1-16周}',
+          meetings: parseCourseMeetings('周一1-2节{第1-16周}'),
+        ),
+      ],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+    await runner.generate('找课', onToolEvent: (_) {});
+    final toolMsgs = ai.seenMessages.last
+        .where((m) => m.role == 'tool')
+        .toList();
+    Map<String, Object?> resultOf(String id) =>
+        (jsonDecode(toolMsgs.firstWhere((m) => m.toolCallId == id).content)
+                as Map)
+            .cast<String, Object?>();
+
+    final f1 = resultOf('f1');
+    final f1Items = (f1['items'] as List).cast<Map>();
+    expect(f1['ok'], isTrue);
+    expect(f1Items, hasLength(2));
+    expect(f1Items[0]['matched'], 1);
+    expect(f1Items[1]['matched'], 0);
+
+    final f2 = resultOf('f2');
+    final f2Items = (f2['items'] as List).cast<Map>();
+    expect(f2Items[0]['matched'], 0, reason: '与已选周一 1-2 节冲突');
+
+    final f3 = resultOf('f3');
+    final f3Items = (f3['items'] as List).cast<Map>();
+    expect(f3Items[0]['matched'], 0);
+    expect(f3Items[1]['matched'], 1);
+    expect(f3Items[1]['sections'][0]['sectionId'], 'JXB-C002');
+    expect(f3Items[1]['sections'][0]['location'], 'B202');
+    final f3Meetings = f3Items[1]['sections'][0]['meetings'] as List;
+    expect(f3Meetings.single['day'], 2);
+    expect(f3Meetings.single['startPeriod'], 5);
+
+    final f4 = resultOf('f4');
+    expect(f4['ok'], isFalse);
+    expect('${f4['error']}', contains('8'));
+    expect(
+      requests.where((r) => r['path'].toString().endsWith('/sections')),
+      hasLength(2),
+      reason: '同批多次查询命中缓存，不为 C001/C002 重复请求',
+    );
+  });
+
+  test('list_sections 批量中未知课程只影响该条', () async {
+    final ai = _FakeAi([
+      const AiChatReply(
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 's1',
+            name: 'search_courses',
+            argumentsJson: '{"scopeId":"s1","keyword":"课程"}',
+          ),
+        ],
+      ),
+      const AiChatReply(
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 'b1',
+            name: 'list_sections',
+            argumentsJson: '{"scopeId":"s1","offerIds":["C001","missing"]}',
+          ),
+        ],
+      ),
+      const AiChatReply(text: '完成。', usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: scopes(),
+      selected: const [],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+    await runner.generate('查课', onToolEvent: (_) {});
+    final toolMsgs = ai.seenMessages.last
+        .where((m) => m.role == 'tool')
+        .toList();
+    final out = (jsonDecode(toolMsgs.last.content) as Map)
+        .cast<String, Object?>();
+    final items = (out['items'] as List).cast<Map>();
+    expect(items[0]['ok'], isTrue);
+    expect(items[0]['sections'][0]['sectionId'], 'JXB-C001');
+    expect(items[1]['ok'], isFalse);
+    expect('${items[1]['error']}', contains('search_courses'));
+  });
+
+  test('list_sections 每门最多返回 20 个教学班并标明截断', () async {
+    final ai = _FakeAi([
+      const AiChatReply(
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 's1',
+            name: 'search_courses',
+            argumentsJson: '{"scopeId":"s1","keyword":"课程"}',
+          ),
+        ],
+      ),
+      const AiChatReply(
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 'l1',
+            name: 'list_sections',
+            argumentsJson: '{"scopeId":"s1","offerId":"C003"}',
+          ),
+        ],
+      ),
+      const AiChatReply(text: '完成。', usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: scopes(),
+      selected: const [],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+    await runner.generate('查教学班', onToolEvent: (_) {});
+    final toolMsgs = ai.seenMessages.last
+        .where((m) => m.role == 'tool')
+        .toList();
+    final out = (jsonDecode(toolMsgs.last.content) as Map)
+        .cast<String, Object?>();
+    expect(out['ok'], isTrue);
+    expect(out['total'], 25);
+    expect(out['matched'], 25);
+    expect(out['count'], 20);
+    expect(out['truncated'], isTrue);
+    expect(out['sections'] as List, hasLength(20));
+  });
+
+  test('调用预算耗尽后结算轮可提交已查询教学班的方案', () async {
+    final ai = _FakeAi([
+      AiChatReply(
+        usedTools: true,
+        toolCalls: [
+          const AiToolCall(
+            id: 'search',
+            name: 'search_courses',
+            argumentsJson: '{"scopeId":"s1","keyword":"课程"}',
+          ),
+          const AiToolCall(
+            id: 'sections',
+            name: 'list_sections',
+            argumentsJson: '{"scopeId":"s1","offerId":"C001"}',
+          ),
+          for (var i = 0; i < 22; i++)
+            AiToolCall(
+              id: 'state$i',
+              name: 'get_selection_state',
+              argumentsJson: '{}',
+            ),
+        ],
+      ),
+      const AiChatReply(
+        text: '已生成抢课方案。',
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 'propose',
+            name: 'propose_plan',
+            argumentsJson:
+                '{"summary":"抢 C001","actions":[{"scopeId":"s1","offerId":"C001","sectionId":"JXB-C001"}]}',
+          ),
         ],
       ),
     ]);
@@ -352,18 +618,19 @@ void main() {
       selectedComplete: true,
       selectedErr: null,
     );
-    await runner.generate('读取状态', onToolEvent: events.add);
-    expect(
-      events.where((e) => e.phase == CourseAiToolPhase.start),
-      hasLength(16),
-    );
-    expect(
-      events.where((e) => e.phase == CourseAiToolPhase.end),
-      hasLength(16),
-    );
-    final lastEnd = events.where((e) => e.phase == CourseAiToolPhase.end).last;
-    expect(lastEnd.callId, 't15');
-    expect(lastEnd.batchDone, isTrue);
-    expect(events.where((e) => e.callId == 't16'), isEmpty);
+    final result = await runner.generate('抢 C001', onToolEvent: events.add);
+
+    expect(result.text, '已生成抢课方案。');
+    expect(result.proposal?.targets.single.section.id, 'JXB-C001');
+    expect(ai.seenTools.map((t) => t.name).toList(), ['propose_plan']);
+    final settle = events.where((e) => e.name == 'propose_plan').toList();
+    expect(settle, hasLength(2));
+    expect(settle.first.phase, CourseAiToolPhase.start);
+    expect(settle.first.readOnly, isFalse);
+    expect(settle.last.phase, CourseAiToolPhase.end);
+    expect(settle.last.ok, isTrue);
+    expect(settle.last.batchDone, isTrue);
+    expect(runner.history.where((m) => m.role == 'user'), hasLength(1));
+    expect(runner.history.any((m) => m.content.contains('查询预算已用完')), isFalse);
   });
 }

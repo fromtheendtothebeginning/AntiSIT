@@ -1,4 +1,5 @@
 import 'timetable_preview.dart';
+import 'direct/jwxt.dart';
 
 /// 选课数据的周次上限，与主课程表一致。
 const int kCoursePlanMaxWeeks = 40;
@@ -194,6 +195,7 @@ class CoursePlanEntry {
     this.teacher = '',
     this.location = '',
     this.credit = '',
+    this.code = '',
     this.rawTime = '',
     this.meetings = const [],
     this.kind = CoursePlanKind.selected,
@@ -209,6 +211,9 @@ class CoursePlanEntry {
   final String teacher;
   final String location;
   final String credit;
+
+  /// 可读课程代码（教务 kch），不用于提交或匹配；没有可读值为空。
+  final String code;
   final String rawTime;
   final List<CourseMeeting> meetings;
   final CoursePlanKind kind;
@@ -221,6 +226,7 @@ class CoursePlanEntry {
     CoursePlanKind? kind,
     String? key,
     String? parentKey,
+    String? code,
   }) => CoursePlanEntry(
     key: key ?? this.key,
     scopeId: scopeId,
@@ -231,6 +237,7 @@ class CoursePlanEntry {
     teacher: teacher,
     location: location,
     credit: credit,
+    code: code ?? this.code,
     rawTime: rawTime,
     meetings: meetings,
     kind: kind ?? this.kind,
@@ -366,6 +373,19 @@ CoursePlanValidation validateCoursePlan(List<CoursePlanEntry> entries) {
   );
 }
 
+/// 把整门课拼接的地点按现有分隔符对齐到各时段；数量不一致时保守沿用整段。
+List<String> previewMeetingPlaces(String location, int meetingCount) {
+  if (meetingCount <= 0) return const [];
+  final full = location.trim();
+  if (full.isEmpty) return List.filled(meetingCount, '');
+  final parts = [
+    for (final p in full.split(RegExp(r'[；;\r\n]+')))
+      if (p.trim().isNotEmpty) p.trim(),
+  ];
+  if (parts.length == meetingCount) return parts;
+  return List.filled(meetingCount, full);
+}
+
 /// 已选 + 待抢/附带 → 预览课表数据（不含日期和调休）。
 TimetablePreviewData buildTimetablePreview(
   List<CoursePlanEntry> entries, {
@@ -377,7 +397,10 @@ TimetablePreviewData buildTimetablePreview(
   var inferred = false;
   var n = 0;
   for (final e in entries) {
-    for (final m in e.meetings) {
+    final code = readableCourseCode([e.code, e.offerId]);
+    final places = previewMeetingPlaces(e.location, e.meetings.length);
+    for (var i = 0; i < e.meetings.length; i++) {
+      final m = e.meetings[i];
       if (m.weeks.isNotEmpty) {
         final top = m.weeks.reduce((a, b) => a > b ? a : b);
         if (top > maxWeek) maxWeek = top;
@@ -388,10 +411,11 @@ TimetablePreviewData buildTimetablePreview(
           id: 'pv-${n++}',
           name: e.name,
           sectionName: e.sectionName,
-          place: e.location,
+          place: places[i],
           teachers: e.teacher,
-          code: e.offerId,
+          code: code,
           kind: e.kind.name,
+          courseKey: e.key,
           day: m.day,
           startSlot: m.startSlot,
           endSlot: m.endSlot,

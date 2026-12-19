@@ -196,7 +196,9 @@ class CourseSelectPageCache {
     try {
       final raw = await ToolPageCache.read(_cacheKey('preview'));
       final data = raw?['data'];
-      if (data is! Map) return null;
+      // 预览数据结构升级（可读课程代码/逐时段地点/归组 key）后，旧预览缓存直接作废，
+      // 由已选缓存或一次刷新重建；已选缓存格式不变。
+      if (raw?['v'] != 2 || data is! Map) return null;
       return TimetablePreviewData.fromJson(data.cast<String, dynamic>());
     } catch (_) {
       return null;
@@ -204,5 +206,5 @@ class CourseSelectPageCache {
   }
 
   static Future<void> writePreview(TimetablePreviewData data) =>
-      _write(_cacheKey('preview'), {'data': data.toJson()});
+      _write(_cacheKey('preview'), {'v': 2, 'data': data.toJson()});
 }

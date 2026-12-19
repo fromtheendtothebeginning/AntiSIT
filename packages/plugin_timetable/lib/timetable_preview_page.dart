@@ -297,6 +297,21 @@ class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
   void _showCourse(TtCourse c) {
     final m = _metaOf(c);
     if (m == null) return;
+    final group = _previewCourseGroup(m);
+    final inferred = group.any((x) => x.weeksInferred);
+    final timeLines = <String>[];
+    for (final x in group) {
+      final line = _previewMeetingLine(x);
+      if (!timeLines.contains(line)) timeLines.add(line);
+    }
+    final code = readableCourseCode([for (final x in group) x.code]);
+    var sectionName = '';
+    for (final x in group) {
+      if (x.sectionName.trim().isNotEmpty) {
+        sectionName = x.sectionName.trim();
+        break;
+      }
+    }
     final color = switch (m.kind) {
       'target' => SemColors.accent,
       'attached' => SemColors.info,
@@ -324,8 +339,11 @@ class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
                 ],
               ),
               const SizedBox(height: 12),
-              _row(tts('course.time'), _previewMeetingLine(m)),
-              if (m.weeksInferred)
+              _row(
+                tts('course.time'),
+                timeLines.isEmpty ? '-' : timeLines.join('\n'),
+              ),
+              if (inferred)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
@@ -333,19 +351,78 @@ class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
                     style: TextStyle(fontSize: 12, color: SemColors.info),
                   ),
                 ),
-              _row(tts('course.place'), m.place.isEmpty ? '-' : m.place),
-              _row(
-                tts('course.teachers'),
-                m.teachers.isEmpty ? '-' : m.teachers,
-              ),
-              if (m.sectionName.isNotEmpty)
-                _row(tts('course.class'), m.sectionName),
-              if (m.code.isNotEmpty) _row(tts('course.code'), m.code),
+              _row(tts('course.place'), _previewPlaceLine(group)),
+              _row(tts('course.teachers'), _previewTeacherLine(group)),
+              if (sectionName.isNotEmpty)
+                _row(tts('course.class'), sectionName),
+              if (code.isNotEmpty) _row(tts('course.code'), code),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// 同一门课/同一教学班在预览数据里会按上课时间拆成多条，详情要合在一起看。
+  List<TimetablePreviewCourse> _previewCourseGroup(TimetablePreviewCourse m) {
+    String keyOf(TimetablePreviewCourse c) => c.courseKey.isNotEmpty
+        ? 'k:${c.courseKey}'
+        : 'f:${c.kind}|${c.name}|${c.sectionName}|${c.teachers}|${c.code}';
+    final key = keyOf(m);
+    final seen = <String>{};
+    final out = <TimetablePreviewCourse>[];
+    for (final x in _data.courses) {
+      if (x.kind != m.kind || keyOf(x) != key) continue;
+      final ws = x.weeks.toList()..sort();
+      final dedupe = [
+        x.day,
+        x.startSlot,
+        x.endSlot,
+        ws.join(','),
+        x.place,
+        x.weeksInferred,
+      ].join('|');
+      if (!seen.add(dedupe)) continue;
+      out.add(x);
+    }
+    if (out.isEmpty) out.add(m);
+    out.sort((a, b) {
+      final d = a.day.compareTo(b.day);
+      if (d != 0) return d;
+      final s = a.startSlot.compareTo(b.startSlot);
+      if (s != 0) return s;
+      return a.endSlot.compareTo(b.endSlot);
+    });
+    return out;
+  }
+
+  String _previewPlaceLine(List<TimetablePreviewCourse> group) {
+    if (group.isEmpty) return '-';
+    final places = {for (final x in group) x.place.trim()};
+    if (places.length == 1) {
+      final only = places.first;
+      return only.isEmpty ? '-' : only;
+    }
+    return [
+      for (final x in group)
+        '${kCourseWeekdayNames[x.day.clamp(0, 6)]} ${_previewSlotLabel(x)} '
+            '${x.place.trim().isEmpty ? '-' : x.place.trim()}',
+    ].join('；');
+  }
+
+  String _previewSlotLabel(TimetablePreviewCourse m) => m.startSlot == m.endSlot
+      ? '第${m.startSlot + 1}节'
+      : '第${m.startSlot + 1}-${m.endSlot + 1}节';
+
+  String _previewTeacherLine(List<TimetablePreviewCourse> group) {
+    final out = <String>[];
+    for (final x in group) {
+      for (final name in x.teachers.split(RegExp(r'[;,，、；]+'))) {
+        final v = name.trim();
+        if (v.isNotEmpty && !out.contains(v)) out.add(v);
+      }
+    }
+    return out.isEmpty ? '-' : out.join('；');
   }
 
   String _previewMeetingLine(TimetablePreviewCourse m) {

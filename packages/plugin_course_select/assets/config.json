@@ -6,8 +6,8 @@
   },
   "ai": {
     "maxTargets": 5,
-    "maxRounds": 6,
-    "maxToolCalls": 16,
+    "maxRounds": 8,
+    "maxToolCalls": 24,
     "maxTokens": 8192,
     "contextChars": 60000
   }

@@ -534,4 +534,122 @@ void main() {
     expect(history[2].content, contains('用户已中断本次分析'));
     expect(history[3].content, contains('用户已中断本次分析'));
   });
+
+  test('轮次耗尽后做结算回答并清理过程文字，内部指令不写入历史', () async {
+    final ai = _FakeAi([
+      for (var i = 0; i < 8; i++)
+        AiChatReply(
+          text: '过程${i + 1}',
+          usedTools: true,
+          toolCalls: [
+            AiToolCall(
+              id: 'c$i',
+              name: 'get_selection_state',
+              argumentsJson: '{}',
+            ),
+          ],
+        ),
+      const AiChatReply(text: '已确认部分课程，缺少时间条件，请补充想抢的课程名。', usedTools: true),
+    ], emitChunks: true);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+    final texts = <String>[];
+    var resets = 0;
+    final result = await runner.generate(
+      '帮我找通识课',
+      onText: texts.add,
+      onTextReset: () {
+        resets++;
+        texts.clear();
+      },
+    );
+
+    expect(result.text, '已确认部分课程，缺少时间条件，请补充想抢的课程名。');
+    expect(result.proposal, isNull);
+    expect(resets, 8);
+    expect(texts.join(), '已确认部分课程，缺少时间条件，请补充想抢的课程名。');
+    expect(ai.seenTools.map((t) => t.name).toList(), ['propose_plan']);
+    expect(ai.seenMessages.last.last.content, contains('查询预算已用完'));
+    expect(runner.history.where((m) => m.role == 'user'), hasLength(1));
+    expect(runner.history.any((m) => m.content.contains('查询预算已用完')), isFalse);
+    expect(runner.history.last.content, result.text);
+  });
+
+  test('结算轮没有给出文字时使用面向用户的兜底说明', () async {
+    final ai = _FakeAi([
+      for (var i = 0; i < 8; i++)
+        AiChatReply(
+          usedTools: true,
+          toolCalls: [
+            AiToolCall(
+              id: 'c$i',
+              name: 'get_selection_state',
+              argumentsJson: '{}',
+            ),
+          ],
+        ),
+      const AiChatReply(usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+
+    final result = await runner.generate('帮我找课');
+    expect(result.text, contains('查询预算内'));
+    expect(result.text, isNot(contains('分析轮次已用完')));
+    expect(result.text, contains('补充课程名'));
+  });
+
+  test('结算提案被拒后追加纯文本解释，不再调用查询工具', () async {
+    final ai = _FakeAi([
+      for (var i = 0; i < 8; i++)
+        AiChatReply(
+          usedTools: true,
+          toolCalls: [
+            AiToolCall(
+              id: 'c$i',
+              name: 'get_selection_state',
+              argumentsJson: '{}',
+            ),
+          ],
+        ),
+      const AiChatReply(
+        text: '尝试提交方案。',
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 'p1',
+            name: 'propose_plan',
+            argumentsJson: '{"actions":[]}',
+          ),
+        ],
+      ),
+      const AiChatReply(text: '目前没有可提交的教学班，请补充课程名。', usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+    final events = <CourseAiToolEvent>[];
+    final result = await runner.generate('帮我找课', onToolEvent: events.add);
+
+    expect(result.proposal, isNull);
+    expect(result.text, '目前没有可提交的教学班，请补充课程名。');
+    expect(ai.seenTools, isEmpty);
+    expect(events.last.name, 'propose_plan');
+    expect(events.last.ok, isFalse);
+    expect(events.last.batchDone, isTrue);
+  });
 }
