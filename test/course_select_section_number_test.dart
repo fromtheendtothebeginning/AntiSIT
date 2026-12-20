@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_course_select/course_grab_manager.dart';
 import 'package:plugin_course_select/course_select_models.dart';
@@ -93,7 +94,15 @@ void main() {
       activeSections++;
       try {
         late List<Map<String, Object?>> rows;
-        if (sectionMode == 'numbered') {
+        if (sectionMode == 'long') {
+          rows = [
+            row(
+              '2650889-2026-2027-AUTUMN-LONG-SECTION-CODE-ABCDEFGHIJKLMN',
+              '张明',
+              '周一1-2节',
+            ),
+          ];
+        } else if (sectionMode == 'numbered') {
           rows = [
             row('2650889', '张明', '周一1-2节'),
             row('2650890', '李华', '周三3-4节'),
@@ -419,6 +428,32 @@ void main() {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
+    await finishPage(tester);
+  });
+
+  testWidgets('窄屏下超长教学班编号完整换行并保留容量标记', (tester) async {
+    sectionMode = 'long';
+    const longId = '2650889-2026-2027-AUTUMN-LONG-SECTION-CODE-ABCDEFGHIJKLMN';
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await loadFirstPage(tester);
+    await openCourse(tester);
+    await waitFor(
+      tester,
+      () =>
+          sectionsCalls == 1 &&
+          activeSections == 0 &&
+          find.text('教学班 $longId').evaluate().isNotEmpty,
+    );
+    final label = find.text('教学班 $longId');
+    final title = tester.widget<Text>(label);
+    expect(title.maxLines, isNull);
+    expect(title.overflow, isNot(TextOverflow.ellipsis));
+    final paragraph = tester.renderObject<RenderParagraph>(label);
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(paragraph.size.height, greaterThan(30), reason: '长编号应完整换行');
+    expect(find.text('已选 18/60'), findsOneWidget);
     await finishPage(tester);
   });
 }

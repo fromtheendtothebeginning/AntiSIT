@@ -408,11 +408,17 @@ class SelectedCourse {
   /// 上游原始字段，用于后续补全时间与附带课程关系。
   final Map<String, String> raw;
 
-  /// 已选行对应的父教学班 id（`jxb_id`；`id` 是提交/退课令牌）。
-  String get sectionJxbId {
+  /// 教务原始教学班名称（可能为空；为空时展示编号）。
+  String get teachingClassName => (raw['jxbmc'] ?? '').trim();
+
+  /// 真实教学班编号：优先教务 `jxb_id`，不是退课提交令牌 `do_jxb_id`。
+  String get teachingClassNumber {
     final v = (raw['jxb_id'] ?? '').trim();
-    return v.isNotEmpty ? v : sectionId;
+    return v.isNotEmpty ? v : sectionId.trim();
   }
+
+  /// 已选行对应的父教学班 id（`jxb_id`；`id` 是提交/退课令牌）。
+  String get sectionJxbId => teachingClassNumber;
 
   int get classKindCount {
     final v = (raw['jxbzls'] ?? '').trim();

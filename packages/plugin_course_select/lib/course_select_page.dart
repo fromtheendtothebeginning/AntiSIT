@@ -1004,8 +1004,6 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                           fontWeight: FontWeight.w600,
                           color: SemColors.textPrimary,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 6),

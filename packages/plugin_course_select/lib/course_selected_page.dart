@@ -329,6 +329,7 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
     final key = _key(course);
     final dropping = _droppingKey == key;
     final meta = <String>[
+      selectedCourseSectionLabel(course),
       if (course.hasSubClasses) crs('selected.hasSubClasses'),
       if (course.teacher.trim().isNotEmpty)
         crs('offer.teacher', [course.teacher.trim()]),

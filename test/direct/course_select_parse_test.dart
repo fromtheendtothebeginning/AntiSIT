@@ -236,6 +236,47 @@ void main() {
       expect(list.first.courseId, 'K001');
       expect(list.first.sectionId, 'JXB1');
     });
+
+    test('已选课程取真实教学班名称与编号，不把提交令牌当编号', () {
+      final list = parseZfSelectedCourses({
+        'tmpList': [
+          {
+            'do_jxb_id': 'SUBMIT-TOKEN-ONLY',
+            'jxb_id': '2650889',
+            'kch_id': 'K001',
+            'kcmc': '高等数学',
+            'jxbmc': '',
+            'jsxm': '王老师',
+          },
+          {
+            'do_jxb_id': 'TOKEN-NAME',
+            'jxb_id': '2650890',
+            'kch_id': 'K002',
+            'kcmc': '大学英语',
+            'jxbmc': '大学英语01班',
+            'jsxm': '李老师',
+          },
+          {'do_jxb_id': 'TOKEN-NO-ID', 'kch_id': 'K003', 'kcmc': '无编号课程'},
+        ],
+      });
+      expect(list, hasLength(3));
+      expect(list[0].id, 'SUBMIT-TOKEN-ONLY');
+      expect(list[0].teachingClassName, isEmpty);
+      expect(list[0].teachingClassNumber, '2650889');
+      expect(list[0].sectionJxbId, '2650889');
+      expect(list[1].id, 'TOKEN-NAME');
+      expect(list[1].teachingClassName, '大学英语01班');
+      expect(list[1].teachingClassNumber, '2650890');
+      expect(list[2].teachingClassName, isEmpty);
+      expect(list[2].teachingClassNumber, isEmpty);
+
+      final restored = SelectedCourse.fromJson(list[0].toJson());
+      expect(restored.id, 'SUBMIT-TOKEN-ONLY');
+      expect(restored.teachingClassNumber, '2650889');
+      expect(restored.raw['do_jxb_id'], 'SUBMIT-TOKEN-ONLY');
+      expect(restored.raw['jxb_id'], '2650889');
+      expect(list[1].toJson()['raw']['jxbmc'], '大学英语01班');
+    });
   });
 
   group('请求参数', () {

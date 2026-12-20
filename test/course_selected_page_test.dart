@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_course_select/course_selected_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -218,6 +219,55 @@ void main() {
       'xkxqm': '12',
       'txbsfrl': '1',
     });
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('已选课程展示真实教学班名称或编号，不显示退课提交令牌', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    selectedRows = [
+      row('TOKEN-1', 'JXB-1', 'K001', '高等数学', '王老师'),
+      {...row('TOKEN-2', 'JXB-2', 'K002', '大学英语', '李老师'), 'jxbmc': '大学英语01班'},
+      {'do_jxb_id': 'TOKEN-NO-ID', 'kch_id': 'K003', 'kcmc': '无编号课程'},
+    ];
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    expect(find.text('教学班 JXB-1'), findsOneWidget);
+    expect(find.text('大学英语01班'), findsOneWidget);
+    expect(find.text('教学班'), findsOneWidget, reason: '缺名称与编号时用通用教学班兜底');
+    expect(find.textContaining('TOKEN-'), findsNothing);
+    expect(
+      find.textContaining('JXB-2'),
+      findsNothing,
+      reason: '有原始名称时不再重复显示编号',
+    );
+    expect(find.text('退课'), findsNWidgets(3));
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('窄屏下已选课程的长教学班名称完整换行，不被省略', (tester) async {
+    tester.view.physicalSize = const Size(700, 1600);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    const sectionName = '2026-2027学年秋季学期本科专业核心课程超长教学班名称示例';
+    selectedRows = [
+      {
+        ...row('TOKEN-LONG', 'JXB-LONG', 'K009', '超长班课程', '周老师'),
+        'jxbmc': sectionName,
+      },
+    ];
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('超长班课程').evaluate().isNotEmpty);
+    final label = find.text(sectionName);
+    expect(label, findsOneWidget);
+    final text = tester.widget<Text>(label);
+    expect(text.maxLines, isNull);
+    expect(text.overflow, isNot(TextOverflow.ellipsis));
+    final paragraph = tester.renderObject<RenderParagraph>(label);
+    expect(paragraph.didExceedMaxLines, isFalse);
+    expect(paragraph.size.height, greaterThan(28), reason: '教学班名称应完整换行');
+    expect(find.text('退课'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 300));
   });
 

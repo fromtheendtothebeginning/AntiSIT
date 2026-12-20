@@ -8,10 +8,17 @@ String crs(String key, [List<Object?> args = const []]) =>
     PluginI18n.t(kCourseSelectTextId, key, args);
 
 /// 教学班的统一显示名：优先教务原始名称，没有名称时显示真实教学班编号。
-String courseSectionLabel(CourseSection section) {
-  if (section.name.trim().isNotEmpty) return section.name;
-  final number = section.teachingClassNumber;
-  return number.isNotEmpty
-      ? crs('offer.sectionNumber', [number])
+String _sectionLabel(String name, String number) {
+  if (name.trim().isNotEmpty) return name;
+  final normalizedNumber = number.trim();
+  return normalizedNumber.isNotEmpty
+      ? crs('offer.sectionNumber', [normalizedNumber])
       : crs('offer.sectionFallback');
 }
+
+String courseSectionLabel(CourseSection section) =>
+    _sectionLabel(section.name, section.teachingClassNumber);
+
+/// 已选课程使用同一套教学班命名规则，编号不是退课提交令牌。
+String selectedCourseSectionLabel(SelectedCourse course) =>
+    _sectionLabel(course.teachingClassName, course.teachingClassNumber);
