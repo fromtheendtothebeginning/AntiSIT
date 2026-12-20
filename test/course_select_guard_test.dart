@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_course_select/course_grab_manager.dart';
 import 'package:plugin_course_select/course_select_page.dart';
 import 'package:plugin_course_select/course_select_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +18,8 @@ void main() {
   var selectedCalls = 0;
   var selectCalls = 0;
   var sectionCalls = 0;
+  Completer<void>? selectGate;
+  Completer<void>? selectArrived;
 
   Future<void> handle(HttpRequest req) async {
     final path = req.uri.path;
@@ -131,6 +135,10 @@ void main() {
       }
     } else if (path == '/api/campus-open/course-select/select') {
       selectCalls++;
+      final arrived = selectArrived;
+      if (arrived != null && !arrived.isCompleted) arrived.complete();
+      final gate = selectGate;
+      if (gate != null) await gate.future;
       req.response.write(
         jsonEncode({
           'ok': true,
@@ -179,10 +187,14 @@ void main() {
     selectedCalls = 0;
     selectCalls = 0;
     sectionCalls = 0;
+    selectGate = null;
+    selectArrived = null;
     AppState.I.serverUrl = 'http://127.0.0.1:${server.port}';
+    CourseGrabManager.resetForTest(CourseGrabManager());
   });
 
   tearDown(() async {
+    CourseGrabManager.resetForTest(CourseGrabManager());
     PluginConfig.reset();
     CourseSelectCache.I.clear();
   });
@@ -256,6 +268,8 @@ void main() {
     await waitFor(tester, () => find.text('高等数学01班').evaluate().isNotEmpty);
     await waitFor(tester, () => allGrabDisabled(tester));
     expect(find.textContaining('没有完整读到'), findsWidgets);
+    // 收起态的另一门课也在后台读教学班；等它落地再拆页面，避免测试提前结束。
+    await waitFor(tester, () => find.text('大学英语01班').evaluate().isNotEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });
@@ -332,6 +346,131 @@ void main() {
     await waitFor(tester, () => find.textContaining('正在刷新').evaluate().isEmpty);
     expect(selectCalls, 1);
     expect(sectionCalls, greaterThan(sectionsBefore));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('提交在途时浮层不改变列表位置，可继续展开并加入另一门不冲突课程', (tester) async {
+    selectedMode = 'empty';
+    selectMode = 'success';
+    selectGate = Completer<void>();
+    selectArrived = Completer<void>();
+    const physical = Size(1080, 1100);
+    tester.view.physicalSize = physical;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await openCourse(tester, '高等数学');
+    await waitFor(tester, () => find.text('高等数学01班').evaluate().isNotEmpty);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -70));
+    await tester.pump();
+    final listState = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    final baseOffset = listState.position.pixels;
+    expect(baseOffset, greaterThan(0), reason: '先滚到一个非零位置再开始抢课');
+
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '抢课').first);
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '抢课').first);
+    await tester.pumpAndSettle();
+    final beforeStart = listState.position.pixels;
+    final beforeRect = tester.getRect(find.text('高等数学').first);
+    await tester.tap(find.widgetWithText(FilledButton, '开始抢课'));
+    await tester.pump();
+    await waitFor(tester, () => selectCalls == 1);
+    await tester.pump();
+    expect(selectCalls, 1);
+    expect(find.textContaining('后台抢课中 · 1 个任务'), findsOneWidget);
+    expect(listState.position.pixels, beforeStart, reason: '出现进度浮层不推动列表');
+    expect(tester.getRect(find.text('高等数学').first), beforeRect);
+    expect(
+      find.ancestor(
+        of: find.textContaining('后台抢课中'),
+        matching: find.byType(ListView),
+      ),
+      findsNothing,
+      reason: '任务进度在独立浮层，不是 ListView 子项',
+    );
+
+    // 第一笔仍卡在提交中：放大窗口后继续展开另一门课并确认入队。
+    tester.view.physicalSize = const Size(1080, 2200);
+    await tester.pump();
+    await openCourse(tester, '大学英语');
+    await waitFor(tester, () => find.text('大学英语01班').evaluate().isNotEmpty);
+    final grabButtons = find.widgetWithText(FilledButton, '抢课');
+    await tester.ensureVisible(grabButtons.last);
+    await tester.pump();
+    await tester.tap(grabButtons.last);
+    // 后台任务在途时不能 pumpAndSettle：进度动画会不断排帧，把假时钟推到请求超时。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('确认抢课'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('大学英语'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '开始抢课'));
+    await tester.pump();
+    expect(
+      CourseGrabManager.instance.jobs.length,
+      2,
+      reason:
+          '确认后应立即入队；当前任务：${CourseGrabManager.instance.jobs.map((j) => '${j.target.entry.name}/${j.status.name}/${j.message}').join('；')}',
+    );
+    expect(
+      CourseGrabManager.instance.activeJobs.length,
+      2,
+      reason:
+          '两笔应都在后台等待；当前任务：${CourseGrabManager.instance.jobs.map((j) => '${j.target.entry.name}/${j.status.name}/${j.message}').join('；')}',
+    );
+    final summaryTexts = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((t) => t.data ?? '')
+        .where((s) => s.contains('后台抢课'))
+        .toList();
+    expect(summaryTexts, contains('后台抢课中 · 2 个任务'));
+    await waitFor(
+      tester,
+      () => find.textContaining('后台抢课中 · 2 个任务').evaluate().isNotEmpty,
+    );
+    expect(selectCalls, 1, reason: '第二笔只能排队，不能与在途提交重叠');
+
+    // 放行第一笔；管理器完成核对后释放写锁，第二笔随即提交并成功。
+    selectGate!.complete();
+    await waitFor(
+      tester,
+      () =>
+          selectCalls >= 2 &&
+          CourseGrabManager.instance.finishedJobs.length == 2,
+    );
+    final jobs = CourseGrabManager.instance.finishedJobs;
+    expect(jobs.every((j) => j.isSuccess), isTrue);
+    await tester.pump();
+    expect(find.textContaining('成功 2'), findsOneWidget);
+    // 结果提示是 floating SnackBar，等它自动收起后再点浮层，避免被底部提示遮住。
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('查看任务'));
+    await tester.pumpAndSettle();
+    expect(find.text('后台抢课任务'), findsOneWidget);
+    expect(find.textContaining('已提交 1/'), findsNWidgets(2));
+    // 让页面收到终态后的合并刷新真正发完请求再拆测试服务器。
+    for (var i = 0; i < 12; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });

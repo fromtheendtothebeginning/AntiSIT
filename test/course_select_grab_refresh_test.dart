@@ -5,6 +5,7 @@ import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_course_select/course_select_page.dart';
+import 'package:plugin_course_select/course_grab_manager.dart';
 import 'package:plugin_course_select/course_select_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -140,10 +141,12 @@ void main() {
     selectControls.clear();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     AppState.I.serverUrl = 'http://127.0.0.1:${server.port}';
+    CourseGrabManager.resetForTest(CourseGrabManager());
     server.listen(handle);
   });
 
   tearDown(() async {
+    CourseGrabManager.resetForTest(CourseGrabManager());
     await server.close(force: true);
     PluginConfig.reset();
     CourseSelectCache.I.clear();
@@ -182,10 +185,10 @@ void main() {
       () => find.textContaining('选课成功').evaluate().isNotEmpty,
     );
 
-    // 展开课程时读了一次教学班；第一次提交前、重试提交前又各读一次。
+    // 展开课程时读了一次教学班；首次提交与满员重试提交前各重新读一次。
     expect(sectionCount, 3);
     expect(selectTokens, ['TOKEN2', 'TOKEN3']);
-    // 初始读取 + 确认后强制刷新 + 首个目标首次尝试前 + 成功后校验；满员重试不重读已选。
+    // 初始读取 + 首次提交前核对已选 + 成功后校验 + 页面收到成功通知刷新；满员重试不重读已选。
     expect(selectedCount, 4);
     expect(selectControls, [
       'KZ-S2',

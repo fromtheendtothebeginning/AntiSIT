@@ -16,8 +16,9 @@ import 'direct/course_select.dart';
 export 'api_error.dart';
 
 /// 统一 API 客户端，按「连接设置」的数据来源模式分流：
-/// - 服务器模式：账号 JWT 鉴权；401 先 refresh 再用记住的密码重登；隧道类接口全局串行
-///   （学校侧单 VPN 隧道约束）；202 = 建隧道中，等 retry_after 秒重试；once=true 绝不重试。
+/// - 服务器模式：账号 JWT 鉴权；401 先 refresh 再用记住的密码重登；普通隧道接口在 App
+///   内串行（学校侧单 VPN 隧道约束），选课相关请求由服务端并发门约束、不占这条队列；
+///   202 = 建隧道中，等 retry_after 秒重试；once=true 绝不重试。
 /// - 直连模式：App 直接用校园凭据访问学校系统（CampusDirect），不走服务器。
 /// - 与模式无关：校园码 / 电费查询与充值 / 校园卡充值走校付宝公网直连（两种模式同一个
 ///   实现）；只有电费历史在服务器模式仍取服务器。
@@ -32,6 +33,7 @@ class ApiClient {
     _http = http.Client();
     _queue = Future.value();
     _recoverInFlight = null;
+    _captchaTail = Future.value();
     _snapshotItems = null;
     _snapshotAt = null;
     _snapshotLoad = null;
@@ -43,6 +45,7 @@ class ApiClient {
 
   http.Client _http = http.Client();
   Future<void> _queue = Future.value();
+  Future<void> _captchaTail = Future.value();
   Future<bool>? _recoverInFlight; // 并发 401 时共享同一次 refresh/重登，防止登录请求风暴触发 429
 
   // ── 服务器每小时轮询快照 ──
@@ -108,6 +111,7 @@ class ApiClient {
     Map<String, String>? query,
     bool tunnel = false,
     bool once = false,
+    bool tunnelSerial = true,
   }) async {
     final st = AppState.I;
     if (st.demo) return DemoData.handle(method, path, body: body, query: query);
@@ -219,12 +223,27 @@ class ApiClient {
       }
     }
 
-    return tunnel ? _serial(run) : run();
+    return tunnel && tunnelSerial ? _serial(run) : run();
   }
 
   /// need_captcha 手动验证码流程：弹输入框 → 提交；验证码类错误换一张再弹，其他错误直接抛。
-  /// 注意：提交/换一张绝不能 tunnel:true——原请求正占着隧道串行队列，排队会死等自己。
-  Future<void> _solveCaptcha(Map<String, dynamic> j) async {
+  /// 验证码类请求本身不走 tunnel；多个并发业务请求同时遇到验证码时，手动输入流程
+  /// 也必须全局串行，否则会叠出多个输入框。这里只排队验证码流程，不占隧道队列。
+  Future<void> _solveCaptcha(Map<String, dynamic> j) {
+    final completer = Completer<void>();
+    final previous = _captchaTail;
+    _captchaTail = completer.future;
+    return () async {
+      await previous;
+      try {
+        await _solveCaptchaNow(j);
+      } finally {
+        completer.complete();
+      }
+    }();
+  }
+
+  Future<void> _solveCaptchaNow(Map<String, dynamic> j) async {
     final mode = (j['mode'] ?? 'xg').toString();
     final hint = mode == 'jwxt'
         ? coreT('api.captchaHintJwxt')
@@ -688,6 +707,7 @@ class ApiClient {
       path,
       body: {..._courseCredsBody(), if (params != null) 'params': params},
       tunnel: true,
+      tunnelSerial: false,
       once: once,
     );
   }

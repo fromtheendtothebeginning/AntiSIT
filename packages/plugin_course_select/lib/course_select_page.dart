@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/material.dart';
 
@@ -12,6 +13,7 @@ import 'course_plan_page.dart';
 import 'course_selected_page.dart';
 import 'course_select_widgets.dart';
 import 'course_sub_class_picker.dart';
+import 'course_grab_manager.dart';
 
 part 'course_select_service.dart';
 
@@ -28,6 +30,7 @@ class CourseSelectPage extends StatefulWidget {
 class _CourseSelectPageState extends State<CourseSelectPage>
     with _CourseSelectService {
   bool _hideConflicting = false;
+  final Set<String> _seenGrabFinished = {};
 
   @override
   CourseScope? get _scope => _scopes.isEmpty || _scopeIndex >= _scopes.length
@@ -45,20 +48,53 @@ class _CourseSelectPageState extends State<CourseSelectPage>
   @override
   void initState() {
     super.initState();
+    _grab.addListener(_onGrabChanged);
+    _seenGrabFinished.addAll(_grab.finishedJobs.map((j) => j.id));
     _bootstrap();
   }
 
   @override
   void dispose() {
-    _runTimer?.cancel();
+    _grab.removeListener(_onGrabChanged);
     _search.dispose();
     super.dispose();
+  }
+
+  /// 任务由管理器独立推进；页面只更新浮层、在终态时提示一次，并在成功后
+  /// 合并刷新已选，不把每个重试都变成一次整页重建之外的额外网络等待。
+  void _onGrabChanged() {
+    if (!mounted) return;
+    final fresh = [
+      for (final job in _grab.finishedJobs)
+        if (_seenGrabFinished.add(job.id)) job,
+    ];
+    setState(() {});
+    for (final job in fresh) {
+      if (job.status == CourseGrabJobStatus.stopped) continue;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(job.message),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: job.status == CourseGrabJobStatus.succeeded
+                ? SemColors.success
+                : null,
+            duration: Duration(
+              seconds: job.status == CourseGrabJobStatus.succeeded ? 3 : 5,
+            ),
+          ),
+        );
+    }
+    if (fresh.any((j) => j.status == CourseGrabJobStatus.succeeded)) {
+      unawaited(_loadSelectionState(force: true));
+    }
   }
 
   /// 打开当前轮次的已选课程二级页；退课后回到本页强制刷新已选与冲突。
   Future<void> _openSelected() async {
     final scope = _scope;
-    if (scope == null || _runActive || _starting) return;
+    if (scope == null) return;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => CourseSelectedPage(scope: scope)),
     );
@@ -86,10 +122,6 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       ),
     );
     if (!mounted || targets == null || targets.isEmpty) return;
-    if (_runActive) {
-      _toast(crs('ai.busy'));
-      return;
-    }
     await _loadSelectionState(force: true);
     if (!mounted) return;
     final v = validateCoursePlan([
@@ -143,7 +175,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     padding: const EdgeInsets.only(bottom: 8),
     child: AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      onTap: _runActive ? null : _openPlan,
+      onTap: _openPlan,
       child: Row(
         children: [
           Icon(Icons.checklist_rounded, size: 18, color: SemColors.accent),
@@ -166,7 +198,6 @@ class _CourseSelectPageState extends State<CourseSelectPage>
 
   /// 打开待抢计划二级页；批准返回后再启动抢课，主页面负责展示进度。
   Future<void> _openPlan() async {
-    if (_runActive) return;
     final approved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
         builder: (_) => CoursePlanPage(
@@ -201,24 +232,22 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             actions: [
               IconButton(
                 tooltip: crs('page.selectedTooltip'),
-                onPressed: (_scope == null || _runActive || _starting)
-                    ? null
-                    : _openSelected,
+                onPressed: _scope == null ? null : _openSelected,
                 icon: const Icon(Icons.playlist_add_check_rounded),
               ),
               IconButton(
                 tooltip: crs('page.aiTooltip'),
-                onPressed: _runActive ? null : _openAi,
+                onPressed: _openAi,
                 icon: const Icon(Icons.auto_awesome_outlined),
               ),
               IconButton(
                 tooltip: crs('page.previewTooltip'),
-                onPressed: _runActive ? null : _openPreview,
+                onPressed: _openPreview,
                 icon: const Icon(Icons.calendar_view_week_outlined),
               ),
               IconButton(
                 tooltip: crs('page.planTooltip'),
-                onPressed: _runActive ? null : _openPlan,
+                onPressed: _openPlan,
                 icon: Badge(
                   isLabelVisible: _targets.isNotEmpty,
                   label: Text('${_targets.length}'),
@@ -227,111 +256,135 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               ),
             ],
           ),
-          body: GlassFadedBody(
-            barHeight: topInset,
-            child: !_canSelect
-                // 服务器模式还没配置地址 / 凭据时整块提示：用 Padding 顶出悬浮顶栏。
-                ? Padding(
-                    padding: EdgeInsets.only(top: topInset),
-                    child: _modeGate(),
-                  )
-                : PageStateView(
-                    loading: _loadingScopes && !_hasVisibleData,
-                    error: _scopesErr != null && !_hasVisibleData
-                        ? _connectHint(_scopesErr!)
-                        : null,
-                    empty:
-                        !_loadingScopes &&
-                        _scopesErr == null &&
-                        _scopes.isEmpty &&
-                        !_hasVisibleData,
-                    emptyText: crs('page.emptyScopes'),
-                    onRetry: () => _loadScopes(force: true),
-                    child: RefreshIndicator(
-                      // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
-                      edgeOffset: topInset,
-                      onRefresh: _refreshAll,
-                      child: ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
-                        children: [
-                          ToolRefreshBar(
-                            refreshing: _refreshing,
-                            fromCache: _fromCache,
-                            failed: _refreshFailed,
-                            onRefresh: _refreshAll,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              GlassFadedBody(
+                barHeight: topInset,
+                child: !_canSelect
+                    // 服务器模式还没配置地址 / 凭据时整块提示：用 Padding 顶出悬浮顶栏。
+                    ? Padding(
+                        padding: EdgeInsets.only(top: topInset),
+                        child: _modeGate(),
+                      )
+                    : PageStateView(
+                        loading: _loadingScopes && !_hasVisibleData,
+                        error: _scopesErr != null && !_hasVisibleData
+                            ? _connectHint(_scopesErr!)
+                            : null,
+                        empty:
+                            !_loadingScopes &&
+                            _scopesErr == null &&
+                            _scopes.isEmpty &&
+                            !_hasVisibleData,
+                        emptyText: crs('page.emptyScopes'),
+                        onRetry: () => _loadScopes(force: true),
+                        child: RefreshIndicator(
+                          // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
+                          edgeOffset: topInset,
+                          onRefresh: _refreshAll,
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              12,
+                              8 + topInset,
+                              12,
+                              24,
+                            ),
+                            children: [
+                              ToolRefreshBar(
+                                refreshing: _refreshing,
+                                fromCache: _fromCache,
+                                failed: _refreshFailed,
+                                onRefresh: _refreshAll,
+                              ),
+                              if (_hasVisibleData && _scopesErr != null)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
+                                  child: Text(
+                                    _connectHint(_scopesErr!),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: SemColors.danger,
+                                    ),
+                                  ),
+                                ),
+                              if (_scopes.length > 1) _scopeChips(),
+                              _searchBar(),
+                              _conflictFilter(),
+                              if (_teacherQuery.isNotEmpty)
+                                _teacherLockBanner(),
+                              if (_teacherFallbackAvailable)
+                                _teacherFallbackButton(),
+                              if (_selectedLoading) _selectedLoadingHint(),
+                              if (_selectedErr != null && !_selectedLoading)
+                                _selectionWarning(),
+                              if (_targets.isNotEmpty) _planSummary(),
+                              if (_loadingOffers && _offers.isNotEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 4),
+                                  child: LinearProgressIndicator(minHeight: 2),
+                                ),
+                              if (_loadingOffers && _offers.isEmpty)
+                                _searchProgress(),
+                              if (!_loadingOffers) _teacherScanWarnings(),
+                              if (_offersErr != null)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
+                                  child: Text(
+                                    _offersErr!,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: SemColors.danger,
+                                    ),
+                                  ),
+                                ),
+                              if (!_loadingOffers &&
+                                  _offers.isEmpty &&
+                                  _offersErr == null)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 28,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      _keyword.isEmpty
+                                          ? crs('page.emptyOffers')
+                                          : crs('page.noMatch'),
+                                      style: TextStyle(
+                                        color: SemColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              for (final group in groupCourseOffers(_offers))
+                                _offerCard(group),
+                              if (_hasMore)
+                                Center(
+                                  child: TextButton(
+                                    onPressed: _loadingOffers
+                                        ? null
+                                        : () => _loadOffers(more: true),
+                                    child: Text(crs('page.loadMore')),
+                                  ),
+                                ),
+                            ],
                           ),
-                          if (_hasVisibleData && _scopesErr != null)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(
-                                _connectHint(_scopesErr!),
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: SemColors.danger,
-                                ),
-                              ),
-                            ),
-                          if (_scopes.length > 1) _scopeChips(),
-                          _searchBar(),
-                          _conflictFilter(),
-                          if (_teacherQuery.isNotEmpty) _teacherLockBanner(),
-                          if (_teacherFallbackAvailable)
-                            _teacherFallbackButton(),
-                          if (_selectedLoading) _selectedLoadingHint(),
-                          if (_runActive) _grabBanner(),
-                          if (_selectedErr != null && !_selectedLoading)
-                            _selectionWarning(),
-                          if (_targets.isNotEmpty && !_runActive)
-                            _planSummary(),
-                          if (_loadingOffers && _offers.isNotEmpty)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 4),
-                              child: LinearProgressIndicator(minHeight: 2),
-                            ),
-                          if (_loadingOffers && _offers.isEmpty)
-                            _searchProgress(),
-                          if (!_loadingOffers) _teacherScanWarnings(),
-                          if (_offersErr != null)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(
-                                _offersErr!,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: SemColors.danger,
-                                ),
-                              ),
-                            ),
-                          if (!_loadingOffers &&
-                              _offers.isEmpty &&
-                              _offersErr == null)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 28),
-                              child: Center(
-                                child: Text(
-                                  _keyword.isEmpty
-                                      ? crs('page.emptyOffers')
-                                      : crs('page.noMatch'),
-                                  style: TextStyle(color: SemColors.textMuted),
-                                ),
-                              ),
-                            ),
-                          for (final group in groupCourseOffers(_offers))
-                            _offerCard(group),
-                          if (_hasMore)
-                            Center(
-                              child: TextButton(
-                                onPressed: _loadingOffers
-                                    ? null
-                                    : () => _loadOffers(more: true),
-                                child: Text(crs('page.loadMore')),
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
+              ),
+              if (_grab.jobs.isNotEmpty)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  bottom: 0,
+                  child: SafeArea(top: false, child: _grabDock()),
+                ),
+            ],
           ),
         );
       },
@@ -533,67 +586,206 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     );
   }
 
-  /// 抢课进行中的横幅：进度文案 + 停止按钮。
-  Widget _grabBanner() {
-    final target = _currentRunTarget;
-    if (target == null) return const SizedBox.shrink();
-    final offer = target.offer;
-    final section = target.section;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: AppCard(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 2),
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+  /// 独立的底部任务浮层：不属于列表子项，出现/消失/重试都不会推动课程列表。
+  Widget _grabDock() {
+    final active = _grab.activeJobs.length;
+    final finished = _grab.finishedJobs;
+    final ok = finished.where((j) => j.isSuccess).length;
+    final failed = finished.length - ok;
+    final summary = active > 0
+        ? crs('grab.dockActive', [active])
+        : crs('grab.dockFinished', [ok, failed]);
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+      child: Row(
+        children: [
+          if (active > 0)
+            const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else
+            Icon(
+              Icons.check_circle_outline_rounded,
+              size: 18,
+              color: SemColors.success,
             ),
-            const SizedBox(width: 10),
-            Expanded(
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              summary,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: SemColors.textPrimary,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(
+            onPressed: _openGrabTasks,
+            child: Text(crs('grab.viewTasks')),
+          ),
+          if (active > 0)
+            IconButton(
+              tooltip: crs('grab.stopAll'),
+              onPressed: _grab.stopAll,
+              icon: const Icon(Icons.stop_circle_outlined, size: 20),
+            )
+          else
+            IconButton(
+              tooltip: crs('grab.clearFinished'),
+              onPressed: _grab.clearFinished,
+              icon: const Icon(Icons.close_rounded, size: 18),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _grabStatusText(CourseGrabJob job) => switch (job.status) {
+    CourseGrabJobStatus.succeeded => crs('grab.statusSucceeded'),
+    CourseGrabJobStatus.failed => crs('grab.statusFailed'),
+    CourseGrabJobStatus.uncertain => crs('grab.statusUncertain'),
+    CourseGrabJobStatus.stopped => crs('grab.statusStopped'),
+    CourseGrabJobStatus.waiting => crs('grab.statusWaiting'),
+    _ => crs('grab.statusWorking'),
+  };
+
+  Future<void> _openGrabTasks() {
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => ListenableBuilder(
+        listenable: _grab,
+        builder: (ctx, _) {
+          final jobs = _grab.jobs.reversed.toList();
+          return SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
+              ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    crs('grab.banner', [
-                      offer.name,
-                      section.name.isEmpty
-                          ? ''
-                          : crs('grab.sectionSuffix', [section.name]),
-                    ]),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: SemColors.textPrimary,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _runText,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: SemColors.textSecondary,
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            crs('grab.tasksTitle'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        if (_grab.activeJobs.isNotEmpty)
+                          TextButton(
+                            onPressed: _grab.stopAll,
+                            child: Text(crs('grab.stopAll')),
+                          ),
+                      ],
                     ),
                   ),
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                      itemCount: jobs.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) {
+                        final job = jobs[i];
+                        return AppCard(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${job.target.entry.name}${job.sectionSuffix}',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: SemColors.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      job.message,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        height: 1.45,
+                                        color: SemColors.textSecondary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      crs('grab.attempts', [
+                                        job.attempt,
+                                        job.maxAttempts,
+                                      ]),
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: SemColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              if (job.isActive)
+                                TextButton(
+                                  onPressed: () => _grab.stopJob(job),
+                                  child: Text(crs('page.stop')),
+                                )
+                              else
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: 6,
+                                    right: 4,
+                                  ),
+                                  child: Text(
+                                    _grabStatusText(job),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: job.isSuccess
+                                          ? SemColors.success
+                                          : job.status ==
+                                                CourseGrabJobStatus.stopped
+                                          ? SemColors.textMuted
+                                          : SemColors.danger,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  if (_grab.activeJobs.isEmpty && _grab.finishedJobs.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: TextButton(
+                        onPressed: _grab.clearFinished,
+                        child: Text(crs('grab.clearFinished')),
+                      ),
+                    ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            TextButton(
-              onPressed: _stopRequested
-                  ? null
-                  : () => _stopRun(message: crs('grab.stopped')),
-              child: Text(crs('page.stop')),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -713,6 +905,15 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               padding: const EdgeInsets.only(top: 6),
               child: Capsule(typeLabel, color: SemColors.textMuted),
             ),
+          if (!expanded) ...[
+            const SizedBox(height: 8),
+            _sectionPreview(
+              loading: loading,
+              error: sectionErr,
+              sections: ordered.sections,
+              hiddenCount: ordered.hiddenCount,
+            ),
+          ],
           if (expanded) ...[
             const SizedBox(height: 10),
             if (rows.isNotEmpty) ...[
@@ -754,6 +955,44 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     );
   }
 
+  /// 收起态的紧凑教学班预览：只列名称，详情和操作仍留给展开后的完整行。
+  Widget _sectionPreview({
+    required bool loading,
+    required String? error,
+    required List<CourseSection> sections,
+    required int hiddenCount,
+  }) {
+    Widget line(String text, {Color? color}) => Align(
+      alignment: Alignment.centerLeft,
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 11.5, color: color ?? SemColors.textMuted),
+      ),
+    );
+    if (loading) return line(crs('offer.sectionsLoading'));
+    if (error != null) {
+      return line(crs('offer.sectionLoadFailed'), color: SemColors.danger);
+    }
+    if (sections.isEmpty) {
+      return line(
+        hiddenCount > 0
+            ? crs('offer.hiddenConflicts', [hiddenCount])
+            : crs('offer.noSections'),
+      );
+    }
+    return Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        for (final section in sections)
+          Capsule(
+            section.name.isEmpty ? crs('offer.sectionFallback') : section.name,
+            color: SemColors.accent,
+          ),
+      ],
+    );
+  }
+
   /// 教学班一行：教师 / 时间 / 地点 + 名额 + 抢课按钮。
   Widget _sectionRow(CourseOffer offer, CourseSection section) {
     final scope = _scope;
@@ -771,6 +1010,10 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     final inPlan =
         target != null &&
         _targets.any((t) => t.entry.sectionId == target.entry.sectionId);
+    final inBackground = target != null && _grab.hasActiveCourse(target.entry);
+    final blockedByBackground =
+        target != null &&
+        (inBackground || _grab.conflictsWithActive(target.entry));
     final selectedMatch = target == null
         ? null
         : matchSelectedCourse(_selected, target.entry);
@@ -857,8 +1100,12 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             IconButton(
               tooltip:
                   selectedLabel ??
-                  (inPlan ? crs('offer.inPlan') : crs('offer.addToPlan')),
-              onPressed: _runActive || _starting || inPlan || blockedBySelection
+                  (inBackground
+                      ? crs('grab.inBackground')
+                      : inPlan
+                      ? crs('offer.inPlan')
+                      : crs('offer.addToPlan')),
+              onPressed: inPlan || blockedBySelection || blockedByBackground
                   ? null
                   : () => _addSectionToPlan(offer, section),
               icon: Icon(
@@ -873,9 +1120,13 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             ),
           const SizedBox(width: 4),
           Tooltip(
-            message: selectedLabel ?? crs('offer.grabButton'),
+            message:
+                selectedLabel ??
+                (blockedByBackground
+                    ? crs('grab.inBackground')
+                    : crs('offer.grabButton')),
             child: FilledButton.tonal(
-              onPressed: _runActive || _starting || blockedBySelection
+              onPressed: blockedBySelection || blockedByBackground
                   ? null
                   : () => _confirmGrab(offer, section),
               style: FilledButton.styleFrom(

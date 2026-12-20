@@ -33,8 +33,13 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   final Map<String, List<CourseSection>> _sections = {};
   final Set<String> _loadingSections = {};
   final Map<String, String> _sectionErrors = {};
+  final ListQueue<({CourseOffer offer, int seq})> _sectionPreloadQueue =
+      ListQueue();
+  bool _sectionPreloadDraining = false;
+  final Map<int, Set<String>> _sectionLoadsBySeq = {};
   String? _expanded;
   final Map<String, String> _selectedTeacher = {};
+  Future<void> _scopeCacheWrite = Future<void>.value();
 
   List<CoursePlanEntry> _selected = [];
   bool _selectedLoading = true;
@@ -48,37 +53,12 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   final List<CourseGrabTarget> _targets = [];
 
-  Timer? _runTimer;
-  List<CourseGrabTarget> _queue = [];
-  int _queueIndex = 0;
-  int _runAttempt = 0;
-  bool _runActive = false;
-  bool _runBusy = false;
-  bool _runPreparing = false;
-  bool _starting = false;
-  bool _stopRequested = false;
-  String _runText = '';
-
-  /// 提交间隔与总次数上限（默认值在 assets/config.json 的 grab.*，这里只是兜底）。
-  static const int _grabIntervalMsDefault = 1500;
-  static const int _grabMaxAttemptsDefault = 120;
   static const int _teacherScanLimit = 200;
-
-  static int get _grabIntervalMs => PluginConfig.intOf(
-    kCourseSelectTextId,
-    'grab.intervalMs',
-    _grabIntervalMsDefault,
-  );
-
-  static int get _grabMaxAttempts => PluginConfig.intOf(
-    kCourseSelectTextId,
-    'grab.maxAttempts',
-    _grabMaxAttemptsDefault,
-  );
 
   List<CoursePlanEntry> get _planEntries => [
     ..._selected,
     ..._targets.map((t) => t.entry),
+    ..._backgroundEntries,
   ];
 
   CoursePlanValidation get _planValidation => validateCoursePlan(_planEntries);
@@ -86,10 +66,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   bool get _hasMissingSubClassChoice =>
       _targets.any((t) => t.needsSubClassChoice);
 
-  CourseGrabTarget? get _currentRunTarget =>
-      _runActive && _queueIndex >= 0 && _queueIndex < _queue.length
-      ? _queue[_queueIndex]
-      : null;
+  CourseGrabManager get _grab => CourseGrabManager.instance;
+
+  List<CoursePlanEntry> get _backgroundEntries => _grab.activeEntries;
 
   String _errorText(Object e) => e is ApiError ? e.message : e.toString();
 
@@ -297,7 +276,23 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   }
 
   /// 只缓存默认未搜索视图；搜索/教师结果不覆盖它。
-  Future<void> _writeScopeCache() async {
+  /// 串行写轮次视图：列表先落一份「未展开」的缓存，用户马上点开课程又会写
+  /// 「已展开」的一份，并发落盘可能让前一份后完成、把展开状态覆盖回去。
+  Future<void> _writeScopeCache() {
+    final previous = _scopeCacheWrite;
+    final next = () async {
+      try {
+        await previous;
+      } catch (_) {
+        // 上一次写失败不该挡住这次重试。
+      }
+      await _persistScopeCache();
+    }();
+    _scopeCacheWrite = next;
+    return next;
+  }
+
+  Future<void> _persistScopeCache() async {
     final scope = _scope;
     if (scope == null || _keyword.isNotEmpty) return;
     final expanded = _expanded;
@@ -419,6 +414,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
           _offersErr = crs('search.teacherCheckFailed', [resolved.failed]);
         }
       });
+      if (!resolved.hardError) {
+        _scheduleVisibleSections(_offers, retryErrors: force);
+      }
       if (keyword.isEmpty && !resolved.teacherMode) {
         unawaited(_writeScopeCache());
       }
@@ -454,6 +452,61 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     }
 
     await Future.wait([for (var i = 0; i < 4; i++) worker()]);
+  }
+
+  /// 把当前列表里还没读过教学班的课程排进后台队列。
+  ///
+  /// 收起态也要显示对应教学班，但不能为每张卡片各起一个请求：队列固定由
+  /// 4 个 worker 消费，同轮次同课程去重；新搜索/换轮次会丢掉旧排队的任务。
+  void _scheduleVisibleSections(
+    List<CourseOffer> offers, {
+    bool retryErrors = false,
+  }) {
+    final seq = _offersSeq;
+    _sectionPreloadQueue.removeWhere((task) => task.seq != seq);
+    final queued = <String>{
+      for (final task in _sectionPreloadQueue)
+        if (task.seq == seq) _keyOf(task.offer),
+    };
+    for (final offer in offers) {
+      final key = _keyOf(offer);
+      if (_sections.containsKey(key) || !queued.add(key)) {
+        continue;
+      }
+      if (_sectionErrors.containsKey(key)) {
+        if (!retryErrors) continue;
+        // 下拉刷新专门重试失败的教学班；正常搜索/翻页不自动循环重试。
+        _sectionErrors.remove(key);
+      }
+      _sectionPreloadQueue.add((offer: offer, seq: seq));
+    }
+    if (!_sectionPreloadDraining && _sectionPreloadQueue.isNotEmpty) {
+      unawaited(_drainSectionPreloads());
+    }
+  }
+
+  Future<void> _drainSectionPreloads() async {
+    if (_sectionPreloadDraining) return;
+    _sectionPreloadDraining = true;
+    try {
+      Future<void> worker() async {
+        while (_sectionPreloadQueue.isNotEmpty) {
+          final task = _sectionPreloadQueue.removeFirst();
+          if (task.seq != _offersSeq) continue;
+          final key = _keyOf(task.offer);
+          if (_sections.containsKey(key) || _sectionErrors.containsKey(key)) {
+            continue;
+          }
+          await _loadSections(task.offer, seq: task.seq);
+        }
+      }
+
+      await Future.wait([for (var i = 0; i < 4; i++) worker()]);
+    } finally {
+      _sectionPreloadDraining = false;
+      // 新任务可能在最后一个 worker 退出到这里的间隙里入队。
+      if (_sectionPreloadQueue.isNotEmpty) unawaited(_drainSectionPreloads());
+    }
   }
 
   int _uniqueOfferGroupCount(List<CourseOffer> offers) {
@@ -620,6 +673,12 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     final key = _keyOf(offer);
     if (!force && _sections.containsKey(key)) return;
     if (seq == null && _loadingSections.contains(key)) return;
+    final inFlight = seq == null
+        ? null
+        : _sectionLoadsBySeq.putIfAbsent(seq, () => <String>{});
+    // 同一轮搜索里教师扫描和收起态预加载可能撞上同一门课，只发一次请求；
+    // 换了轮次/关键词则必须为新序号重新取，旧响应会被序号校验丢弃。
+    if (inFlight != null && !force && !inFlight.add(key)) return;
     setState(() {
       _loadingSections.add(key);
       _sectionErrors.remove(key);
@@ -629,7 +688,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       if (!mounted) return;
       if (seq != null && seq != _offersSeq) return;
       setState(() => _sections[key] = list);
-      if (seq == null && _expanded == key) {
+      // 背景预加载先发起、用户随后点开同一门课时，读取仍归属后台序号；
+      // 只要此刻正好展开的是它，就要把已展开的视图补落盘。
+      if (_expanded == key) {
         unawaited(_writeScopeCache());
       }
     } catch (e) {
@@ -637,6 +698,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       if (seq != null && seq != _offersSeq) return;
       setState(() => _sectionErrors[key] = _errorText(e));
     } finally {
+      inFlight?.remove(key);
       if (mounted) setState(() => _loadingSections.remove(key));
     }
   }
@@ -695,7 +757,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       });
       hasView = true;
     }
-    if (hasView && !AppState.I.autoRefreshTools) return;
+    if (hasView && !AppState.I.autoRefreshTools) {
+      _scheduleVisibleSections(_offers);
+      return;
+    }
     await _loadOffers(reset: true, force: hasView, preserveVisible: hasView);
     if (!mounted || _scopeIndex != index) return;
     if (hasView && _offersErr == null) {
@@ -814,6 +879,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
             ? crs('search.teacherScanFailed', [failed])
             : null;
       });
+      _scheduleVisibleSections(_offers);
     } catch (e) {
       if (!mounted || seq != _offersSeq) return;
       setState(() {
@@ -853,10 +919,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       courseConflictSummary(cs, self);
 
   List<CourseConflict> _conflictsOf(CoursePlanEntry entry) {
-    return conflictsForCourseEntry(entry, [
-      ..._selected,
-      ..._targets.map((t) => t.entry),
-    ]);
+    return conflictsForCourseEntry(entry, _planEntries);
   }
 
   /// 弹出子教学班选择层；取消返回 null。读取失败在选择层内展示并可重试。
@@ -878,7 +941,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     CourseOffer offer,
     CourseSection section,
   ) async {
-    if (_runActive || _starting) return;
     final scope = _scope;
     if (scope == null) return;
     var target = CourseGrabTarget(
@@ -913,64 +975,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       if (i >= 0) _targets[i] = updated;
     });
     return updated;
-  }
-
-  /// 加入待抢计划：先挡掉已选、重复、同课多班和确定冲突。
-  Future<void> _addTarget(CourseGrabTarget target) async {
-    if (_runActive || _starting) return;
-    if (target.needsSubClassChoice) {
-      _toast(crs('subclass.missing'));
-      return;
-    }
-    if (_selectedLoading) {
-      _toast(crs('selected.loading'));
-      return;
-    }
-    if (!_selectedComplete) {
-      _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
-      return;
-    }
-    final e = target.entry;
-    final selected = matchSelectedCourse(_selected, e);
-    if (selected != null) {
-      _toast(_selectedConflictMessage(selected, e));
-      return;
-    }
-    if (_targets.any((t) => sameCoursePlanSection(t.entry, e))) {
-      _toast(crs('plan.duplicate', [e.name]));
-      return;
-    }
-    if (_targets.any((t) => sameCoursePlanCourse(t.entry, e))) {
-      _toast(crs('plan.oneSectionOnly', [e.name]));
-      return;
-    }
-    final conflicts = _conflictsOf(e);
-    if (conflicts.isNotEmpty) {
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(crs('plan.conflictTitle')),
-          content: Text(
-            crs('plan.conflictBody', [e.name, _conflictSummary(conflicts, e)]),
-            style: const TextStyle(fontSize: 13.5, height: 1.6),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(crs('common.cancel')),
-            ),
-          ],
-        ),
-      );
-      return;
-    }
-    setState(() => _targets.add(target));
-    _toast(crs('plan.added', [e.name]));
-  }
-
-  void _removeTarget(String key) {
-    if (_runActive) return;
-    setState(() => _targets.removeWhere((t) => t.entry.key == key));
   }
 
   /// 打开只读预览课表（已选 + 待抢）。
@@ -1034,9 +1038,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     return data;
   }
 
-  /// 一键批准计划：先校验，再开始执行。
+  /// 一键批准计划：用页面当前已选/计划做一次快速校验后入队，不在点击线程里
+  /// 先等一轮网络。加入后台后管理器会在真正提交前再向教务核对一次最新已选。
   Future<void> _approvePlan() async {
-    if (_runActive || _starting || _selectedLoading) return;
+    if (_selectedLoading) return;
     if (!_selectedComplete) {
       _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
       return;
@@ -1049,42 +1054,31 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _toast(crs('plan.missingSubClass'));
       return;
     }
-    final v = _planValidation;
-    if (!v.ok) {
-      _toast(v.errors.join('\n'));
+    final latest = _planValidation;
+    if (!latest.ok) {
+      _toast(latest.errors.join('\n'));
       return;
     }
-    _starting = true;
-    setState(() {});
-    try {
-      await _loadSelectionState(force: true);
-      if (!mounted) return;
-      if (!_selectedComplete) {
-        _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
-        return;
-      }
-      final latest = _planValidation;
-      if (!latest.ok) {
-        _toast(latest.errors.join('\n'));
-        return;
-      }
-      if (_targets.isEmpty) {
-        _toast(crs('plan.empty'));
-        return;
-      }
-      if (_hasMissingSubClassChoice) {
-        _toast(crs('plan.missingSubClass'));
-        return;
-      }
-      _startRun(List<CourseGrabTarget>.from(_targets));
-    } finally {
-      if (mounted) setState(() => _starting = false);
+    final pending = List<CourseGrabTarget>.from(_targets);
+    final accepted = <CourseGrabTarget>[];
+    for (final target in pending) {
+      if (_grab.enqueue(target, _scopes) != null) accepted.add(target);
     }
+    if (accepted.isEmpty) {
+      _toast(crs('plan.running'));
+      return;
+    }
+    setState(() {
+      _targets.removeWhere(
+        (t) => accepted.any((a) => a.entry.key == t.entry.key),
+      );
+    });
+    _toast(crs('grab.enqueuedMany', [accepted.length]));
   }
 
-  /// 抢课前确认：说明提交间隔、冲突提醒，以及结果不确定时立刻停手。
+  /// 抢课前确认：仍保留一次写操作确认与子教学班选择，但确认后直接交给后台，
+  /// 不在这里等已选刷新、不占页面全局锁，也不插入任何列表项。
   Future<void> _confirmGrab(CourseOffer offer, CourseSection section) async {
-    if (_runActive || _starting) return;
     final scope = _scope;
     if (scope == null) return;
     var target = CourseGrabTarget(
@@ -1106,428 +1100,135 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _toast(_selectedConflictMessage(initial, target.entry));
       return;
     }
+    if (_grab.hasActiveCourse(target.entry)) {
+      _toast(
+        _grab.hasActiveSection(target.entry)
+            ? crs('plan.duplicate', [offer.name])
+            : crs('plan.oneSectionOnly', [offer.name]),
+      );
+      return;
+    }
+    if (_grab.conflictsWithActive(target.entry)) {
+      _toast(crs('grab.backgroundConflictBlocked', [offer.name]));
+      return;
+    }
     if (section.hasSubClasses) {
       final picked = await _chooseSubClasses(offer, section);
       if (picked == null || !mounted) return;
       target = target.withSubClasses(picked);
     }
-    _starting = true;
-    setState(() {});
-    try {
-      final conflicts = _conflictsOf(target.entry);
-      final warning = conflicts.isEmpty
-          ? ''
-          : '\n\n${crs('plan.conflictWarning', [_conflictSummary(conflicts, target.entry)])}';
-      final subLine = target.subClasses.isEmpty
-          ? ''
-          : '\n${crs('subclass.summary', [target.subClasses.map((c) => c.label).join('、')])}';
-      final ok = await showDialog<bool>(
+    if (!mounted) return;
+    final conflicts = _conflictsOf(target.entry);
+    final warning = conflicts.isEmpty
+        ? ''
+        : '\n\n${crs('plan.conflictWarning', [_conflictSummary(conflicts, target.entry)])}';
+    final subLine = target.subClasses.isEmpty
+        ? ''
+        : '\n${crs('subclass.summary', [target.subClasses.map((c) => c.label).join('、')])}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(crs('grab.confirmTitle')),
+        content: Text(
+          crs('grab.confirmBody', [
+                offer.name,
+                section.name.isEmpty
+                    ? crs('grab.defaultSection')
+                    : section.name,
+              ]) +
+              subLine +
+              warning,
+          style: const TextStyle(fontSize: 13.5, height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(crs('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(crs('grab.start')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final job = _grab.enqueue(target, _scopes);
+    _toast(
+      job == null
+          ? crs('plan.duplicate', [offer.name])
+          : crs('grab.enqueued', [offer.name]),
+    );
+  }
+
+  /// 加入待抢计划：挡掉已选、重复、同课多班、冲突和已在后台或已选的目标。
+  Future<void> _addTarget(CourseGrabTarget target) async {
+    if (target.needsSubClassChoice) {
+      _toast(crs('subclass.missing'));
+      return;
+    }
+    if (_selectedLoading) {
+      _toast(crs('selected.loading'));
+      return;
+    }
+    if (!_selectedComplete) {
+      _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
+      return;
+    }
+    final e = target.entry;
+    final selected = matchSelectedCourse(_selected, e);
+    if (selected != null) {
+      _toast(_selectedConflictMessage(selected, e));
+      return;
+    }
+    if (_grab.hasActiveCourse(e)) {
+      _toast(
+        _grab.hasActiveSection(e)
+            ? crs('plan.duplicate', [e.name])
+            : crs('plan.oneSectionOnly', [e.name]),
+      );
+      return;
+    }
+    if (_grab.conflictsWithActive(e)) {
+      _toast(crs('grab.backgroundConflictBlocked', [e.name]));
+      return;
+    }
+    if (_targets.any((t) => sameCoursePlanSection(t.entry, e))) {
+      _toast(crs('plan.duplicate', [e.name]));
+      return;
+    }
+    if (_targets.any((t) => sameCoursePlanCourse(t.entry, e))) {
+      _toast(crs('plan.oneSectionOnly', [e.name]));
+      return;
+    }
+    final conflicts = _conflictsOf(e);
+    if (conflicts.isNotEmpty) {
+      await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(crs('grab.confirmTitle')),
+          title: Text(crs('plan.conflictTitle')),
           content: Text(
-            crs('grab.confirmBody', [
-                  offer.name,
-                  section.name.isEmpty
-                      ? crs('grab.defaultSection')
-                      : section.name,
-                  _grabIntervalMs ~/ 1000,
-                ]) +
-                subLine +
-                warning,
+            crs('plan.conflictBody', [e.name, _conflictSummary(conflicts, e)]),
             style: const TextStyle(fontSize: 13.5, height: 1.6),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
+              onPressed: () => Navigator.of(ctx).pop(),
               child: Text(crs('common.cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(crs('grab.start')),
             ),
           ],
         ),
       );
-      if (ok != true || !mounted) return;
-      await _loadSelectionState(force: true);
-      if (!mounted) return;
-      if (!_selectedComplete) {
-        _toast(crs('plan.selectionIncomplete', [_selectedErr ?? '']));
-        return;
-      }
-      final latest = matchSelectedCourse(_selected, target.entry);
-      if (latest != null) {
-        _toast(_selectedConflictMessage(latest, target.entry));
-        return;
-      }
-      _startRun([target]);
-    } finally {
-      if (mounted) setState(() => _starting = false);
-    }
-  }
-
-  /// 开始串行提交一个或多个目标（立即先跑第一个）。
-  void _startRun(List<CourseGrabTarget> targets) {
-    if (_runActive || targets.isEmpty) return;
-    _runTimer?.cancel();
-    setState(() {
-      _queue = List<CourseGrabTarget>.from(targets);
-      _queueIndex = 0;
-      _runAttempt = 0;
-      _runActive = true;
-      _runBusy = false;
-      _runPreparing = false;
-      _stopRequested = false;
-      _runText = crs('grab.preparing');
-    });
-    _runTimer = Timer.periodic(
-      Duration(milliseconds: _grabIntervalMs),
-      (_) => _runTick(),
-    );
-    _runTick();
-  }
-
-  /// 重新拉最新教学班与子教学班弹窗：提交令牌每次都会变，旧令牌不能复用。
-  Future<({CourseGrabTarget target, List<String> subClassTokens})>
-  _refreshTarget(CourseGrabTarget target) async {
-    final list = await ApiClient.I.courseSections(target.offer, force: true);
-    CourseSection? fresh;
-    for (final s in list) {
-      if (s.id == target.section.id ||
-          (target.section.selectionId.isNotEmpty &&
-              s.selectionId == target.section.selectionId)) {
-        fresh = s;
-        break;
-      }
-    }
-    if (fresh == null) throw ApiError(crs('grab.sectionGone'));
-    final next = target.withSection(fresh);
-    if (!fresh.hasSubClasses && target.subClasses.isEmpty) {
-      return (target: next, subClassTokens: const <String>[]);
-    }
-    if (!fresh.hasSubClasses) {
-      throw ApiError(crs('grab.subClassUnavailable'));
-    }
-    if (target.subClasses.isEmpty) {
-      throw ApiError(crs('plan.missingSubClass'));
-    }
-    final List<CourseSubClassGroup> groups;
-    try {
-      groups = await ApiClient.I.subClassGroups(target.offer, fresh);
-    } catch (e) {
-      throw ApiError(crs('grab.subClassRefreshFailed', [_errorText(e)]));
-    }
-    final tokens = <String>[];
-    final used = <String>{};
-    for (final group in groups) {
-      CourseSubClassChoice? choice;
-      for (final c in target.subClasses) {
-        if (c.xsdm == group.xsdm) {
-          choice = c;
-          break;
-        }
-      }
-      if (choice == null) {
-        throw ApiError(crs('grab.subClassUnavailable'));
-      }
-      CourseSubClassOption? option;
-      for (final o in group.options) {
-        if (o.jxbId == choice.jxbId) {
-          option = o;
-          break;
-        }
-      }
-      if (option == null || option.doJxbId.trim().isEmpty) {
-        throw ApiError(crs('grab.subClassUnavailable'));
-      }
-      tokens.add(option.doJxbId.trim());
-      used.add('${group.xsdm}|${choice.jxbId}');
-    }
-    if (tokens.length != target.subClasses.length ||
-        target.subClasses.any((c) => !used.contains('${c.xsdm}|${c.jxbId}'))) {
-      throw ApiError(crs('grab.subClassUnavailable'));
-    }
-    return (target: next, subClassTokens: tokens);
-  }
-
-  /// 单次提交：只按结果码决定继续等待还是整批停下。
-  Future<void> _runTick() async {
-    if (!_runActive || _runBusy || _runPreparing) return;
-    if (_queue.isEmpty || _queueIndex >= _queue.length) {
-      _finishRun(message: crs('grab.done'), success: true);
       return;
     }
-    if (_runAttempt >= _grabMaxAttempts) {
-      _finishRun(message: crs('grab.maxAttempts', [_grabMaxAttempts]));
-      return;
-    }
-    var target = _queue[_queueIndex];
-    var subClassTokens = const <String>[];
-    // 每次提交尝试前都重新拉最新教学班：do_jxb_id 是随列表刷新的提交令牌，
-    // 满员重试时不能拿上一次查询缓存的旧令牌。
-    // 刷新期间也占住执行槽：周期定时器不能再进一轮，避免并发刷新/重复提交。
-    _runPreparing = true;
-    setState(() => _runText = crs('grab.preparingTarget', [target.entry.name]));
-    try {
-      if (_runAttempt == 0) {
-        await _loadSelectionState(force: true);
-        if (!mounted || !_runActive) return;
-        if (_stopRequested) {
-          _finishRun(message: crs('grab.stopped'));
-          return;
-        }
-        if (!_selectedComplete) {
-          _finishRun(
-            message: crs('grab.selectionIncomplete', [_selectedErr ?? '']),
-          );
-          return;
-        }
-        if (matchSelectedCourse(_selected, target.entry) != null) {
-          _targets.removeWhere(
-            (t) => matchSelectedCourse(_selected, t.entry) != null,
-          );
-          if (_queueIndex + 1 >= _queue.length) {
-            _finishRun(
-              message: crs('plan.alreadySelected', [target.entry.name]),
-              success: true,
-            );
-            return;
-          }
-          setState(() {
-            _queueIndex++;
-            _runAttempt = 0;
-            _runBusy = false;
-            _runText = crs('grab.nextTarget', [_queueIndex + 1, _queue.length]);
-          });
-          return;
-        }
-      }
-      final fresh = await _refreshTarget(target);
-      if (!mounted || !_runActive) return;
-      if (_stopRequested) {
-        _finishRun(message: crs('grab.stopped'));
-        return;
-      }
-      target = fresh.target;
-      subClassTokens = fresh.subClassTokens;
-      _queue[_queueIndex] = target;
-    } catch (e) {
-      if (!mounted) return;
-      _finishRun(message: crs('grab.refreshFailed', [_errorText(e)]));
-      return;
-    } finally {
-      _runPreparing = false;
-    }
-    setState(() {
-      _runBusy = true;
-      _runAttempt++;
-      _runText = crs('grab.attemptingWithTarget', [
-        target.entry.name,
-        _queueIndex + 1,
-        _queue.length,
-        _runAttempt,
-      ]);
-    });
-    try {
-      final CourseSelectResult result;
-      try {
-        result = await ApiClient.I.selectCourse(
-          target.offer,
-          target.section,
-          subClassTokens: subClassTokens,
-        );
-      } catch (e) {
-        if (!mounted) return;
-        final msg = _errorText(e);
-        final uncertain = RegExp(
-          crs('grab.uncertainPattern'),
-          caseSensitive: false,
-        ).hasMatch(msg);
-        _finishRun(
-          message: uncertain ? crs('grab.uncertainShort', [msg]) : msg,
-        );
-        await _loadSelectionState(force: true);
-        return;
-      }
-      if (!mounted) return;
-      switch (result.status) {
-        case CourseSelectStatus.success:
-        case CourseSelectStatus.alreadySelected:
-          await _afterSuccess(target, result);
-        case CourseSelectStatus.noCapacity:
-          if (_stopRequested) {
-            _finishRun(message: crs('grab.stopped'));
-            return;
-          }
-          setState(
-            () => _runText = crs('grab.full', [
-              _runAttempt,
-              result.message.isEmpty ? '' : '\n${result.message}',
-            ]),
-          );
-          if (_runAttempt >= _grabMaxAttempts) {
-            _finishRun(message: crs('grab.maxAttempts', [_grabMaxAttempts]));
-          }
-        case CourseSelectStatus.roundClosed:
-          _finishRun(
-            message: result.message.isEmpty
-                ? crs('grab.closed')
-                : result.message,
-          );
-        case CourseSelectStatus.needCaptcha:
-          _finishRun(
-            message: result.message.isEmpty
-                ? crs('grab.captcha')
-                : result.message,
-          );
-        case CourseSelectStatus.sessionExpired:
-          _finishRun(message: crs('grab.expired'));
-        case CourseSelectStatus.conflict:
-        case CourseSelectStatus.creditLimit:
-          _finishRun(
-            message: result.message.isEmpty
-                ? crs('grab.rejected')
-                : result.message,
-          );
-          await _loadSelectionState(force: true);
-        case CourseSelectStatus.rejected:
-          _finishRun(
-            message: result.message.isEmpty
-                ? crs('grab.rejected')
-                : crs('grab.schoolRejected', [result.message]),
-          );
-          // 学校拒绝（如「有子教学班未选，请刷新页面重新选择」）后刷新已选和
-          // 当前课程教学班，让页面回到可重新选择的状态；写请求仍只提交一次。
-          await Future.wait([
-            _loadSelectionState(force: true),
-            _loadSections(target.offer, force: true),
-          ]);
-        case CourseSelectStatus.networkRetryable:
-        case CourseSelectStatus.unknown:
-          _finishRun(
-            message: crs('grab.uncertain', [
-              result.message.isEmpty ? '' : '\n${result.message}',
-            ]),
-          );
-          await _loadSelectionState(force: true);
-      }
-    } finally {
-      if (mounted && _runActive) setState(() => _runBusy = false);
-    }
+    setState(() => _targets.add(target));
+    _toast(crs('plan.added', [e.name]));
   }
 
-  String _identityOf(CoursePlanEntry e) =>
-      e.sectionId.isNotEmpty ? e.sectionId : e.key;
-
-  /// 提交成功：刷新已选，补录新出现的附带课程，再决定是否继续下一个目标。
-  Future<void> _afterSuccess(
-    CourseGrabTarget target,
-    CourseSelectResult result,
-  ) async {
-    final before = _selected.map(_identityOf).toSet();
-    await _loadSelectionState(force: true);
-    if (!mounted) return;
-    final extras = _selected
-        .where(
-          (s) =>
-              !before.contains(_identityOf(s)) &&
-              s.sectionId != target.entry.sectionId &&
-              s.sectionId != target.section.selectionId,
-        )
-        .map((s) => s.name)
-        .toSet()
-        .toList();
-    _targets.removeWhere(
-      (t) =>
-          sameCoursePlanCourse(t.entry, target.entry) ||
-          matchSelectedCourse(_selected, t.entry) != null,
-    );
-    final base = result.message.isEmpty ? crs('grab.success') : result.message;
-    final extrasText = extras.isEmpty
-        ? ''
-        : '；${crs('grab.attached', [extras.join('、')])}';
-    final msg = '$base：${target.entry.name}$extrasText';
-    if (!_selectedComplete) {
-      _finishRun(
-        message: crs('grab.verifyFailed', [msg, _selectedErr ?? '']),
-        success: true,
-      );
-      return;
-    }
-    if (_queueIndex + 1 >= _queue.length || _stopRequested) {
-      _finishRun(message: msg, success: true);
-      return;
-    }
-    final remaining = _queue.sublist(_queueIndex + 1);
-    final v = validateCoursePlan([
-      ..._selected,
-      ...remaining.map((t) => t.entry),
-    ]);
-    if (!v.ok) {
-      _finishRun(
-        message: crs('grab.partial', [
-          _queueIndex + 1,
-          _queue.length,
-          v.errors.first,
-        ]),
-        success: true,
-      );
-      return;
-    }
-    setState(() {
-      _queueIndex++;
-      _runAttempt = 0;
-      _runBusy = false;
-      _runText = crs('grab.nextTarget', [_queueIndex + 1, _queue.length]);
-    });
+  void _removeTarget(String key) {
+    setState(() => _targets.removeWhere((t) => t.entry.key == key));
   }
 
-  /// 停止抢课：正在提交时标记停止，等这次在途结果返回后再报告，不丢结果。
-  void _stopRun({String? message}) {
-    if (!_runActive) return;
-    if (_runBusy) {
-      setState(() {
-        _stopRequested = true;
-        _runText = crs('grab.stopping');
-      });
-      return;
-    }
-    _finishRun(message: message ?? crs('grab.stopped'));
-  }
-
-  /// 结束整批执行；非 silent 且有结果时弹出提示。
-  void _finishRun({
-    String? message,
-    bool success = false,
-    bool silent = false,
-  }) {
-    _runTimer?.cancel();
-    _runTimer = null;
-    final wasActive = _runActive;
-    _runActive = false;
-    _runBusy = false;
-    _runPreparing = false;
-    _starting = false;
-    _stopRequested = false;
-    _queue = [];
-    _queueIndex = 0;
-    _runAttempt = 0;
-    _runText = '';
-    if (mounted) setState(() {});
-    if (!silent && wasActive && message != null && mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(message),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: success ? SemColors.success : null,
-            duration: Duration(seconds: success ? 3 : 5),
-          ),
-        );
-    }
-  }
 }
 
 /// 关键词搜索的课程/教师解析结果。

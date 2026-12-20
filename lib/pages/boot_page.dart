@@ -40,6 +40,15 @@ class _BootPageState extends State<BootPage> {
   final DateTime _startedAt = DateTime.now();
   static const Duration _minShow = bootMinShow;
 
+  /// 只有读完设置并确认开启后才挂 [BootSplash]。
+  ///
+  /// 不能直接拿 [AppState.bootAnimation] 决定：设置是异步读的，首帧里的默认值
+  /// 不代表用户选择，过去关闭后仍会先闪出动画正是这个原因。
+  bool _bootAnimationOn = false;
+
+  /// 动画真正开播的时刻；关闭后仍按 [_startedAt] 计算短暂过渡。
+  DateTime? _animationStartedAt;
+
   @override
   void initState() {
     super.initState();
@@ -59,14 +68,16 @@ class _BootPageState extends State<BootPage> {
   Future<void> _boot() async {
     Object? bootError;
     StackTrace? bootStack;
-    Future<void> step(String name, Future<void> Function() run) async {
+    Future<bool> step(String name, Future<void> Function() run) async {
       _setStage(name);
       try {
         await run();
+        return true;
       } catch (e, s) {
         bootError ??= e;
         bootStack ??= s;
         debugPrint('[启动] $name 失败，继续启动：$e\n$s');
+        return false;
       }
     }
 
@@ -74,7 +85,18 @@ class _BootPageState extends State<BootPage> {
     // 读完之前启动页不显示任何阶段文案（_stage 初值是空串）。
     await loadHostText();
     _setStage(ht('boot.initial'));
-    await step(ht('boot.readSettings'), () => AppState.I.load());
+    final settingsOk = await step(
+      ht('boot.readSettings'),
+      () => AppState.I.load(),
+    );
+    // 设置读完才决定要不要动画；读失败也按关闭处理，不能把默认值当用户选择。
+    final animationAllowed = settingsOk && AppState.I.bootAnimation;
+    if (mounted) {
+      setState(() {
+        _bootAnimationOn = animationAllowed;
+        _animationStartedAt = animationAllowed ? DateTime.now() : null;
+      });
+    }
     // 插件清单：读启停状态与当前主题，此后底栏、工具宫格、设置项都按启用集合组装
     await step(ht('boot.loadPlugins'), () => PluginRegistry.I.load());
     // 插件文件夹清单（生成物）：文档 / 目录树按它展示「一个插件 = 一个文件夹」
@@ -87,8 +109,12 @@ class _BootPageState extends State<BootPage> {
     unawaited(UpdateDownloader.I.sweepCache());
     // 动画至少播完一轮再进主页（剩下的初始化本来就已经异步跑完了）；
     // 用户关掉了启动动画就只留一帧过渡，别让人对着空白等。
-    final minShow = bootMinShowFor(AppState.I.bootAnimation);
-    final elapsed = DateTime.now().difference(_startedAt);
+    final animationOn = _bootAnimationOn;
+    final minShow = bootMinShowFor(animationOn);
+    final startedAt = animationOn
+        ? (_animationStartedAt ?? _startedAt)
+        : _startedAt;
+    final elapsed = DateTime.now().difference(startedAt);
     if (elapsed < minShow) {
       await Future<void>.delayed(minShow - elapsed);
     }
@@ -112,7 +138,7 @@ class _BootPageState extends State<BootPage> {
   @override
   Widget build(BuildContext context) {
     // 关掉启动动画：只留一层纯色底（同一块背景色，不闪白），马上进主页。
-    if (!AppState.I.bootAnimation) {
+    if (!_bootAnimationOn) {
       return ColoredBox(
         color: SemColors.bg,
         child: Center(

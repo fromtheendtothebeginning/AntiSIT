@@ -13,6 +13,10 @@ void main() {
   late HttpServer server;
   var lastKeyword = '';
   var sectionsCalls = 0;
+  var failCourse = '';
+  var sectionsDelay = Duration.zero;
+  var activeSections = 0;
+  var maxActiveSections = 0;
 
   Future<void> handle(HttpRequest req) async {
     final path = req.uri.path;
@@ -53,10 +57,14 @@ void main() {
         {'kch_id': 'K002', 'kcmc': '大学英语'},
         {'kch_id': 'K003', 'kcmc': '大学语文'},
       ];
+      final many = [
+        for (var i = 1; i <= 8; i++) {'kch_id': 'K10$i', 'kcmc': '并发课程$i'},
+      ];
       final rows = switch (keyword) {
         '张明' => [all[0], all[1]],
         '高等数学' => [all[0]],
         '王老师' => <Map<String, String>>[],
+        '并发' => many,
         _ => all,
       };
       req.response.write(
@@ -67,25 +75,48 @@ void main() {
       );
     } else if (path == '/api/campus-open/course-select/sections') {
       sectionsCalls++;
+      activeSections++;
+      if (activeSections > maxActiveSections) {
+        maxActiveSections = activeSections;
+      }
       final courseId = '${params['kch_id'] ?? ''}';
-      final rows = switch (courseId) {
-        'K001' => [
-          {'jxb_id': 'JXB1', 'jxbmc': '高等数学01班', 'jsxm': '张明'},
-          {'jxb_id': 'JXB2', 'jxbmc': '高等数学02班', 'jsxm': '李华'},
-        ],
-        'K002' => [
-          {'jxb_id': 'JXB3', 'jxbmc': '大学英语01班', 'jsxm': '李华'},
-        ],
-        _ => [
-          {'jxb_id': 'JXB4', 'jxbmc': '大学语文01班', 'jsxm': '王老师'},
-        ],
-      };
-      req.response.write(
-        jsonEncode({
-          'ok': true,
-          'data': {'tmpList': rows},
-        }),
-      );
+      try {
+        if (sectionsDelay > Duration.zero) {
+          await Future<void>.delayed(sectionsDelay);
+        }
+        if (courseId == failCourse) {
+          req.response.statusCode = 500;
+          req.response.write(jsonEncode({'detail': 'sections unavailable'}));
+        } else {
+          final rows = switch (courseId) {
+            'K001' => [
+              {'jxb_id': 'JXB1', 'jxbmc': '高等数学01班', 'jsxm': '张明'},
+              {'jxb_id': 'JXB2', 'jxbmc': '高等数学02班', 'jsxm': '李华'},
+            ],
+            'K002' => [
+              {'jxb_id': 'JXB3', 'jxbmc': '大学英语01班', 'jsxm': '李华'},
+            ],
+            'K003' => [
+              {'jxb_id': 'JXB4', 'jxbmc': '大学语文01班', 'jsxm': '王老师'},
+            ],
+            _ => [
+              {
+                'jxb_id': 'JXB-$courseId',
+                'jxbmc': '$courseId班',
+                'jsxm': '测试教师',
+              },
+            ],
+          };
+          req.response.write(
+            jsonEncode({
+              'ok': true,
+              'data': {'tmpList': rows},
+            }),
+          );
+        }
+      } finally {
+        activeSections--;
+      }
     } else if (path == '/api/campus-open/course-select/selected') {
       req.response.write(
         jsonEncode({
@@ -122,6 +153,10 @@ void main() {
         ..password = 'unified-pw');
     lastKeyword = '';
     sectionsCalls = 0;
+    failCourse = '';
+    sectionsDelay = Duration.zero;
+    activeSections = 0;
+    maxActiveSections = 0;
     AppState.I.serverUrl = 'http://127.0.0.1:${server.port}';
   });
 
@@ -175,38 +210,56 @@ void main() {
     await tester.pump();
   }
 
+  Future<void> waitForInitialSections(WidgetTester tester) async {
+    await waitFor(
+      tester,
+      () =>
+          find.text('高等数学01班').evaluate().isNotEmpty &&
+          find.text('大学英语01班').evaluate().isNotEmpty &&
+          find.text('大学语文01班').evaluate().isNotEmpty,
+    );
+  }
+
   testWidgets('教师关键词只保留该教师的课程和教学班并锁定', (tester) async {
     await useLargeWindow(tester);
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
     await waitFor(tester, () => searchEnabled(tester));
+    await waitForInitialSections(tester);
+    expect(sectionsCalls, 3, reason: '三张收起卡片各自读取教学班');
+    sectionsCalls = 0;
     await search(tester, '张明');
     await waitFor(
       tester,
       () => find.textContaining('已锁定教师：张明').evaluate().isNotEmpty,
     );
     expect(find.text('大学英语'), findsNothing);
-    expect(sectionsCalls, 2);
+    expect(sectionsCalls, 0, reason: '同一轮次已缓存，不因搜索重复读取');
     await openCourse(tester, '高等数学');
-    await waitFor(tester, () => find.text('高等数学01班').evaluate().isNotEmpty);
+    await waitFor(tester, () => find.text('教师：张明').evaluate().isNotEmpty);
     expect(find.text('高等数学02班'), findsNothing);
     expect(find.text('全部'), findsNothing);
-    expect(sectionsCalls, 2);
+    expect(sectionsCalls, 0);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });
 
-  testWidgets('普通课程搜索不预加载教学班，展开后可按教学班教师切换', (tester) async {
+  testWidgets('普通搜索也自动读取并显示教学班，展开后可切换教师', (tester) async {
     await useLargeWindow(tester);
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
     await waitFor(tester, () => searchEnabled(tester));
+    await waitForInitialSections(tester);
+    expect(sectionsCalls, 3);
+    expect(find.text('高等数学01班'), findsOneWidget);
+    expect(find.text('高等数学02班'), findsOneWidget);
+    sectionsCalls = 0;
     await search(tester, '高等数学');
     expect(lastKeyword, '高等数学');
-    expect(sectionsCalls, 0);
+    expect(sectionsCalls, 0, reason: '缓存命中不再请求');
     await openCourse(tester, '高等数学');
-    await waitFor(tester, () => find.text('高等数学01班').evaluate().isNotEmpty);
-    expect(sectionsCalls, 1);
+    await waitFor(tester, () => find.text('全部').evaluate().isNotEmpty);
+    expect(sectionsCalls, 0);
     expect(find.widgetWithText(ChoiceChip, '全部'), findsOneWidget);
     await tester.tap(find.widgetWithText(ChoiceChip, '李华'));
     await tester.pumpAndSettle();
@@ -220,16 +273,19 @@ void main() {
     await tester.pump(const Duration(seconds: 20));
   });
 
-  testWidgets('课程卡片收起时隐藏教师选择与时间地点学分，展开后才显示', (tester) async {
+  testWidgets('收起时只显示教学班名称，教师、时间、地点、学分留给展开', (tester) async {
     await useLargeWindow(tester);
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
     await waitFor(tester, () => searchEnabled(tester));
+    await waitForInitialSections(tester);
     expect(find.byType(ChoiceChip), findsNothing);
     expect(find.textContaining('时间：'), findsNothing);
     expect(find.textContaining('学分：'), findsNothing);
+    expect(find.text('高等数学01班'), findsOneWidget);
     await openCourse(tester, '高等数学');
     await waitFor(tester, () => find.text('高等数学01班').evaluate().isNotEmpty);
+    await waitFor(tester, () => find.text('全部').evaluate().isNotEmpty);
     expect(find.widgetWithText(ChoiceChip, '全部'), findsOneWidget);
     expect(find.widgetWithText(ChoiceChip, '张明'), findsOneWidget);
     expect(find.textContaining('时间：'), findsOneWidget);
@@ -239,7 +295,7 @@ void main() {
     expect(find.byType(ChoiceChip), findsNothing);
     expect(find.textContaining('时间：'), findsNothing);
     expect(find.textContaining('学分：'), findsNothing);
-    expect(find.text('高等数学01班'), findsNothing);
+    expect(find.text('高等数学01班'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });
@@ -249,6 +305,8 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
     await waitFor(tester, () => searchEnabled(tester));
+    await waitForInitialSections(tester);
+    sectionsCalls = 0;
     await search(tester, '王老师');
     expect(sectionsCalls, 0);
     await waitFor(
@@ -261,13 +319,58 @@ void main() {
       tester,
       () => find.textContaining('已锁定教师：王老师').evaluate().isNotEmpty,
     );
-    expect(sectionsCalls, 3);
+    expect(sectionsCalls, 0, reason: '兜底扫描复用已读教学班');
     expect(find.text('高等数学'), findsNothing);
     expect(find.text('大学英语'), findsNothing);
     expect(find.text('大学语文'), findsOneWidget);
     await openCourse(tester, '大学语文');
     await waitFor(tester, () => find.text('大学语文01班').evaluate().isNotEmpty);
     expect(find.text('大学语文01班'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('单门课读取失败只影响自己的卡片，点开可重试', (tester) async {
+    await useLargeWindow(tester);
+    failCourse = 'K002';
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () =>
+          find.text('高等数学01班').evaluate().isNotEmpty &&
+          find.text('大学语文01班').evaluate().isNotEmpty &&
+          find.text('教学班读取失败，点开重试').evaluate().isNotEmpty &&
+          activeSections == 0,
+    );
+    expect(find.text('大学英语01班'), findsNothing);
+    expect(find.text('教学班读取失败，点开重试'), findsOneWidget);
+    failCourse = '';
+    await openCourse(tester, '大学英语');
+    await waitFor(tester, () => find.text('教师：李华').evaluate().isNotEmpty);
+    expect(find.text('大学英语01班'), findsOneWidget);
+    expect(find.text('教学班读取失败，点开重试'), findsNothing);
+    await waitFor(tester, () => activeSections == 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('收起态预加载并发不超过 4，每门课只读一次', (tester) async {
+    await useLargeWindow(tester);
+    sectionsDelay = const Duration(milliseconds: 30);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(tester, () => sectionsCalls >= 3 && activeSections == 0);
+    sectionsCalls = 0;
+    maxActiveSections = 0;
+    await search(tester, '并发');
+    await waitFor(tester, () => sectionsCalls >= 8 && activeSections == 0);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+    expect(sectionsCalls, 8, reason: '八个课程组各读一次，不能重复发起');
+    expect(maxActiveSections, lessThanOrEqualTo(4));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });

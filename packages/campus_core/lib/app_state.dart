@@ -81,11 +81,11 @@ class AppState extends ChangeNotifier {
   /// 不会出现「越滑越看不清」那种只有单一令牌管不到的情况。
   double navOpacity = 1.0;
 
-  /// 启动动画开关：关 = 直接进主页，不播开机那几秒的 logo 装配。
+  /// 启动动画开关：默认关闭；关 = 直接进主页，不播开机那几秒的 logo 装配。
   ///
   /// 名字写全（boot / startup）而不是 `animation`：以后再加别的动画开关时
   /// 不必改名，键名也不会跟已有存档撞。
-  bool bootAnimation = true;
+  bool bootAnimation = false;
 
   /// 工具页进入时是否自动刷新；关掉后只展示本机缓存，靠右上角按钮更新。
   bool autoRefreshTools = true;
@@ -133,7 +133,7 @@ class AppState extends ChangeNotifier {
     );
     glassTopBar = sp.getBool('glass_top_bar') ?? true;
     navOpacity = ((sp.getDouble('nav_opacity') ?? 1.0).clamp(0.30, 1.0));
-    bootAnimation = sp.getBool('boot_animation') ?? true;
+    bootAnimation = sp.getBool('boot_animation') ?? false;
     autoRefreshTools = sp.getBool('tool_auto_refresh') ?? true;
     ecardRefreshSeconds = (sp.getInt('ecard_refresh_seconds') ?? 10).clamp(
       5,

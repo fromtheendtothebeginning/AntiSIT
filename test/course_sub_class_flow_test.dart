@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_course_select/course_grab_manager.dart';
 import 'package:plugin_course_select/course_select_page.dart';
 import 'package:plugin_course_select/course_select_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -191,9 +192,11 @@ void main() {
     selectCalls = 0;
     selectBodies.clear();
     selectBody = '1';
+    CourseGrabManager.resetForTest(CourseGrabManager());
   });
 
   tearDown(() async {
+    CourseGrabManager.resetForTest(CourseGrabManager());
     PluginConfig.reset();
     CourseSelectCache.I.clear();
   });
