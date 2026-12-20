@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.5',
+    date: '2026-12-20',
+    notes: [
+      '教务相关查询（成绩、课表、考试等）改用统一身份认证登录：验证码来自统一身份认证，不再要求输入教务密码或引导重置',
+      '服务器模式同步改为统一认证后换取教务会话，学工与教务的登录链路保持一致',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.4',
     date: '2026-12-20',
     notes: [
