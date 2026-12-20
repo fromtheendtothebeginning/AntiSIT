@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.6',
+    date: '2026-12-20',
+    notes: [
+      '成绩查询新增搜索与筛选：可按课程名、类型、教师、学期等关键字查找，也支持按类型、教师和学期筛选；成绩卡片补上教师姓名',
+      '选课支持按通识课具体类型关键词搜索和类型筛选，可与课程名/教师搜索、只看未选、屏蔽冲突组合使用',
+      '选课列表与已选页支持已选标记和只看未选；教学班显示真实教务编号并完整换行，已选课程可查看教学班',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.5',
     date: '2026-12-20',
     notes: [
