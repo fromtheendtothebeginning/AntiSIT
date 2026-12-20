@@ -5,23 +5,20 @@ import 'package:campus_core/campus_core.dart';
 import 'gpa_calculator_page.dart';
 import 'grade_detail_sheet.dart';
 import 'grades_plugin.dart';
+import 'grades_search.dart';
 import 'grades_text.dart';
 
 /// 成绩查询页：先读本机缓存立即展示，再按设置后台刷新。
 class GradesPage extends StatefulWidget {
-  const GradesPage({super.key});
+  const GradesPage({super.key, this.loadGrades});
+
+  /// 仅测试注入成绩来源；null 时走 [ApiClient.grades]。
+  @visibleForTesting
+  final GradesLoader? loadGrades;
 
   @override
   State<GradesPage> createState() => _GradesPageState();
 }
-
-/// 学期码 → 名称（接口返回 1/2 序号，旧版网站学期码 3/12/16 也兼容）。
-String _xqName(String? s) => switch (s) {
-  '1' || '3' => gr('term.first'),
-  '2' || '12' => gr('term.second'),
-  '16' => gr('term.short'),
-  _ => (s ?? '').trim(),
-};
 
 /// 成绩卡标签：课程类别 / 考核方式 / 学年学期；空字段不生成标签，否则会显示字面量 "null"。
 List<String> gradeTags(Map<String, dynamic> g) => [
@@ -29,7 +26,7 @@ List<String> gradeTags(Map<String, dynamic> g) => [
   _tag(g['khfsmc']),
   [
     _tag(g['xnmmc']),
-    _xqName(g['xqmmc']?.toString()),
+    gradeTermName(g['xqmmc']?.toString()),
   ].where((s) => s.isNotEmpty).join(' '),
 ].where((s) => s.isNotEmpty).toList();
 
@@ -47,6 +44,10 @@ class _GradesPageState extends State<GradesPage> {
   num _gpa = 0;
   String _xnm = ''; // '' = 全部学期
   String _xqm = '';
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+  String _typeFilter = '';
+  String _teacherFilter = '';
 
   /// 当前展示的是本机缓存 / 本次刷新失败（顶部刷新条用）。
   bool _fromCache = false;
@@ -60,6 +61,12 @@ class _GradesPageState extends State<GradesPage> {
   void initState() {
     super.initState();
     _restore();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   /// 先读本机缓存立即展示，再按「工具页自动刷新」设置决定是否后台拉新。
@@ -85,6 +92,15 @@ class _GradesPageState extends State<GradesPage> {
     if (terms.isNotEmpty) _terms = terms;
     _gpa = asNum(data['gpa']) ?? 0;
     _err = null;
+    // 新数据里已不存在的本地选项自动回落，避免刷新后卡在空结果。
+    if (_typeFilter.isNotEmpty &&
+        !gradeTypeOptions(_all).contains(_typeFilter)) {
+      _typeFilter = '';
+    }
+    if (_teacherFilter.isNotEmpty &&
+        !gradeTeacherOptions(_all).contains(_teacherFilter)) {
+      _teacherFilter = '';
+    }
   }
 
   Future<void> _load({bool force = false}) async {
@@ -98,7 +114,8 @@ class _GradesPageState extends State<GradesPage> {
     });
     try {
       // 选中学期时带 xnm/xqm 由服务端过滤（与网站一致）；不带则返回全部 + terms 列表。
-      final r = await ApiClient.I.grades(
+      final loader = widget.loadGrades ?? ApiClient.I.grades;
+      final r = await loader(
         xnm: xnm.isEmpty ? null : xnm,
         xqm: xqm.isEmpty ? null : xqm,
         force: force,
@@ -124,33 +141,151 @@ class _GradesPageState extends State<GradesPage> {
   /// 下拉刷新 / 刷新条：绕过服务端快照，强制取实时成绩。
   Future<void> _refresh() => _load(force: true);
 
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
+  }
+
+  /// 类型 / 教师的通用单选面板：选项来自当前成绩，空串代表「全部」。
+  Future<String?> _pickFilterOption({
+    required String title,
+    required String allLabel,
+    required List<String> options,
+    required String selected,
+  }) {
+    if (!mounted) return Future.value(null);
+    return showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.68,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: Text(title, style: Theme.of(ctx).textTheme.titleMedium),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    ListTile(
+                      title: Text(allLabel),
+                      trailing: selected.isEmpty
+                          ? Icon(Icons.check, color: SemColors.accent)
+                          : null,
+                      onTap: () => Navigator.pop(ctx, ''),
+                    ),
+                    for (final option in options)
+                      ListTile(
+                        title: Text(option),
+                        trailing: option == selected
+                            ? Icon(Icons.check, color: SemColors.accent)
+                            : null,
+                        onTap: () => Navigator.pop(ctx, option),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickType() async {
+    final options = gradeTypeOptions(_all);
+    if (options.isEmpty) return;
+    final picked = await _pickFilterOption(
+      title: gr('filter.typeTitle'),
+      allLabel: gr('filter.allTypesOption'),
+      options: options,
+      selected: _typeFilter,
+    );
+    if (picked == null || !mounted) return;
+    final available = gradeTypeOptions(_all);
+    setState(() {
+      _typeFilter = picked.isEmpty || available.contains(picked) ? picked : '';
+    });
+  }
+
+  Future<void> _pickTeacher() async {
+    final options = gradeTeacherOptions(_all);
+    if (options.isEmpty) return;
+    final picked = await _pickFilterOption(
+      title: gr('filter.teacherTitle'),
+      allLabel: gr('filter.allTeachersOption'),
+      options: options,
+      selected: _teacherFilter,
+    );
+    if (picked == null || !mounted) return;
+    final available = gradeTeacherOptions(_all);
+    setState(() {
+      _teacherFilter = picked.isEmpty || available.contains(picked)
+          ? picked
+          : '';
+    });
+  }
+
   Future<void> _pickTerm() async {
     if (!mounted) return;
     final picked = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(gr('page.allTerms')),
-              trailing: _xnm.isEmpty
-                  ? Icon(Icons.check, color: SemColors.accent)
-                  : null,
-              onTap: () => Navigator.pop(ctx, '|'),
-            ),
-            for (final t in _terms)
-              ListTile(
-                title: Text(
-                  '${t['xnmmc']} · ${_xqName(t['xqmmc']?.toString())}',
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.68,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: Text(
+                  gr('filter.termTitle'),
+                  style: Theme.of(ctx).textTheme.titleMedium,
                 ),
-                trailing: (_xnm == '${t['xnm']}' && _xqm == '${t['xqm']}')
-                    ? Icon(Icons.check, color: SemColors.accent)
-                    : null,
-                onTap: () => Navigator.pop(ctx, '${t['xnm']}|${t['xqm']}'),
               ),
-          ],
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    ListTile(
+                      title: Text(gr('page.allTerms')),
+                      trailing: _xnm.isEmpty
+                          ? Icon(Icons.check, color: SemColors.accent)
+                          : null,
+                      onTap: () => Navigator.pop(ctx, '|'),
+                    ),
+                    for (final t in _terms)
+                      ListTile(
+                        title: Text(
+                          '${t['xnmmc']} · ${gradeTermName(t['xqmmc']?.toString())}',
+                        ),
+                        trailing:
+                            (_xnm == '${t['xnm']}' && _xqm == '${t['xqm']}')
+                            ? Icon(Icons.check, color: SemColors.accent)
+                            : null,
+                        onTap: () =>
+                            Navigator.pop(ctx, '${t['xnm']}|${t['xqm']}'),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -162,6 +297,9 @@ class _GradesPageState extends State<GradesPage> {
     setState(() {
       _xnm = nxnm;
       _xqm = nxqm;
+      // 类型 / 教师选项属于旧学期的数据，切学期后不能继续带着筛。
+      _typeFilter = '';
+      _teacherFilter = '';
       _all = [];
       _fromCache = false;
       _loading = true;
@@ -195,17 +333,31 @@ class _GradesPageState extends State<GradesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final list = _all;
-    final filterLabel = _xnm.isEmpty
-        ? gr('page.filterHint')
+    final list = filterGrades(
+      _all,
+      query: _query,
+      type: _typeFilter,
+      teacher: _teacherFilter,
+    );
+    final filtering =
+        _query.trim().isNotEmpty ||
+        _typeFilter.isNotEmpty ||
+        _teacherFilter.isNotEmpty;
+    final typeOptions = gradeTypeOptions(_all);
+    final teacherOptions = gradeTeacherOptions(_all);
+    final selectedTermLabel = _xnm.isEmpty
+        ? ''
         : () {
             final t = _terms
                 .where((t) => '${t['xnm']}' == _xnm && '${t['xqm']}' == _xqm)
                 .firstOrNull;
             return t == null
-                ? '$_xnm ${_xqName(_xqm)}'
-                : '${t['xnmmc']} · ${_xqName(t['xqmmc']?.toString())}';
+                ? '$_xnm ${gradeTermName(_xqm)}'
+                : '${t['xnmmc']} · ${gradeTermName(t['xqmmc']?.toString())}';
           }();
+    final termLabel = selectedTermLabel.isEmpty
+        ? gr('filter.allTerms')
+        : gr('filter.selectedTerm', [selectedTermLabel]);
     // 整页监听 AppState：顶栏样式开关改完要连 Scaffold 一起重建。
     return ListenableBuilder(
       listenable: AppState.I,
@@ -263,46 +415,14 @@ class _GradesPageState extends State<GradesPage> {
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              GestureDetector(
-                                onTap: _pickTerm,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: SemColors.cardElevated,
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: _xnm.isEmpty
-                                          ? SemColors.border
-                                          : SemColors.accent,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Text(
-                                        filterLabel,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: _xnm.isEmpty
-                                              ? SemColors.textMuted
-                                              : SemColors.accent,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Icon(
-                                        Icons.expand_more,
-                                        size: 14,
-                                        color: SemColors.textMuted,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 4),
                               Text(
-                                gr('page.count', [_all.length]),
+                                filtering
+                                    ? gr('page.countFiltered', [
+                                        list.length,
+                                        _all.length,
+                                      ])
+                                    : gr('page.count', [_all.length]),
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: SemColors.textSecondary,
@@ -313,7 +433,68 @@ class _GradesPageState extends State<GradesPage> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const ValueKey('grades-search-field'),
+                      controller: _searchController,
+                      onChanged: (v) => setState(() => _query = v),
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: gr('search.hint'),
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                key: const ValueKey('grades-search-clear'),
+                                tooltip: gr('search.clear'),
+                                onPressed: _clearSearch,
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                              ),
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (typeOptions.isNotEmpty)
+                          _filterChip(
+                            key: const ValueKey('grades-type-filter'),
+                            label: _typeFilter.isEmpty
+                                ? gr('filter.allTypes')
+                                : gr('filter.selectedType', [_typeFilter]),
+                            selected: _typeFilter.isNotEmpty,
+                            icon: Icons.category_outlined,
+                            onTap: _pickType,
+                          ),
+                        if (teacherOptions.isNotEmpty)
+                          _filterChip(
+                            key: const ValueKey('grades-teacher-filter'),
+                            label: _teacherFilter.isEmpty
+                                ? gr('filter.allTeachers')
+                                : gr('filter.selectedTeacher', [
+                                    _teacherFilter,
+                                  ]),
+                            selected: _teacherFilter.isNotEmpty,
+                            icon: Icons.person_outline_rounded,
+                            onTap: _pickTeacher,
+                          ),
+                        _filterChip(
+                          key: const ValueKey('grades-term-filter'),
+                          label: termLabel,
+                          selected: _xnm.isNotEmpty,
+                          icon: Icons.calendar_today_outlined,
+                          onTap: _pickTerm,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (list.isEmpty) _noMatch(),
                     for (final g in list)
                       GestureDetector(
                         // 点一门课 → 底部弹层给出平时 / 期中 / 期末的比例与得分
@@ -352,6 +533,12 @@ class _GradesPageState extends State<GradesPage> {
                                         children: [
                                           for (final tag in gradeTags(g))
                                             _chip(tag),
+                                          if (gradeTeachers(g).isNotEmpty)
+                                            _chip(
+                                              gr('page.teacherTag', [
+                                                gradeTeachers(g).join('、'),
+                                              ]),
+                                            ),
                                         ],
                                       ),
                                     ],
@@ -395,6 +582,44 @@ class _GradesPageState extends State<GradesPage> {
       },
     );
   }
+
+  Widget _filterChip({
+    required Key key,
+    required String label,
+    required bool selected,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) => FilterChip(
+    key: key,
+    label: Text(label),
+    selected: selected,
+    onSelected: (_) => onTap(),
+    avatar: Icon(icon, size: 16),
+    labelStyle: const TextStyle(fontSize: 12),
+    visualDensity: VisualDensity.compact,
+    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  );
+
+  Widget _noMatch() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+    child: Column(
+      children: [
+        Icon(Icons.search_off_rounded, size: 32, color: SemColors.textMuted),
+        const SizedBox(height: 8),
+        Text(
+          gr('page.noMatch'),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 14, color: SemColors.textSecondary),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          gr('page.noMatchHint'),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+        ),
+      ],
+    ),
+  );
 
   /// 标签胶囊。
   Widget _chip(String text) => Container(

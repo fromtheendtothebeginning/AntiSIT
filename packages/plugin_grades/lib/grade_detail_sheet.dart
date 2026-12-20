@@ -4,19 +4,15 @@ import 'package:campus_core/campus_core.dart';
 
 import 'grade_detail_cache.dart';
 import 'grades_page.dart';
+import 'grades_search.dart';
 import 'grades_text.dart';
 
 /// 课程信息行：教师 / 课程号 / 班级号 / 开课学院；空字段不生成行。
 List<MapEntry<String, String>> _gradeInfoRows(Map<String, dynamic> g) {
   String text(Object? v) => '${v ?? ''}'.trim();
-  String teachers(Object? v) => text(v)
-      .split(RegExp(r'[;；,，、]'))
-      .map((s) => s.trim())
-      .where((s) => s.isNotEmpty)
-      .join('、');
   final code = readableCourseCode([g['kch'], g['kch_id'], g['kcb_id']]);
   return [
-    MapEntry(gr('detail.teacher'), teachers(g['jsxm'])),
+    MapEntry(gr('detail.teacher'), gradeTeachers(g).join('、')),
     MapEntry(gr('detail.courseCode'), code),
     MapEntry(gr('detail.classNo'), text(g['jxbmc'])),
     MapEntry(gr('detail.college'), text(g['kkbmmc'])),
