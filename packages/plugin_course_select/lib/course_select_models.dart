@@ -1,5 +1,7 @@
 import 'package:campus_core/campus_core.dart';
 
+import 'course_select_text.dart';
+
 /// 一个已解析出课程/教学班对象的待抢目标：执行器提交和预览都基于它。
 class CourseGrabTarget {
   const CourseGrabTarget({
@@ -356,7 +358,7 @@ CoursePlanEntry targetPlanEntry(
     offerId: offer.id,
     sectionId: section.id,
     name: offer.name,
-    sectionName: section.name,
+    sectionName: courseSectionLabel(section),
     teacher: teacher,
     location: location,
     credit: offer.credit,

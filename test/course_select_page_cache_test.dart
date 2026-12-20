@@ -234,6 +234,60 @@ void main() {
     await tester.pump(const Duration(seconds: 20));
   }
 
+  test('页面缓存保留教学班真实编号', () {
+    const offer = CourseOffer(
+      id: 'K001',
+      name: '形势与政策（2）',
+      teacher: '',
+      time: '',
+      location: '',
+      credit: '',
+      capacity: null,
+      selected: null,
+      scopeId: 'zf-0-01',
+      raw: {},
+    );
+    const sections = [
+      CourseSection(
+        id: '2650889',
+        courseId: 'K001',
+        name: '',
+        teacher: '李华',
+        time: '周三',
+        location: 'A101',
+        capacity: 40,
+        selected: 20,
+        raw: {'jxb_id': '2650889', 'do_jxb_id': 'TOKEN-2'},
+      ),
+      CourseSection(
+        id: '2650890',
+        courseId: 'K001',
+        name: '',
+        teacher: '张明',
+        time: '周四',
+        location: 'A102',
+        capacity: 50,
+        selected: 30,
+        raw: {'jxb_id': '2650890', 'do_jxb_id': 'TOKEN-5'},
+      ),
+    ];
+    const view = CachedScopeView(
+      offers: [offer],
+      hasMore: false,
+      expanded: 'zf-0-01|K001',
+      sections: sections,
+    );
+    final restored = CachedScopeView.fromJson(
+      jsonDecode(jsonEncode(view.toJson())),
+    );
+    expect(restored!.sections!.map((s) => s.id), ['2650889', '2650890']);
+    expect(restored.sections!.map((s) => s.teachingClassNumber), [
+      '2650889',
+      '2650890',
+    ]);
+    expect(restored.sections!.first.toJson().containsKey('ordinal'), isFalse);
+  });
+
   testWidgets('重开页面先显示轮次课程已选和展开教学班，再自动刷新', (tester) async {
     await useLargeWindow(tester);
     await loadFirstCache(tester);

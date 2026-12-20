@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 
 import 'package:flutter/material.dart';
 
@@ -597,6 +596,8 @@ class _CourseSelectPageState extends State<CourseSelectPage>
         : crs('grab.dockFinished', [ok, failed]);
     return AppCard(
       padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+      // 常驻浮层压在课程文字上方，用主题近实底压住穿透，不动底部导航的模糊设置。
+      surface: SemColors.menuBg,
       child: Row(
         children: [
           if (active > 0)
@@ -869,7 +870,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
           unawaited(_writeScopeCache());
         } else {
           if (_sections.containsKey(key)) unawaited(_writeScopeCache());
-          _loadSections(offer);
+          unawaited(_loadSections(offer, force: true));
         }
       },
       child: Column(
@@ -905,15 +906,6 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               padding: const EdgeInsets.only(top: 6),
               child: Capsule(typeLabel, color: SemColors.textMuted),
             ),
-          if (!expanded) ...[
-            const SizedBox(height: 8),
-            _sectionPreview(
-              loading: loading,
-              error: sectionErr,
-              sections: ordered.sections,
-              hiddenCount: ordered.hiddenCount,
-            ),
-          ],
           if (expanded) ...[
             const SizedBox(height: 10),
             if (rows.isNotEmpty) ...[
@@ -952,44 +944,6 @@ class _CourseSelectPageState extends State<CourseSelectPage>
           ],
         ],
       ),
-    );
-  }
-
-  /// 收起态的紧凑教学班预览：只列名称，详情和操作仍留给展开后的完整行。
-  Widget _sectionPreview({
-    required bool loading,
-    required String? error,
-    required List<CourseSection> sections,
-    required int hiddenCount,
-  }) {
-    Widget line(String text, {Color? color}) => Align(
-      alignment: Alignment.centerLeft,
-      child: Text(
-        text,
-        style: TextStyle(fontSize: 11.5, color: color ?? SemColors.textMuted),
-      ),
-    );
-    if (loading) return line(crs('offer.sectionsLoading'));
-    if (error != null) {
-      return line(crs('offer.sectionLoadFailed'), color: SemColors.danger);
-    }
-    if (sections.isEmpty) {
-      return line(
-        hiddenCount > 0
-            ? crs('offer.hiddenConflicts', [hiddenCount])
-            : crs('offer.noSections'),
-      );
-    }
-    return Wrap(
-      spacing: 6,
-      runSpacing: 4,
-      children: [
-        for (final section in sections)
-          Capsule(
-            section.name.isEmpty ? crs('offer.sectionFallback') : section.name,
-            color: SemColors.accent,
-          ),
-      ],
     );
   }
 
@@ -1044,9 +998,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                   children: [
                     Flexible(
                       child: Text(
-                        section.name.isEmpty
-                            ? crs('offer.sectionFallback')
-                            : section.name,
+                        courseSectionLabel(section),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,

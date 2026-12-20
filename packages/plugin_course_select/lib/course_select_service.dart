@@ -33,10 +33,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   final Map<String, List<CourseSection>> _sections = {};
   final Set<String> _loadingSections = {};
   final Map<String, String> _sectionErrors = {};
-  final ListQueue<({CourseOffer offer, int seq})> _sectionPreloadQueue =
-      ListQueue();
-  bool _sectionPreloadDraining = false;
-  final Map<int, Set<String>> _sectionLoadsBySeq = {};
+  final Map<String, ({int token, int epoch, int? seq})> _sectionRequests = {};
+  int _sectionRequestToken = 0;
+  int _sectionEpoch = 0;
   String? _expanded;
   final Map<String, String> _selectedTeacher = {};
   Future<void> _scopeCacheWrite = Future<void>.value();
@@ -157,6 +156,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _sections.clear();
       _sectionErrors.clear();
       _loadingSections.clear();
+      _sectionRequests.clear();
+      _sectionEpoch++;
       _selectedTeacher.clear();
       _expanded = null;
       if (expanded != null && sections != null) {
@@ -227,6 +228,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
           _sections.clear();
           _sectionErrors.clear();
           _loadingSections.clear();
+          _sectionRequests.clear();
+          _sectionEpoch++;
           _expanded = null;
           _selectedTeacher.clear();
           _resetTeacherSearchState();
@@ -359,6 +362,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _hasMore = false;
         _sections.clear();
         _sectionErrors.clear();
+        _loadingSections.clear();
+        _sectionRequests.clear();
+        _sectionEpoch++;
         _expanded = null;
         _selectedTeacher.clear();
         _resetTeacherSearchState();
@@ -391,6 +397,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
               )) {
             _sections.remove(expanded);
             _sectionErrors.remove(expanded);
+            _loadingSections.remove(expanded);
+            _sectionRequests.remove(expanded);
             _expanded = null;
           }
         }
@@ -414,9 +422,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
           _offersErr = crs('search.teacherCheckFailed', [resolved.failed]);
         }
       });
-      if (!resolved.hardError) {
-        _scheduleVisibleSections(_offers, retryErrors: force);
-      }
       if (keyword.isEmpty && !resolved.teacherMode) {
         unawaited(_writeScopeCache());
       }
@@ -452,61 +457,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     }
 
     await Future.wait([for (var i = 0; i < 4; i++) worker()]);
-  }
-
-  /// 把当前列表里还没读过教学班的课程排进后台队列。
-  ///
-  /// 收起态也要显示对应教学班，但不能为每张卡片各起一个请求：队列固定由
-  /// 4 个 worker 消费，同轮次同课程去重；新搜索/换轮次会丢掉旧排队的任务。
-  void _scheduleVisibleSections(
-    List<CourseOffer> offers, {
-    bool retryErrors = false,
-  }) {
-    final seq = _offersSeq;
-    _sectionPreloadQueue.removeWhere((task) => task.seq != seq);
-    final queued = <String>{
-      for (final task in _sectionPreloadQueue)
-        if (task.seq == seq) _keyOf(task.offer),
-    };
-    for (final offer in offers) {
-      final key = _keyOf(offer);
-      if (_sections.containsKey(key) || !queued.add(key)) {
-        continue;
-      }
-      if (_sectionErrors.containsKey(key)) {
-        if (!retryErrors) continue;
-        // 下拉刷新专门重试失败的教学班；正常搜索/翻页不自动循环重试。
-        _sectionErrors.remove(key);
-      }
-      _sectionPreloadQueue.add((offer: offer, seq: seq));
-    }
-    if (!_sectionPreloadDraining && _sectionPreloadQueue.isNotEmpty) {
-      unawaited(_drainSectionPreloads());
-    }
-  }
-
-  Future<void> _drainSectionPreloads() async {
-    if (_sectionPreloadDraining) return;
-    _sectionPreloadDraining = true;
-    try {
-      Future<void> worker() async {
-        while (_sectionPreloadQueue.isNotEmpty) {
-          final task = _sectionPreloadQueue.removeFirst();
-          if (task.seq != _offersSeq) continue;
-          final key = _keyOf(task.offer);
-          if (_sections.containsKey(key) || _sectionErrors.containsKey(key)) {
-            continue;
-          }
-          await _loadSections(task.offer, seq: task.seq);
-        }
-      }
-
-      await Future.wait([for (var i = 0; i < 4; i++) worker()]);
-    } finally {
-      _sectionPreloadDraining = false;
-      // 新任务可能在最后一个 worker 退出到这里的间隙里入队。
-      if (_sectionPreloadQueue.isNotEmpty) unawaited(_drainSectionPreloads());
-    }
   }
 
   int _uniqueOfferGroupCount(List<CourseOffer> offers) {
@@ -663,8 +613,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   /// 加载某门课的教学班；已缓存且非 force 时不重复请求。
   ///
-  /// [seq] 供搜索/兜底扫描使用：等待期间若用户已发起新搜索，旧响应不再写入
-  /// 缓存，避免切换关键词或轮次后被旧教学班列表覆盖。
+  /// 同一课程的在途请求默认去重；展开指定的 force 刷新也复用当前请求。
+  /// 新搜索/轮次或重新读取会递增请求令牌，旧响应不能覆盖新缓存。
   Future<void> _loadSections(
     CourseOffer offer, {
     bool force = false,
@@ -672,13 +622,19 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   }) async {
     final key = _keyOf(offer);
     if (!force && _sections.containsKey(key)) return;
-    if (seq == null && _loadingSections.contains(key)) return;
-    final inFlight = seq == null
-        ? null
-        : _sectionLoadsBySeq.putIfAbsent(seq, () => <String>{});
-    // 同一轮搜索里教师扫描和收起态预加载可能撞上同一门课，只发一次请求；
-    // 换了轮次/关键词则必须为新序号重新取，旧响应会被序号校验丢弃。
-    if (inFlight != null && !force && !inFlight.add(key)) return;
+    final active = _sectionRequests[key];
+    if (active != null &&
+        active.epoch == _sectionEpoch &&
+        _loadingSections.contains(key) &&
+        (active.seq == null || active.seq == _offersSeq)) {
+      return;
+    }
+    final request = (
+      token: ++_sectionRequestToken,
+      epoch: _sectionEpoch,
+      seq: seq,
+    );
+    _sectionRequests[key] = request;
     setState(() {
       _loadingSections.add(key);
       _sectionErrors.remove(key);
@@ -686,6 +642,12 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     try {
       final list = await ApiClient.I.courseSections(offer, force: force);
       if (!mounted) return;
+      final current = _sectionRequests[key];
+      if (current == null ||
+          current.token != request.token ||
+          current.epoch != _sectionEpoch) {
+        return;
+      }
       if (seq != null && seq != _offersSeq) return;
       setState(() => _sections[key] = list);
       // 背景预加载先发起、用户随后点开同一门课时，读取仍归属后台序号；
@@ -695,11 +657,19 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       }
     } catch (e) {
       if (!mounted) return;
+      final current = _sectionRequests[key];
+      if (current == null ||
+          current.token != request.token ||
+          current.epoch != _sectionEpoch) {
+        return;
+      }
       if (seq != null && seq != _offersSeq) return;
       setState(() => _sectionErrors[key] = _errorText(e));
     } finally {
-      inFlight?.remove(key);
-      if (mounted) setState(() => _loadingSections.remove(key));
+      if (_sectionRequests[key]?.token == request.token) {
+        _sectionRequests.remove(key);
+        if (mounted) setState(() => _loadingSections.remove(key));
+      }
     }
   }
 
@@ -719,6 +689,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _sections.clear();
       _sectionErrors.clear();
       _loadingSections.clear();
+      _sectionRequests.clear();
+      _sectionEpoch++;
       _expanded = null;
       _selectedTeacher.clear();
       _resetTeacherSearchState();
@@ -746,6 +718,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _hasMore = cached.hasMore;
         _sections.clear();
         _sectionErrors.clear();
+        _loadingSections.clear();
+        _sectionRequests.clear();
+        _sectionEpoch++;
         _expanded = null;
         if (cached.expanded != null && cached.sections != null) {
           _expanded = cached.expanded;
@@ -758,7 +733,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       hasView = true;
     }
     if (hasView && !AppState.I.autoRefreshTools) {
-      _scheduleVisibleSections(_offers);
       return;
     }
     await _loadOffers(reset: true, force: hasView, preserveVisible: hasView);
@@ -804,6 +778,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _hasMore = false;
       _sections.clear();
       _sectionErrors.clear();
+      _loadingSections.clear();
+      _sectionRequests.clear();
+      _sectionEpoch++;
       _expanded = null;
       _selectedTeacher.clear();
       _resetTeacherSearchState();
@@ -879,7 +856,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
             ? crs('search.teacherScanFailed', [failed])
             : null;
       });
-      _scheduleVisibleSections(_offers);
     } catch (e) {
       if (!mounted || seq != _offersSeq) return;
       setState(() {
@@ -1130,12 +1106,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       builder: (ctx) => AlertDialog(
         title: Text(crs('grab.confirmTitle')),
         content: Text(
-          crs('grab.confirmBody', [
-                offer.name,
-                section.name.isEmpty
-                    ? crs('grab.defaultSection')
-                    : section.name,
-              ]) +
+          crs('grab.confirmBody', [offer.name, courseSectionLabel(section)]) +
               subLine +
               warning,
           style: const TextStyle(fontSize: 13.5, height: 1.6),
@@ -1228,7 +1199,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   void _removeTarget(String key) {
     setState(() => _targets.removeWhere((t) => t.entry.key == key));
   }
-
 }
 
 /// 关键词搜索的课程/教师解析结果。

@@ -96,13 +96,9 @@ class CourseGrabJob {
 
   bool get isSuccess => status == CourseGrabJobStatus.succeeded;
 
-  String get sectionLabel => target.section.name.isEmpty
-      ? crs('grab.defaultSection')
-      : target.section.name;
+  String get sectionLabel => courseSectionLabel(target.section);
 
-  String get sectionSuffix => target.section.name.isEmpty
-      ? ''
-      : crs('grab.sectionSuffix', [target.section.name]);
+  String get sectionSuffix => crs('grab.sectionSuffix', [sectionLabel]);
 }
 
 /// 会话级抢课引擎：任务不依赖页面，切页/重开仍继续；同一账号的每次提交

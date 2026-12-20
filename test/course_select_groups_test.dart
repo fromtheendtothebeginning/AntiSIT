@@ -22,18 +22,22 @@ CourseOffer _offer({
   raw: raw,
 );
 
-CourseSection _section(String id, String teacher, {String time = '周一1-2节'}) =>
-    CourseSection(
-      id: id,
-      courseId: 'K001',
-      name: id,
-      teacher: teacher,
-      time: time,
-      location: 'A101',
-      capacity: 60,
-      selected: 10,
-      raw: const {},
-    );
+CourseSection _section(
+  String id,
+  String teacher, {
+  String time = '周一1-2节',
+  String? name,
+}) => CourseSection(
+  id: id,
+  courseId: 'K001',
+  name: name ?? id,
+  teacher: teacher,
+  time: time,
+  location: 'A101',
+  capacity: 60,
+  selected: 10,
+  raw: const {},
+);
 
 void main() {
   test('同一 kch_id 的多位教师合并成一个组并保留顺序', () {
@@ -90,6 +94,13 @@ void main() {
     expect(sectionsForTeacher(sections, '张三').map((s) => s.id), ['s-combo']);
     expect(sectionsForTeacher(sections, '不存在'), sections);
     expect(sectionsForTeacher(sections, ''), sections);
+    final numbered = [
+      _section('2650889', '甲', name: ''),
+      _section('2650890', '乙', name: ''),
+      _section('2650891', '甲', name: ''),
+    ];
+    final filtered = sectionsForTeacher(numbered, '甲');
+    expect(filtered.map((s) => s.teachingClassNumber), ['2650889', '2650891']);
   });
 
   test('教师关键词先精确后包含；教学班教师与课程行教师取并集', () {
@@ -232,6 +243,12 @@ void main() {
 
     final ordered = orderSectionsByConflict(scope, _offer(), sections, plan);
     expect(ordered.sections.map((s) => s.id), ['f1', 'f2', 'c1', 'c2']);
+    expect(ordered.sections.map((s) => s.teachingClassNumber), [
+      'f1',
+      'f2',
+      'c1',
+      'c2',
+    ]);
     expect(ordered.hiddenCount, 0);
 
     final hidden = orderSectionsByConflict(
@@ -242,6 +259,7 @@ void main() {
       hideConflicting: true,
     );
     expect(hidden.sections.map((s) => s.id), ['f1', 'f2']);
+    expect(hidden.sections.map((s) => s.teachingClassNumber), ['f1', 'f2']);
     expect(hidden.hiddenCount, 2);
 
     final noPlan = orderSectionsByConflict(

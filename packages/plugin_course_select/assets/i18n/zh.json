@@ -133,6 +133,7 @@
     "sectionsLoading": "正在读取教学班…",
     "sectionLoadFailed": "教学班读取失败，点开重试",
     "sectionFallback": "教学班",
+    "sectionNumber": "教学班 {0}",
     "grabButton": "抢课",
     "addToPlan": "加入计划",
     "inPlan": "已加入计划",

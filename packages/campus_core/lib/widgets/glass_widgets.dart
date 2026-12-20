@@ -10,6 +10,9 @@ export 'glass_tabs.dart';
 /// 卡片圆角：玻璃卡与宫格卡片共用。
 const cardRadius = 16.0;
 
+/// 共享卡片默认卡面的遮盖力：先合成主题底色，再保留一档温和的透光。
+const appCardSurfaceOpacity = 0.88;
+
 /// 网站同款状态胶囊徽章：全圆、同色 1px 描边、同色浅底。
 class Capsule extends StatelessWidget {
   const Capsule(this.text, {super.key, this.color, this.soft});
@@ -62,8 +65,10 @@ class TagFilterRow extends StatelessWidget {
         if (title != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(title!,
-                style: TextStyle(fontSize: 11, color: SemColors.textMuted)),
+            child: Text(
+              title!,
+              style: TextStyle(fontSize: 11, color: SemColors.textMuted),
+            ),
           ),
         const SizedBox(height: 5),
         Wrap(
@@ -74,8 +79,10 @@ class TagFilterRow extends StatelessWidget {
               InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: () => onSelected(l == selected ? '' : l),
-                child: Capsule(l,
-                    color: l == selected ? SemColors.accent : SemColors.textMuted),
+                child: Capsule(
+                  l,
+                  color: l == selected ? SemColors.accent : SemColors.textMuted,
+                ),
               ),
           ],
         ),
@@ -93,6 +100,7 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.radius,
     this.bottomGap = 16,
+    this.surface,
   });
 
   final Widget child;
@@ -103,17 +111,26 @@ class AppCard extends StatelessWidget {
   /// 卡片底部的留白（列表里当卡片间距用）；网格里传 0 才能让高度精确等于网格单元。
   final double bottomGap;
 
+  /// 可选卡面覆盖色（例如浮层用近实的 [SemColors.menuBg]）；
+  /// 不传时按主题底与卡面令牌合成高遮盖力默认卡面。
+  final Color? surface;
+
   @override
   Widget build(BuildContext context) {
     final r = radius ?? cardRadius;
-    final base = SemColors.card;
+    // 直接把白 55% / 白 8% 的原始令牌铺到卡上会过度透出下层的卡片文字与光斑。
+    // 先按页面底色算出该主题正确的实底色，再赋予统一的遮盖力：浅色更实而不刺白，
+    // 深色得到墨蓝卡面而不是半透明白雾；自定义 flat 主题也能自动适配。
+    final themedSurface = Color.alphaBlend(SemColors.card, SemColors.bg);
+    final base =
+        surface ?? themedSurface.withValues(alpha: appCardSurfaceOpacity);
     // 顶边白色高光渐变（CSS: 白 10% → 透明 50%），合成进同一渐变。
     final top = Color.alphaBlend(Colors.white.withValues(alpha: 0.10), base);
     return Padding(
       padding: EdgeInsets.only(bottom: bottomGap),
       child: CustomPaint(
-        // 投影只画在卡片**外面**。卡片面是半透明的（白 55%），把投影直接画在卡面
-        // 底下会从卡面里透上来：卡底压出一条暗带、下一张卡的顶部又吃到上一张卡的
+        // 投影只画在卡片**外面**。默认卡面仍保留一档透光，把投影直接画在卡面底下
+        // 会从卡面里透上来：卡底压出一条暗带、下一张卡的顶部又吃到上一张卡的
         // 投影再来一条——多卡堆叠时就是「多处奇怪的阴影」。
         // 所以投影层不能垫在卡面下面，而是用「卡片形状取反」的区域裁掉卡内部分。
         painter: _OutsideShadowPainter(
@@ -153,8 +170,8 @@ class AppCard extends StatelessWidget {
 
 /// 卡片外投影：只画在圆角矩形**外面**，卡内一点不落。
 ///
-/// 正常做法是给卡片自己的 `BoxDecoration.boxShadow` —— 但本 App 的卡面是半透明的
-/// （浅色下白 55%），投影垫在卡面底下会透上来，卡内出现一条随位置变化的暗带；
+/// 正常做法是给卡片自己的 `BoxDecoration.boxShadow` —— 但 [AppCard] 的卡面仍保留
+/// 一档透光，投影垫在卡面底下会透上来，卡内出现一条随位置变化的暗带；
 /// 多张卡上下堆叠时，上一张卡的投影还会透进下一张卡的顶部，看起来就是
 /// 「卡片之间和卡片里各有一条灰带」。这里用「大矩形减去卡片圆角矩形」的环状区域
 /// 裁一刀，把投影严格限制在卡片外面。
@@ -235,11 +252,12 @@ class BrandLogo extends StatelessWidget {
         child: Text(
           _badgeText(initial),
           style: TextStyle(
-              fontSize: size * 0.46,
-              fontWeight: FontWeight.w700,
-              height: 1,
-              letterSpacing: -0.2,
-              color: SemColors.textSecondary),
+            fontSize: size * 0.46,
+            fontWeight: FontWeight.w700,
+            height: 1,
+            letterSpacing: -0.2,
+            color: SemColors.textSecondary,
+          ),
         ),
       );
     }
@@ -253,7 +271,9 @@ class BrandLogo extends StatelessWidget {
 
   /// 徽章文字：取名称里前两位拉丁字母 / 数字（GLM→GL），否则用首字。
   static String _badgeText(String label) {
-    final alnum = RegExp(r'[A-Za-z0-9]').allMatches(label).map((m) => m.group(0)!).join();
+    final alnum = RegExp(
+      r'[A-Za-z0-9]',
+    ).allMatches(label).map((m) => m.group(0)!).join();
     if (alnum.isNotEmpty) {
       final n = alnum.length >= 2 ? 2 : 1;
       return alnum.substring(0, n).toUpperCase();
@@ -279,9 +299,14 @@ class PageNotes extends StatelessWidget {
           for (final line in lines)
             Padding(
               padding: const EdgeInsets.only(bottom: 3),
-              child: Text(line,
-                  style: TextStyle(
-                      fontSize: 11, color: SemColors.textMuted, height: 1.6)),
+              child: Text(
+                line,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: SemColors.textMuted,
+                  height: 1.6,
+                ),
+              ),
             ),
         ],
       ),
@@ -291,7 +316,13 @@ class PageNotes extends StatelessWidget {
 
 /// 30px/600 大数字统计（网站 .cs-stat）。
 class BigStat extends StatelessWidget {
-  const BigStat({super.key, required this.label, required this.value, this.suffix, this.color});
+  const BigStat({
+    super.key,
+    required this.label,
+    required this.value,
+    this.suffix,
+    this.color,
+  });
 
   final String label;
   final String value;
@@ -310,16 +341,25 @@ class BigStat extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [
-            Text(value,
-                style: TextStyle(
-                    fontSize: 30, fontWeight: FontWeight.w600, height: 1.1,
-                    color: color ?? SemColors.textPrimary)),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 30,
+                fontWeight: FontWeight.w600,
+                height: 1.1,
+                color: color ?? SemColors.textPrimary,
+              ),
+            ),
             if (suffix != null) ...[
               const SizedBox(width: 4),
-              Text(suffix!,
-                  style: TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w700,
-                      color: SemColors.textSecondary)),
+              Text(
+                suffix!,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: SemColors.textSecondary,
+                ),
+              ),
             ],
           ],
         ),

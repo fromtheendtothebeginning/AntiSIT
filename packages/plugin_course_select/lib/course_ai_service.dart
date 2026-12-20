@@ -1245,7 +1245,7 @@ class CourseAiRunner {
         entry: targetPlanEntry(scope, offer, section),
       );
       if (!seenKeys.add('${scope.id}|${offer.id}|${section.id}')) {
-        errors.add('教学班 ${section.name} 重复了');
+        errors.add('${courseSectionLabel(section)} 重复了');
         continue;
       }
       if (selected.any(

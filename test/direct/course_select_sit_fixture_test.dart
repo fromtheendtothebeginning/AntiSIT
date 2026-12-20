@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 依据 2026-12-18 SIT 真实抓包结构制作的脱敏夹具（不含真实身份信息）。
+/// 依据 SIT 真实抓包结构制作的脱敏夹具（不含真实身份信息）。
+/// 教学班无 jxbmc 时展示教务真实编号 jxb_id；提交仍用 do_jxb_id 令牌。
 void main() {
   group('SIT 选课脱敏夹具', () {
     late String details;
@@ -106,6 +107,9 @@ void main() {
       final sections = parseZfCourseSections(sectionsJson, course);
       expect(sections, hasLength(2));
       expect(sections[0].id, 'JXB-1');
+      expect(sections[0].name, isEmpty);
+      expect(sections[0].teachingClassNumber, 'JXB-1');
+      expect(sections[1].teachingClassNumber, 'JXB-2');
       expect(sections[0].selectionId, 'TOKEN-1');
       expect(sections[0].courseId, 'K001');
       expect(sections[0].teacher, '张明');
@@ -119,9 +123,52 @@ void main() {
       expect(sections[0].raw.containsKey('xkkz_id'), isFalse);
       expect(sections[1].teacher, '李华');
       expect(sections[1].location, '二教B202');
+      final roundTrip = CourseSection.fromJson(
+        jsonDecode(jsonEncode(sections[1].toJson())) as Map<String, dynamic>,
+      );
+      expect(roundTrip.id, 'JXB-2');
+      expect(roundTrip.teachingClassNumber, 'JXB-2');
+      expect(roundTrip.selectionId, 'TOKEN-2');
+      expect(sections[1].toJson().containsKey('ordinal'), isFalse);
       final meetings = parseCourseMeetings(sections[1].time);
       expect(meetings, hasLength(1));
       expect(meetings.single.weeks, {3, 5, 7, 9, 11, 13, 15, 16});
+    });
+
+    test('教学班编号取真实 jxb_id，不把提交令牌当作展示号或误提交编号', () {
+      const course = CourseOffer(
+        id: 'K-JAVA',
+        name: 'JAVA程序设计',
+        teacher: '',
+        time: '',
+        location: '',
+        credit: '',
+        capacity: null,
+        selected: null,
+        scopeId: 'zf-0-01',
+        raw: {},
+      );
+      final list = parseZfCourseSections([
+        {
+          'jxb_id': '2650889',
+          'do_jxb_id': 'SUBMIT-TOKEN-ONLY',
+          'jxbmc': '',
+          'jsxx': '1001/孙怀英/讲师',
+          'sksj': '星期二第5-6节{1-10周}',
+          'jxdd': '一教A108',
+          'jxbrl': '79',
+          'yxzrs': '74',
+          'xf': '2.0',
+        },
+      ], course);
+      expect(list, hasLength(1));
+      expect(list.single.name, isEmpty);
+      expect(list.single.teachingClassNumber, '2650889');
+      expect(list.single.selectionId, 'SUBMIT-TOKEN-ONLY');
+      expect(
+        buildZfSelectParams(course, list.single)['jxb_ids'],
+        'SUBMIT-TOKEN-ONLY',
+      );
     });
 
     test('已选：顶层数组与 jsxx/时间清洗', () {

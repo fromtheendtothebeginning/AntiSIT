@@ -268,8 +268,6 @@ void main() {
     await waitFor(tester, () => find.text('高等数学01班').evaluate().isNotEmpty);
     await waitFor(tester, () => allGrabDisabled(tester));
     expect(find.textContaining('没有完整读到'), findsWidgets);
-    // 收起态的另一门课也在后台读教学班；等它落地再拆页面，避免测试提前结束。
-    await waitFor(tester, () => find.text('大学英语01班').evaluate().isNotEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });
@@ -388,6 +386,16 @@ void main() {
     await tester.pump();
     expect(selectCalls, 1);
     expect(find.textContaining('后台抢课中 · 1 个任务'), findsOneWidget);
+    final dock = tester.widget<AppCard>(
+      find
+          .ancestor(
+            of: find.textContaining('后台抢课中'),
+            matching: find.byType(AppCard),
+          )
+          .first,
+    );
+    expect(dock.surface, SemColors.menuBg, reason: '常驻任务条使用近实主题表面');
+    expect(dock.surface!.a, greaterThanOrEqualTo(0.96));
     expect(listState.position.pixels, beforeStart, reason: '出现进度浮层不推动列表');
     expect(tester.getRect(find.text('高等数学').first), beforeRect);
     expect(

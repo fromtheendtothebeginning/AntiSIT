@@ -138,6 +138,13 @@ class CourseSection {
   final int? selected;
   final Map<String, String> raw;
 
+  /// 教务展示与对照用的真实教学班编号（jxb_id）；
+  /// 提交令牌仍以 [selectionId]（do_jxb_id）为准。
+  String get teachingClassNumber {
+    final fromRaw = (raw['jxb_id'] ?? '').trim();
+    return fromRaw.isNotEmpty ? fromRaw : id.trim();
+  }
+
   /// 最近一次教学班响应返回的控制值（可能来自响应根级或课程行）。
   /// 为空表示响应没有给出，由提交参数回退到课程/轮次上的值。
   final ZfSelectionControl control;
