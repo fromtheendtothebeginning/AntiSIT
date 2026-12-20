@@ -46,6 +46,8 @@ OUT="$OUT_DIR/$OUT_NAME"
 # 0) 发版前体检：内测版基线压不过稳定版、构建号没涨，发出去用户收不到更新。
 #    规则与单测在 lib/version_rules.dart / test/version_rules_test.dart。
 dart run tool/check_version.dart --exclude-tag="$TAG"
+# 0.1) 真实环境验收闸门：校园直连接口改过之后，必须有新鲜的真实验收记录。
+dart run tool/release_preflight.dart
 
 # 1) 有令牌时：仓库不存在就创建（公开仓库，Release 附件才能匿名下载）
 if [ -n "$TOKEN" ] && ! curl -fsS "$API/repos/$REPO?access_token=$TOKEN" -o /dev/null; then

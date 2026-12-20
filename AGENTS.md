@@ -90,6 +90,21 @@ dart format <改过的文件>             # 只格式化自己改过的文件
 tool/site_shots.sh                   # 官网展示图：真机/模拟器截图 → site/public/img/shots
 ```
 
+## 真实环境验收（校园接口）
+
+- 改 `packages/campus_core/lib/direct/` 或任何调用校园系统接口的插件前，先读
+  `docs/private/campus-network.md`（SOCKS5 代理 + 校园账号，仅本地）与 `docs/private/e2e.json`
+  （可选覆盖账号，模板见 `docs/real-verify.example.json`；未填时从校园文档读取）。
+- 打 tag 前必须跑一次真实账号 + 真实网络的只读冒烟：
+  `REAL_VERIFY=1 flutter test test/real/real_campus_smoke_test.dart`。
+  验证码图写到 `docs/private/real-verify/captcha.png`（JPEG 时会写成 `captcha.jpg`），看过后把识别结果写入
+  `docs/private/real-verify/captcha.txt`（测试会轮询）。结果写到同目录 `latest.json`。
+- 发版脚本会跑 `tool/release_preflight.dart`：校园接口改动后没有新鲜验收记录会拒绝推送。
+  没设备 / 没账号 / 没网络时不能假装验过：在交付与发版说明里写明「未真机验收」及原因；
+  mock 测试只算单元级，不等于真实环境验收。
+- 写操作（报名 / 签到 / 缴费 / 选退课）不做无人值守验收，必须用测试账号并经用户逐次确认；
+  禁止提交或复述任何账号、密码、cookie、真机响应正文。
+
 ## 发版
 
 - 稳定版：`pubspec.yaml` 升到 `1.48.0+206` → 打 `v1.48.0` tag → `release.yml` 发正式 Release。
