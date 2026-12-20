@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.3',
+    date: '2026-12-20',
+    notes: [
+      '无名称教学班改为显示教务真实教学班编号，展开、待抢计划与后台任务提示保持一致；收起时不再显示重复的教学班胶囊',
+      '教师筛选、冲突排序与冲突屏蔽继续使用真实教学班编号，不再显示或混用本地顺序号',
+      '提高共享卡片、后台任务浮层等界面的不透明度，减少下层内容透出',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.2',
     date: '2026-12-20',
     notes: [
