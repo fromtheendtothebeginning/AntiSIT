@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.4',
+    date: '2026-12-20',
+    notes: [
+      '修复抢课展开教学班时，窄屏或较长教学班编号被省略号截断的问题；教学班现在完整换行显示',
+      '已选课程卡片新增教学班信息：有原始名称时显示名称，否则显示真实教务教学班编号，退课提交方式不变',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.3',
     date: '2026-12-20',
     notes: [
