@@ -245,9 +245,12 @@ class ApiClient {
 
   Future<void> _solveCaptchaNow(Map<String, dynamic> j) async {
     final mode = (j['mode'] ?? 'xg').toString();
-    final hint = mode == 'jwxt'
-        ? coreT('api.captchaHintJwxt')
-        : coreT('api.captchaHintAuth');
+    // 新服务端的 jwxt 登录实际先完成统一认证再换票；旧服务端不带 captcha_for，仍按原提示。
+    final unifiedAuth =
+        mode != 'jwxt' || '${j['captcha_for'] ?? ''}' == 'unified_auth';
+    final hint = unifiedAuth
+        ? coreT('api.captchaHintAuth')
+        : coreT('api.captchaHintJwxt');
     var image = base64Decode((j['captcha_base64'] ?? '').toString());
     String? lastError;
     for (var round = 0; round < 3; round++) {

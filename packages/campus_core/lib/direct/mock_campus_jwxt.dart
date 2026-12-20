@@ -61,6 +61,7 @@ extension MockCampusJwxtRoutes on MockCampusServer {
       // 登录：GET 出登录页（含 csrftoken），POST 校验凭据
       case '/jwglxt/xtgl/login_slogin.html':
         if (req.method == 'POST') {
+          debugJwxtNativeLoginPosts++;
           final yzm = (form['yzm'] ?? '').toUpperCase();
           if (yzm.isEmpty || yzm != (s.jwxtCaptcha ?? '').toUpperCase()) {
             return _jwxtLoginFail(res, '验证码错误');

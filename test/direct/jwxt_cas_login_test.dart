@@ -19,6 +19,7 @@ void main() {
     await mock.stop();
     await mock.start();
     await CampusDirect.I.disconnect();
+    mock.debugJwxtNativeLoginPosts = 0;
   });
   tearDown(() {
     mock.debugJwxtPasswordLoginRejected = false;
@@ -30,44 +31,50 @@ void main() {
 
   test('登录页里的统一身份认证入口能被解析（含相对链接）', () {
     final entries = JwxtClient.ssoEntries(
-        '<a id="authLogin" href="/jwglxt/xtgl/login_ssologin.html">统一身份认证登录</a>'
-        '<input type="hidden" name="csrftoken" value="x"/>'
-        '<script>var u="javascript:void(0)"</script>');
+      '<a id="authLogin" href="/jwglxt/xtgl/login_ssologin.html">统一身份认证登录</a>'
+      '<input type="hidden" name="csrftoken" value="x"/>'
+      '<script>var u="javascript:void(0)"</script>',
+    );
     expect(entries, contains('/jwglxt/xtgl/login_ssologin.html'));
   });
 
   test('入口写在脚本里（没有 href）也能解析出 authserver 地址', () {
     final entries = JwxtClient.ssoEntries(
-        '<a href="javascript:void(0)" onclick="go()">统一身份认证</a>'
-        '<script>function go(){location.href="https://authserver.sit.edu.cn/authserver/login?service=x"}</script>');
+      '<a href="javascript:void(0)" onclick="go()">统一身份认证</a>'
+      '<script>function go(){location.href="https://authserver.sit.edu.cn/authserver/login?service=x"}</script>',
+    );
     expect(entries.any((e) => e.contains('authserver/login?service=')), isTrue);
   });
 
-  test('正方账号密码被拒 → 切统一认证 → 同一密码登录成功，课表可查', () async {
+  test('配置统一认证后只用 CAS 登录，不提交教务原生密码表单', () async {
     mock.debugJwxtPasswordLoginRejected = true;
     final c = newClient();
     addTearDown(c.dispose);
 
-    // 第一次：正方账号密码登录被拒（26 级真实表现）
-    await c.prepareLogin(MockCampusServer.studentId, MockCampusServer.password);
-    await expectLater(
-      () => c.completeLogin(mock.debugJwxtCaptcha!),
-      throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('密码'))),
+    // 第一步就直接是统一认证的验证码，不再先拿它去试正方账号密码。
+    final png = await c.prepareLogin(
+      MockCampusServer.studentId,
+      MockCampusServer.password,
     );
-    expect(c.loggedIn, isFalse);
-
-    // 改用统一身份认证：同一个密码
-    expect(await c.enableCasLogin(), isTrue);
     expect(c.usingCasLogin, isTrue);
-    final png = await c.prepareLogin(MockCampusServer.studentId, MockCampusServer.password);
-    expect(png.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47], reason: '返回的应是统一认证验证码图');
+    expect(png.sublist(0, 4), [
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+    ], reason: '返回的应是统一认证验证码图');
     await c.completeLogin(mock.debugAuthCaptcha!);
     expect(c.loggedIn, isTrue);
     expect(await c.checkSession(), isTrue);
+    expect(mock.debugJwxtNativeLoginPosts, 0, reason: '统一身份认证密码不能提交给正方登录表单');
 
+    final all = await c.grades(MockCampusServer.studentId);
+    expect(all['count'], 6);
     final kb = await c.kbcx(MockCampusServer.studentId, '2026', '3', 1);
     expect(kb['courses'] as List, isNotEmpty);
     expect(kb['nj'], '2026');
+    final exams = await c.exams('2026', '3');
+    expect(exams.length, 3);
   });
 
   test('统一认证验证码输错 → 报验证码错；换一张后仍能登录', () async {
@@ -79,31 +86,42 @@ void main() {
     await c.prepareLogin(MockCampusServer.studentId, MockCampusServer.password);
     await expectLater(
       () => c.completeLogin('0000'),
-      throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('验证码'))),
+      throwsA(
+        isA<ApiError>().having((e) => e.message, 'message', contains('验证码')),
+      ),
     );
 
     // 失败后重新打开入口（execution 令牌已换新），用新验证码继续
     await c.prepareLogin(MockCampusServer.studentId, MockCampusServer.password);
     await c.completeLogin(mock.debugAuthCaptcha!);
     expect(c.loggedIn, isTrue);
+    expect(mock.debugJwxtNativeLoginPosts, 0);
   });
 
-  test('登录页没有统一认证入口 → 切不过去，不冒充登录成功', () async {
+  test('配置了统一认证但没有入口 → 报错且不降级提交教务密码', () async {
     mock.debugJwxtPasswordLoginRejected = true;
     mock.debugJwxtNoSsoEntry = true;
     final c = newClient();
     addTearDown(c.dispose);
 
-    await c.prepareLogin(MockCampusServer.studentId, MockCampusServer.password);
     await expectLater(
-      () => c.completeLogin(mock.debugJwxtCaptcha!),
-      throwsA(isA<ApiError>()),
+      () =>
+          c.prepareLogin(MockCampusServer.studentId, MockCampusServer.password),
+      throwsA(
+        isA<ApiError>().having(
+          (e) => e.message,
+          'message',
+          contains('统一身份认证入口'),
+        ),
+      ),
     );
     expect(await c.enableCasLogin(), isFalse);
     expect(c.usingCasLogin, isFalse);
+    expect(c.loggedIn, isFalse);
+    expect(mock.debugJwxtNativeLoginPosts, 0);
   });
 
-  group('CampusDirect：26 级课表导入自动改走统一认证', () {
+  group('CampusDirect：教务直接用统一认证换票', () {
     void useMockSchool() {
       AppState.I
         ..school = mock.profile()
@@ -115,7 +133,7 @@ void main() {
           ..realName = MockCampusServer.realName);
     }
 
-    test('第一次弹教务验证码被拒，第二次弹统一认证验证码并成功', () async {
+    test('只弹统一认证验证码；教务会话过期可凭统一认证会话静默换票', () async {
       useMockSchool();
       mock.debugJwxtPasswordLoginRejected = true;
       final hints = <String>[];
@@ -123,15 +141,23 @@ void main() {
       CampusDirect.I.captchaPrompt = (image, hint, refresh, {error}) async {
         hints.add(hint);
         errors.add(error);
-        return hint.contains('教务') ? mock.debugJwxtCaptcha! : mock.debugAuthCaptcha!;
+        return mock.debugAuthCaptcha!;
       };
 
       final week = await CampusDirect.I.timetableWeek('2026', '3', 1);
       expect(week['courses'] as List, isNotEmpty);
-      expect(hints.length, 2, reason: '先试正方账号密码，被拒后改统一认证各一次');
-      expect(hints.first, contains('教务'));
-      expect(hints.last, contains('统一身份认证'));
-      expect(errors.last, isNull, reason: '改走统一认证时不要把「密码错误」甩给下一次输入');
+      expect(hints, ['统一身份认证验证码']);
+      expect(errors.single, isNull);
+      expect(mock.debugJwxtNativeLoginPosts, 0);
+      expect((await CampusDirect.I.jwxtCookies()).isNotEmpty, isTrue);
+
+      // 只弄丢教务侧会话，统一认证会话仍有效：再次查询不应再问密码或验证码。
+      mock.debugForgetJwxtSession();
+      CampusDirect.I.forgetLoginState();
+      final again = await CampusDirect.I.timetableWeek('2026', '3', 1);
+      expect(again['courses'] as List, isNotEmpty);
+      expect(hints.length, 1);
+      expect(mock.debugJwxtNativeLoginPosts, 0);
     });
   });
 }

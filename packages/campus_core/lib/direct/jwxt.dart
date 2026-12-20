@@ -15,9 +15,9 @@ export 'jwxt_parser.dart';
 
 part 'jwxt_courses.dart';
 
-/// 正方教务客户端：登录（RSA 加密密码 + 图形验证码）、成绩、周课表、考试安排。
+/// 正方教务客户端：登录（统一认证 CAS 换票；无 SSO 时兼容正方原生登录）、成绩、周课表、考试安排。
 ///
-/// 账号密码被拒时由 [enableCasLogin] 切到统一身份认证（CAS），密码仍是同一个。
+/// 配置了 authBase 时只用统一身份认证密码换票，不把这份密码提交给正方登录表单。
 class JwxtClient {
   JwxtClient(
     String base, {
@@ -49,9 +49,11 @@ class JwxtClient {
   String? _plainPassword; // CAS 登录提交时用（正方登录用 _encPassword）
   CasLogin? _cas;
   String? _ssoEntry;
+  bool _casSelected = false;
+  bool _casPageOpen = false;
 
-  /// 当前登录是否已切到统一身份认证（账号密码被拒之后）。
-  bool get usingCasLogin => _cas != null;
+  /// 当前登录是否使用统一身份认证（配置了 authBase 时始终为 true）。
+  bool get usingCasLogin => _casSelected;
 
   static int _ms() => DateTime.now().millisecondsSinceEpoch;
   String get _jwglxt => '$base/jwglxt';
@@ -120,11 +122,14 @@ class JwxtClient {
     return j;
   }
 
-  /// 账号密码登录被拒后改用登录页上的「统一身份认证」入口（CAS）；false = 没有可用入口。
+  /// 选定教务登录页上的「统一身份认证」入口（CAS）；false = 没有可用入口。
+  ///
+  /// 只在没有配置 authBase 时才允许教务原生账号密码登录；不会在 CAS 失败后
+  /// 把统一身份认证密码提交给正方登录表单。
   Future<bool> enableCasLogin() async {
-    if (_cas != null) return true;
-    // 失败的正方登录会话没有复用价值，留着可能把 CAS 回跳的 ticket 绑到旧会话上。
-    _http.clearCookies();
+    if (_casSelected && (_cas != null || loggedIn)) return true;
+    _casSelected = false;
+    if (authBase.trim().isEmpty) return false;
     String html;
     try {
       html = (await _http.get('$_jwglxt/xtgl/login_slogin.html')).text;
@@ -149,11 +154,14 @@ class JwxtClient {
         if (await cas.open(url)) {
           _cas = cas;
           _ssoEntry = url;
+          _casSelected = true;
+          _casPageOpen = true;
           _encPassword = null;
           return true;
         }
         // 入口直接放行（持久化的统一认证会话还在）：会话已建好，不需要 CAS 表单。
         if (await checkSession()) {
+          _casSelected = true;
           loggedIn = true;
           return true;
         }
@@ -202,13 +210,22 @@ class JwxtClient {
     return out;
   }
 
-  /// 准备登录：抓 csrftoken + 公钥加密密码 + 验证码图片；返回验证码图片字节。
+  /// 准备登录：配置了统一认证时打开 CAS 并返回统一认证验证码；否则走正方原生登录。
   Future<Uint8List> prepareLogin(String studentId, String password) async {
     _studentId = studentId;
-    final cas = _cas;
-    if (cas != null) {
+    if (authBase.trim().isNotEmpty) {
       _plainPassword = password;
-      // 每次尝试都重新打开入口：失败一次后 execution 令牌已作废，复用会一直报验证码错。
+      if (!await enableCasLogin()) {
+        throw ApiError(coreT('campus.jwxt.ssoEntryLost'));
+      }
+      if (loggedIn) return Uint8List(0);
+      final cas = _cas;
+      if (cas == null) throw ApiError(coreT('campus.jwxt.ssoEntryLost'));
+      if (_casPageOpen) {
+        _casPageOpen = false;
+        return cas.captcha();
+      }
+      // 每次尝试都重新打开入口：验证码错一次后 execution / 验证码都已作废。
       if (!await cas.open(_ssoEntry!)) {
         if (await checkSession()) {
           loggedIn = true;

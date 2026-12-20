@@ -147,6 +147,9 @@ class MockCampusServer {
   /// 账号密码表单永远回「用户名或密码错误」；统一认证 CAS 仍可用同一密码登录。
   bool debugJwxtPasswordLoginRejected = false;
 
+  /// 教务原生账号密码表单一共被提交了多少次（测试用：统一认证登录应为 0）。
+  int debugJwxtNativeLoginPosts = 0;
+
   /// 测试用：登录页不放统一认证入口，且 SSO 兜底路径 404（学校未开 SSO）。
   bool debugJwxtNoSsoEntry = false;
 

@@ -308,8 +308,8 @@ void main() {
         CampusDirect.I.timetableWeek('2026', '3', 1), // 教务
       ]);
       expect(hints.length, 2);
-      expect(hints.any((h) => h.contains('教务')), isTrue);
-      expect(hints.any((h) => h.contains('统一身份认证')), isTrue);
+      expect(hints.every((h) => h.contains('统一身份认证')), isTrue);
+      expect(hints.any((h) => h.contains('教务')), isFalse);
     });
 
     test('教务会话超时（客户端不知情）：查询要自动重登并成功，不必手动清会话', () async {

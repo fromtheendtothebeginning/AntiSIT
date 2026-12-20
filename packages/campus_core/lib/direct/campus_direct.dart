@@ -170,13 +170,6 @@ class CampusDirect {
   /// 学校文案含「验证码」→ 只是码输错了，换一张重输；否则（密码/账号错）直接抛出。
   static bool _isCaptchaError(String msg) => msg.contains('验证码');
 
-  /// 账号 / 密码被学校拒绝（不是验证码错）——教务账号密码登录走不通时改试统一身份认证。
-  static bool _isCredentialError(String msg) =>
-      msg.contains('密码') ||
-      msg.contains('账号') ||
-      msg.contains('用户名') ||
-      msg.contains('用户不存在');
-
   /// 学工 CAS 登录（持久化 Cookie 仍有效时免验证码）。
   Future<void> _ensureXg() {
     final inflight = _xgLogin;
@@ -233,7 +226,7 @@ class CampusDirect {
     );
   }
 
-  /// 正方教务登录（持久化 Cookie 仍有效时免验证码）。
+  /// 教务登录（持久化 Cookie 仍有效时免验证码；否则配置了统一认证就经 CAS 换票）。
   Future<void> _ensureJwxt() {
     final inflight = _jwxtLogin;
     if (inflight != null) return inflight;
@@ -257,10 +250,7 @@ class CampusDirect {
     final client = _jwxtClient;
     if (await client.checkSession()) return;
     String? lastError;
-    var casTried = false;
-    var attempt = 0;
-    while (attempt < 3) {
-      attempt++;
+    for (var attempt = 0; attempt < 3; attempt++) {
       final image = await client.prepareLogin(_cred.studentId, _cred.password);
       if (image.isEmpty) {
         if (client.loggedIn) return; // CAS 自动放行，业务会话已建立
@@ -283,27 +273,19 @@ class CampusDirect {
       } on ApiError catch (e) {
         lastError = e.message;
         if (_isCaptchaError(lastError)) continue; // 换一张重输
-        // 正方账号密码被拒：改走统一认证 SSO（jziotlogin），密码不变。
-        if (!casTried &&
-            _isCredentialError(lastError) &&
-            await client.enableCasLogin()) {
-          casTried = true;
-          if (client.loggedIn) return; // SSO 直通：持久化的统一认证会话直接建好了业务会话
-          attempt--; // 切换登录方式不算一次验证码尝试
-          lastError = null;
-          continue;
-        }
-        // 被拒且没有可用的 SSO 入口：把「教务密码可能不同于统一认证密码」说清楚。
-        if (_isCredentialError(lastError)) {
-          throw ApiError(coreT('campus.direct.jwxtPasswordHint', [lastError]));
+        if (client.usingCasLogin) {
+          throw ApiError(coreT('campus.direct.authLoginFailed', [lastError]));
         }
         rethrow;
       }
     }
     throw ApiError(
-      coreT('campus.direct.jwxtLoginFailed', [
-        lastError ?? coreT('campus.direct.tryLater'),
-      ]),
+      coreT(
+        client.usingCasLogin
+            ? 'campus.direct.authLoginFailed'
+            : 'campus.direct.jwxtLoginFailed',
+        [lastError ?? coreT('campus.direct.tryLater')],
+      ),
     );
   }
 
