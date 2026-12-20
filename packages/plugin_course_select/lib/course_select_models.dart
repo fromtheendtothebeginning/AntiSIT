@@ -53,6 +53,53 @@ String _mergeCourseText(Iterable<String> values) {
 String courseGroupKey(CourseOffer offer) =>
     '${offer.scopeId}|${offer.id.isNotEmpty ? offer.id : offer.name}';
 
+/// 选课轮次是否为通识课（名称或教务类别码 10）。
+bool isGeneralScope(CourseScope scope) {
+  if (scope.name.contains('通识')) return true;
+  final code = (scope.params['kklxdm'] ?? '').trim();
+  return code == '10';
+}
+
+/// 单门课程是否按通识课展示；通识轮次内的行同样适用。
+bool isGeneralCourse(
+  CourseOffer offer, {
+  String scopeName = '',
+  bool generalScope = false,
+}) {
+  String pick(String key) => (offer.raw[key] ?? '').trim();
+  return generalScope ||
+      scopeName.contains('通识') ||
+      pick('kclbmc').contains('通识') ||
+      pick('kcxzmc').contains('通识') ||
+      pick('kklxmc').contains('通识') ||
+      pick('kzmc').contains('通识') ||
+      pick('kklxdm') == '10';
+}
+
+/// 通识类别拆分：去掉通用头，保留每个具体类别供筛选。
+List<String> courseGeneralCategories(CourseOffer offer) {
+  final raw = (offer.raw['kzmc'] ?? '').trim();
+  if (raw.isEmpty) return const [];
+  final parts = raw
+      .split(RegExp(r'[，,、;；]+'))
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty);
+  bool isGeneralHeader(String value) {
+    if (!value.contains('通识')) return false;
+    final rest = value.replaceAll(RegExp(r'通识|选修|必修|教育|课程|课|[()（）\s]'), '');
+    return rest.isEmpty;
+  }
+
+  final out = <String>[];
+  final seen = <String>{};
+  for (final part in parts) {
+    if (isGeneralHeader(part)) continue;
+    final key = part.toLowerCase();
+    if (seen.add(key)) out.add(part);
+  }
+  return out;
+}
+
 /// 课程类型标签：优先课程类别与性质，缺失时回退到选课类别/轮次名。
 ///
 /// 通识类课程优先显示具体类别（如「人文精神与明德修养」）；没有类别时回退到
@@ -75,13 +122,7 @@ String courseTypeLabel(
   final category = pick('kclbmc');
   final rawNature = pick('kcxzmc');
   final scope = scopeName.trim();
-  final isGeneral =
-      category.contains('通识') ||
-      rawNature.contains('通识') ||
-      pick('kklxmc').contains('通识') ||
-      pick('kzmc').contains('通识') ||
-      pick('kklxdm') == '10' ||
-      scope.contains('通识');
+  final isGeneral = isGeneralCourse(offer, scopeName: scope);
   if (isGeneral) {
     final generalCategory = courseGeneralCategory(offer);
     if (generalCategory.isNotEmpty) return generalCategory;
@@ -113,21 +154,85 @@ String courseTypeLabel(
 /// 通识课程的具体类别：教务 `kzmc` 形如 `通识课,人文精神与明德修养`。
 /// 去掉「通识课」「通识选修课」这类通用头，保留类别段；多段用 ` · ` 连接。
 String courseGeneralCategory(CourseOffer offer) {
-  final raw = (offer.raw['kzmc'] ?? '').trim();
-  if (raw.isEmpty) return '';
-  final parts = raw
-      .split(RegExp(r'[，,、;；]+'))
-      .map((part) => part.trim())
-      .where((part) => part.isNotEmpty)
-      .toList();
-  bool isGeneralHeader(String value) {
-    if (!value.contains('通识')) return false;
-    final rest = value.replaceAll(RegExp(r'通识|选修|必修|教育|课程|课|[()（）\s]'), '');
-    return rest.isEmpty;
-  }
+  return courseGeneralCategories(offer).join(' · ');
+}
 
-  final specific = parts.where((part) => !isGeneralHeader(part)).toList();
-  return specific.join(' · ');
+String _normalizeGeneralType(String value) =>
+    value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+const Set<String> _generalTypeWildcards = {
+  '通识',
+  '通识课',
+  '通识教育课',
+  '通识选修课',
+  '通识必修课',
+  '通识教育选修课',
+};
+
+/// 通识类型关键字搜索：具体类别按忽略大小写的子串匹配；通用词命中该通识课程。
+bool courseMatchesGeneralTypeQuery(
+  CourseOffer offer,
+  String query, {
+  String scopeName = '',
+  bool generalScope = false,
+}) {
+  final q = _normalizeGeneralType(query);
+  if (q.isEmpty) return false;
+  if (!isGeneralCourse(
+    offer,
+    scopeName: scopeName,
+    generalScope: generalScope,
+  )) {
+    return false;
+  }
+  if (_generalTypeWildcards.contains(q.replaceAll(' ', ''))) return true;
+  return courseGeneralCategories(
+    offer,
+  ).any((category) => _normalizeGeneralType(category).contains(q));
+}
+
+/// 类型筛选：有多个类别的课程任一具体类别相等即命中；空选择表示不过滤。
+bool courseMatchesGeneralType(
+  CourseOffer offer,
+  String category, {
+  String scopeName = '',
+  bool generalScope = false,
+}) {
+  final wanted = _normalizeGeneralType(category);
+  if (wanted.isEmpty) return true;
+  if (!isGeneralCourse(
+    offer,
+    scopeName: scopeName,
+    generalScope: generalScope,
+  )) {
+    return false;
+  }
+  return courseGeneralCategories(
+    offer,
+  ).any((value) => _normalizeGeneralType(value) == wanted);
+}
+
+/// 类型选项按首次出现收集并去重，保留教务给出的具体类别文本。
+List<String> generalTypeOptions(
+  Iterable<CourseOffer> offers, {
+  String scopeName = '',
+  bool generalScope = false,
+}) {
+  final out = <String>[];
+  final seen = <String>{};
+  for (final offer in offers) {
+    if (!isGeneralCourse(
+      offer,
+      scopeName: scopeName,
+      generalScope: generalScope,
+    )) {
+      continue;
+    }
+    for (final category in courseGeneralCategories(offer)) {
+      if (seen.add(_normalizeGeneralType(category))) out.add(category);
+    }
+  }
+  return out;
 }
 
 /// 从已加载的教学班里取课程性质（如「选修」），供通识课标签使用。
@@ -290,6 +395,47 @@ List<CourseSection> sectionsForTeacher(
 String _sectionKeyOf(SelectedCourse c) => c.sectionId.isNotEmpty
     ? c.sectionId
     : (c.id.isNotEmpty ? c.id : c.courseId);
+
+String _normalizeSelectedMatchName(String name) =>
+    name.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+/// 已选条目与本课程组是否指向同一门课。
+/// 有课程 ID 时只认 ID；任一方缺 ID 才用去空白规范化的课程名。
+bool selectedPlanMatchesOffer(CoursePlanEntry entry, CourseOffer offer) {
+  if (entry.kind != CoursePlanKind.selected) return false;
+  final selectedId = entry.offerId.trim();
+  final offerId = offer.id.trim();
+  if (selectedId.isNotEmpty && offerId.isNotEmpty) {
+    return selectedId == offerId;
+  }
+  final selectedName = _normalizeSelectedMatchName(entry.name);
+  return selectedName.isNotEmpty &&
+      selectedName == _normalizeSelectedMatchName(offer.name);
+}
+
+/// 是否选中了本课程下的同一个教学班（按稳定班号，不按可变提交令牌）。
+bool selectedPlanMatchesSection(
+  CoursePlanEntry entry,
+  CourseOffer offer,
+  CourseSection section,
+) {
+  if (!selectedPlanMatchesOffer(entry, offer)) return false;
+  final sectionId = entry.sectionId.trim();
+  return sectionId.isNotEmpty && sectionId == section.id.trim();
+}
+
+/// 课程组内任一项已选即视为整门课程已选（用于列表徽标与过滤）。
+bool selectedGroupContainsCourse(
+  CourseOfferGroup group,
+  List<CoursePlanEntry> selected,
+) {
+  for (final offer in group.offers) {
+    for (final entry in selected) {
+      if (selectedPlanMatchesOffer(entry, offer)) return true;
+    }
+  }
+  return false;
+}
 
 /// 已选课程接口的一行 → 计划条目（时间来自已选接口原样给的字段）。
 CoursePlanEntry selectedPlanEntry(

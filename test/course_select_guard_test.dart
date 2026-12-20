@@ -291,6 +291,16 @@ void main() {
     expect(selectedCalls, greaterThanOrEqualTo(2));
     expect(selectCalls, 0);
     await waitFor(tester, () => allGrabDisabled(tester));
+    await waitFor(
+      tester,
+      () =>
+          find.text('已选').evaluate().length >= 2 &&
+          find.text('已选其他教学班').evaluate().isNotEmpty,
+    );
+    final onlyUnselected = find.widgetWithText(FilterChip, '只看未选');
+    await tester.tap(onlyUnselected);
+    await tester.pump();
+    expect(find.text('高等数学'), findsNothing, reason: '抢课成功后刷新已选，筛选立即隐藏已选课程');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });

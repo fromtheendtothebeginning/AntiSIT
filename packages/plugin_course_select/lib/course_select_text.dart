@@ -17,7 +17,7 @@ String _sectionLabel(String name, String number) {
 }
 
 String courseSectionLabel(CourseSection section) =>
-    _sectionLabel(section.name, section.teachingClassNumber);
+    _sectionLabel(section.teachingClassName, section.teachingClassNumber);
 
 /// 已选课程使用同一套教学班命名规则，编号不是退课提交令牌。
 String selectedCourseSectionLabel(SelectedCourse course) =>

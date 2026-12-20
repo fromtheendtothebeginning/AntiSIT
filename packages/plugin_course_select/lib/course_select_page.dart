@@ -29,6 +29,7 @@ class CourseSelectPage extends StatefulWidget {
 class _CourseSelectPageState extends State<CourseSelectPage>
     with _CourseSelectService {
   bool _hideConflicting = false;
+  bool _onlyUnselected = false;
   final Set<String> _seenGrabFinished = {};
 
   @override
@@ -56,6 +57,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
   void dispose() {
     _grab.removeListener(_onGrabChanged);
     _search.dispose();
+    _generalCatalogRevision.dispose();
     super.dispose();
   }
 
@@ -223,6 +225,19 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       builder: (context, _) {
         // 先算顶栏留白：body 里的 MediaQuery 已扣掉状态栏。
         final topInset = glassTopInset(context);
+        final displayOffers = _displayOffers;
+        final groupedOffers = groupCourseOffers(displayOffers);
+        final typeCatalogUncertain =
+            _isGeneralScope &&
+            (_generalCatalogLoading ||
+                _generalCatalogErr != null ||
+                !_generalCatalogComplete);
+        final visibleGroups = _onlyUnselected
+            ? [
+                for (final group in groupedOffers)
+                  if (!selectedGroupContainsCourse(group, _selected)) group,
+              ]
+            : groupedOffers;
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
@@ -312,7 +327,9 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                                 ),
                               if (_scopes.length > 1) _scopeChips(),
                               _searchBar(),
-                              _conflictFilter(),
+                              if (_isGeneralScope) _generalTypeChip(),
+                              if (_isGeneralScope) _generalTypeStatus(),
+                              _offerFilters(),
                               if (_teacherQuery.isNotEmpty)
                                 _teacherLockBanner(),
                               if (_teacherFallbackAvailable)
@@ -321,12 +338,12 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                               if (_selectedErr != null && !_selectedLoading)
                                 _selectionWarning(),
                               if (_targets.isNotEmpty) _planSummary(),
-                              if (_loadingOffers && _offers.isNotEmpty)
+                              if (_loadingOffers && displayOffers.isNotEmpty)
                                 const Padding(
                                   padding: EdgeInsets.symmetric(vertical: 4),
                                   child: LinearProgressIndicator(minHeight: 2),
                                 ),
-                              if (_loadingOffers && _offers.isEmpty)
+                              if (_loadingOffers && displayOffers.isEmpty)
                                 _searchProgress(),
                               if (!_loadingOffers) _teacherScanWarnings(),
                               if (_offersErr != null)
@@ -343,8 +360,9 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                                   ),
                                 ),
                               if (!_loadingOffers &&
-                                  _offers.isEmpty &&
-                                  _offersErr == null)
+                                  displayOffers.isEmpty &&
+                                  _offersErr == null &&
+                                  !typeCatalogUncertain)
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 28,
@@ -352,7 +370,9 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                                   child: Center(
                                     child: Text(
                                       _keyword.isEmpty
-                                          ? crs('page.emptyOffers')
+                                          ? (_generalTypeFilter.isNotEmpty
+                                                ? crs('page.noMatch')
+                                                : crs('page.emptyOffers'))
                                           : crs('page.noMatch'),
                                       style: TextStyle(
                                         color: SemColors.textMuted,
@@ -360,9 +380,27 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                                     ),
                                   ),
                                 ),
-                              for (final group in groupCourseOffers(_offers))
+                              if (!_loadingOffers &&
+                                  _offersErr == null &&
+                                  displayOffers.isNotEmpty &&
+                                  visibleGroups.isEmpty &&
+                                  _onlyUnselected)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 28,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      crs('offer.noUnselected'),
+                                      style: TextStyle(
+                                        color: SemColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              for (final group in visibleGroups)
                                 _offerCard(group),
-                              if (_hasMore)
+                              if (_hasMore && _generalTypeFilter.isEmpty)
                                 Center(
                                   child: TextButton(
                                     onPressed: _loadingOffers
@@ -455,7 +493,9 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _searchNow(),
             decoration: InputDecoration(
-              hintText: crs('search.hint'),
+              hintText: crs(
+                _isGeneralScope ? 'search.hintGeneral' : 'search.hint',
+              ),
               prefixIcon: const Icon(Icons.search, size: 20),
               suffixIcon: _search.text.isEmpty
                   ? null
@@ -480,25 +520,263 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     ),
   );
 
-  /// 屏蔽与已选/待抢课程时间冲突的教学班选项。
-  Widget _conflictFilter() => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Align(
-      alignment: Alignment.centerLeft,
-      child: FilterChip(
-        label: Text(crs('page.hideConflicts')),
-        selected: _hideConflicting,
-        onSelected: (value) => setState(() => _hideConflicting = value),
-        avatar: Icon(
-          _hideConflicting
-              ? Icons.visibility_off_rounded
-              : Icons.visibility_rounded,
-          size: 16,
+  Widget _generalTypeChip() {
+    final selected = _generalTypeFilter;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FilterChip(
+          key: const ValueKey('general-type-filter'),
+          label: Text(
+            selected.isEmpty
+                ? crs('type.filterAll')
+                : crs('type.filterSelected', [selected]),
+          ),
+          selected: selected.isNotEmpty,
+          onSelected: (_) => _openGeneralTypePicker(),
+          avatar: Icon(
+            selected.isEmpty ? Icons.category_outlined : Icons.category_rounded,
+            size: 16,
+          ),
+          labelStyle: const TextStyle(fontSize: 12),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        labelStyle: const TextStyle(fontSize: 12),
-        visualDensity: VisualDensity.compact,
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
+    );
+  }
+
+  Widget _generalTypeStatus() {
+    if (!_isGeneralScope) return const SizedBox.shrink();
+    final showLoading =
+        _generalCatalogLoading && !(_loadingOffers && _offers.isEmpty);
+    final failed = _generalCatalogErr != null && !_generalCatalogLoading;
+    final limited = _generalCatalogLimited && !_generalCatalogLoading;
+    if (!showLoading && !failed && !limited) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showLoading)
+            Row(
+              children: [
+                const SizedBox(
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  crs('type.loading'),
+                  style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+                ),
+              ],
+            ),
+          if (failed)
+            Text(
+              crs('type.loadFailed', [_generalCatalogErr!]),
+              style: TextStyle(fontSize: 12, color: SemColors.danger),
+            ),
+          if (limited)
+            Text(
+              crs('type.scanLimit', [_generalTypeScanLimit]),
+              style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+            ),
+          if (failed || limited)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _generalCatalogLoading
+                    ? null
+                    : () => unawaited(_retryGeneralCatalog()),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(crs('type.retry')),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openGeneralTypePicker() async {
+    if (!_isGeneralScope) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => ListenableBuilder(
+        listenable: _generalCatalogRevision,
+        builder: (context, _) => _generalTypeSheet(context),
+      ),
+    );
+  }
+
+  Widget _generalTypeSheet(BuildContext sheetContext) {
+    final choices = _generalTypeChoices;
+    final selected = _generalTypeFilter.trim().toLowerCase();
+    final loading = _generalCatalogLoading;
+    final limited = _generalCatalogLimited && !loading;
+    final failed = _generalCatalogErr != null && !loading;
+    Widget? trailingFor(String value) => value.trim().toLowerCase() == selected
+        ? Icon(Icons.check_rounded, color: SemColors.accent)
+        : null;
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.68,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                crs('type.sheetTitle'),
+                style: Theme.of(sheetContext).textTheme.titleMedium,
+              ),
+              if (loading)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    children: [
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        crs('type.loading'),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: SemColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (failed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    crs('type.loadFailed', [_generalCatalogErr!]),
+                    style: TextStyle(fontSize: 12.5, color: SemColors.danger),
+                  ),
+                ),
+              if (limited)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    crs('type.scanLimit', [_generalTypeScanLimit]),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: SemColors.textMuted,
+                    ),
+                  ),
+                ),
+              if ((failed || limited) && !loading)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _generalCatalogLoading
+                        ? null
+                        : () => unawaited(_retryGeneralCatalog()),
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: Text(crs('type.retry')),
+                  ),
+                ),
+              if (!loading && !failed && choices.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12, bottom: 4),
+                  child: Text(
+                    crs('type.empty'),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: SemColors.textMuted,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 4),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    ListTile(
+                      dense: true,
+                      title: Text(crs('type.all')),
+                      trailing: trailingFor(''),
+                      onTap: () {
+                        _selectGeneralType('');
+                        Navigator.of(sheetContext).pop();
+                      },
+                    ),
+                    for (final choice in choices)
+                      ListTile(
+                        dense: true,
+                        title: Text(choice),
+                        trailing: trailingFor(choice),
+                        onTap: () {
+                          _selectGeneralType(choice);
+                          Navigator.of(sheetContext).pop();
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 课程列表筛选：只看未选课程、屏蔽与已选/待抢课程时间冲突的教学班。
+  Widget _offerFilters() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        FilterChip(
+          key: const ValueKey('only-unselected-filter'),
+          label: Text(crs('offer.onlyUnselected')),
+          selected: _onlyUnselected,
+          onSelected: (value) => setState(() => _onlyUnselected = value),
+          avatar: Icon(
+            _onlyUnselected
+                ? Icons.filter_alt_rounded
+                : Icons.filter_alt_outlined,
+            size: 16,
+          ),
+          labelStyle: const TextStyle(fontSize: 12),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        FilterChip(
+          label: Text(crs('page.hideConflicts')),
+          selected: _hideConflicting,
+          onSelected: (value) => setState(() => _hideConflicting = value),
+          avatar: Icon(
+            _hideConflicting
+                ? Icons.visibility_off_rounded
+                : Icons.visibility_rounded,
+            size: 16,
+          ),
+          labelStyle: const TextStyle(fontSize: 12),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+      ],
     ),
   );
 
@@ -809,6 +1087,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     final sectionErr = _sectionErrors[key];
     final selected = _selectedTeacherOf(group);
     final offer = selected.offer;
+    final selectedCourse = selectedGroupContainsCourse(group, _selected);
     final scope = _scope;
     final typeLabel = courseTypeLabel(
       offer,
@@ -816,20 +1095,19 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       nature: sections == null ? '' : courseNatureFromSections(sections),
     );
     final sectionTeachers = teacherNamesOfGroup(group, sections);
-    final visibleTeachers = _teacherQuery.isEmpty
+    final lockedTeacher = _teacherLocksByGroup[key];
+    final visibleTeachers = lockedTeacher == null
         ? sectionTeachers
         : [
             for (final name in sectionTeachers)
-              if (_teacherLockNames.any(
-                (lock) =>
-                    lock.trim().toLowerCase() == name.trim().toLowerCase(),
-              ))
+              if (lockedTeacher.trim().toLowerCase() ==
+                  name.trim().toLowerCase())
                 name,
           ];
     final requestedTeacher = _selectedTeacher[key] ?? '';
     final activeTeacher = visibleTeachers.contains(requestedTeacher)
         ? requestedTeacher
-        : (_teacherQuery.isNotEmpty && visibleTeachers.isNotEmpty
+        : (lockedTeacher != null && visibleTeachers.isNotEmpty
               ? visibleTeachers.first
               : '');
     final rows = <Widget>[
@@ -837,7 +1115,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
         CourseTeacherPicker(
           teachers: visibleTeachers,
           selected: activeTeacher,
-          allowAll: _teacherQuery.isEmpty,
+          allowAll: lockedTeacher == null,
           onSelected: (name) {
             setState(() => _selectedTeacher[key] = name);
           },
@@ -901,10 +1179,22 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               ),
             ],
           ),
-          if (typeLabel.isNotEmpty)
+          if (typeLabel.isNotEmpty || selectedCourse)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Capsule(typeLabel, color: SemColors.textMuted),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  if (selectedCourse)
+                    Capsule(
+                      crs('offer.selectedBadge'),
+                      color: SemColors.success,
+                    ),
+                  if (typeLabel.isNotEmpty)
+                    Capsule(typeLabel, color: SemColors.textMuted),
+                ],
+              ),
             ),
           if (expanded) ...[
             const SizedBox(height: 10),
@@ -972,6 +1262,11 @@ class _CourseSelectPageState extends State<CourseSelectPage>
         ? null
         : matchSelectedCourse(_selected, target.entry);
     final selectedPending = _selectedLoading || !_selectedComplete;
+    final selectedHere =
+        target != null &&
+        _selected.any(
+          (entry) => selectedPlanMatchesSection(entry, offer, section),
+        );
     final selectedLabel = selectedMatch != null
         ? crs('offer.selectedDisabled')
         : (selectedPending ? crs('offer.selectedPending') : null);
@@ -1020,6 +1315,17 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                     ],
                   ],
                 ),
+                if (selectedMatch != null) ...[
+                  const SizedBox(height: 4),
+                  Capsule(
+                    selectedHere
+                        ? crs('offer.selectedBadge')
+                        : crs('offer.selectedOtherSection'),
+                    color: selectedHere
+                        ? SemColors.success
+                        : SemColors.textMuted,
+                  ),
+                ],
                 if (detail.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(

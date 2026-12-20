@@ -23,12 +23,25 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   List<CourseOffer> _rawOffers = [];
   String _teacherQuery = '';
   List<String> _teacherLockNames = [];
+  Map<String, String> _teacherLocksByGroup = {};
   bool _teacherFallbackAvailable = false;
   bool _teacherScanActive = false;
   int _teacherScanTotal = 0;
   int _teacherScanDone = 0;
   int _teacherScanFailed = 0;
   bool _teacherScanLimited = false;
+
+  List<CourseOffer> _generalCatalogOffers = const [];
+  bool _generalCatalogLoading = false;
+  bool _generalCatalogLoaded = false;
+  bool _generalCatalogComplete = false;
+  bool _generalCatalogLimited = false;
+  String? _generalCatalogErr;
+  String _generalCatalogScopeKey = '';
+  String _generalTypeFilter = '';
+  int _generalCatalogSeq = 0;
+  Future<void>? _generalCatalogFuture;
+  final ValueNotifier<int> _generalCatalogRevision = ValueNotifier<int>(0);
 
   final Map<String, List<CourseSection>> _sections = {};
   final Set<String> _loadingSections = {};
@@ -53,6 +66,43 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   final List<CourseGrabTarget> _targets = [];
 
   static const int _teacherScanLimit = 200;
+  static const int _generalCatalogLimit = 200;
+  int get _generalTypeScanLimit => _generalCatalogLimit;
+
+  bool get _isGeneralScope {
+    final scope = _scope;
+    return scope != null && isGeneralScope(scope);
+  }
+
+  List<String> get _generalTypeChoices {
+    final scope = _scope;
+    if (scope == null || !isGeneralScope(scope)) return const [];
+    return generalTypeOptions(
+      _generalCatalogOffers,
+      scopeName: scope.name,
+      generalScope: true,
+    );
+  }
+
+  /// 当前列表实际展示的课程：关键词结果已合并类型命中，类型筛选再精确过滤。
+  List<CourseOffer> get _displayOffers {
+    final scope = _scope;
+    final selected = _generalTypeFilter;
+    if (scope == null || !isGeneralScope(scope) || selected.isEmpty) {
+      return _offers;
+    }
+    final source = _keyword.isEmpty ? _generalCatalogOffers : _offers;
+    return [
+      for (final offer in source)
+        if (courseMatchesGeneralType(
+          offer,
+          selected,
+          scopeName: scope.name,
+          generalScope: true,
+        ))
+          offer,
+    ];
+  }
 
   List<CoursePlanEntry> get _planEntries => [
     ..._selected,
@@ -146,6 +196,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     if (!mounted) return false;
     final expanded = view?.expanded;
     final sections = view?.sections;
+    _resetGeneralCatalogState();
     setState(() {
       _scopes = scopes;
       _scopeIndex = index;
@@ -184,6 +235,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
           selectedComplete &&
           (activeScope == null || view != null);
     });
+    _startGeneralCatalogForScope(activeScope);
     return true;
   }
 
@@ -217,6 +269,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
           oldKey != null &&
           newIndex < scopes.length &&
           courseScopeCacheKey(scopes[newIndex]) == oldKey;
+      if (!preserve) _resetGeneralCatalogState();
       setState(() {
         _scopes = scopes;
         _scopeIndex = newIndex;
@@ -330,12 +383,174 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     _rawOffers = [];
     _teacherQuery = '';
     _teacherLockNames = [];
+    _teacherLocksByGroup = {};
     _teacherFallbackAvailable = false;
     _teacherScanActive = false;
     _teacherScanTotal = 0;
     _teacherScanDone = 0;
     _teacherScanFailed = 0;
     _teacherScanLimited = false;
+  }
+
+  void _resetGeneralCatalogState() {
+    _generalCatalogSeq++;
+    _generalCatalogFuture = null;
+    _generalCatalogScopeKey = '';
+    _generalCatalogOffers = const [];
+    _generalCatalogLoading = false;
+    _generalCatalogLoaded = false;
+    _generalCatalogComplete = false;
+    _generalCatalogLimited = false;
+    _generalCatalogErr = null;
+    _generalTypeFilter = '';
+    _generalCatalogRevision.value++;
+  }
+
+  void _startGeneralCatalogForScope(CourseScope? scope, {bool force = false}) {
+    if (scope == null || !isGeneralScope(scope)) return;
+    unawaited(_ensureGeneralCatalog(scope, force: force));
+  }
+
+  Future<void> _ensureGeneralCatalog(CourseScope scope, {bool force = false}) {
+    if (!isGeneralScope(scope)) return Future<void>.value();
+    final key = courseScopeCacheKey(scope);
+    final sameScope = _generalCatalogScopeKey == key;
+    if (!force && sameScope && _generalCatalogLoading) {
+      return _generalCatalogFuture ?? Future<void>.value();
+    }
+    if (!force && sameScope && _generalCatalogLoaded) {
+      return Future<void>.value();
+    }
+    late final Future<void> future;
+    future = _loadGeneralCatalog(scope, key, force: force).whenComplete(() {
+      if (identical(_generalCatalogFuture, future)) {
+        _generalCatalogFuture = null;
+      }
+    });
+    _generalCatalogFuture = future;
+    return future;
+  }
+
+  Future<void> _loadGeneralCatalog(
+    CourseScope scope,
+    String key, {
+    bool force = false,
+  }) async {
+    final seq = ++_generalCatalogSeq;
+    final sameScope = _generalCatalogScopeKey == key;
+    final kept = sameScope ? _generalCatalogOffers : const <CourseOffer>[];
+    setState(() {
+      _generalCatalogScopeKey = key;
+      _generalCatalogOffers = kept;
+      _generalCatalogLoading = true;
+      _generalCatalogLoaded = sameScope && _generalCatalogLoaded;
+      _generalCatalogComplete = false;
+      _generalCatalogLimited = false;
+      _generalCatalogErr = null;
+      if (!sameScope) _generalTypeFilter = '';
+    });
+    _generalCatalogRevision.value++;
+    if (!isGeneralScope(scope)) return;
+    try {
+      final fetched = <CourseOffer>[];
+      var start = 0;
+      var mayHaveMore = false;
+      while (fetched.length < _generalCatalogLimit) {
+        final page = await ApiClient.I.courseOffers(
+          scope,
+          start: start,
+          pageSize: 50,
+          force: force,
+        );
+        if (!mounted ||
+            seq != _generalCatalogSeq ||
+            _generalCatalogScopeKey != key) {
+          return;
+        }
+        fetched.addAll(page);
+        start += page.length;
+        mayHaveMore = page.length >= 50;
+        if (!mayHaveMore) break;
+      }
+      final limited = mayHaveMore && fetched.length >= _generalCatalogLimit;
+      final offers = fetched.length > _generalCatalogLimit
+          ? fetched.sublist(0, _generalCatalogLimit)
+          : fetched;
+      final choices = generalTypeOptions(
+        offers,
+        scopeName: scope.name,
+        generalScope: true,
+      );
+      final wanted = _generalTypeFilter.trim().toLowerCase();
+      String? canonical;
+      if (wanted.isNotEmpty) {
+        for (final choice in choices) {
+          if (choice.trim().toLowerCase() == wanted) {
+            canonical = choice;
+            break;
+          }
+        }
+      }
+      setState(() {
+        _generalCatalogOffers = offers;
+        _generalCatalogLoading = false;
+        _generalCatalogLoaded = true;
+        _generalCatalogComplete = !limited;
+        _generalCatalogLimited = limited;
+        _generalCatalogErr = null;
+        if (!limited && _generalTypeFilter.isNotEmpty) {
+          _generalTypeFilter = canonical ?? '';
+        }
+      });
+    } catch (e) {
+      if (!mounted ||
+          seq != _generalCatalogSeq ||
+          _generalCatalogScopeKey != key) {
+        return;
+      }
+      setState(() {
+        _generalCatalogLoading = false;
+        _generalCatalogLoaded = true;
+        _generalCatalogComplete = false;
+        _generalCatalogLimited = false;
+        _generalCatalogErr = _errorText(e);
+      });
+    } finally {
+      if (mounted && seq == _generalCatalogSeq) {
+        _generalCatalogRevision.value++;
+      }
+    }
+  }
+
+  void _selectGeneralType(String value) {
+    if (!_isGeneralScope) return;
+    final choices = _generalTypeChoices;
+    final wanted = value.trim().toLowerCase();
+    var canonical = '';
+    if (wanted.isNotEmpty) {
+      for (final choice in choices) {
+        if (choice.trim().toLowerCase() == wanted) {
+          canonical = choice;
+          break;
+        }
+      }
+    }
+    if (canonical == _generalTypeFilter) return;
+    setState(() => _generalTypeFilter = canonical);
+  }
+
+  Future<void> _retryGeneralCatalog() async {
+    final scope = _scope;
+    if (scope == null || !isGeneralScope(scope)) return;
+    final key = courseScopeCacheKey(scope);
+    await _ensureGeneralCatalog(scope, force: true);
+    if (!mounted || _scope == null || courseScopeCacheKey(_scope!) != key) {
+      return;
+    }
+    if (_keyword.trim().isNotEmpty &&
+        (_generalCatalogComplete || _generalCatalogLimited)) {
+      await _loadOffers(reset: true);
+    }
   }
 
   /// 分页加载课程（reset = 从头，more = 追加）。
@@ -353,6 +568,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     if (!reset && _loadingOffers) return;
     final seq = ++_offersSeq;
     final keyword = _keyword;
+    if (isGeneralScope(scope)) {
+      _startGeneralCatalogForScope(scope, force: force);
+    }
     final keepVisible = reset && preserveVisible && keyword.isEmpty;
     setState(() {
       _loadingOffers = true;
@@ -380,19 +598,71 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       );
       if (!mounted || seq != _offersSeq) return;
       final raw = reset ? list : [..._rawOffers, ...list];
-      final resolved = await _resolveKeywordOffers(raw, keyword, seq);
-      if (!mounted || seq != _offersSeq || resolved == null) return;
+      final upstream = await _resolveKeywordOffers(raw, keyword, seq);
+      if (!mounted || seq != _offersSeq || upstream == null) return;
+      var resolved = upstream;
+      final generalSearch = isGeneralScope(scope) && keyword.trim().isNotEmpty;
+      if (generalSearch) {
+        await _ensureGeneralCatalog(scope);
+        if (!mounted ||
+            seq != _offersSeq ||
+            _scope == null ||
+            courseScopeCacheKey(_scope!) != courseScopeCacheKey(scope)) {
+          return;
+        }
+        final key = courseScopeCacheKey(scope);
+        final typeMatches = _generalCatalogScopeKey == key
+            ? [
+                for (final offer in _generalCatalogOffers)
+                  if (courseMatchesGeneralTypeQuery(
+                    offer,
+                    keyword,
+                    scopeName: scope.name,
+                    generalScope: true,
+                  ))
+                    offer,
+              ]
+            : const <CourseOffer>[];
+        final merged = <CourseOffer>[];
+        final seen = <String>{};
+        void add(CourseOffer offer) {
+          if (seen.add(_keyOf(offer))) merged.add(offer);
+        }
+
+        if (!upstream.hardError) {
+          for (final offer in upstream.offers) {
+            add(offer);
+          }
+        }
+        for (final offer in typeMatches) {
+          add(offer);
+        }
+        resolved = _ResolvedOffers(
+          offers: merged,
+          teacherMode: upstream.teacherMode,
+          teachers: upstream.teachers,
+          locks: upstream.locks,
+          failed: upstream.failed,
+          hardError: upstream.hardError,
+        );
+      }
+      final keepHardErrorMatches =
+          generalSearch && resolved.hardError && resolved.offers.isNotEmpty;
+      final appliedOffers = resolved.hardError && !keepHardErrorMatches
+          ? const <CourseOffer>[]
+          : resolved.offers;
       setState(() {
         _rawOffers = raw;
         _hasMore = list.length >= 50;
-        _offers = resolved.offers;
+        _offers = appliedOffers;
         _teacherQuery = resolved.teacherMode ? keyword : '';
         _teacherLockNames = resolved.teacherMode ? resolved.teachers : const [];
+        _teacherLocksByGroup = resolved.locks;
         if (reset) {
           _selectedTeacher.clear();
           final expanded = _expanded;
           if (expanded != null &&
-              !resolved.offers.any(
+              !appliedOffers.any(
                 (offer) => courseGroupKey(offer) == expanded,
               )) {
             _sections.remove(expanded);
@@ -416,9 +686,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _teacherScanActive = false;
         _teacherScanFailed = resolved.failed;
         _teacherScanLimited = false;
-        _teacherFallbackAvailable = reset && keyword.isNotEmpty && raw.isEmpty;
+        _teacherFallbackAvailable =
+            reset && keyword.isNotEmpty && raw.isEmpty && appliedOffers.isEmpty;
         if (resolved.hardError) {
-          _offers = [];
           _offersErr = crs('search.teacherCheckFailed', [resolved.failed]);
         }
       });
@@ -681,6 +951,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     if (index == _scopeIndex) return;
     final scope = _scopes[index];
     final seq = ++_offersSeq;
+    _resetGeneralCatalogState();
     setState(() {
       _scopeIndex = index;
       _offers = [];
@@ -698,6 +969,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _fromCache = false;
     });
     unawaited(_writeScopesCache());
+    _startGeneralCatalogForScope(scope);
     unawaited(_loadScopeViewAfterSwitch(scope, index, seq));
   }
 
@@ -843,6 +1115,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       setState(() {
         _teacherQuery = matches.isEmpty ? '' : keyword;
         _teacherLockNames = matches;
+        _teacherLocksByGroup = filtered.locks;
         _teacherScanActive = false;
         _teacherScanFailed = failed;
         _teacherScanLimited = limited;

@@ -277,6 +277,51 @@ void main() {
       expect(restored.raw['jxb_id'], '2650889');
       expect(list[1].toJson()['raw']['jxbmc'], '大学英语01班');
     });
+
+    test('长内部 ID 不作教学班展示编号，纯数字 jxbmc 保持可读短号', () {
+      const jxbHex = '5FFC37309753BE77E065E2219BB20201';
+      const doHex = 'A1B2C3D4E5F60718293A4B5C6D7E8F90';
+      final list = parseZfSelectedCourses({
+        'tmpList': [
+          {
+            'do_jxb_id': doHex,
+            'jxb_id': jxbHex,
+            'kch_id': 'K001',
+            'kcmc': 'JAVA程序设计',
+            'jxbmc': '',
+            'jsxm': '王老师',
+          },
+          {
+            'do_jxb_id': 'TOKEN-NUM',
+            'jxb_id': jxbHex,
+            'kch_id': 'K002',
+            'kcmc': '数据结构',
+            'jxbmc': '2650889',
+            'jsxm': '李老师',
+          },
+          {
+            'do_jxb_id': 'TOKEN-TEXT',
+            'jxb_id': jxbHex,
+            'kch_id': 'K003',
+            'kcmc': '大学英语',
+            'jxbmc': '大学英语01班',
+            'jsxm': '赵老师',
+          },
+        ],
+      });
+      expect(list[0].id, doHex);
+      expect(list[0].sectionJxbId, jxbHex);
+      expect(list[0].teachingClassName, isEmpty);
+      expect(list[0].teachingClassNumber, isEmpty);
+      expect(list[1].teachingClassName, isEmpty);
+      expect(list[1].teachingClassNumber, '2650889');
+      expect(list[2].teachingClassName, '大学英语01班');
+      expect(list[2].teachingClassNumber, isEmpty);
+      final restored = SelectedCourse.fromJson(list[0].toJson());
+      expect(restored.id, doHex);
+      expect(restored.sectionJxbId, jxbHex);
+      expect(restored.teachingClassNumber, isEmpty);
+    });
   });
 
   group('请求参数', () {

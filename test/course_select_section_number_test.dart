@@ -95,11 +95,14 @@ void main() {
       try {
         late List<Map<String, Object?>> rows;
         if (sectionMode == 'long') {
+          rows = [row('5FFC37309753BE77E065E2219BB20201', '张明', '周一1-2节')];
+        } else if (sectionMode == 'longName') {
           rows = [
             row(
-              '2650889-2026-2027-AUTUMN-LONG-SECTION-CODE-ABCDEFGHIJKLMN',
+              '5FFC37309753BE77E065E2219BB20201',
               '张明',
               '周一1-2节',
+              name: '2026-2027学年秋季学期本科专业核心课程超长教学班名称示例',
             ),
           ];
         } else if (sectionMode == 'numbered') {
@@ -314,6 +317,60 @@ void main() {
     expect(job.sectionSuffix, ' · 教学班 2650889');
   });
 
+  test('内部长 ID 与退课令牌不展示，数字 jxbmc 格式化为教学班短号', () {
+    const jxbHex = '5FFC37309753BE77E065E2219BB20201';
+    const opaque = CourseSection(
+      id: jxbHex,
+      courseId: 'K001',
+      name: '',
+      teacher: '张明',
+      time: '周一1-2节',
+      location: 'A101',
+      capacity: 60,
+      selected: 18,
+      raw: {'jxb_id': jxbHex, 'do_jxb_id': 'SUBMIT-TOKEN-HEX'},
+    );
+    expect(opaque.teachingClassName, isEmpty);
+    expect(opaque.teachingClassNumber, isEmpty);
+    expect(courseSectionLabel(opaque), '教学班');
+    expect(opaque.selectionId, 'SUBMIT-TOKEN-HEX');
+
+    const numericName = CourseSection(
+      id: jxbHex,
+      courseId: 'K001',
+      name: '',
+      teacher: '张明',
+      time: '周一1-2节',
+      location: 'A101',
+      capacity: 60,
+      selected: 18,
+      raw: {'jxb_id': jxbHex, 'do_jxb_id': 'SUBMIT', 'jxbmc': '2650889'},
+    );
+    expect(numericName.teachingClassName, isEmpty);
+    expect(numericName.teachingClassNumber, '2650889');
+    expect(courseSectionLabel(numericName), '教学班 2650889');
+
+    const selectedOpaque = SelectedCourse(
+      id: 'SEL-TOKEN',
+      name: 'JAVA程序设计',
+      teacher: '王老师',
+      courseId: 'K001',
+      sectionId: jxbHex,
+      raw: {'jxb_id': jxbHex, 'do_jxb_id': 'SEL-TOKEN'},
+    );
+    expect(selectedCourseSectionLabel(selectedOpaque), '教学班');
+    expect(selectedOpaque.sectionJxbId, jxbHex);
+    const selectedNumeric = SelectedCourse(
+      id: 'TOKEN',
+      name: '数据结构',
+      teacher: '李老师',
+      courseId: 'K002',
+      sectionId: jxbHex,
+      raw: {'jxb_id': jxbHex, 'do_jxb_id': 'TOKEN', 'jxbmc': '2650889'},
+    );
+    expect(selectedCourseSectionLabel(selectedNumeric), '教学班 2650889');
+  });
+
   testWidgets('收起无教学班胶囊，展开按真实编号显示并保留筛选与冲突屏蔽编号', (tester) async {
     await useLargeWindow(tester);
     await loadFirstPage(tester);
@@ -431,9 +488,8 @@ void main() {
     await finishPage(tester);
   });
 
-  testWidgets('窄屏下超长教学班编号完整换行并保留容量标记', (tester) async {
+  testWidgets('超长内部教学班 ID 不作为展示编号，回退通用教学班', (tester) async {
     sectionMode = 'long';
-    const longId = '2650889-2026-2027-AUTUMN-LONG-SECTION-CODE-ABCDEFGHIJKLMN';
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -444,15 +500,38 @@ void main() {
       () =>
           sectionsCalls == 1 &&
           activeSections == 0 &&
-          find.text('教学班 $longId').evaluate().isNotEmpty,
+          find.text('教学班').evaluate().isNotEmpty,
     );
-    final label = find.text('教学班 $longId');
+    expect(find.text('教学班'), findsOneWidget);
+    expect(find.textContaining('5FFC37'), findsNothing);
+    expect(find.textContaining('E065E2219BB20201'), findsNothing);
+    expect(find.text('已选 18/60'), findsOneWidget);
+    await finishPage(tester);
+  });
+
+  testWidgets('窄屏下长教学班原始名称完整换行且不显示内部 ID', (tester) async {
+    sectionMode = 'longName';
+    const longName = '2026-2027学年秋季学期本科专业核心课程超长教学班名称示例';
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await loadFirstPage(tester);
+    await openCourse(tester);
+    await waitFor(
+      tester,
+      () =>
+          sectionsCalls == 1 &&
+          activeSections == 0 &&
+          find.text(longName).evaluate().isNotEmpty,
+    );
+    final label = find.text(longName);
     final title = tester.widget<Text>(label);
     expect(title.maxLines, isNull);
     expect(title.overflow, isNot(TextOverflow.ellipsis));
     final paragraph = tester.renderObject<RenderParagraph>(label);
     expect(paragraph.didExceedMaxLines, isFalse);
-    expect(paragraph.size.height, greaterThan(30), reason: '长编号应完整换行');
+    expect(paragraph.size.height, greaterThan(30), reason: '长名称应完整换行');
+    expect(find.textContaining('5FFC37'), findsNothing);
     expect(find.text('已选 18/60'), findsOneWidget);
     await finishPage(tester);
   });

@@ -53,6 +53,7 @@
   },
   "search": {
     "hint": "搜索课程名 / 教师…",
+    "hintGeneral": "搜索课程名 / 类型 / 教师…",
     "button": "搜索",
     "searching": "正在搜索…",
     "teacherLocked": "已锁定教师：{0}",
@@ -61,6 +62,17 @@
     "teacherScanLimit": "已扫描前 {0} 门课程，可能还有未扫描的课程",
     "teacherScanFailed": "有 {0} 门课程的教学班读取失败，结果可能不完整",
     "teacherCheckFailed": "教师搜索失败：有 {0} 门课程的教学班读取失败"
+  },
+  "type": {
+    "filterAll": "通识类型：全部",
+    "filterSelected": "通识类型：{0}",
+    "sheetTitle": "筛选通识类型",
+    "all": "全部类型",
+    "loading": "正在读取通识类型…",
+    "loadFailed": "通识类型目录未完整读取：{0}",
+    "scanLimit": "已读取前 {0} 门通识课程，可能还有未列出的类型",
+    "retry": "重新读取",
+    "empty": "暂无具体通识类型"
   },
   "grab": {
     "banner": "正在抢：{0}{1}",
@@ -126,6 +138,10 @@
     "allTeachers": "全部",
     "selectedDisabled": "已选，不能重复选",
     "selectedPending": "正在读取已选课程，请稍候",
+    "selectedBadge": "已选",
+    "selectedOtherSection": "已选其他教学班",
+    "onlyUnselected": "只看未选",
+    "noUnselected": "当前结果均已选",
     "time": "时间：{0}",
     "location": "地点：{0}",
     "credit": "学分：{0}",

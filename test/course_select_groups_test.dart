@@ -36,7 +36,7 @@ CourseSection _section(
   location: 'A101',
   capacity: 60,
   selected: 10,
-  raw: const {},
+  raw: {'jxb_id': id},
 );
 
 void main() {
@@ -283,5 +283,72 @@ void main() {
     ], hideConflicting: true);
     expect(withPending.sections.map((s) => s.id), ['f2']);
     expect(withPending.hiddenCount, 3);
+  });
+
+  group('已选课程匹配', () {
+    const scope = CourseScope(id: 's1', name: '主修', params: {});
+    CoursePlanEntry selected({
+      String courseId = '',
+      String name = '',
+      String sectionId = '',
+    }) {
+      final c = SelectedCourse(
+        id: 'TOKEN-$sectionId',
+        name: name,
+        teacher: '',
+        courseId: courseId,
+        sectionId: sectionId,
+        raw: {'jxb_id': sectionId, 'do_jxb_id': 'TOKEN-$sectionId'},
+      );
+      return selectedPlanEntry(scope, c);
+    }
+
+    test('课程 ID 优先，只有任一方缺 ID 才按规范化名称回退', () {
+      final byId = selected(courseId: 'K001', name: '不同名称');
+      expect(selectedPlanMatchesOffer(byId, _offer(id: 'K001')), isTrue);
+      expect(selectedPlanMatchesOffer(byId, _offer(id: 'K002')), isFalse);
+      final byName = selected(name: '  Java  程序设计 ');
+      expect(
+        selectedPlanMatchesOffer(byName, _offer(id: '', name: 'JAVA 程序设计')),
+        isTrue,
+      );
+      expect(
+        selectedPlanMatchesOffer(byName, _offer(id: '', name: '数据结构')),
+        isFalse,
+      );
+      final pending = targetPlanEntry(
+        scope,
+        _offer(id: 'K001'),
+        _section('1', '甲'),
+      );
+      expect(selectedPlanMatchesOffer(pending, _offer(id: 'K001')), isFalse);
+    });
+
+    test('精确教学班按稳定 ID 匹配，整组只要有已选即隐藏', () {
+      const jxb = '5FFC37309753BE77E065E2219BB20201';
+      final entry = selected(
+        courseId: 'K001',
+        name: 'JAVA程序设计',
+        sectionId: jxb,
+      );
+      final offer = _offer(id: 'K001', name: 'JAVA程序设计');
+      expect(
+        selectedPlanMatchesSection(entry, offer, _section(jxb, '甲')),
+        isTrue,
+      );
+      expect(
+        selectedPlanMatchesSection(entry, offer, _section('OTHER-SEC', '甲')),
+        isFalse,
+      );
+      final group = groupCourseOffers([offer]).single;
+      expect(selectedGroupContainsCourse(group, [entry]), isTrue);
+      expect(
+        selectedGroupContainsCourse(
+          groupCourseOffers([_offer(id: 'K002', name: '数据结构')]).single,
+          [entry],
+        ),
+        isFalse,
+      );
+    });
   });
 }

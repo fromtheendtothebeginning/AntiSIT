@@ -138,11 +138,16 @@ class CourseSection {
   final int? selected;
   final Map<String, String> raw;
 
-  /// 教务展示与对照用的真实教学班编号（jxb_id）；
-  /// 提交令牌仍以 [selectionId]（do_jxb_id）为准。
+  /// 可读的教务教学班名称；纯数字短号与长内部 ID 不算名称。
+  String get teachingClassName => _readableTeachingClassName(raw['jxbmc']);
+
+  /// 可读的教学班短号：优先纯数字 jxbmc，其次紧凑的 jxb_id。
+  /// 32 位内部 ID 与退课/选课提交令牌永不作为展示编号。
   String get teachingClassNumber {
+    final fromName = (raw['jxbmc'] ?? '').trim();
+    if (_isCompactTeachingNumber(fromName)) return fromName;
     final fromRaw = (raw['jxb_id'] ?? '').trim();
-    return fromRaw.isNotEmpty ? fromRaw : id.trim();
+    return _isCompactTeachingNumber(fromRaw) ? fromRaw : '';
   }
 
   /// 最近一次教学班响应返回的控制值（可能来自响应根级或课程行）。
@@ -357,6 +362,27 @@ class CourseSubClassChoice {
   }
 }
 
+/// 32 位十六进制 / GUID 形态是内部稳定 ID，不能拿来当教学班短号。
+bool _isOpaqueCourseId(String value) {
+  final v = value.trim();
+  return v.length >= 24 && RegExp(r'^[0-9A-Fa-f-]+$').hasMatch(v);
+}
+
+/// 可以展示给用户的紧凑教学班号（如 2650889）。
+bool _isCompactTeachingNumber(String value) {
+  final v = value.trim();
+  if (v.isEmpty || v.length > 20 || _isOpaqueCourseId(v)) return false;
+  return RegExp(r'^[0-9A-Za-z._-]+$').hasMatch(v);
+}
+
+/// 教务原始名称：去掉纯数字短号与长内部 ID，避免同一值既当名称又当编号。
+String _readableTeachingClassName(String? value) {
+  final v = (value ?? '').trim();
+  if (v.isEmpty || _isOpaqueCourseId(v)) return '';
+  if (RegExp(r'^\d{2,12}$').hasMatch(v)) return '';
+  return v;
+}
+
 /// 已选父子教学班查询返回的子教学班行（含临时令牌，只用于展示冲突与退课）。
 class SelectedSubClass {
   const SelectedSubClass({
@@ -408,17 +434,22 @@ class SelectedCourse {
   /// 上游原始字段，用于后续补全时间与附带课程关系。
   final Map<String, String> raw;
 
-  /// 教务原始教学班名称（可能为空；为空时展示编号）。
-  String get teachingClassName => (raw['jxbmc'] ?? '').trim();
+  /// 可读的教务教学班名称；纯数字短号与长内部 ID 不算名称。
+  String get teachingClassName => _readableTeachingClassName(raw['jxbmc']);
 
-  /// 真实教学班编号：优先教务 `jxb_id`，不是退课提交令牌 `do_jxb_id`。
+  /// 可读的教学班短号：优先纯数字 jxbmc，其次紧凑 jxb_id；不用退课令牌。
   String get teachingClassNumber {
+    final fromName = (raw['jxbmc'] ?? '').trim();
+    if (_isCompactTeachingNumber(fromName)) return fromName;
+    final fromRaw = (raw['jxb_id'] ?? '').trim();
+    return _isCompactTeachingNumber(fromRaw) ? fromRaw : '';
+  }
+
+  /// 已选行对应的父教学班稳定 id（`jxb_id`；`id` 是提交/退课令牌）。
+  String get sectionJxbId {
     final v = (raw['jxb_id'] ?? '').trim();
     return v.isNotEmpty ? v : sectionId.trim();
   }
-
-  /// 已选行对应的父教学班 id（`jxb_id`；`id` 是提交/退课令牌）。
-  String get sectionJxbId => teachingClassNumber;
 
   int get classKindCount {
     final v = (raw['jxbzls'] ?? '').trim();
