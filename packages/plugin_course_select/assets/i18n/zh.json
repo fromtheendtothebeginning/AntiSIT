@@ -171,7 +171,8 @@
     "selected": "已选 {0}"
   },
   "common": {
-    "cancel": "取消"
+    "cancel": "取消",
+    "close": "关闭"
   },
   "subclass": {
     "title": "选择子教学班",

@@ -4,6 +4,7 @@ import 'package:campus_core/campus_core.dart';
 
 import 'course_select_models.dart';
 import 'course_select_text.dart';
+import 'course_select_ui.dart';
 
 /// 待抢计划二级页：目标、冲突/警告、预览与一键批准。
 ///
@@ -68,6 +69,12 @@ class _CoursePlanPageState extends State<CoursePlanPage> {
     final topInset = glassTopInset(context);
     final v = validateCoursePlan(_planEntries);
     final missingSubClass = _targets.any((t) => t.needsSubClassChoice);
+    final blockers = <String>[
+      if (!widget.selectedComplete)
+        crs('plan.selectionIncomplete', [widget.selectedErr ?? '']),
+      if (missingSubClass) crs('plan.missingSubClass'),
+      ...v.errors,
+    ];
     final blocked =
         widget.selectedLoading ||
         !widget.selectedComplete ||
@@ -86,52 +93,63 @@ class _CoursePlanPageState extends State<CoursePlanPage> {
               child: ListView(
                 padding: EdgeInsets.fromLTRB(16, topInset + 8, 16, 12),
                 children: [
-                  Text(
-                    crs('plan.subtitle', [
-                      widget.selected.length,
-                      _targets.length,
-                    ]),
-                    style: TextStyle(fontSize: 12, color: SemColors.textMuted),
-                  ),
-                  const SizedBox(height: 8),
-                  if (_targets.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 20),
-                      child: Center(
-                        child: Text(
-                          crs('plan.empty'),
-                          style: TextStyle(color: SemColors.textMuted),
+                  AppCard(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.checklist_rounded,
+                          size: 18,
+                          color: SemColors.accent,
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            crs('plan.subtitle', [
+                              widget.selected.length,
+                              _targets.length,
+                            ]),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: SemColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (_targets.isEmpty)
+                    CourseStateView(
+                      icon: Icons.playlist_add_rounded,
+                      title: crs('plan.empty'),
                     )
                   else
-                    ..._targetRows(v),
-                  if (v.errors.isNotEmpty ||
-                      v.warnings.isNotEmpty ||
-                      missingSubClass ||
-                      !widget.selectedComplete)
+                    AppCard(
+                      padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+                      child: Column(children: _targetRows(v)),
+                    ),
+                  if (blockers.isNotEmpty || v.warnings.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.only(top: 6, bottom: 4),
-                      child: Text(
-                        [
-                          if (!widget.selectedComplete)
-                            crs('plan.selectionIncomplete', [
-                              widget.selectedErr ?? '',
-                            ]),
-                          if (missingSubClass) crs('plan.missingSubClass'),
-                          ...v.errors,
-                          ...v.warnings,
-                        ].join('\n'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          height: 1.5,
-                          color:
-                              v.errors.isNotEmpty ||
-                                  missingSubClass ||
-                                  !widget.selectedComplete
-                              ? SemColors.danger
-                              : SemColors.info,
-                        ),
+                      padding: const EdgeInsets.only(top: 10, bottom: 4),
+                      child: Column(
+                        children: [
+                          if (blockers.isNotEmpty)
+                            CourseNotice(
+                              icon: Icons.error_outline_rounded,
+                              tone: CourseNoticeTone.danger,
+                              message: blockers.join('\n'),
+                            ),
+                          if (blockers.isNotEmpty && v.warnings.isNotEmpty)
+                            const SizedBox(height: 6),
+                          if (v.warnings.isNotEmpty)
+                            CourseNotice(
+                              icon: Icons.info_outline_rounded,
+                              tone: CourseNoticeTone.warning,
+                              message: v.warnings.join('\n'),
+                            ),
+                        ],
                       ),
                     ),
                 ],
@@ -255,44 +273,23 @@ class _CoursePlanPageState extends State<CoursePlanPage> {
     return out;
   }
 
-  Widget _bottomBar(bool blocked) => SafeArea(
-    top: false,
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      decoration: BoxDecoration(
-        color: SemColors.card,
-        border: Border(top: BorderSide(color: SemColors.border)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (blocked && _targets.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(
-                crs('plan.blockedReason'),
-                style: TextStyle(fontSize: 11.5, color: SemColors.textMuted),
-              ),
-            ),
-          Row(
-            children: [
-              OutlinedButton.icon(
-                onPressed: widget.onPreview,
-                icon: const Icon(Icons.calendar_view_week_outlined, size: 18),
-                label: Text(crs('plan.preview')),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton(
-                  onPressed: blocked ? null : _approve,
-                  child: Text(crs('plan.approve', [_targets.length])),
-                ),
-              ),
-            ],
+  Widget _bottomBar(bool blocked) => CourseBottomBar(
+    note: blocked && _targets.isNotEmpty ? crs('plan.blockedReason') : null,
+    child: Row(
+      children: [
+        OutlinedButton.icon(
+          onPressed: widget.onPreview,
+          icon: const Icon(Icons.calendar_view_week_outlined, size: 18),
+          label: Text(crs('plan.preview')),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FilledButton(
+            onPressed: blocked ? null : _approve,
+            child: Text(crs('plan.approve', [_targets.length])),
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }

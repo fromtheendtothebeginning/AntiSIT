@@ -74,8 +74,9 @@ void main() {
     ValueChanged<String>? onRemove,
     VoidCallback? onPreview,
     void Function(bool?)? onResult,
+    Size physicalSize = const Size(1080, 1900),
   }) async {
-    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.physicalSize = physicalSize;
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -205,5 +206,23 @@ void main() {
     await tester.pump();
     expect(previewed, 1);
     expect(find.text('选课计划'), findsOneWidget);
+  });
+
+  testWidgets('窄屏下计划摘要、目标卡片、冲突提示和底栏无溢出', (tester) async {
+    await pumpPage(
+      tester,
+      physicalSize: const Size(720, 1600),
+      targets: [
+        _target(
+          name: '超长课程名称用于检查窄屏布局是否会溢出',
+          sectionId: 't-narrow',
+          time: '周一1-2节{第1-16周}',
+          teacher: '超长教师姓名示例',
+        ),
+      ],
+      selected: [_selectedEntry()],
+    );
+    expect(find.textContaining('超长课程名称'), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 }

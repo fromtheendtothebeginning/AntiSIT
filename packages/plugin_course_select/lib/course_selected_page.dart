@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'course_select_text.dart';
+import 'course_select_ui.dart';
 
 /// 已选课程二级页：展示当前轮次已选课程，并支持逐门确认退课。
 class CourseSelectedPage extends StatefulWidget {
@@ -127,32 +128,18 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
     final teacher = course.teacher.trim().isEmpty
         ? ''
         : crs('selected.dropTeacherSuffix', [course.teacher]);
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(crs('selected.dropConfirmTitle')),
-        content: Text(
-          crs('selected.dropConfirmBody', [course.name, teacher]) +
-              (course.hasSubClasses ? crs('selected.dropConfirmSub') : ''),
-          style: const TextStyle(fontSize: 13.5, height: 1.6),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(crs('common.cancel')),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: SemColors.danger,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(crs('selected.drop')),
-          ),
-        ],
+    final sure = await showCourseConfirmDialog(
+      context,
+      title: crs('selected.dropConfirmTitle'),
+      content: Text(
+        crs('selected.dropConfirmBody', [course.name, teacher]) +
+            (course.hasSubClasses ? crs('selected.dropConfirmSub') : ''),
+        style: const TextStyle(fontSize: 13.5, height: 1.6),
       ),
+      confirmLabel: crs('selected.drop'),
+      destructive: true,
     );
-    if (sure != true || !mounted) return;
+    if (!sure || !mounted) return;
     final key = _key(course);
     setState(() => _droppingKey = key);
     CourseSelectResult? result;
@@ -237,29 +224,6 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
     }
   }
 
-  Widget _messageState(String text, {Widget? action}) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.6,
-                color: SemColors.textMuted,
-              ),
-            ),
-            if (action != null) ...[const SizedBox(height: 12), action],
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _content(double topInset) {
     if (_loading && _courses.isEmpty) {
       return ListView(
@@ -291,19 +255,14 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(16, topInset + 60, 16, 24),
         children: [
-          _messageState(
-            crs('selected.loadFailed'),
+          CourseStateView(
+            icon: Icons.cloud_off_rounded,
+            title: crs('selected.loadFailed'),
+            detail: _error,
+            tone: CourseNoticeTone.danger,
             action: FilledButton(
               onPressed: _load,
               child: Text(crs('selected.retry')),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              _error!,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: SemColors.danger),
             ),
           ),
         ],
@@ -313,7 +272,12 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(16, topInset + 60, 16, 24),
-        children: [_messageState(crs('selected.empty'))],
+        children: [
+          CourseStateView(
+            icon: Icons.playlist_add_check_circle_outlined,
+            title: crs('selected.empty'),
+          ),
+        ],
       );
     }
     return ListView.separated(
@@ -328,8 +292,8 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
   Widget _courseCard(SelectedCourse course) {
     final key = _key(course);
     final dropping = _droppingKey == key;
+    final sectionLabel = selectedCourseSectionLabel(course);
     final meta = <String>[
-      selectedCourseSectionLabel(course),
       if (course.hasSubClasses) crs('selected.hasSubClasses'),
       if (course.teacher.trim().isNotEmpty)
         crs('offer.teacher', [course.teacher.trim()]),
@@ -341,56 +305,76 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
         crs('offer.credit', [course.credit.trim()]),
     ];
     return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  course.name,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: SemColors.textPrimary,
-                  ),
-                ),
-                for (final line in meta)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      line,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.45,
-                        color: SemColors.textSecondary,
-                      ),
-                    ),
-                  ),
-              ],
+          Text(
+            course.name,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: SemColors.textPrimary,
             ),
           ),
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: _busy ? null : () => _drop(course),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: SemColors.danger,
-              side: BorderSide(color: SemColors.danger.withValues(alpha: 0.4)),
-              minimumSize: const Size(0, 34),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+          const SizedBox(height: 6),
+          Text(
+            sectionLabel,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              fontWeight: FontWeight.w500,
+              color: SemColors.textPrimary,
             ),
-            child: dropping
-                ? SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: SemColors.danger,
-                    ),
-                  )
-                : Text(crs('selected.drop')),
+          ),
+          for (final line in meta)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                line,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: SemColors.textSecondary,
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Divider(height: 1, color: SemColors.border),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton(
+              onPressed: _busy ? null : () => _drop(course),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: SemColors.danger,
+                side: BorderSide(
+                  color: SemColors.danger.withValues(alpha: 0.4),
+                ),
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (dropping)
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: SemColors.danger,
+                      ),
+                    )
+                  else
+                    const Icon(Icons.remove_circle_outline_rounded, size: 16),
+                  const SizedBox(width: 5),
+                  Text(crs('selected.drop')),
+                ],
+              ),
+            ),
           ),
         ],
       ),

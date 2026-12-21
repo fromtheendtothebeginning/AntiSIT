@@ -10,6 +10,7 @@ import 'course_ai_markdown.dart';
 import 'course_ai_session.dart';
 import 'course_select_models.dart';
 import 'course_select_text.dart';
+import 'course_select_ui.dart';
 
 /// AI 选课助手：只读分析 + 给出方案卡片，用户点批准才把目标带回抢课页执行。
 class CourseAiPage extends StatefulWidget {
@@ -1218,19 +1219,8 @@ class _CourseAiPageState extends State<CourseAiPage> {
   }
 
   Widget _inputBar(BuildContext context) {
-    return Container(
-      key: const ValueKey('course-ai-input-bar'),
-      decoration: BoxDecoration(
-        // 输入栏固定在滚动消息下方，不透明底避免消息文字从栏后透出来。
-        color: Color.alphaBlend(SemColors.card, SemColors.bg),
-        border: Border(top: BorderSide(color: SemColors.border)),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        12,
-        8,
-        6,
-        8 + MediaQuery.paddingOf(context).bottom,
-      ),
+    return CourseBottomBar(
+      surfaceKey: const ValueKey('course-ai-input-bar'),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),

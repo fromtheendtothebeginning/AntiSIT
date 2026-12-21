@@ -444,4 +444,21 @@ void main() {
     expect(unexpectedWrites, 0);
     await finishPage(tester);
   });
+
+  testWidgets('窄屏下筛选区、课程卡片和展开区无布局溢出', (tester) async {
+    tester.view.physicalSize = const Size(720, 1600);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('推荐课程甲').evaluate().isNotEmpty);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('only-class-timetable-filter')));
+    await tester.pump();
+    await waitFor(tester, () => find.text('推荐课程乙').evaluate().isNotEmpty);
+    await tester.tap(find.text('推荐课程甲'));
+    await tester.pump();
+    await waitFor(tester, () => find.text('暂无教学班数据').evaluate().isNotEmpty);
+    expect(tester.takeException(), isNull);
+    await finishPage(tester);
+  });
 }

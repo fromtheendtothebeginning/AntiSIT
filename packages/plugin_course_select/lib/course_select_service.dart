@@ -1478,32 +1478,21 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     final subLine = target.subClasses.isEmpty
         ? ''
         : '\n${crs('subclass.summary', [target.subClasses.map((c) => c.label).join('、')])}';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(crs('grab.confirmTitle')),
-        content: Text(
-          crs('grab.confirmBody', [
-                offer.name,
-                courseSectionLabel(section, offer: offer),
-              ]) +
-              subLine +
-              warning,
-          style: const TextStyle(fontSize: 13.5, height: 1.6),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(crs('common.cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(crs('grab.start')),
-          ),
-        ],
+    final ok = await showCourseConfirmDialog(
+      context,
+      title: crs('grab.confirmTitle'),
+      content: Text(
+        crs('grab.confirmBody', [
+              offer.name,
+              courseSectionLabel(section, offer: offer),
+            ]) +
+            subLine +
+            warning,
+        style: const TextStyle(fontSize: 13.5, height: 1.6),
       ),
+      confirmLabel: crs('grab.start'),
     );
-    if (ok != true || !mounted) return;
+    if (!ok || !mounted) return;
     final job = _grab.enqueue(target, _scopes);
     _toast(
       job == null

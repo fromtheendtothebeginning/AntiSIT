@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import 'course_select_text.dart';
+import 'course_select_ui.dart';
 
 /// 弹出父子教学班的子教学班选择层，返回每个类别各选一个的结果；取消返回 null。
 Future<List<CourseSubClassChoice>?> showCourseSubClassPicker(
@@ -116,40 +117,11 @@ class _CourseSubClassPickerState extends State<CourseSubClassPicker> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        crs('subclass.title'),
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: SemColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        crs('subclass.subtitle', [title, sectionName]),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: SemColors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: crs('common.cancel'),
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                ),
-              ],
-            ),
+          CourseSheetHeader(
+            icon: Icons.account_tree_outlined,
+            title: crs('subclass.title'),
+            subtitle: crs('subclass.subtitle', [title, sectionName]),
+            onClose: () => Navigator.of(context).pop(),
           ),
           if (!_loading && _error == null)
             Padding(
@@ -161,28 +133,24 @@ class _CourseSubClassPickerState extends State<CourseSubClassPicker> {
             ),
           Expanded(child: _body()),
           if (!_loading && _error == null)
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: Text(crs('common.cancel')),
-                      ),
+            CourseBottomBar(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(crs('common.cancel')),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: FilledButton(
-                        onPressed: _complete ? _confirm : null,
-                        child: Text(crs('subclass.confirm')),
-                      ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton(
+                      onPressed: _complete ? _confirm : null,
+                      child: Text(crs('subclass.confirm')),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
         ],
