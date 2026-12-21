@@ -275,9 +275,23 @@ void main() {
         return null;
       };
 
+      // 只在本进程临时取出真实姓名供校付宝登录，不写日志/证据/持久化。
+      var resolvedName = '';
       final checks = <(String, Future<Object?> Function())>[
         ('status', () => CampusDirect.I.status()),
-        ('score', () => CampusDirect.I.score()),
+        (
+          'score',
+          () async {
+            final value = await CampusDirect.I.score();
+            final data = value['data'] is Map
+                ? (value['data'] as Map).cast<String, dynamic>()
+                : value;
+            resolvedName = ((data['student'] as Map?)?['xm'] ?? '')
+                .toString()
+                .trim();
+            return value;
+          },
+        ),
         ('activities', () => CampusDirect.I.activities()),
         ('signedActivities', () => CampusDirect.I.signedActivities()),
         ('creditRecords', () => CampusDirect.I.creditRecords()),
@@ -402,6 +416,67 @@ void main() {
       } else {
         final grade = detailGrade;
         await record('gradeDetail', () => CampusDirect.I.gradeDetail(grade));
+      }
+
+      final payPassword = (cfg['payPassword'] ?? '').toString();
+      if (resolvedName.isNotEmpty && payPassword.isNotEmpty) {
+        // 登录只在内存里取真实姓名，不覆盖原本防写回的占位凭据。
+        AppState.I.creds.realName = resolvedName;
+        final billsSummary = <String, Object?>{};
+        await record('ecardBills', () async {
+          final now = DateTime.now();
+          for (final (label, month) in [
+            ('current', DateTime(now.year, now.month)),
+            ('previous', DateTime(now.year, now.month - 1)),
+          ]) {
+            final start = DateTime(month.year, month.month);
+            final end = DateTime(month.year, month.month + 1, 0);
+            String ymd(DateTime d) =>
+                '${d.year}${d.month.toString().padLeft(2, '0')}'
+                '${d.day.toString().padLeft(2, '0')}';
+            final raw = await CampusDirect.I.ecardBills(
+              page: 1,
+              pageSize: 20,
+              startDate: ymd(start),
+              endDate: ymd(end),
+            );
+            if (raw['list'] is! List) {
+              throw StateError('$label 账单缺少官方 list 数组');
+            }
+            final parsed = parseEcardBillPage(raw, page: 1, pageSize: 20);
+            final rows = raw['list'] as List;
+            if (parsed.entries.length != rows.length) {
+              throw StateError('$label 账单规范化条数不一致');
+            }
+            final first = rows.isEmpty ? null : rows.first;
+            if (first != null &&
+                (first is! Map ||
+                    !first.containsKey('tradetype') ||
+                    !first.containsKey('amount') ||
+                    !first.containsKey('paytime'))) {
+              throw StateError('$label 首条流水缺少官方已知字段');
+            }
+            billsSummary[label] = {
+              'entries': parsed.entries.length,
+              'hasTotalPages': raw['totalPage'] != null,
+              'hasTotals': raw['totlist'] is List,
+              'hasMore': parsed.hasMore,
+              'firstHasAmount': first is Map && first['amount'] != null,
+              'firstHasTime': first is Map && first['paytime'] != null,
+              'firstHasType': first is Map && first['tradetype'] != null,
+            };
+          }
+          return billsSummary;
+        }, extra: billsSummary);
+        stdout.writeln('[real-verify] ecardBills 结构摘要：$billsSummary');
+      } else {
+        results.add({
+          'name': 'ecardBills',
+          'ok': true,
+          'skipped': true,
+          'reason': '本地未配置支付密码或未取到姓名，未发起账单查询',
+        });
+        stdout.writeln('[real-verify] ecardBills: SKIPPED（缺少支付凭据）');
       }
 
       final head = Process.runSync('git', [

@@ -214,18 +214,31 @@ class EpayClient {
     required int pageSize,
     required String startDate,
     required String endDate,
-  }) => _osPost(
-    '/miniprogram/getbilldata',
-    {
-      'pageno': page,
-      'pagesize': pageSize,
-      'startdate': startDate,
-      'enddate': endDate,
-    },
-    studentId,
-    realName,
-    payPassword,
-  );
+  }) async {
+    final result = await _osPost(
+      '/miniprogram/getbilldata',
+      {
+        'pageno': page,
+        'pagesize': pageSize,
+        'startdate': startDate,
+        'enddate': endDate,
+      },
+      studentId,
+      realName,
+      payPassword,
+    );
+    // 线上实测：该接口在外层成功信封里再包了一层 {retcode, retmsg, data}；
+    // 直接对接的旧桩或网关若已脱一层，也接受直接带 list 的 data。
+    if (result['data'] is Map && result.containsKey('retcode')) {
+      final retcode = '${result['retcode']}';
+      if (retcode != '0') {
+        final msg = (result['retmsg'] ?? '').toString();
+        throw ApiError(msg.isEmpty ? coreT('campus.ecard.callFailed') : msg);
+      }
+      return (result['data'] as Map).cast<String, dynamic>();
+    }
+    return result;
+  }
 
   /// 校园卡（一卡通钱包）余额；失败返回 null（余额不是主数据）。
   Future<double?> cardBalance(

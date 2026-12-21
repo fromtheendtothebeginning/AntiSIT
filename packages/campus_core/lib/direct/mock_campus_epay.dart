@@ -117,13 +117,18 @@ extension MockCampusEpayRoutes on MockCampusServer {
         if (month < 1 || month > 12) {
           return _json(res, {'retcode': '-1', 'retmsg': '日期范围无效'});
         }
+        // 真实线上该接口成功信封内再包一层 {retcode,retmsg,data}；模拟同形。
         return _json(res, {
           'retcode': '0',
-          'data': DemoData.ecardBills(
-            DateTime(year, month),
-            page: page.toInt(),
-            pageSize: size.toInt(),
-          ),
+          'data': {
+            'retcode': 0,
+            'retmsg': 'SUCCESS',
+            'data': DemoData.ecardBills(
+              DateTime(year, month),
+              page: page.toInt(),
+              pageSize: size.toInt(),
+            ),
+          },
         });
 
       case '/openservice/miniprogram/getbanks':
