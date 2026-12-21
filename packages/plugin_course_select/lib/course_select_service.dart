@@ -43,6 +43,15 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   Future<void>? _generalCatalogFuture;
   final ValueNotifier<int> _generalCatalogRevision = ValueNotifier<int>(0);
 
+  List<ClassRecommendedCourse> _classTimetable = const [];
+  bool _onlyClassTimetable = false;
+  bool _classTimetableLoaded = false;
+  bool _classTimetableLoading = false;
+  String? _classTimetableErr;
+  String _classTimetableKey = '';
+  int _classTimetableSeq = 0;
+  Future<void>? _classTimetableFuture;
+
   final Map<String, List<CourseSection>> _sections = {};
   final Set<String> _loadingSections = {};
   final Map<String, String> _sectionErrors = {};
@@ -197,6 +206,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     final expanded = view?.expanded;
     final sections = view?.sections;
     _resetGeneralCatalogState();
+    _resetClassTimetableState();
     setState(() {
       _scopes = scopes;
       _scopeIndex = index;
@@ -269,7 +279,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
           oldKey != null &&
           newIndex < scopes.length &&
           courseScopeCacheKey(scopes[newIndex]) == oldKey;
-      if (!preserve) _resetGeneralCatalogState();
+      if (!preserve) {
+        _resetGeneralCatalogState();
+        _resetClassTimetableState();
+      }
       setState(() {
         _scopes = scopes;
         _scopeIndex = newIndex;
@@ -300,6 +313,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       await Future.wait([
         _loadOffers(reset: true, force: force, preserveVisible: preserve),
         _loadSelectionState(force: force),
+        if (_onlyClassTimetable) _ensureClassTimetable(force: force),
       ]);
       if (!mounted) return;
       if (preserve && _offersErr == null) await _refreshExpandedSection();
@@ -409,6 +423,94 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   void _startGeneralCatalogForScope(CourseScope? scope, {bool force = false}) {
     if (scope == null || !isGeneralScope(scope)) return;
     unawaited(_ensureGeneralCatalog(scope, force: force));
+  }
+
+  /// 清空当前作用域的行政班推荐课表；在途请求由 seq 作废。
+  void _resetClassTimetableState() {
+    _classTimetableSeq++;
+    _classTimetableFuture = null;
+    _classTimetable = const [];
+    _classTimetableLoaded = false;
+    _classTimetableLoading = false;
+    _classTimetableErr = null;
+    _classTimetableKey = '';
+  }
+
+  /// 按需读取当前轮次所属行政班的推荐课表；只读，不写入页面缓存。
+  Future<void> _ensureClassTimetable({bool force = false}) {
+    final scope = _scope;
+    if (scope == null || !_canSelect) return Future<void>.value();
+    final key = courseScopeCacheKey(scope);
+    final sameScope = _classTimetableKey == key;
+    if (!force && sameScope && _classTimetableLoading) {
+      return _classTimetableFuture ?? Future<void>.value();
+    }
+    if (!force && sameScope && _classTimetableLoaded) {
+      return Future<void>.value();
+    }
+    late final Future<void> future;
+    future = _loadClassTimetable(scope, key).whenComplete(() {
+      if (identical(_classTimetableFuture, future)) {
+        _classTimetableFuture = null;
+      }
+    });
+    _classTimetableFuture = future;
+    return future;
+  }
+
+  Future<void> _loadClassTimetable(CourseScope scope, String key) async {
+    final seq = ++_classTimetableSeq;
+    final sameScope = _classTimetableKey == key;
+    final kept = sameScope ? _classTimetable : const <ClassRecommendedCourse>[];
+    setState(() {
+      _classTimetableKey = key;
+      _classTimetable = kept;
+      _classTimetableLoading = true;
+      _classTimetableErr = null;
+      if (!sameScope) _classTimetableLoaded = false;
+    });
+    try {
+      final rows = await ApiClient.I.classRecommendedTimetable(scope);
+      if (!mounted ||
+          seq != _classTimetableSeq ||
+          _scope == null ||
+          courseScopeCacheKey(_scope!) != key) {
+        return;
+      }
+      setState(() {
+        _classTimetable = rows;
+        _classTimetableLoaded = true;
+        _classTimetableLoading = false;
+        _classTimetableErr = null;
+      });
+    } catch (e) {
+      if (!mounted ||
+          seq != _classTimetableSeq ||
+          _scope == null ||
+          courseScopeCacheKey(_scope!) != key) {
+        return;
+      }
+      setState(() {
+        _classTimetableLoaded = false;
+        _classTimetableLoading = false;
+        _classTimetableErr = _errorText(e);
+      });
+    }
+  }
+
+  /// 当前作用域的推荐课表是否已成功就绪且未在刷新。
+  bool get _classTimetableReady {
+    final scope = _scope;
+    return scope != null &&
+        _classTimetableLoaded &&
+        !_classTimetableLoading &&
+        _classTimetableErr == null &&
+        _classTimetableKey == courseScopeCacheKey(scope);
+  }
+
+  void _setOnlyClassTimetable(bool value) {
+    setState(() => _onlyClassTimetable = value);
+    if (value) unawaited(_ensureClassTimetable());
   }
 
   Future<void> _ensureGeneralCatalog(CourseScope scope, {bool force = false}) {
@@ -952,6 +1054,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     final scope = _scopes[index];
     final seq = ++_offersSeq;
     _resetGeneralCatalogState();
+    _resetClassTimetableState();
     setState(() {
       _scopeIndex = index;
       _offers = [];
@@ -970,6 +1073,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     });
     unawaited(_writeScopesCache());
     _startGeneralCatalogForScope(scope);
+    if (_onlyClassTimetable) unawaited(_ensureClassTimetable());
     unawaited(_loadScopeViewAfterSwitch(scope, index, seq));
   }
 

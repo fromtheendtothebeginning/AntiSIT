@@ -268,14 +268,15 @@ class DemoData {
     CourseSection section,
   ) => const [];
 
-  /// 班级推荐课表（演示）：沿用演示课程，模拟整班推荐安排。
+  /// 班级推荐课表（演示）：只推荐部分演示课程，课程代码与可选课程一致，
+  /// 便于演示「只看班级课表」筛选。
   static List<ClassRecommendedCourse> classRecommendedTimetable(
     CourseScope scope,
   ) => [
-    for (var i = 0; i < _demoOffers.length; i++)
+    for (var i = 0; i < 3; i++)
       ClassRecommendedCourse(
         name: '${_demoOffers[i]['name']}',
-        courseCode: 'DEMO${100 + i}',
+        courseCode: '${_demoOffers[i]['id']}',
         teacher: '${_demoOffers[i]['teacher']}',
         weekday: null,
         weekdayName: '',

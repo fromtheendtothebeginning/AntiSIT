@@ -226,7 +226,16 @@ class _CourseSelectPageState extends State<CourseSelectPage>
         // 先算顶栏留白：body 里的 MediaQuery 已扣掉状态栏。
         final topInset = glassTopInset(context);
         final displayOffers = _displayOffers;
-        final groupedOffers = groupCourseOffers(displayOffers);
+        final filteredOffers = !_onlyClassTimetable
+            ? displayOffers
+            : [
+                if (_classTimetableReady)
+                  for (final offer in displayOffers)
+                    if (courseExistsInClassTimetable(offer, _classTimetable))
+                      offer,
+              ];
+        final groupedOffers = groupCourseOffers(filteredOffers);
+        final classFilterWaiting = _onlyClassTimetable && !_classTimetableReady;
         final typeCatalogUncertain =
             _isGeneralScope &&
             (_generalCatalogLoading ||
@@ -330,6 +339,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                               if (_isGeneralScope) _generalTypeChip(),
                               if (_isGeneralScope) _generalTypeStatus(),
                               _offerFilters(),
+                              _classTimetableStatus(),
                               if (_teacherQuery.isNotEmpty)
                                 _teacherLockBanner(),
                               if (_teacherFallbackAvailable)
@@ -362,6 +372,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                               if (!_loadingOffers &&
                                   displayOffers.isEmpty &&
                                   _offersErr == null &&
+                                  !classFilterWaiting &&
                                   !typeCatalogUncertain)
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
@@ -383,8 +394,33 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                               if (!_loadingOffers &&
                                   _offersErr == null &&
                                   displayOffers.isNotEmpty &&
+                                  _onlyClassTimetable &&
+                                  _classTimetableReady &&
+                                  groupedOffers.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 28,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      crs(
+                                        _hasMore
+                                            ? 'offer.noClassTimetableLoaded'
+                                            : 'offer.noClassTimetable',
+                                      ),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: SemColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (!_loadingOffers &&
+                                  _offersErr == null &&
+                                  displayOffers.isNotEmpty &&
                                   visibleGroups.isEmpty &&
-                                  _onlyUnselected)
+                                  _onlyUnselected &&
+                                  groupedOffers.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 28,
@@ -740,7 +776,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     );
   }
 
-  /// 课程列表筛选：只看未选课程、屏蔽与已选/待抢课程时间冲突的教学班。
+  /// 课程列表筛选：只看班级推荐课表课程、只看未选、屏蔽时间冲突。
   Widget _offerFilters() => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Wrap(
@@ -756,6 +792,21 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             _onlyUnselected
                 ? Icons.filter_alt_rounded
                 : Icons.filter_alt_outlined,
+            size: 16,
+          ),
+          labelStyle: const TextStyle(fontSize: 12),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        FilterChip(
+          key: const ValueKey('only-class-timetable-filter'),
+          label: Text(crs('offer.onlyClassTimetable')),
+          selected: _onlyClassTimetable,
+          onSelected: _setOnlyClassTimetable,
+          avatar: Icon(
+            _onlyClassTimetable
+                ? Icons.menu_book_rounded
+                : Icons.menu_book_outlined,
             size: 16,
           ),
           labelStyle: const TextStyle(fontSize: 12),
@@ -779,6 +830,63 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       ],
     ),
   );
+
+  /// 推荐课表读取进度与失败重试；成功后不占额外空间。
+  Widget _classTimetableStatus() {
+    if (!_onlyClassTimetable) return const SizedBox.shrink();
+    if (_classTimetableLoading) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              crs('offer.classTimetableLoading'),
+              style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+            ),
+          ],
+        ),
+      );
+    }
+    final error = _classTimetableErr;
+    if (error == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              Icons.error_outline_rounded,
+              size: 16,
+              color: SemColors.danger,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              crs('offer.classTimetableFailed', [error]),
+              style: TextStyle(fontSize: 12.5, color: SemColors.danger),
+            ),
+          ),
+          TextButton(
+            onPressed: () => unawaited(_ensureClassTimetable(force: true)),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(crs('offer.classTimetableRetry')),
+          ),
+        ],
+      ),
+    );
+  }
 
   /// 教师搜索已锁定时显示在搜索框下方的说明。
   Widget _teacherLockBanner() => Padding(

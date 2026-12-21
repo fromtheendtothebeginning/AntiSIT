@@ -53,6 +53,36 @@ String _mergeCourseText(Iterable<String> values) {
 String courseGroupKey(CourseOffer offer) =>
     '${offer.scopeId}|${offer.id.isNotEmpty ? offer.id : offer.name}';
 
+String _normalizeClassMatch(String value) =>
+    value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+/// 课程是否出现在行政班推荐课表中。
+///
+/// 两侧都有课程代码时必须代码相等，避免同名不同课误命中；只有任一侧缺代码
+/// （或代码为内部 GUID）时才退回规范化课程名。这里只匹配课程，不要求教学班相同。
+bool courseExistsInClassTimetable(
+  CourseOffer offer,
+  Iterable<ClassRecommendedCourse> timetable,
+) {
+  final code = _normalizeClassMatch(
+    readableCourseCode([offer.raw['kch'], offer.raw['kch_id'], offer.id]),
+  );
+  final name = _normalizeClassMatch(offer.name);
+  for (final course in timetable) {
+    final classCode = _normalizeClassMatch(
+      readableCourseCode([course.courseCode]),
+    );
+    if (code.isNotEmpty && classCode.isNotEmpty) {
+      if (code == classCode) return true;
+      continue;
+    }
+    if (name.isNotEmpty && name == _normalizeClassMatch(course.name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// 选课轮次是否为通识课（名称或教务类别码 10）。
 bool isGeneralScope(CourseScope scope) {
   if (scope.name.contains('通识')) return true;
