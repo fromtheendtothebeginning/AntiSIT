@@ -12,6 +12,7 @@ import 'plugin_config.dart';
 import 'demo_data.dart';
 import 'direct/campus_direct.dart';
 import 'direct/course_select.dart';
+import 'ecard_bill.dart';
 
 export 'api_error.dart';
 
@@ -1067,6 +1068,38 @@ class ApiClient {
   Future<Map<String, dynamic>> ecard() {
     if (AppState.I.demo) return _call('GET', '/api/campus-open/ecard');
     return CampusDirect.I.ecard();
+  }
+
+  /// 校园卡账单（只读）：查询指定自然月的消费／充值流水，默认每页 20 条。
+  /// 两种模式都走校付宝公网直连，不经过服务器；演示模式使用随包合成数据。
+  Future<EcardBillPage> ecardBills({
+    required DateTime month,
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    if (page < 1) throw ArgumentError.value(page, 'page', 'must be at least 1');
+    if (pageSize < 1) {
+      throw ArgumentError.value(pageSize, 'pageSize', 'must be at least 1');
+    }
+    final y = month.year;
+    final m = month.month;
+    final mm = m.toString().padLeft(2, '0');
+    final startDate = '$y${mm}01';
+    final lastDay = DateTime(y, m + 1, 0).day.toString().padLeft(2, '0');
+    final endDate = '$y$mm$lastDay';
+    final raw = AppState.I.demo
+        ? DemoData.ecardBills(month, page: page, pageSize: pageSize)
+        : await CampusDirect.I.ecardBills(
+            page: page,
+            pageSize: pageSize,
+            startDate: startDate,
+            endDate: endDate,
+          );
+    try {
+      return parseEcardBillPage(raw, page: page, pageSize: pageSize);
+    } on FormatException {
+      throw ApiError(coreT('campus.ecard.billsMalformed'));
+    }
   }
 
   /// 校园卡充值下单（自动提交的支付宝 H5 表单），两种模式都本机直连。

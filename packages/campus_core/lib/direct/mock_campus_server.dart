@@ -8,6 +8,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../app_state.dart';
+import '../demo_data.dart';
 import 'crypto.dart';
 import 'mock_captcha.dart';
 import 'school.dart';
@@ -152,6 +153,9 @@ class MockCampusServer {
 
   /// 测试用：登录页不放统一认证入口，且 SSO 兜底路径 404（学校未开 SSO）。
   bool debugJwxtNoSsoEntry = false;
+
+  /// 测试用：下一次校付宝业务请求返回 403（只一次），验证读接口令牌续期。
+  bool debugEpayExpireOnce = false;
 
   /// 测试用：本次 start() 之后收到的请求（`METHOD path`）。直连客户端的每个学校
   /// 请求都经这里，用来断言「进入页面 / 翻周时没向学校发请求」。

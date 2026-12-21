@@ -32,6 +32,10 @@ extension MockCampusEpayRoutes on MockCampusServer {
     }
 
     // 其余 openservice 接口都要 Bearer token；过期回 403（客户端会重登续期后重试）
+    if (MockCampusServer.instance.debugEpayExpireOnce) {
+      MockCampusServer.instance.debugEpayExpireOnce = false;
+      return _json(res, {'retcode': '-3', 'retmsg': '登录已过期'}, status: 403);
+    }
     final auth = req.headers.value('sw-Authorization') ?? '';
     final token = auth.startsWith('Bearer ') ? auth.substring(7) : '';
     if (s.epayToken == null || token != s.epayToken) {
@@ -93,6 +97,33 @@ extension MockCampusEpayRoutes on MockCampusServer {
             'balance': (s.cardBalance * 100).round(), // 客户端按「分」解读
             'retmsg': '充值成功（mock）',
           },
+        });
+
+      case '/openservice/miniprogram/getbilldata':
+        final page = json['pageno'];
+        final size = json['pagesize'];
+        final start = '${json['startdate'] ?? ''}';
+        final end = '${json['enddate'] ?? ''}';
+        if (page is! num || size is! num || page < 1 || size < 1) {
+          return _json(res, {'retcode': '-1', 'retmsg': '分页参数无效'});
+        }
+        if (!RegExp(r'^\d{6}(0[1-9]|[12]\d|3[01])$').hasMatch(start) ||
+            !RegExp(r'^\d{6}(0[1-9]|[12]\d|3[01])$').hasMatch(end) ||
+            start.substring(0, 6) != end.substring(0, 6)) {
+          return _json(res, {'retcode': '-1', 'retmsg': '日期范围无效'});
+        }
+        final year = int.parse(start.substring(0, 4));
+        final month = int.parse(start.substring(4, 6));
+        if (month < 1 || month > 12) {
+          return _json(res, {'retcode': '-1', 'retmsg': '日期范围无效'});
+        }
+        return _json(res, {
+          'retcode': '0',
+          'data': DemoData.ecardBills(
+            DateTime(year, month),
+            page: page.toInt(),
+            pageSize: size.toInt(),
+          ),
         });
 
       case '/openservice/miniprogram/getbanks':

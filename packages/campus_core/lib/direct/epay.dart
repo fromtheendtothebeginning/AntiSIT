@@ -202,6 +202,31 @@ class EpayClient {
     };
   }
 
+  /// 校园卡收支流水（只读）：官方门户账单页使用的 getbilldata。
+  ///
+  /// [startDate] / [endDate] 为本地自然月首尾 YYYYMMDD（含首尾），[page] 从 1 起。
+  /// 返回上游业务数据（list / totlist / totalPage），由 [parseEcardBillPage] 规范化。
+  Future<Map<String, dynamic>> cardBills(
+    String studentId,
+    String realName,
+    String payPassword, {
+    required int page,
+    required int pageSize,
+    required String startDate,
+    required String endDate,
+  }) => _osPost(
+    '/miniprogram/getbilldata',
+    {
+      'pageno': page,
+      'pagesize': pageSize,
+      'startdate': startDate,
+      'enddate': endDate,
+    },
+    studentId,
+    realName,
+    payPassword,
+  );
+
   /// 校园卡（一卡通钱包）余额；失败返回 null（余额不是主数据）。
   Future<double?> cardBalance(
     String studentId,

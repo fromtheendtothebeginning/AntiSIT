@@ -584,6 +584,26 @@ class CampusDirect {
     };
   }
 
+  /// 校园卡消费／充值流水（只读，校付宝公网直连，两种模式共用）。
+  Future<Map<String, dynamic>> ecardBills({
+    required int page,
+    required int pageSize,
+    required String startDate,
+    required String endDate,
+  }) async {
+    _requireEcardCreds();
+    final name = await _realName();
+    return _epayClient.cardBills(
+      _cred.studentId,
+      name,
+      _cred.payPassword,
+      page: page,
+      pageSize: pageSize,
+      startDate: startDate,
+      endDate: endDate,
+    );
+  }
+
   /// 校园卡充值下单：拿回自动提交的支付宝 H5 表单，交给 WebView 打开。
   /// 校付宝公网直连，两种模式共用。
   /// ⚠️ 每次调用都会新建一张未付款订单，调用方只提交一次、不自动重试。

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'direct/course_select.dart';
 import 'demo_fixtures.dart';
 
@@ -365,4 +367,58 @@ class DemoData {
   /// 已选课程列表（演示）。
   static List<SelectedCourse> selectedCourses(CourseScope scope) =>
       _demoSelected.values.toList();
+
+  /// 校园卡消费明细（演示）：合成 26 条收支，支持按页查询与月度合计。
+  static Map<String, dynamic> ecardBills(
+    DateTime month, {
+    int page = 1,
+    int pageSize = 20,
+  }) {
+    final y = month.year.toString().padLeft(4, '0');
+    final m = month.month.toString().padLeft(2, '0');
+    final shops = ['第一食堂一层', '校园超市', '第二食堂二层', '校医院药房', '水果店', '教育超市'];
+    final expenses = [12.50, 18.00, 8.80, 23.50, 6.00, 15.20];
+    final all = <Map<String, dynamic>>[];
+    var expenseTotal = 0.0;
+    var rechargeTotal = 0.0;
+    for (var i = 0; i < 26; i++) {
+      final day = (26 - i).toString().padLeft(2, '0');
+      final hour = (8 + i % 12).toString().padLeft(2, '0');
+      final minute = ((i * 7) % 60).toString().padLeft(2, '0');
+      final time = '$y$m$day$hour$minute';
+      if (i == 3 || i == 17) {
+        rechargeTotal += 100;
+        all.add({
+          'tradetype': 1,
+          'amount': 100,
+          'paytime': time,
+          'billname': '支付宝充值（演示）',
+          'routeinfo': '校园卡充值',
+        });
+      } else {
+        final amount = expenses[i % expenses.length];
+        expenseTotal += amount;
+        all.add({
+          'tradetype': 2,
+          'amount': -amount,
+          'paytime': time,
+          'shopname': shops[i % shops.length],
+          'billname': '校园卡消费（演示）',
+          'routeinfo': '校园卡余额',
+        });
+      }
+    }
+    final start = (page - 1) * pageSize;
+    final rows = start >= all.length
+        ? const <Map<String, dynamic>>[]
+        : all.sublist(start, math.min(start + pageSize, all.length));
+    return {
+      'list': rows,
+      'totlist': [
+        {'tradetype': 1, 'tot': rechargeTotal},
+        {'tradetype': 2, 'tot': -expenseTotal},
+      ],
+      'totalPage': (all.length / pageSize).ceil(),
+    };
+  }
 }

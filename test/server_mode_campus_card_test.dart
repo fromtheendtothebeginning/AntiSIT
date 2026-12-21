@@ -63,6 +63,44 @@ void main() {
       expect(data['refresh'], 55);
     });
 
+    test('消费明细只读：服务器模式同样本机直连，支持月份边界与分页', () async {
+      final page2 = await ApiClient.I.ecardBills(
+        month: DateTime(2026, 12),
+        page: 2,
+        pageSize: 5,
+      );
+      expect(page2.entries, hasLength(5));
+      expect(page2.page, 2);
+      expect(page2.totalPages, 6);
+      expect(page2.hasMore, isTrue);
+      expect(page2.expenseTotal, isNotNull);
+      expect(page2.rechargeTotal, 200);
+
+      final feb = await ApiClient.I.ecardBills(
+        month: DateTime(2024, 2),
+        page: 1,
+        pageSize: 30,
+      );
+      expect(feb.entries, hasLength(26));
+      expect(feb.hasMore, isFalse);
+      expect(feb.entries.first.paidAt, DateTime(2024, 2, 26, 8));
+    });
+
+    test('消费明细缺少支付密码：先报凭据指引，不发账单请求', () async {
+      AppState.I.creds.payPassword = '';
+      await expectLater(
+        ApiClient.I.ecardBills(month: DateTime(2026, 12)),
+        throwsA(
+          isA<ApiError>().having(
+            (e) => e.message,
+            'message',
+            contains('缺少校园卡支付密码'),
+          ),
+        ),
+      );
+      expect(mock.debugRequests, isEmpty);
+    });
+
     test('电费查询：余额 / 校园卡余额 / 寝室', () async {
       final r = await ApiClient.I.electricityQuery();
       final data = r['data'] as Map<String, dynamic>;

@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'ecard_bills_page.dart';
 import 'ecard_recharge_page.dart';
 import 'ecard_text.dart';
 
@@ -270,6 +271,21 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
                               : (_err != null && _data == null
                                     ? _errorCard()
                                     : _codeCard()),
+                        ),
+                        const SizedBox(height: 12),
+                        // 只读消费明细始终可查：即使付款码被风险提醒拦下，也不生成或展示付款码。
+                        OutlinedButton.icon(
+                          key: const ValueKey('ecard-bills-entry'),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const EcardBillsPage(),
+                            ),
+                          ),
+                          icon: const Icon(
+                            Icons.receipt_long_outlined,
+                            size: 18,
+                          ),
+                          label: Text(ec('bills.entry')),
                         ),
                       ],
                     ),
