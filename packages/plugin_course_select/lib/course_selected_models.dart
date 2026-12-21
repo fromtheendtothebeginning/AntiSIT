@@ -19,17 +19,32 @@ class SelectedCourseEntry {
   }
 }
 
-/// 一次强刷的全量结果；scopeErrors 非空表示只读降级（成功轮次仍可展示）。
+/// 一次强刷的全量结果。已选轮次与筛除查询分别保留结果和错误：
+/// 任一来源失败只降级该来源，页面仍可展示另一个成功来源并保持只读。
 class SelectedCoursesOverview {
   const SelectedCoursesOverview({
-    required this.entries,
+    required this.active,
+    required this.rejected,
     this.scopeErrors = const [],
+    this.screenedError,
   });
 
-  final List<SelectedCourseEntry> entries;
+  final List<SelectedCourseEntry> active;
+  final List<SelectedCourse> rejected;
   final List<String> scopeErrors;
+  final String? screenedError;
 
-  bool get readOnly => scopeErrors.isNotEmpty;
+  List<SelectedCourseEntry> get entries =>
+      mergeSelectedCourseEntries(active: active, rejected: rejected);
+
+  bool get complete => scopeErrors.isEmpty && screenedError == null;
+
+  bool get readOnly => !complete;
+
+  String get errorSummary => [
+    if (scopeErrors.isNotEmpty) scopeErrors.join('；'),
+    if (screenedError != null) '被筛课程：$screenedError',
+  ].join('\n');
 }
 
 String _norm(String value) => value.trim().toUpperCase();
@@ -89,26 +104,41 @@ List<SelectedCourseEntry> mergeSelectedCourseEntries({
 String _errorText(Object e) => e is ApiError ? e.message : '$e';
 
 /// 每次进入/刷新都强刷所有轮次已选与专门筛除结果，不读 15 秒缓存。
-/// 筛除接口失败直接抛出（整页错误，不能用旧列表假装状态完整）；
-/// 单个轮次失败则保留其余成功轮次并标记只读降级。
+/// 两个来源并发请求、互不取消：轮次失败保留其余成功轮次，筛除失败只清空
+/// 被筛结果并记录错误，成功来源的数据不会被另一个失败抹掉。
 Future<SelectedCoursesOverview> loadSelectedCoursesOverview(
   List<CourseScope> scopes,
 ) async {
-  final rejected = await ApiClient.I.screenedOutCourses();
   final active = <SelectedCourseEntry>[];
   final errors = <String>[];
-  for (final scope in scopes) {
+  var rejected = const <SelectedCourse>[];
+  String? screenedError;
+  Future<void> loadActive() => Future.wait([
+    for (final scope in scopes)
+      () async {
+        try {
+          final rows = await ApiClient.I.selectedCourses(scope, force: true);
+          for (final row in rows) {
+            active.add(SelectedCourseEntry(scope: scope, course: row));
+          }
+        } catch (e) {
+          errors.add('${scope.name}：${_errorText(e)}');
+        }
+      }(),
+  ]);
+  Future<void> loadRejected() async {
     try {
-      final rows = await ApiClient.I.selectedCourses(scope, force: true);
-      for (final row in rows) {
-        active.add(SelectedCourseEntry(scope: scope, course: row));
-      }
+      rejected = await ApiClient.I.screenedOutCourses();
     } catch (e) {
-      errors.add('${scope.name}：${_errorText(e)}');
+      screenedError = _errorText(e);
     }
   }
+
+  await Future.wait([loadActive(), loadRejected()]);
   return SelectedCoursesOverview(
-    entries: mergeSelectedCourseEntries(active: active, rejected: rejected),
+    active: List.unmodifiable(active),
+    rejected: rejected,
     scopeErrors: List.unmodifiable(errors),
+    screenedError: screenedError,
   );
 }

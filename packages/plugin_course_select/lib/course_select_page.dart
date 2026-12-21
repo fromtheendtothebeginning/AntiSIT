@@ -14,6 +14,7 @@ import 'course_selected_page.dart';
 import 'course_select_widgets.dart';
 import 'course_sub_class_picker.dart';
 import 'course_grab_manager.dart';
+import 'next_semester_preview.dart';
 
 part 'course_select_service.dart';
 
@@ -95,7 +96,6 @@ class _CourseSelectPageState extends State<CourseSelectPage>
 
   /// 打开统一的已选课程二级页（全部轮次）；退课后回本页强刷已选与冲突。
   Future<void> _openSelected() async {
-    if (_scopes.isEmpty) return;
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => CourseSelectedPage(scopes: List.unmodifiable(_scopes)),
@@ -253,7 +253,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             actions: [
               IconButton(
                 tooltip: crs('page.selectedTooltip'),
-                onPressed: _scope == null ? null : _openSelected,
+                onPressed: _canSelect ? _openSelected : null,
                 icon: const Icon(Icons.playlist_add_check_rounded),
               ),
               IconButton(

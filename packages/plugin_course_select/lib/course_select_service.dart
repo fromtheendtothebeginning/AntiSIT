@@ -1331,6 +1331,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   }
 
   /// 从计划打开只读课表预览（已选 + 待抢）。
+  /// 非选课时没有轮次与计划可预览，改为尝试读取推算下学期已发布的教务课表。
   Future<void> _openPreview() async {
     final cap = PluginRegistry.I.capability<TimetableCapability>(
       PluginIds.timetable,
@@ -1338,6 +1339,26 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     if (cap == null) {
       _toast(crs('preview.unavailable'));
       return;
+    }
+    if (!_loadingScopes && _scopes.isEmpty && _planEntries.isEmpty) {
+      try {
+        final next = await loadNextSemesterPreview();
+        if (!mounted) return;
+        if (next != null) {
+          await cap.openPreview(
+            context,
+            next,
+            refresh: _refreshNextSemesterPreview,
+          );
+          return;
+        }
+        _toast(crs('preview.nextSemesterUnavailable'));
+        return;
+      } catch (e) {
+        if (!mounted) return;
+        _toast(crs('preview.nextSemesterFailed', [_errorText(e)]));
+        return;
+      }
     }
     final fresh = !_selectedLoading && _selectedComplete && !_selectedFromCache;
     if (fresh) {
@@ -1375,6 +1396,15 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       return;
     }
     _toast(crs('preview.selectionIncomplete', [_selectedErr ?? '']));
+  }
+
+  /// 下学期已发布课表的预览刷新：重新查询，不再一次发布后才失败成旧数据。
+  Future<TimetablePreviewData> _refreshNextSemesterPreview() async {
+    final data = await loadNextSemesterPreview();
+    if (data == null) {
+      throw ApiError(crs('preview.nextSemesterUnavailable'));
+    }
+    return data;
   }
 
   /// 预览页内的刷新回调：强制重拉已选，再重建课表。

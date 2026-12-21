@@ -323,4 +323,24 @@ void main() {
     );
     expect(c.loggedIn, isFalse);
   });
+
+  test('选课轮次展示失败时筛除结果仍走专用查询，不依赖可选课程', () async {
+    final c = await loggedIn();
+    mock.debugAddRejectedCourse({
+      'kch': 'K009',
+      'kcmc': '大学体育',
+      'jxbmc': '大学体育02班',
+      'jsxx': '1009/周老师/讲师',
+      'sksj': '星期三第3-4节',
+      'jxdd': '东操场',
+    });
+    mock.debugCourseDisplayStatus = 502;
+    await expectLater(c.courseScopes(), throwsA(isA<ApiError>()));
+    final rows = await c.screenedOutCourses();
+    expect(mock.debugCourseDisplayStatus, 502, reason: '轮次接口持续不可用');
+    expect(mock.debugScreenedOutCalls, 1);
+    expect(rows.single.name, '大学体育');
+    expect(rows.single.enrollmentState, CourseEnrollmentState.rejected);
+    expect(rows.single.canDrop, isFalse);
+  });
 }

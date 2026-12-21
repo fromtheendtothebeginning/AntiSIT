@@ -31,7 +31,10 @@ void main() {
   var selectedHits = 0;
   var rejectedHits = 0;
   int? rejectedFailStatus;
+  int? rejectedFailFromHit;
   String? failSelectedXnm;
+  Completer<void>? selectedResponseGate;
+  Completer<void>? rejectedResponseGate;
   var dropHits = 0;
   var subClassHits = 0;
   var subClassFail = false;
@@ -98,7 +101,10 @@ void main() {
     selectedHits = 0;
     rejectedHits = 0;
     rejectedFailStatus = null;
+    rejectedFailFromHit = null;
     failSelectedXnm = null;
+    selectedResponseGate = null;
+    rejectedResponseGate = null;
     dropHits = 0;
     subClassHits = 0;
     subClassFail = false;
@@ -117,6 +123,8 @@ void main() {
       req.response.headers.contentType = ContentType.json;
       if (path == '/api/campus-open/course-select/selected') {
         selectedHits++;
+        final gate = selectedResponseGate;
+        if (gate != null) await gate.future;
         if (failSelectedXnm != null && params['xkxnm'] == failSelectedXnm) {
           req.response.statusCode = 500;
           req.response.write(jsonEncode({'detail': 'mock 轮次读取失败'}));
@@ -131,7 +139,11 @@ void main() {
         }
       } else if (path == '/api/campus-open/course-select/screened-out') {
         rejectedHits++;
-        if (rejectedFailStatus != null) {
+        final gate = rejectedResponseGate;
+        if (gate != null) await gate.future;
+        if (rejectedFailStatus != null &&
+            (rejectedFailFromHit == null ||
+                rejectedHits >= rejectedFailFromHit!)) {
           req.response.statusCode = rejectedFailStatus!;
           req.response.write(jsonEncode({'detail': 'mock 筛除查询失败'}));
         } else {
@@ -218,6 +230,10 @@ void main() {
     dropGate = Completer<void>();
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().length == 2,
+    );
     expect(find.text('大学英语'), findsOneWidget);
     expect(find.textContaining('教师：王老师'), findsOneWidget);
     expect(find.textContaining('时间：周一1-2节'), findsWidgets);
@@ -246,6 +262,10 @@ void main() {
     dropGate!.complete();
     await waitFor(tester, () => find.text('高等数学').evaluate().isEmpty);
     await waitFor(tester, () => dropHits == 1 && selectedHits >= 2);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().length == 1,
+    );
     expect(find.text('大学英语'), findsOneWidget);
     expect(dropHits, 1);
     expect(dropBodies.single, {
@@ -274,6 +294,10 @@ void main() {
     ];
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().length == 3,
+    );
     expect(find.text('教学班 JXB-1'), findsOneWidget);
     expect(find.text('大学英语01班'), findsOneWidget);
     expect(find.text('教学班'), findsOneWidget, reason: '缺名称与编号时用通用教学班兜底');
@@ -300,6 +324,10 @@ void main() {
     ];
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('超长班课程').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().isNotEmpty,
+    );
     final label = find.text(sectionName);
     expect(label, findsOneWidget);
     final text = tester.widget<Text>(label);
@@ -316,6 +344,10 @@ void main() {
     dropBehavior = 'unknownRemoved';
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().isNotEmpty,
+    );
     await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '退课'));
@@ -334,6 +366,10 @@ void main() {
     dropBehavior = 'unknownStill';
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().isNotEmpty,
+    );
     await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '退课'));
@@ -351,6 +387,10 @@ void main() {
     dropBehavior = 'rejected';
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().isNotEmpty,
+    );
     await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '退课'));
@@ -384,8 +424,12 @@ void main() {
         'ztbj': '1',
       },
     ];
+    rejectedRows = [
+      {'kch': 'K099', 'kcmc': '大学体育', 'jxbmc': '大学体育02班'},
+    ];
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('缺凭证课程').evaluate().isNotEmpty);
+    await waitFor(tester, () => find.text('大学体育').evaluate().isNotEmpty);
     expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
     expect(dropHits, 0);
     expect(find.text('缺凭证课程'), findsOneWidget);
@@ -396,6 +440,10 @@ void main() {
     dropBehavior = 'missing';
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().isNotEmpty,
+    );
     await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '退课'));
@@ -432,6 +480,10 @@ void main() {
     ];
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('普通物理').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().isNotEmpty,
+    );
     expect(find.textContaining('含子教学班'), findsOneWidget);
     await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
     await tester.pumpAndSettle();
@@ -447,6 +499,10 @@ void main() {
       () => find.textContaining('退课成功').evaluate().isNotEmpty,
     );
     await waitFor(tester, () => selectedHits >= 2);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().isNotEmpty,
+    );
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
@@ -460,6 +516,10 @@ void main() {
     subClassFail = true;
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('普通物理').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().isNotEmpty,
+    );
     await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '退课'));
@@ -503,6 +563,10 @@ void main() {
       const MaterialApp(home: CourseSelectedPage(scopes: [scope, scope2])),
     );
     await waitFor(tester, () => find.text('大学体育').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().length == 2,
+    );
     expect(find.text('选上'), findsOneWidget);
     expect(find.text('待选'), findsOneWidget);
     expect(find.text('被筛'), findsOneWidget);
@@ -529,21 +593,115 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
-  testWidgets('筛除专门查询失败时整页错误，重试成功后恢复', (tester) async {
+  testWidgets('被筛查询失败时保留已选与待选并暂停退课，重试恢复被筛列表', (tester) async {
     tester.view.physicalSize = const Size(1080, 1900);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
     rejectedFailStatus = 502;
+    rejectedRows = [
+      {'kch': 'K003', 'kcmc': '大学体育', 'jxbmc': '大学体育02班'},
+    ];
     await tester.pumpWidget(page());
-    await waitFor(tester, () => find.text('已选课程加载失败').evaluate().isNotEmpty);
-    expect(find.text('高等数学'), findsNothing);
-    expect(find.text('大学英语'), findsNothing);
-    expect(rejectedHits, 1);
-    rejectedFailStatus = null;
-    await tester.tap(find.widgetWithText(FilledButton, '重试'));
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.textContaining('被筛课程读取失败').evaluate().isNotEmpty,
+    );
     expect(find.text('大学英语'), findsOneWidget);
     expect(find.text('选上'), findsNWidgets(2));
+    expect(find.text('大学体育'), findsNothing);
+    expect(find.textContaining('当前仅展示已读到的课程并暂停退课'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
+    expect(rejectedHits, 1);
+    rejectedFailStatus = null;
+    await tester.tap(find.widgetWithText(TextButton, '重试'));
+    await waitFor(tester, () => find.text('大学体育').evaluate().isNotEmpty);
+    expect(find.text('被筛'), findsOneWidget);
+    expect(find.text('选上'), findsNWidgets(2));
+    expect(find.textContaining('被筛课程读取失败'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNWidgets(2));
+    expect(rejectedHits, 2);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('没有选课轮次也能只靠筛除查询打开并展示被筛课程', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    rejectedRows = [
+      {
+        'kch': 'K003',
+        'kcmc': '大学体育',
+        'jxbmc': '大学体育02班',
+        'jsxx': '1003/周老师/讲师',
+        'sksj': '星期三第3-4节',
+        'jxdd': '东操场',
+      },
+    ];
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectedPage()));
+    await waitFor(tester, () => find.text('大学体育').evaluate().isNotEmpty);
+    expect(find.text('被筛'), findsOneWidget);
+    expect(find.text('选上'), findsNothing);
+    expect(find.text('大学体育02班'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
+    expect(find.textContaining('读取失败'), findsNothing);
+    expect(rejectedHits, 1);
+    expect(selectedHits, 0);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('已选请求仍挂起时先显示已返回的被筛课程，随后失败仍保留且保持只读', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    selectedResponseGate = Completer<void>();
+    failSelectedXnm = '2025';
+    rejectedRows = [
+      {'kch': 'K003', 'kcmc': '大学体育', 'jxbmc': '大学体育02班'},
+    ];
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('大学体育').evaluate().isNotEmpty);
+    expect(find.text('被筛'), findsOneWidget);
+    expect(find.text('高等数学'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
+    expect(selectedHits, lessThanOrEqualTo(1));
+    expect(rejectedHits, 1);
+    selectedResponseGate!.complete();
+    await waitFor(
+      tester,
+      () => find.textContaining('部分选课轮次读取失败').evaluate().isNotEmpty,
+    );
+    expect(find.text('大学体育'), findsOneWidget);
+    expect(find.text('高等数学'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
+    expect(find.textContaining('当前已暂停退课'), findsOneWidget);
+    expect(selectedHits, 1);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('结果未确认时任一来源核对不完整都不报退课成功，保留待核对课程', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    dropBehavior = 'unknownRemoved';
+    rejectedFailStatus = 502;
+    rejectedFailFromHit = 2;
+    await tester.pumpWidget(page());
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.widgetWithText(OutlinedButton, '退课').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '退课'));
+    await waitFor(
+      tester,
+      () => find.textContaining('退课结果未确认，刷新已选列表失败').evaluate().isNotEmpty,
+    );
+    expect(find.textContaining('被筛课程'), findsWidgets);
+    expect(find.textContaining('退课成功'), findsNothing);
+    expect(find.text('高等数学'), findsOneWidget, reason: '核对快照不完整时保留待核对课程');
+    expect(dropHits, 1, reason: '核对失败绝不重发退课写请求');
     expect(rejectedHits, 2);
     await tester.pump(const Duration(milliseconds: 300));
   });
@@ -557,10 +715,14 @@ void main() {
       '2026': [],
     };
     failSelectedXnm = '2026';
+    rejectedRows = [
+      {'kch': 'K003', 'kcmc': '大学体育', 'jxbmc': '大学体育02班'},
+    ];
     await tester.pumpWidget(
       const MaterialApp(home: CourseSelectedPage(scopes: [scope, scope2])),
     );
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(tester, () => find.text('大学体育').evaluate().isNotEmpty);
     await waitFor(
       tester,
       () => find.textContaining('部分选课轮次读取失败').evaluate().isNotEmpty,
@@ -568,6 +730,8 @@ void main() {
     expect(find.textContaining('当前已暂停退课'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
     expect(find.text('高等数学'), findsOneWidget);
+    expect(find.text('大学体育'), findsOneWidget);
+    expect(find.text('被筛'), findsOneWidget);
     expect(find.text('大学英语'), findsNothing);
     expect(selectedHits, 2);
     expect(rejectedHits, 1);
@@ -580,6 +744,10 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().length == 2,
+    );
     expect(find.text('选上'), findsNWidgets(2));
     selectedRows = [
       {
@@ -597,6 +765,10 @@ void main() {
     await waitFor(tester, () => find.text('被筛').evaluate().isNotEmpty);
     await pull;
     await tester.pump();
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().isNotEmpty,
+    );
     expect(find.text('高等数学'), findsOneWidget);
     expect(find.text('被筛'), findsOneWidget);
     expect(find.text('待选'), findsOneWidget);

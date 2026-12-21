@@ -7,33 +7,55 @@ import 'course_select_text.dart';
 import 'course_select_ui.dart';
 
 /// 统一的已选课程二级页：跨轮次平铺展示选上、待选、被筛与未知状态，
-/// 支持逐门确认退课；被筛行只读，部分轮次读取失败时整页降级只读。
+/// 支持逐门确认退课；被筛行只读，任一来源不完整时降级只读但保留已读到的行。
 class CourseSelectedPage extends StatefulWidget {
   const CourseSelectedPage({super.key, this.scope, this.scopes = const []});
 
   /// 兼容旧调用：只读一个轮次。
   final CourseScope? scope;
 
-  /// 当前选课页的全部轮次；非空时优先于 [scope]。
+  /// 当前选课页的全部轮次；非空时优先于 [scope]，都为空时只读被筛课程。
   final List<CourseScope> scopes;
 
-  List<CourseScope> get targetScopes => scopes.isNotEmpty ? scopes : [scope!];
+  List<CourseScope> get targetScopes => scopes.isNotEmpty
+      ? scopes
+      : (scope == null ? const <CourseScope>[] : [scope!]);
 
   @override
   State<CourseSelectedPage> createState() => _CourseSelectedPageState();
 }
 
 class _CourseSelectedPageState extends State<CourseSelectedPage> {
-  List<SelectedCourseEntry> _entries = const [];
+  List<SelectedCourseEntry> _activeEntries = const [];
+  List<SelectedCourse> _rejectedRows = const [];
   List<String> _scopeErrors = const [];
-  bool _loading = true;
-  String? _error;
+  String? _screenedError;
+  bool _activeLoading = true;
+  bool _screenedLoading = true;
+  bool _checking = false;
   String? _droppingKey;
   bool _changed = false;
   int _seq = 0;
 
-  bool get _busy => _droppingKey != null;
-  bool get _readOnly => _scopeErrors.isNotEmpty;
+  bool get _busy => _droppingKey != null || _checking;
+  bool get _loading => _activeLoading || _screenedLoading || _checking;
+  bool get _readOnly =>
+      _scopeErrors.isNotEmpty ||
+      _screenedError != null ||
+      _activeLoading ||
+      _screenedLoading;
+  bool get _hasWarnings => _scopeErrors.isNotEmpty || _screenedError != null;
+
+  /// 两个来源的当前快照按既有证据规则合并；不读取旧一代的数据。
+  List<SelectedCourseEntry> get _entries => mergeSelectedCourseEntries(
+    active: _activeEntries,
+    rejected: _rejectedRows,
+  );
+
+  String get _errorSummary => [
+    if (_scopeErrors.isNotEmpty) _scopeErrors.join('；'),
+    if (_screenedError != null) '被筛课程：$_screenedError',
+  ].join('\n');
 
   @override
   void initState() {
@@ -69,73 +91,98 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
   }
 
   Future<void> _load() async {
-    final seq = ++_seq;
-    setState(() {
-      _loading = true;
-      _error = null;
-      _scopeErrors = const [];
-    });
-    try {
-      final snap = await loadSelectedCoursesOverview(widget.targetScopes);
-      if (!mounted || seq != _seq) return;
-      setState(() {
-        _entries = snap.entries;
-        _scopeErrors = snap.scopeErrors;
-        _loading = false;
-        _error = null;
-      });
-    } catch (e) {
-      if (!mounted || seq != _seq) return;
-      setState(() {
-        _entries = const [];
-        _scopeErrors = const [];
-        _loading = false;
-        _error = _errText(e);
-      });
-    }
+    await _startLoad();
   }
 
   Future<void> _refresh() async {
     if (_busy) return;
+    await _startLoad();
+  }
+
+  /// 新一代强刷：同时启动两个独立来源。先清空上一代快照，失败来源不保留旧值，
+  /// 避免刷新期间用旧轮次与新筛除结果混出错误的课程状态。
+  Future<int> _startLoad() async {
     final seq = ++_seq;
-    setState(() => _loading = true);
+    final scopes = List<CourseScope>.unmodifiable(widget.targetScopes);
+    setState(() {
+      _activeEntries = const [];
+      _rejectedRows = const [];
+      _scopeErrors = const [];
+      _screenedError = null;
+      _activeLoading = true;
+      _screenedLoading = true;
+      _checking = false;
+    });
+    await Future.wait([_loadActive(seq, scopes), _loadScreened(seq)]);
+    return seq;
+  }
+
+  /// 已选课程：每个轮次独立并发并在返回时立即落状态。
+  /// 某个轮次失败只移除该轮次并记录错误，不取消其它轮次，也不碰被筛来源。
+  Future<void> _loadActive(int seq, List<CourseScope> scopes) async {
+    if (scopes.isEmpty) {
+      if (!mounted || seq != _seq) return;
+      setState(() => _activeLoading = false);
+      return;
+    }
+    final slots = List<List<SelectedCourseEntry>?>.filled(scopes.length, null);
+    final errors = List<String?>.filled(scopes.length, null);
+    List<SelectedCourseEntry> collected() => [
+      for (final slot in slots)
+        if (slot != null) ...slot,
+    ];
+    await Future.wait([
+      for (var i = 0; i < scopes.length; i++)
+        () async {
+          final scope = scopes[i];
+          try {
+            final rows = await ApiClient.I.selectedCourses(scope, force: true);
+            if (!mounted || seq != _seq) return;
+            slots[i] = [
+              for (final row in rows)
+                SelectedCourseEntry(scope: scope, course: row),
+            ];
+            setState(() => _activeEntries = List.unmodifiable(collected()));
+          } catch (e) {
+            if (!mounted || seq != _seq) return;
+            slots[i] = const [];
+            errors[i] = '${scope.name}：${_errText(e)}';
+            setState(() {
+              _activeEntries = List.unmodifiable(collected());
+              _scopeErrors = List.unmodifiable(errors.whereType<String>());
+            });
+          }
+        }(),
+    ]);
+    if (!mounted || seq != _seq) return;
+    setState(() => _activeLoading = false);
+  }
+
+  /// 被筛课程：只调专门筛除查询，不依赖也不等待任何选课轮次。
+  Future<void> _loadScreened(int seq) async {
     try {
-      final snap = await loadSelectedCoursesOverview(widget.targetScopes);
+      final rows = await ApiClient.I.screenedOutCourses();
       if (!mounted || seq != _seq) return;
       setState(() {
-        _entries = snap.entries;
-        _scopeErrors = snap.scopeErrors;
-        _error = null;
-        _loading = false;
+        _rejectedRows = List.unmodifiable(rows);
+        _screenedError = null;
+        _screenedLoading = false;
       });
     } catch (e) {
       if (!mounted || seq != _seq) return;
-      // 状态查询失败后不保留旧课程，避免把过期的待选/被筛结果继续当真。
       setState(() {
-        _entries = const [];
-        _scopeErrors = const [];
-        _loading = false;
-        _error = _errText(e);
+        _rejectedRows = const [];
+        _screenedError = _errText(e);
+        _screenedLoading = false;
       });
     }
   }
 
   Future<void> _reloadAfterDrop() async {
-    final seq = ++_seq;
-    if (mounted) setState(() => _loading = true);
-    try {
-      final snap = await loadSelectedCoursesOverview(widget.targetScopes);
-      if (!mounted || seq != _seq) return;
-      setState(() {
-        _entries = snap.entries;
-        _scopeErrors = snap.scopeErrors;
-        _error = null;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted || seq != _seq) return;
-      setState(() => _loading = false);
-      _toast(crs('selected.dropRefreshFailed', [_errText(e)]));
+    final seq = await _startLoad();
+    if (!mounted || seq != _seq) return;
+    if (_hasWarnings) {
+      _toast(crs('selected.dropRefreshFailed', [_errorSummary]));
     }
   }
 
@@ -204,8 +251,11 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
     }
     if (result != null && result.status == CourseSelectStatus.success) {
       setState(() {
-        _entries = _entries
+        _activeEntries = _activeEntries
             .where((e) => !_sameCourse(e.course, course))
+            .toList(growable: false);
+        _rejectedRows = _rejectedRows
+            .where((e) => !_sameCourse(e, course))
             .toList(growable: false);
         _changed = true;
       });
@@ -230,43 +280,45 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
       _toast(crs('selected.dropFailed', [msg]));
       return;
     }
-    // 结果未确认：绝不重试写请求，改为强制重读已选与筛除状态核对。
+    // 结果未确认：绝不重试写请求，改为同时强读已选与筛除状态核对。
+    // 只有两个来源都完整成功，才能判断课程是否已消失；任一失败都保留原行与
+    // 待核对状态，不把「没读到」当成退课成功。
     _toast(crs('selected.dropUncertain'));
     final seq = ++_seq;
-    setState(() => _loading = true);
-    try {
-      final snap = await loadSelectedCoursesOverview(widget.targetScopes);
-      if (!mounted || seq != _seq) return;
-      final still = snap.entries.any((e) => _sameCourse(e.course, course));
+    setState(() => _checking = true);
+    final snap = await loadSelectedCoursesOverview(widget.targetScopes);
+    if (!mounted || seq != _seq) return;
+    if (!snap.complete) {
       setState(() {
-        _entries = snap.entries;
-        _scopeErrors = snap.scopeErrors;
-        _error = null;
-        _loading = false;
-        if (!still) _changed = true;
+        _checking = false;
         _droppingKey = null;
       });
-      if (!still) {
-        _toast(crs('selected.dropSuccess', [course.name]));
-      } else {
-        _toast(crs('selected.dropUncertainStill'));
-      }
-    } catch (e) {
-      if (!mounted || seq != _seq) return;
-      setState(() {
-        _loading = false;
-        _droppingKey = null;
-      });
-      _toast(crs('selected.dropUncertainRefreshFailed', [_errText(e)]));
+      _toast(crs('selected.dropUncertainRefreshFailed', [snap.errorSummary]));
+      return;
+    }
+    final still = snap.entries.any((e) => _sameCourse(e.course, course));
+    setState(() {
+      _activeEntries = snap.active;
+      _rejectedRows = snap.rejected;
+      _scopeErrors = const [];
+      _screenedError = null;
+      _checking = false;
+      if (!still) _changed = true;
+      _droppingKey = null;
+    });
+    if (!still) {
+      _toast(crs('selected.dropSuccess', [course.name]));
+    } else {
+      _toast(crs('selected.dropUncertainStill'));
     }
   }
 
-  Widget _degradedBanner() => Padding(
+  Widget _notice(String message) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: CourseNotice(
       icon: Icons.lock_outline_rounded,
       tone: CourseNoticeTone.warning,
-      message: crs('selected.partialReadOnly', [_scopeErrors.join('；')]),
+      message: message,
       action: TextButton(
         onPressed: _busy ? null : _load,
         style: TextButton.styleFrom(
@@ -276,6 +328,16 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
         child: Text(crs('selected.retry')),
       ),
     ),
+  );
+
+  Widget _degradedBanners() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (_scopeErrors.isNotEmpty)
+        _notice(crs('selected.partialReadOnly', [_scopeErrors.join('；')])),
+      if (_screenedError != null)
+        _notice(crs('selected.screenedReadOnly', [_screenedError!])),
+    ],
   );
 
   Widget _content(double topInset) {
@@ -304,15 +366,20 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
         ],
       );
     }
-    if (_error != null && _entries.isEmpty) {
+    if (_hasWarnings && _entries.isEmpty) {
+      final onlyScreenedFailed = _scopeErrors.isEmpty && _screenedError != null;
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(16, topInset + 60, 16, 24),
         children: [
           CourseStateView(
             icon: Icons.cloud_off_rounded,
-            title: crs('selected.loadFailed'),
-            detail: _error,
+            title: crs(
+              onlyScreenedFailed
+                  ? 'selected.screenedLoadFailed'
+                  : 'selected.loadFailed',
+            ),
+            detail: _errorSummary,
             tone: CourseNoticeTone.danger,
             action: FilledButton(
               onPressed: _load,
@@ -326,7 +393,7 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(12, topInset + 8, 12, 24),
       children: [
-        if (_readOnly) _degradedBanner(),
+        if (_hasWarnings) _degradedBanners(),
         if (_entries.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 52, 4, 24),

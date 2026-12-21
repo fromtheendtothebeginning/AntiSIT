@@ -683,6 +683,7 @@ class _CourseAiPageState extends State<CourseAiPage> {
       'search_courses': 'ai.tool.names.search_courses',
       'list_sections': 'ai.tool.names.list_sections',
       'get_class_timetable': 'ai.tool.names.get_class_timetable',
+      'get_screened_courses': 'ai.tool.names.get_screened_courses',
       'propose_plan': 'ai.tool.names.propose_plan',
     };
     final key = keys[name];

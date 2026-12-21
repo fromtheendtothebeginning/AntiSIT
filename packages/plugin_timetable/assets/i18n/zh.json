@@ -12,7 +12,8 @@
     "source": {
       "selected": "已选",
       "target": "待抢",
-      "attached": "附带"
+      "attached": "附带",
+    "official": "教务课表"
     }
   },
   "shell": {

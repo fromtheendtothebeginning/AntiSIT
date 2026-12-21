@@ -291,6 +291,7 @@ class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
   String _sourceLabel(String kind) => switch (kind) {
     'target' => tts('preview.source.target'),
     'attached' => tts('preview.source.attached'),
+    'official' => tts('preview.source.official'),
     _ => tts('preview.source.selected'),
   };
 

@@ -25,11 +25,13 @@
     "title": "已选课程",
     "empty": "暂无选课记录",
     "loadFailed": "已选课程加载失败",
+    "screenedLoadFailed": "被筛课程加载失败",
     "incomplete": "已选课程没有完整读到（{0}）。先重试，一键计划要等它完整才能用。",
     "incompleteUnknown": "部分轮次读取失败",
     "retry": "重试",
     "loading": "正在读取已选课程…",
     "partialReadOnly": "部分选课轮次读取失败，当前已暂停退课：{0}",
+    "screenedReadOnly": "被筛课程读取失败，当前仅展示已读到的课程并暂停退课：{0}",
     "dropReadOnly": "部分选课轮次读取失败，暂时只能查看，请重试后再退课",
     "dropUnavailable": "这门课当前不可退课",
     "statusAccepted": "选上",
@@ -223,7 +225,12 @@
   "preview": {
     "waitSelection": "已选课程还在加载，稍后再预览课表",
     "selectionIncomplete": "已选课程没有完整读到，先刷新再预览课表：{0}",
-    "unavailable": "课程表插件不可用，暂时打不开课表预览"
+    "unavailable": "课程表插件不可用，暂时打不开课表预览",
+    "nextSemesterTitle": "{0}-{1}学年{2}课表",
+    "nextSemesterFirst": "第一学期",
+    "nextSemesterSecond": "第二学期",
+    "nextSemesterUnavailable": "暂未查到下学期已发布的课表",
+    "nextSemesterFailed": "读取下学期课表失败：{0}"
   },
   "ai": {
     "title": "AI 选课助手",
@@ -286,6 +293,7 @@
         "search_courses": "搜索课程",
         "list_sections": "读取教学班",
         "get_class_timetable": "读取班级推荐课表",
+        "get_screened_courses": "读取被筛课程",
         "propose_plan": "提交抢课方案"
       }
     }

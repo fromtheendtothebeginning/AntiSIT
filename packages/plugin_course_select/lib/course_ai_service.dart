@@ -115,6 +115,8 @@ class CourseAiRunner {
   static const int _contextCharsDefault = 60000;
   static const int _sectionBatchLimit = 8;
   static const int _sectionReturnLimit = 20;
+  static const int _screenedDefaultLimit = 50;
+  static const int _screenedMaxLimit = 100;
 
   static int get _maxTokens => PluginConfig.intOf(
     kCourseSelectTextId,
@@ -151,6 +153,34 @@ class CourseAiRunner {
       name: 'get_selection_state',
       description: '读取当前已选课程、时间、冲突和页面里已有的待抢目标（只读）。',
       parameters: {'type': 'object', 'properties': {}},
+    ),
+    AiToolSpec(
+      name: 'get_screened_courses',
+      description:
+          '读取教务「筛除结果查询」中的被筛课程（只读）。不依赖选课轮次、可选课程或已选课程，'
+          '即使当前不在选课时段或其他查询失败也可单独调用。支持按课程名/代码/教学班/教师关键词筛选和分页；'
+          '结果仅用于查看和分析，不能直接作为 propose_plan 的目标。',
+      parameters: {
+        'type': 'object',
+        'properties': {
+          'keyword': {
+            'type': 'string',
+            'description': '可选，按课程名、课程代码、教学班名或教师筛选（忽略大小写，最多 40 字）',
+          },
+          'offset': {
+            'type': 'integer',
+            'minimum': 0,
+            'description': '可选，从第几条匹配记录开始，默认 0',
+          },
+          'limit': {
+            'type': 'integer',
+            'minimum': 1,
+            'maximum': _screenedMaxLimit,
+            'description':
+                '可选，最多返回条数，默认 $_screenedDefaultLimit，最大 $_screenedMaxLimit',
+          },
+        },
+      },
     ),
     AiToolSpec(
       name: 'list_all_courses',
@@ -274,6 +304,7 @@ class CourseAiRunner {
       '9. list_all_courses 报错时不要声称已读取全部课程，按提示用 keyword 或 scopeId 缩小范围再查。',
       '10. 优先依据已有工具结果继续推进；需要继续查询时立即调用工具，不要只说“接下来查看……”就结束。最终方案前应先完成必要查询。',
       '11. 查询预算耗尽时会收到系统结算提示：此时不要继续查询，只能基于已有数据调用 propose_plan，或直接向用户说明已确认的结果、缺少的信息和下一步建议。',
+      '12. 用户询问被筛/筛除课程，或分析时需要参考被筛情况，调用 get_screened_courses。它不依赖选课轮次、已选状态或其他课程查询，即使当前不在选课时段、其它工具失败或没有选课轮次，也应直接尝试。工具失败与成功但零条不同，失败时不得声称没有被筛课程。被筛记录可能没有轮次信息，教务未返回原因时不要猜测，也不能把记录直接当作 propose_plan 的课程/教学班 id。',
       '当前轮次：${scope?.name ?? '未知'}（id=${scope?.id ?? ''}）。',
     ];
     if (_customRules.isNotEmpty) {
@@ -789,6 +820,8 @@ class CourseAiRunner {
       switch (call.name) {
         case 'get_selection_state':
           return _getSelectionState();
+        case 'get_screened_courses':
+          return await _getScreenedCourses(args, cancel);
         case 'list_all_courses':
           return await _listAllCourses(args, cancel);
         case 'search_courses':
@@ -870,6 +903,90 @@ class CourseAiRunner {
             }).toList(),
           },
       ],
+    };
+  }
+
+  int? _pageIntArg(Map<String, dynamic> args, String key) {
+    final raw = args[key];
+    if (raw == null) return null;
+    if (raw is int) return raw;
+    if (raw is num && raw.isFinite && raw == raw.roundToDouble()) {
+      return raw.toInt();
+    }
+    throw FormatException('参数 $key 必须是整数');
+  }
+
+  /// 被筛课程独立数据源：只调筛除查询，不读写选课轮次或已选列表，也不进入方案校验缓存。
+  Future<Map<String, Object?>> _getScreenedCourses(
+    Map<String, dynamic> args,
+    AiCancelToken? cancel,
+  ) async {
+    final keyword = _str(args, 'keyword');
+    if (keyword.length > 40) {
+      return {'ok': false, 'error': '关键词太长（最多 40 字）'};
+    }
+    int? offset;
+    int? limit;
+    try {
+      offset = _pageIntArg(args, 'offset');
+      limit = _pageIntArg(args, 'limit');
+    } on FormatException catch (e) {
+      return {'ok': false, 'error': e.message};
+    }
+    if (offset != null && offset < 0) {
+      return {'ok': false, 'error': '参数 offset 不能小于 0'};
+    }
+    if (limit != null && (limit < 1 || limit > _screenedMaxLimit)) {
+      return {'ok': false, 'error': '参数 limit 必须在 1 到 $_screenedMaxLimit 之间'};
+    }
+    final skip = offset ?? 0;
+    final take = limit ?? _screenedDefaultLimit;
+    _checkCancel(cancel);
+    final rows = await ApiClient.I.screenedOutCourses();
+    _checkCancel(cancel);
+    final needle = keyword.toLowerCase();
+    final matched = needle.isEmpty
+        ? rows
+        : rows
+              .where((c) {
+                final section = (c.raw['jxbmc'] ?? '').trim().toLowerCase();
+                return [
+                  c.name,
+                  c.courseId,
+                  c.teacher,
+                  section,
+                ].any((v) => v.toLowerCase().contains(needle));
+              })
+              .toList(growable: false);
+    final from = skip > matched.length ? matched.length : skip;
+    final to = (from + take) > matched.length ? matched.length : from + take;
+    final page = matched.sublist(from, to);
+    final hasMore = to < matched.length;
+    return {
+      'ok': true,
+      'read_only': true,
+      'total': rows.length,
+      'matched': matched.length,
+      'offset': skip,
+      'returned': page.length,
+      'has_more': hasMore,
+      'next_offset': hasMore ? to : null,
+      'courses': [
+        for (final c in page)
+          {
+            'name': c.name,
+            'courseId': c.courseId,
+            'section': (c.raw['jxbmc'] ?? '').trim(),
+            'teacher': c.teacher,
+            'time': c.time,
+            'location': c.location,
+            'credit': c.credit,
+            'status': c.enrollmentState.name,
+          },
+      ],
+      'note':
+          '以上是教务筛除结果查询返回的被筛记录，只读且可能没有选课轮次标识；仅供查看和分析，不能直接作为 propose_plan 的目标，也不要猜测被筛原因。'
+          ' keyword 筛选后 matched 为匹配条数，total 为教务返回总条数；还有更多时可用 next_offset 继续读取。',
     };
   }
 
