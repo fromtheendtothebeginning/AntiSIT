@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.9',
+    date: '2026-12-21',
+    notes: [
+      '校园码新增「消费明细」二级页面，可按月查询校园卡流水与月度收支合计，区分消费与充值并支持分页加载',
+      '消费明细只读展示，不提供付款码，也不会在输错支付密码或风控拦截时发起扣款',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.8',
     date: '2026-12-21',
     notes: [
