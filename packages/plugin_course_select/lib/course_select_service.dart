@@ -52,6 +52,14 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   int _classTimetableSeq = 0;
   Future<void>? _classTimetableFuture;
 
+  List<SelectedCourse> _screenedHistory = const [];
+  bool _onlyPreviouslyScreened = false;
+  bool _screenedHistoryLoaded = false;
+  bool _screenedHistoryLoading = false;
+  String? _screenedHistoryErr;
+  int _screenedHistorySeq = 0;
+  Future<void>? _screenedHistoryFuture;
+
   final Map<String, List<CourseSection>> _sections = {};
   final Set<String> _loadingSections = {};
   final Map<String, String> _sectionErrors = {};
@@ -149,11 +157,15 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _loadingScopes ||
       _loadingOffers ||
       _selectedLoading ||
+      _screenedHistoryLoading ||
       _loadingSections.isNotEmpty;
 
   bool get _refreshFailed =>
       _scopesErr != null ||
       _offersErr != null ||
+      (_onlyPreviouslyScreened &&
+          _screenedHistoryErr != null &&
+          !_screenedHistoryLoading) ||
       (_selectedErr != null && !_selectedLoading);
 
   void _toast(String message) {
@@ -314,6 +326,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _loadOffers(reset: true, force: force, preserveVisible: preserve),
         _loadSelectionState(force: force),
         if (_onlyClassTimetable) _ensureClassTimetable(force: force),
+        if (_onlyPreviouslyScreened) _ensureScreenedHistory(force: force),
       ]);
       if (!mounted) return;
       if (preserve && _offersErr == null) await _refreshExpandedSection();
@@ -511,6 +524,71 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   void _setOnlyClassTimetable(bool value) {
     setState(() => _onlyClassTimetable = value);
     if (value) unawaited(_ensureClassTimetable());
+  }
+
+  /// 按需读取教务正式筛除历史；只读且只保存在本页内存，关闭筛选不请求。
+  Future<void> _ensureScreenedHistory({bool force = false}) {
+    if (!_canSelect) return Future<void>.value();
+    if (!force && _screenedHistoryLoading) {
+      return _screenedHistoryFuture ?? Future<void>.value();
+    }
+    if (!force && _screenedHistoryLoaded && _screenedHistoryErr == null) {
+      return Future<void>.value();
+    }
+    late final Future<void> future;
+    future = _loadScreenedHistory().whenComplete(() {
+      if (identical(_screenedHistoryFuture, future)) {
+        _screenedHistoryFuture = null;
+      }
+    });
+    _screenedHistoryFuture = future;
+    return future;
+  }
+
+  Future<void> _loadScreenedHistory() async {
+    final seq = ++_screenedHistorySeq;
+    setState(() {
+      _screenedHistoryLoading = true;
+      _screenedHistoryLoaded = false;
+      _screenedHistoryErr = null;
+    });
+    try {
+      final rows = await ApiClient.I.screenedOutCourses();
+      if (!mounted || seq != _screenedHistorySeq) return;
+      setState(() {
+        _screenedHistory = List.unmodifiable(rows);
+        _screenedHistoryLoaded = true;
+        _screenedHistoryLoading = false;
+        _screenedHistoryErr = null;
+      });
+    } catch (e) {
+      if (!mounted || seq != _screenedHistorySeq) return;
+      setState(() {
+        _screenedHistoryLoaded = false;
+        _screenedHistoryLoading = false;
+        _screenedHistoryErr = _errorText(e);
+      });
+    }
+  }
+
+  /// 只有筛除历史和完整的新鲜已选状态都就绪才应用筛选，避免把等待/失败当空结果。
+  bool get _screenedFilterReady =>
+      _screenedHistoryLoaded &&
+      !_screenedHistoryLoading &&
+      _screenedHistoryErr == null &&
+      _selectedComplete &&
+      !_selectedLoading &&
+      _selectedErr == null &&
+      !_selectedFromCache;
+
+  void _setOnlyPreviouslyScreened(bool value) {
+    setState(() => _onlyPreviouslyScreened = value);
+    if (!value) return;
+    unawaited(_ensureScreenedHistory());
+    if (!_selectedLoading &&
+        (_selectedFromCache || !_selectedComplete || _selectedErr != null)) {
+      unawaited(_loadSelectionState(force: true));
+    }
   }
 
   Future<void> _ensureGeneralCatalog(CourseScope scope, {bool force = false}) {

@@ -204,4 +204,67 @@ void main() {
       hasLength(1),
     );
   });
+
+  test('状态筛选只展示已合并条目，保留全部顺序和退课资格', () {
+    final accepted = SelectedCourseEntry(
+      scope: scope,
+      course: row(extra: const {'ztbj': '1', 'ztmc': '已选上'}),
+    );
+    final pending = SelectedCourseEntry(
+      scope: scope,
+      course: row(
+        id: 'TOKEN-P',
+        courseId: 'K002',
+        jxb: 'J2',
+        extra: const {'ztbj': '0', 'ztmc': '待筛选'},
+      ),
+    );
+    final unknown = SelectedCourseEntry(
+      scope: scope,
+      course: row(id: '', courseId: 'K003', jxb: 'J3', extra: const {}),
+    );
+    final rejected = SelectedCourseEntry(
+      course: parseZfScreenedOutCourses({
+        'items': [
+          {'kch': 'K004', 'kcmc': '被筛课程'},
+        ],
+      }).single,
+    );
+    final merged = mergeSelectedCourseEntries(
+      active: [accepted, pending, unknown],
+      rejected: [rejected.course],
+    );
+    expect(
+      filterSelectedCourseEntries(merged, SelectedCourseStatusFilter.all),
+      merged,
+    );
+    expect(
+      filterSelectedCourseEntries(
+        merged,
+        SelectedCourseStatusFilter.accepted,
+      ).map((e) => e.state),
+      [CourseEnrollmentState.accepted],
+    );
+    expect(
+      filterSelectedCourseEntries(
+        merged,
+        SelectedCourseStatusFilter.pending,
+      ).single.canDrop,
+      isTrue,
+    );
+    expect(
+      filterSelectedCourseEntries(
+        merged,
+        SelectedCourseStatusFilter.unknown,
+      ).single.state,
+      CourseEnrollmentState.unknown,
+    );
+    final onlyRejected = filterSelectedCourseEntries(
+      merged,
+      SelectedCourseStatusFilter.rejected,
+    );
+    expect(onlyRejected, hasLength(1));
+    expect(onlyRejected.single.course.name, '被筛课程');
+    expect(onlyRejected.single.canDrop, isFalse);
+  });
 }

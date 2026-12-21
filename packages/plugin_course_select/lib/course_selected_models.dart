@@ -19,6 +19,36 @@ class SelectedCourseEntry {
   }
 }
 
+/// 已选课程页的状态筛选；仅用于展示合并后的最终条目。
+enum SelectedCourseStatusFilter { all, accepted, pending, rejected, unknown }
+
+bool selectedCourseMatchesStatus(
+  SelectedCourseEntry entry,
+  SelectedCourseStatusFilter filter,
+) {
+  return switch (filter) {
+    SelectedCourseStatusFilter.all => true,
+    SelectedCourseStatusFilter.accepted =>
+      entry.state == CourseEnrollmentState.accepted,
+    SelectedCourseStatusFilter.pending =>
+      entry.state == CourseEnrollmentState.pending,
+    SelectedCourseStatusFilter.rejected =>
+      entry.state == CourseEnrollmentState.rejected,
+    SelectedCourseStatusFilter.unknown =>
+      entry.state == CourseEnrollmentState.unknown,
+  };
+}
+
+/// 按状态过滤已经合并去重的条目；不改变顺序、状态或退课资格。
+List<SelectedCourseEntry> filterSelectedCourseEntries(
+  Iterable<SelectedCourseEntry> entries,
+  SelectedCourseStatusFilter filter,
+) => filter == SelectedCourseStatusFilter.all
+    ? List.unmodifiable(entries)
+    : List.unmodifiable(
+        entries.where((e) => selectedCourseMatchesStatus(e, filter)),
+      );
+
 /// 一次强刷的全量结果。已选轮次与筛除查询分别保留结果和错误：
 /// 任一来源失败只降级该来源，页面仍可展示另一个成功来源并保持只读。
 class SelectedCoursesOverview {

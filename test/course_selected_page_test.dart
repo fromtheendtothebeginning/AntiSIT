@@ -778,4 +778,154 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, '退课'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 300));
   });
+
+  testWidgets('按最终合并状态筛选选上、待选、已筛除与未知，切回全部恢复且不重拉接口', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    selectedRows = [
+      row('TOKEN-1', 'JXB-1', 'K001', '高等数学', '王老师'),
+      {
+        ...row('TOKEN-2', 'JXB-2', 'K002', '大学英语', '李老师'),
+        'ztbj': '0',
+        'ztmc': '待筛选',
+      },
+      {...row('', 'JXB-3', 'K004', '大学物理', '赵老师'), 'ztbj': '', 'ztmc': ''},
+    ];
+    rejectedRows = [
+      {'kch': 'K009', 'kcmc': '大学体育', 'jxbmc': '大学体育02班'},
+    ];
+    await tester.pumpWidget(page());
+    await waitFor(
+      tester,
+      () =>
+          find.text('高等数学').evaluate().isNotEmpty &&
+          find.text('大学体育').evaluate().isNotEmpty,
+    );
+    Finder filter(String name) =>
+        find.byKey(ValueKey('selected-status-filter-$name'));
+    expect(filter('all'), findsOneWidget);
+    for (final name in ['高等数学', '大学英语', '大学物理', '大学体育']) {
+      expect(find.text(name), findsOneWidget);
+    }
+
+    await tester.tap(filter('pending'));
+    await tester.pump();
+    expect(find.text('大学英语'), findsOneWidget);
+    expect(find.text('高等数学'), findsNothing);
+    expect(find.text('大学物理'), findsNothing);
+    expect(find.text('大学体育'), findsNothing);
+
+    await tester.tap(filter('rejected'));
+    await tester.pump();
+    expect(find.text('大学体育'), findsOneWidget);
+    expect(find.text('大学英语'), findsNothing);
+    expect(find.textContaining('大学体育02班'), findsOneWidget);
+
+    await tester.tap(filter('unknown'));
+    await tester.pump();
+    expect(find.text('大学物理'), findsOneWidget);
+    expect(find.text('大学体育'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
+
+    await tester.tap(filter('accepted'));
+    await tester.pump();
+    expect(find.text('高等数学'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsOneWidget);
+
+    await tester.tap(filter('all'));
+    await tester.pump();
+    for (final name in ['高等数学', '大学英语', '大学物理', '大学体育']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    expect(selectedHits, 1);
+    expect(rejectedHits, 1);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('只读降级时仍可按已读到的状态筛选，空结果不冒充来源成功', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    rejectedFailStatus = 502;
+    await tester.pumpWidget(page());
+    await waitFor(
+      tester,
+      () =>
+          find.text('高等数学').evaluate().isNotEmpty &&
+          find.textContaining('被筛课程读取失败').evaluate().isNotEmpty,
+    );
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
+    await tester.tap(
+      find.byKey(const ValueKey('selected-status-filter-rejected')),
+    );
+    await tester.pump();
+    expect(find.text('高等数学'), findsNothing);
+    expect(find.text('大学英语'), findsNothing);
+    expect(find.text('已读到的课程中没有「已筛除」状态的课程'), findsOneWidget);
+    expect(find.textContaining('被筛课程读取失败'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('selected-status-filter-all')));
+    await tester.pump();
+    expect(find.text('高等数学'), findsOneWidget);
+    expect(find.text('大学英语'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('刷新期间保持状态筛选，刷新后按最新合并状态重算', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(page());
+    await waitFor(
+      tester,
+      () =>
+          find.text('高等数学').evaluate().isNotEmpty &&
+          find.widgetWithText(OutlinedButton, '退课').evaluate().length == 2,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('selected-status-filter-pending')),
+    );
+    await tester.pump();
+    expect(find.text('高等数学'), findsNothing);
+    expect(find.text('大学英语'), findsNothing);
+    expect(find.text('已读到的课程中没有「待筛选」状态的课程'), findsOneWidget);
+
+    selectedRows = [
+      {
+        ...row('TOKEN-2', 'JXB-2', 'K002', '大学英语', '李老师'),
+        'ztbj': '0',
+        'ztmc': '待筛选',
+      },
+    ];
+    rejectedRows = [
+      {'kch': 'K001', 'kcmc': '高等数学', 'jxbmc': '高等数学01班'},
+    ];
+    final pull = tester
+        .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
+        .show();
+    await waitFor(
+      tester,
+      () =>
+          selectedHits == 2 &&
+          rejectedHits == 2 &&
+          find.text('大学英语').evaluate().isNotEmpty,
+    );
+    await pull;
+    await tester.pump();
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            find.byKey(const ValueKey('selected-status-filter-pending')),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(find.text('高等数学'), findsNothing, reason: '刷新后已变为被筛，不属于待筛选');
+    expect(find.text('大学英语'), findsOneWidget);
+    expect(find.text('待选'), findsOneWidget);
+    expect(find.textContaining('已读到的课程中没有'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
 }

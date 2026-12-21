@@ -234,17 +234,26 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               ];
         final groupedOffers = groupCourseOffers(filteredOffers);
         final classFilterWaiting = _onlyClassTimetable && !_classTimetableReady;
+        final screenedFilterWaiting =
+            _onlyPreviouslyScreened && !_screenedFilterReady;
         final typeCatalogUncertain =
             _isGeneralScope &&
             (_generalCatalogLoading ||
                 _generalCatalogErr != null ||
                 !_generalCatalogComplete);
-        final visibleGroups = _onlyUnselected
-            ? [
-                for (final group in groupedOffers)
-                  if (!selectedGroupContainsCourse(group, _selected)) group,
-              ]
-            : groupedOffers;
+        final visibleGroups = [
+          for (final group in groupedOffers)
+            if ((!_onlyUnselected ||
+                    !selectedGroupContainsCourse(group, _selected)) &&
+                (!_onlyPreviouslyScreened ||
+                    (_screenedFilterReady &&
+                        courseGroupMatchesScreenedHistory(
+                          group,
+                          _screenedHistory,
+                        ) &&
+                        !selectedGroupContainsCourse(group, _selected))))
+              group,
+        ];
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
@@ -343,6 +352,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                                 ),
                               ),
                               _classTimetableStatus(),
+                              _screenedHistoryStatus(),
                               if (_teacherQuery.isNotEmpty) ...[
                                 _teacherLockBanner(),
                                 const SizedBox(height: 8),
@@ -385,6 +395,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                                   displayOffers.isEmpty &&
                                   _offersErr == null &&
                                   !classFilterWaiting &&
+                                  !screenedFilterWaiting &&
                                   !typeCatalogUncertain)
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
@@ -432,6 +443,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                                   displayOffers.isNotEmpty &&
                                   visibleGroups.isEmpty &&
                                   _onlyUnselected &&
+                                  !_onlyPreviouslyScreened &&
                                   groupedOffers.isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
@@ -448,6 +460,31 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                                 ),
                               for (final group in visibleGroups)
                                 _offerCard(group),
+                              if (!_loadingOffers &&
+                                  _offersErr == null &&
+                                  displayOffers.isNotEmpty &&
+                                  groupedOffers.isNotEmpty &&
+                                  !screenedFilterWaiting &&
+                                  _onlyPreviouslyScreened &&
+                                  visibleGroups.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 28,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      crs(
+                                        _hasMore
+                                            ? 'offer.noPreviousScreenedLoaded'
+                                            : 'offer.noPreviousScreened',
+                                      ),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: SemColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               if (_hasMore && _generalTypeFilter.isEmpty)
                                 Center(
                                   child: TextButton(
@@ -788,7 +825,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     );
   }
 
-  /// 课程列表筛选：只看班级推荐课表课程、只看未选、屏蔽时间冲突。
+  /// 课程列表筛选：只看班级推荐课表课程、只看未选、前轮被筛未选、屏蔽时间冲突。
   Widget _offerFilters() => Wrap(
     spacing: 8,
     runSpacing: 6,
@@ -817,6 +854,21 @@ class _CourseSelectPageState extends State<CourseSelectPage>
           _onlyClassTimetable
               ? Icons.menu_book_rounded
               : Icons.menu_book_outlined,
+          size: 16,
+        ),
+        labelStyle: const TextStyle(fontSize: 12),
+        visualDensity: VisualDensity.compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      FilterChip(
+        key: const ValueKey('only-previously-screened-filter'),
+        label: Text(crs('offer.onlyPreviousScreened')),
+        selected: _onlyPreviouslyScreened,
+        onSelected: _setOnlyPreviouslyScreened,
+        avatar: Icon(
+          _onlyPreviouslyScreened
+              ? Icons.history_toggle_off_rounded
+              : Icons.history_rounded,
           size: 16,
         ),
         labelStyle: const TextStyle(fontSize: 12),
@@ -872,6 +924,48 @@ class _CourseSelectPageState extends State<CourseSelectPage>
         message: crs('offer.classTimetableFailed', [error]),
         action: TextButton(
           onPressed: () => unawaited(_ensureClassTimetable(force: true)),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(crs('offer.classTimetableRetry')),
+        ),
+      ),
+    );
+  }
+
+  /// 前轮筛除历史读取进度与失败重试；已选状态沿用原有加载/失败提示。
+  Widget _screenedHistoryStatus() {
+    if (!_onlyPreviouslyScreened) return const SizedBox.shrink();
+    if (_screenedHistoryLoading) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              crs('offer.screenedHistoryLoading'),
+              style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+            ),
+          ],
+        ),
+      );
+    }
+    final error = _screenedHistoryErr;
+    if (error == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: CourseNotice(
+        icon: Icons.error_outline_rounded,
+        tone: CourseNoticeTone.danger,
+        message: crs('offer.screenedHistoryFailed', [error]),
+        action: TextButton(
+          onPressed: () => unawaited(_ensureScreenedHistory(force: true)),
           style: TextButton.styleFrom(
             visualDensity: VisualDensity.compact,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,

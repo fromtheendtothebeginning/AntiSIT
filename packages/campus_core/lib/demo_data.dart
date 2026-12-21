@@ -305,11 +305,21 @@ class DemoData {
       courseId: 'o-music',
       sectionId: 'o-music-s1',
       enrollmentState: CourseEnrollmentState.accepted,
+      raw: {'jxbmc': '音乐鉴赏01班', 'ztmc': '已选上'},
     ),
   };
 
-  /// 演示模式的被筛课程，方便一次查看三种状态。
+  /// 演示模式的被筛课程：含可在抢课中重选但尚未选的课程，以及已重新选上的历史记录。
   static List<SelectedCourse> screenedOutCourses() => const [
+    SelectedCourse(
+      id: '',
+      name: '人工智能导论',
+      teacher: '王芳',
+      courseId: 'o-ai',
+      sectionId: '',
+      enrollmentState: CourseEnrollmentState.rejected,
+      raw: {'jxbmc': '人工智能导论01班', 'ztmc': '已筛除'},
+    ),
     SelectedCourse(
       id: '',
       name: '创新创业基础',
@@ -318,6 +328,15 @@ class DemoData {
       sectionId: '',
       enrollmentState: CourseEnrollmentState.rejected,
       raw: {'jxbmc': '创新创业基础03班', 'ztmc': '已筛除'},
+    ),
+    SelectedCourse(
+      id: '',
+      name: '音乐鉴赏',
+      teacher: '刘敏',
+      courseId: 'o-music',
+      sectionId: '',
+      enrollmentState: CourseEnrollmentState.rejected,
+      raw: {'jxbmc': '音乐鉴赏01班', 'ztmc': '已筛除'},
     ),
   ];
 

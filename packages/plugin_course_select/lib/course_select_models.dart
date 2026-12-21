@@ -83,6 +83,50 @@ bool courseExistsInClassTimetable(
   return false;
 }
 
+String _normalizeScreenedMatch(String value) =>
+    value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+Set<String> _screenedCodes(Iterable<Object?> candidates) => {
+  for (final candidate in candidates)
+    if (readableCourseCode([candidate]).isNotEmpty)
+      _normalizeScreenedMatch(readableCourseCode([candidate])),
+};
+
+/// 当前课程是否命中教务筛除历史。双方有可读课程代码时只认代码交集；
+/// 任一方缺代码时才按完整规范化课程名精确匹配，不做模糊或教师/教学班猜测。
+bool courseMatchesScreenedHistory(CourseOffer offer, SelectedCourse screened) {
+  final offerCodes = _screenedCodes([
+    offer.raw['kch'],
+    offer.raw['kch_id'],
+    offer.raw['kcid'],
+    offer.id,
+  ]);
+  final screenedCodes = _screenedCodes([
+    screened.courseId,
+    screened.raw['kch'],
+    screened.raw['kch_id'],
+    screened.raw['kcid'],
+  ]);
+  if (offerCodes.isNotEmpty && screenedCodes.isNotEmpty) {
+    return offerCodes.intersection(screenedCodes).isNotEmpty;
+  }
+  final name = _normalizeScreenedMatch(offer.name);
+  return name.isNotEmpty && name == _normalizeScreenedMatch(screened.name);
+}
+
+/// 课程组是否至少有一个当前 offer 命中前轮筛除记录。
+bool courseGroupMatchesScreenedHistory(
+  CourseOfferGroup group,
+  Iterable<SelectedCourse> screenedHistory,
+) {
+  for (final offer in group.offers) {
+    for (final screened in screenedHistory) {
+      if (courseMatchesScreenedHistory(offer, screened)) return true;
+    }
+  }
+  return false;
+}
+
 /// 选课轮次是否为通识课（名称或教务类别码 10）。
 bool isGeneralScope(CourseScope scope) {
   if (scope.name.contains('通识')) return true;

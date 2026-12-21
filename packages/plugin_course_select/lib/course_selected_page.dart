@@ -36,6 +36,7 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
   String? _droppingKey;
   bool _changed = false;
   int _seq = 0;
+  SelectedCourseStatusFilter _statusFilter = SelectedCourseStatusFilter.all;
 
   bool get _busy => _droppingKey != null || _checking;
   bool get _loading => _activeLoading || _screenedLoading || _checking;
@@ -56,6 +57,34 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
     if (_scopeErrors.isNotEmpty) _scopeErrors.join('；'),
     if (_screenedError != null) '被筛课程：$_screenedError',
   ].join('\n');
+
+  String _statusFilterLabel(SelectedCourseStatusFilter filter) =>
+      switch (filter) {
+        SelectedCourseStatusFilter.all => crs('selected.filterAll'),
+        SelectedCourseStatusFilter.accepted => crs('selected.filterAccepted'),
+        SelectedCourseStatusFilter.pending => crs('selected.filterPending'),
+        SelectedCourseStatusFilter.rejected => crs('selected.filterRejected'),
+        SelectedCourseStatusFilter.unknown => crs('selected.filterUnknown'),
+      };
+
+  Widget _statusFilters() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        for (final filter in SelectedCourseStatusFilter.values)
+          ChoiceChip(
+            key: ValueKey('selected-status-filter-${filter.name}'),
+            label: Text(_statusFilterLabel(filter)),
+            selected: _statusFilter == filter,
+            onSelected: (_) => setState(() => _statusFilter = filter),
+            labelStyle: const TextStyle(fontSize: 12),
+            visualDensity: VisualDensity.compact,
+          ),
+      ],
+    ),
+  );
 
   @override
   void initState() {
@@ -389,12 +418,15 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
         ],
       );
     }
+    final entries = _entries;
+    final visibleEntries = filterSelectedCourseEntries(entries, _statusFilter);
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(12, topInset + 8, 12, 24),
       children: [
         if (_hasWarnings) _degradedBanners(),
-        if (_entries.isEmpty)
+        if (entries.isNotEmpty) _statusFilters(),
+        if (entries.isEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 52, 4, 24),
             child: CourseStateView(
@@ -402,10 +434,20 @@ class _CourseSelectedPageState extends State<CourseSelectedPage> {
               title: crs('selected.empty'),
             ),
           )
+        else if (visibleEntries.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 52, 4, 24),
+            child: CourseStateView(
+              icon: Icons.filter_alt_off_rounded,
+              title: crs('selected.noStatusMatch', [
+                _statusFilterLabel(_statusFilter),
+              ]),
+            ),
+          )
         else
-          for (var i = 0; i < _entries.length; i++) ...[
+          for (var i = 0; i < visibleEntries.length; i++) ...[
             if (i > 0) const SizedBox(height: 8),
-            _courseCard(_entries[i]),
+            _courseCard(visibleEntries[i]),
           ],
       ],
     );
