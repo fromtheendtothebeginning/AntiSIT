@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.11',
+    date: '2026-12-21',
+    notes: [
+      '选课 AI 助手新增读取被筛课程，可按课程名、教师等关键词查询，并标明筛除状态；不依赖当前选课轮次或其他课程是否加载成功',
+      '已选课程页的已选、待选与被筛记录改为分来源独立加载；被筛查询失败不再清空其他记录，信息未完整读取时暂停退课以免误操作',
+      '非选课时段也能从选课计划的「课表预览」查看教务已发布的下学期个人课表；暂未发布或查询失败会明确提示，且只读不改本地课表',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.10',
     date: '2026-12-21',
     notes: [
