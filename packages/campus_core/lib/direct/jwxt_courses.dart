@@ -134,6 +134,41 @@ extension JwxtCourseApi on JwxtClient {
     return parseZfCourseSections(j, offer);
   }
 
+  /// 班级推荐课表（教务「推荐课表打印」，按行政班；不是个人已选课表）。
+  ///
+  /// 参数来自 [buildZfClassRecommendedTimetableParams]；实网返回 JSON，
+  /// 其中 `kbList` 每行是一门推荐课的一个上课安排。
+  Future<List<ClassRecommendedCourse>> classRecommendedTimetable(
+    Map<String, String> params,
+  ) async {
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
+    if ((params['bh_id'] ?? '').trim().isEmpty) {
+      throw ApiError(coreT('campus.jwxt.classTimetableMissingClass'));
+    }
+    final path =
+        '$zfClassRecommendedTimetablePath?gnmkdm=$zfClassRecommendedTimetableGnmkdm';
+    final resp = await _http.postForm(
+      '$_jwglxt$path',
+      params,
+      headers: {
+        'Referer': '$base/jwglxt$path',
+        'X-Requested-With': 'XMLHttpRequest',
+        'Origin': base,
+      },
+      redirect: false,
+    );
+    if (_deadSession(resp) || _courseAuthExpired(resp)) _sessionLost();
+    if (isZfLoginPage(resp.text)) _sessionLost();
+    if (resp.status < 200 || resp.status >= 300) {
+      _courseReadFailed(resp.status);
+    }
+    final j = _parse(resp);
+    if (j == null) {
+      throw ApiError(coreT('campus.jwxt.classTimetableParseFailed'));
+    }
+    return parseClassRecommendedTimetable(j);
+  }
+
   /// 父子教学班的选择弹窗 + 选项列表（两次只读请求）。
   ///
   /// 弹窗 HTML 只返回隐藏域与容器，真正的可选子班来自紧随其后的

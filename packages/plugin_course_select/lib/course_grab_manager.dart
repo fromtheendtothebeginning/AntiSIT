@@ -96,7 +96,8 @@ class CourseGrabJob {
 
   bool get isSuccess => status == CourseGrabJobStatus.succeeded;
 
-  String get sectionLabel => courseSectionLabel(target.section);
+  String get sectionLabel =>
+      courseSectionLabel(target.section, offer: target.offer);
 
   String get sectionSuffix => crs('grab.sectionSuffix', [sectionLabel]);
 }

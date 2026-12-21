@@ -504,7 +504,7 @@ CoursePlanEntry targetPlanEntry(
     offerId: offer.id,
     sectionId: section.id,
     name: offer.name,
-    sectionName: courseSectionLabel(section),
+    sectionName: courseSectionLabel(section, offer: offer),
     teacher: teacher,
     location: location,
     credit: offer.credit,

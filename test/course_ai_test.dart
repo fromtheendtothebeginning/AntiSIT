@@ -144,6 +144,7 @@ void main() {
       'list_all_courses',
       'search_courses',
       'list_sections',
+      'get_class_timetable',
       'propose_plan',
     });
     expect(

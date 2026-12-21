@@ -882,6 +882,35 @@ class ApiClient {
     );
   }
 
+  /// 班级推荐课表（教务「推荐课表打印」，不是已选个人课表；只读、不进缓存）。
+  ///
+  /// 班级/年级/专业标识来自选课轮次携带的学生控制参数；直连与服务器模式
+  /// 共用同一份请求参数。
+  Future<List<ClassRecommendedCourse>> classRecommendedTimetable(
+    CourseScope scope, {
+    String xnm = '',
+    String xqm = '',
+  }) async {
+    if (AppState.I.demo) return DemoData.classRecommendedTimetable(scope);
+    _validateServerCourseCreds();
+    final params = buildZfClassRecommendedTimetableParams(
+      scope,
+      xnm: xnm,
+      xqm: xqm,
+    );
+    if (params.isEmpty) {
+      throw ApiError(coreT('campus.jwxt.classTimetableMissingClass'));
+    }
+    if (_useDirect) {
+      return CampusDirect.I.classRecommendedTimetable(params);
+    }
+    final r = await _serverCourseCall(
+      '/api/campus-open/course-select/class-timetable',
+      params: params,
+    );
+    return parseClassRecommendedTimetable(r['data']);
+  }
+
   /// 父子教学班的选择弹窗 + 选项列表（只读，不进缓存）。
   Future<List<CourseSubClassGroup>> subClassGroups(
     CourseOffer offer,

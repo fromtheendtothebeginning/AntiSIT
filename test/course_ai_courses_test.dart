@@ -138,6 +138,29 @@ void main() {
             },
           }),
         );
+      } else if (path == '/api/campus-open/course-select/class-timetable') {
+        req.response.write(
+          jsonEncode({
+            'ok': true,
+            'data': {
+              'kbList': [
+                {
+                  'kcmc': 'JAVA程序设计',
+                  'kch': 'B3180012',
+                  'jxbmc': '2650889',
+                  'jxb_id': '60128FFD4569160AE065E2219BB20201',
+                  'xm': '孙怀英',
+                  'xqj': '2',
+                  'xqjmc': '星期二',
+                  'jcs': '5-6',
+                  'zcd': '1-10周',
+                  'cdmc': '二教I104',
+                  'kclbmc': '专业必修',
+                },
+              ],
+            },
+          }),
+        );
       } else {
         req.response.statusCode = 404;
         req.response.write(jsonEncode({'detail': 'not found'}));
@@ -155,7 +178,14 @@ void main() {
     CourseScope(
       id: 's1',
       name: '主修选课',
-      params: {'kklxdm': '1', 'xkxnm': '2025', 'xkxqm': '12'},
+      params: {
+        'kklxdm': '1',
+        'xkxnm': '2025',
+        'xkxqm': '12',
+        'njdm_id': '2025',
+        'zyh_id': 'ZY-GUID',
+        'bh_id': 'BH-GUID',
+      },
     ),
     CourseScope(
       id: 's2',
@@ -632,5 +662,99 @@ void main() {
     expect(settle.last.batchDone, isTrue);
     expect(runner.history.where((m) => m.role == 'user'), hasLength(1));
     expect(runner.history.any((m) => m.content.contains('查询预算已用完')), isFalse);
+  });
+
+  test('get_class_timetable 读取班级推荐课表并返回教学班序号与上课安排', () async {
+    final ai = _FakeAi([
+      const AiChatReply(
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 'class',
+            name: 'get_class_timetable',
+            argumentsJson: '{"scopeId":"s1"}',
+          ),
+        ],
+      ),
+      const AiChatReply(text: '已读取班级推荐课表。', usedTools: true),
+    ]);
+    final events = <CourseAiToolEvent>[];
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: scopes(),
+      selected: const [],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+    final result = await runner.generate('看看我们班的推荐课表', onToolEvent: events.add);
+    expect(result.text, '已读取班级推荐课表。');
+    expect(result.proposal, isNull);
+    expect(ai.seenTools.map((t) => t.name), contains('get_class_timetable'));
+    final callEvent = events.singleWhere(
+      (e) =>
+          e.name == 'get_class_timetable' && e.phase == CourseAiToolPhase.end,
+    );
+    expect(callEvent.readOnly, isTrue);
+    expect(callEvent.ok, isTrue);
+    final req = requests.singleWhere(
+      (r) => r['path'] == '/api/campus-open/course-select/class-timetable',
+    );
+    expect(req['params'], {
+      'xnm': '2025',
+      'xqm': '12',
+      'njdm_id': '2025',
+      'zyh_id': 'ZY-GUID',
+      'bh_id': 'BH-GUID',
+      'tjkbzdm': '1',
+      'tjkbzxsdm': '0',
+    });
+    final out = decodeToolResult(ai);
+    expect(out['ok'], isTrue);
+    expect(out['kind'], contains('班级推荐课表'));
+    expect(out['count'], 1);
+    final course = (out['courses'] as List).single as Map;
+    expect(course['name'], 'JAVA程序设计');
+    expect(course['teacher'], '孙怀英');
+    expect(course['weekday'], 2);
+    expect(course['weekdayName'], '星期二');
+    expect(course['periods'], '5-6');
+    expect(course['weeks'], '1-10周');
+    expect(course['location'], '二教I104');
+    expect(course['teachingClassNumber'], '2650889');
+    expect(course['category'], '专业必修');
+  });
+
+  test('班级控制参数缺失时 get_class_timetable 明确报错且不发教务请求', () async {
+    final ai = _FakeAi([
+      const AiChatReply(
+        usedTools: true,
+        toolCalls: [
+          AiToolCall(
+            id: 'class',
+            name: 'get_class_timetable',
+            argumentsJson: '{}',
+          ),
+        ],
+      ),
+      const AiChatReply(text: '缺少班级信息。', usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [
+        CourseScope(
+          id: 'no-class',
+          name: '测试轮次',
+          params: {'xkxnm': '2026', 'xkxqm': '12'},
+        ),
+      ],
+      selected: const [],
+      selectedComplete: true,
+      selectedErr: null,
+    );
+    await runner.generate('查班级课表', onToolEvent: (_) {});
+    expect(requests, isEmpty);
+    final out = decodeToolResult(ai);
+    expect(out['ok'], isFalse);
+    expect('${out['error']}', contains('班级信息'));
   });
 }

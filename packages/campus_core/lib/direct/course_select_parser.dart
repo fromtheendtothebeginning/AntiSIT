@@ -150,6 +150,18 @@ class CourseSection {
     return _isCompactTeachingNumber(fromRaw) ? fromRaw : '';
   }
 
+  /// 教学班真实序号；旧页面缓存的教学班行没有 jxbmc 时，若与课程行指向同一
+  /// 稳定 jxb_id，则使用课程行自带的数字 jxbmc。其余情况绝不借用不相关编号。
+  String teachingClassNumberFor(CourseOffer? offer) {
+    final own = teachingClassNumber;
+    if (own.isNotEmpty || offer == null) return own;
+    final sectionJxbId = (raw['jxb_id'] ?? '').trim();
+    final offerJxbId = (offer.raw['jxb_id'] ?? '').trim();
+    if (sectionJxbId.isEmpty || offerJxbId != sectionJxbId) return '';
+    final fromOffer = (offer.raw['jxbmc'] ?? '').trim();
+    return _isCompactTeachingNumber(fromOffer) ? fromOffer : '';
+  }
+
   /// 最近一次教学班响应返回的控制值（可能来自响应根级或课程行）。
   /// 为空表示响应没有给出，由提交参数回退到课程/轮次上的值。
   final ZfSelectionControl control;
@@ -808,6 +820,18 @@ List<CourseSection> parseZfCourseSections(Object? json, CourseOffer course) {
     if (_first(fields, const ['jxbzls']).isEmpty) {
       final inherited = (course.raw['jxbzls'] ?? '').trim();
       if (inherited.isNotEmpty) fields['jxbzls'] = inherited;
+    }
+    // 实网教学班行不含 jxbmc/jxbh；同一 jxb_id 的课程行自带教务真实序号。
+    // 只按稳定 jxb_id 精确继承，绝不拿提交令牌或长内部 ID 充当序号。
+    if (_first(fields, const ['jxbmc']).isEmpty) {
+      final offerJxbId = (course.raw['jxb_id'] ?? '').trim();
+      final sectionJxbId = _first(fields, const ['jxb_id']);
+      final offerNumber = (course.raw['jxbmc'] ?? '').trim();
+      if (offerJxbId.isNotEmpty &&
+          offerJxbId == sectionJxbId &&
+          _isCompactTeachingNumber(offerNumber)) {
+        fields['jxbmc'] = offerNumber;
+      }
     }
     final id = _first(fields, const ['jxb_id', 'do_jxb_id']);
     if (id.isEmpty) continue;

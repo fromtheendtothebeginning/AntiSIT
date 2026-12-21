@@ -1293,7 +1293,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                   children: [
                     Flexible(
                       child: Text(
-                        courseSectionLabel(section),
+                        courseSectionLabel(section, offer: offer),
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,

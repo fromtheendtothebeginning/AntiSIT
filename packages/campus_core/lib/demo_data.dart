@@ -268,6 +268,26 @@ class DemoData {
     CourseSection section,
   ) => const [];
 
+  /// 班级推荐课表（演示）：沿用演示课程，模拟整班推荐安排。
+  static List<ClassRecommendedCourse> classRecommendedTimetable(
+    CourseScope scope,
+  ) => [
+    for (var i = 0; i < _demoOffers.length; i++)
+      ClassRecommendedCourse(
+        name: '${_demoOffers[i]['name']}',
+        courseCode: 'DEMO${100 + i}',
+        teacher: '${_demoOffers[i]['teacher']}',
+        weekday: null,
+        weekdayName: '',
+        periods: '${_demoOffers[i]['time']}',
+        weeks: '1-16周',
+        location: '${_demoOffers[i]['location']}',
+        teachingClassId: '${_demoOffers[i]['id']}-s1',
+        teachingClassNumber: '${2650889 + i}',
+        category: '',
+      ),
+  ];
+
   static List<SelectedSubClass> selectedSubClasses(
     CourseScope scope,
     List<SelectedCourse> selected,

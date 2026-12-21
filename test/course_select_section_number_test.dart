@@ -71,20 +71,27 @@ void main() {
       );
     } else if (path == '/api/campus-open/course-select/offers') {
       lastKeyword = '${params['filter_list[0]'] ?? ''}';
+      final offerRow = <String, Object?>{
+        'kch_id': 'K001',
+        'kcmc': '形势与政策（2）',
+        'jxbrl': 73,
+        'yxzrs': 74,
+        'sksj': '周一1-2节',
+        'jxdd': '一教A101',
+        if (sectionMode == 'realNumber') ...{
+          'jxb_id': '60128FFD4569160AE065E2219BB20201',
+          'do_jxb_id': 'TOKEN-OFFER',
+          'jxbmc': '2650889',
+          'jxbrl': 79,
+          'yxzrs': 75,
+          'jxbzls': '2',
+        },
+      };
       req.response.write(
         jsonEncode({
           'ok': true,
           'data': {
-            'tmpList': [
-              {
-                'kch_id': 'K001',
-                'kcmc': '形势与政策（2）',
-                'jxbrl': 73,
-                'yxzrs': 74,
-                'sksj': '周一1-2节',
-                'jxdd': '一教A101',
-              },
-            ],
+            'tmpList': [offerRow],
           },
         }),
       );
@@ -94,7 +101,11 @@ void main() {
       activeSections++;
       try {
         late List<Map<String, Object?>> rows;
-        if (sectionMode == 'long') {
+        if (sectionMode == 'realNumber') {
+          rows = [
+            row('60128FFD4569160AE065E2219BB20201', '孙怀英', '周二第5-6节{1-10周}'),
+          ];
+        } else if (sectionMode == 'long') {
           rows = [row('5FFC37309753BE77E065E2219BB20201', '张明', '周一1-2节')];
         } else if (sectionMode == 'longName') {
           rows = [
@@ -413,6 +424,24 @@ void main() {
     expect(find.text('教学班 2650889'), findsNothing);
     expect(find.text('教学班 2650890'), findsNothing);
     expect(find.text('已屏蔽 1 个冲突教学班'), findsOneWidget);
+    await finishPage(tester);
+  });
+
+  testWidgets('实网结构：课程行带数字 jxbmc、教学班行只有 GUID 时卡片仍显示真实序号', (tester) async {
+    sectionMode = 'realNumber';
+    await useLargeWindow(tester);
+    await loadFirstPage(tester);
+    await openCourse(tester);
+    await waitFor(
+      tester,
+      () =>
+          sectionsCalls == 1 &&
+          activeSections == 0 &&
+          find.text('教学班 2650889').evaluate().isNotEmpty,
+    );
+    expect(find.text('教学班 2650889'), findsOneWidget);
+    expect(find.text('教学班'), findsNothing);
+    expect(find.textContaining('60128FFD'), findsNothing);
     await finishPage(tester);
   });
 

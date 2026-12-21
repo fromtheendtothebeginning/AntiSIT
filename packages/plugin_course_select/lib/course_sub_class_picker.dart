@@ -109,7 +109,7 @@ class _CourseSubClassPickerState extends State<CourseSubClassPicker> {
     final title = widget.offer.name.isNotEmpty
         ? widget.offer.name
         : widget.offer.id;
-    final sectionName = courseSectionLabel(widget.section);
+    final sectionName = courseSectionLabel(widget.section, offer: widget.offer);
     final height = MediaQuery.of(context).size.height * 0.82;
     return SizedBox(
       height: height,

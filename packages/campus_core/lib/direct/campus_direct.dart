@@ -512,6 +512,14 @@ class CampusDirect {
         return _jwxt!.courseSections(offer);
       }, _ensureJwxt);
 
+  /// 班级推荐课表（按行政班，只读）。
+  Future<List<ClassRecommendedCourse>> classRecommendedTimetable(
+    Map<String, String> params,
+  ) => _withReloginT(() async {
+    await _ensureJwxt();
+    return _jwxt!.classRecommendedTimetable(params);
+  }, _ensureJwxt);
+
   Future<List<CourseSubClassGroup>> subClassGroups(
     CourseOffer offer,
     CourseSection section,

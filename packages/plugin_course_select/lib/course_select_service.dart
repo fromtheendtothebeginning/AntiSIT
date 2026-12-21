@@ -1379,7 +1379,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       builder: (ctx) => AlertDialog(
         title: Text(crs('grab.confirmTitle')),
         content: Text(
-          crs('grab.confirmBody', [offer.name, courseSectionLabel(section)]) +
+          crs('grab.confirmBody', [
+                offer.name,
+                courseSectionLabel(section, offer: offer),
+              ]) +
               subLine +
               warning,
           style: const TextStyle(fontSize: 13.5, height: 1.6),

@@ -254,6 +254,7 @@
         "list_all_courses": "读取全部可选课程",
         "search_courses": "搜索课程",
         "list_sections": "读取教学班",
+        "get_class_timetable": "读取班级推荐课表",
         "propose_plan": "提交抢课方案"
       }
     }

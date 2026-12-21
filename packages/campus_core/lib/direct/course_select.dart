@@ -7,6 +7,7 @@ import '../api_error.dart';
 import '../core_text.dart';
 import 'course_select_parser.dart';
 
+export 'class_timetable.dart';
 export 'course_select_parser.dart';
 
 /// 选课模块的 gnmkdm（正方 9.0 默认值）。
@@ -25,6 +26,10 @@ const String zfSubClassDialogPath = '/xsxk/zzxkyzb_xkZyZzxkYzbZjxb.html';
 const String zfSubClassDisplayPath =
     '/xsxk/zzxkyzb_xkZyDisplayZzxkYzbZjxb.html';
 const String zfSelectedSubClassesPath = '/xsxk/zzxkyzb_cxZkcZzxkYzb.html';
+
+/// 正方教务 9.0「班级推荐课表」接口（按行政班，不是个人已选课表）。
+const String zfClassRecommendedTimetablePath = '/kbdy/bjkbdy_cxBjKb.html';
+const String zfClassRecommendedTimetableGnmkdm = 'N214505';
 
 /// 取页面里 `<input type="hidden" name="x" value="y">` 的隐藏域。
 Map<String, String> parseZfHiddenFields(String html) {
@@ -615,5 +620,38 @@ Map<String, String> buildZfDropParams(
     'xkxqm': pick('xkxqm'),
     // SIT 页面脚本与已选行通常不带 txbsfrl，页面退课固定传 0；缺失时不能发空串。
     'txbsfrl': pick('txbsfrl').isEmpty ? '0' : pick('txbsfrl'),
+  };
+}
+
+/// 从选课轮次携带的学生/班级控制参数构造班级推荐课表请求（实网端点参数）。
+///
+/// `xnm`/`xqm` 可显式指定；否则用轮次的 `xkxnm`/`xkxqm`。缺少班级或年级/专业
+/// 标识时返回空表，由调用方给出「当前账号缺少班级信息」提示。
+Map<String, String> buildZfClassRecommendedTimetableParams(
+  CourseScope scope, {
+  String xnm = '',
+  String xqm = '',
+}) {
+  String pick(String key) => (scope.params[key] ?? '').trim();
+  final year = xnm.trim().isNotEmpty ? xnm.trim() : pick('xkxnm');
+  final term = xqm.trim().isNotEmpty ? xqm.trim() : pick('xkxqm');
+  final grade = pick('njdm_id');
+  final major = pick('zyh_id');
+  final classId = pick('bh_id');
+  if (year.isEmpty ||
+      term.isEmpty ||
+      grade.isEmpty ||
+      major.isEmpty ||
+      classId.isEmpty) {
+    return const {};
+  }
+  return {
+    'xnm': year,
+    'xqm': term,
+    'njdm_id': grade,
+    'zyh_id': major,
+    'bh_id': classId,
+    'tjkbzdm': '1',
+    'tjkbzxsdm': '0',
   };
 }

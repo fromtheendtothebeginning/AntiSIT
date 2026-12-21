@@ -155,6 +155,8 @@
       "scopeLoadFailed": "选课轮次「{0}」加载失败（HTTP {1}）",
       "offerParseFailed": "选课列表解析失败（教务返回的不是 JSON）：{0}",
       "sectionParseFailed": "教学班列表解析失败（教务返回的不是 JSON）：{0}",
+      "classTimetableMissingClass": "当前账号缺少班级信息，暂时无法读取班级推荐课表",
+      "classTimetableParseFailed": "班级推荐课表解析失败（教务返回格式不符合预期）",
       "selectedParseFailed": "已选课程解析失败（教务返回的不是 JSON）：{0}",
       "subClassDialogFailed": "子教学班选择页加载失败（HTTP {0}）",
       "selectedSubClassesParseFailed": "已选子教学班解析失败（教务返回的不是 JSON）：{0}"
