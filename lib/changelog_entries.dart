@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.7',
+    date: '2026-12-21',
+    notes: [
+      '修复抢课展开教学班后不显示教学班序号的问题，现在显示教务提供的真实序号，不再只显示“教学班”',
+      '选课 AI 助手新增读取所在行政班的班级推荐课表（不是个人已选课表），可查看整班推荐课程、教师、时间、周次、教室和教学班序号',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.6',
     date: '2026-12-20',
     notes: [
