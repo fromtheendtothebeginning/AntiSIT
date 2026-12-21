@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.8',
+    date: '2026-12-21',
+    notes: [
+      '抢课列表新增「只看班级课表」筛选，只显示当前行政班推荐课表中已有的课程，可与搜索、类型、只看未选和屏蔽冲突叠加',
+      '整理选课主页面及已选课程、选课计划、AI 选课助手、子教学班和待抢任务弹层的界面层级：筛选与操作区更清晰，窄屏下教学班操作不再挤压课程信息，统一提示与底部操作栏',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.7',
     date: '2026-12-21',
     notes: [
