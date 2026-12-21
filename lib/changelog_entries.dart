@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.12',
+    date: '2026-12-21',
+    notes: [
+      '已选课程页新增状态筛选，可直接只看已选上、待筛选、已筛除或未知的课程；刷新与退课后结果随最新状态更新，历史来源读取失败时仍保留提示',
+      '抢课新增「前轮被筛未选」筛选，只展示前一轮被筛且当前尚未选的课程；候选按需读取并可与搜索、只看未选、班级课表和冲突屏蔽叠加，读取失败可重试',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.11',
     date: '2026-12-21',
     notes: [
