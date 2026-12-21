@@ -1060,6 +1060,18 @@ class ApiClient {
     );
   }
 
+  /// 被筛课程（只读，专用筛除结果查询；每次现取，不进 15 秒已选缓存）。
+  Future<List<SelectedCourse>> screenedOutCourses() async {
+    if (AppState.I.demo) return DemoData.screenedOutCourses();
+    _validateServerCourseCreds();
+    if (_useDirect) return CampusDirect.I.screenedOutCourses();
+    final r = await _serverCourseCall(
+      '/api/campus-open/course-select/screened-out',
+      params: buildZfScreenedOutParams(),
+    );
+    return parseZfScreenedOutCourses(r['data']);
+  }
+
   // ── 校付宝（校园码 / 电费 / 校园卡充值）──
   // 校付宝是**公网接口**，两种模式都本机直连（[CampusDirect]，不需要校园网，不经过服务器）：
   // 服务器模式只保留「电费历史」这条真正需要长年记录的数据走服务器。

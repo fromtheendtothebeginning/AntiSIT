@@ -1,6 +1,6 @@
 import 'json_num.dart';
 
-/// 抢课预览课表的只读数据：只含周次/星期/节次，不含学期日期与调休。
+/// 课表预览的只读数据：只含周次/星期/节次，不含学期日期与调休。
 class TimetablePreviewData {
   const TimetablePreviewData({
     required this.title,
@@ -23,18 +23,20 @@ class TimetablePreviewData {
     'inferredWeeks': inferredWeeks,
   };
 
-  factory TimetablePreviewData.fromJson(Map<String, dynamic> json) =>
-      TimetablePreviewData(
-        title: '${json['title'] ?? '抢课预览'}',
-        weekCount: asInt(json['weekCount']) ?? 1,
-        courses: [
-          if (json['courses'] is List)
-            for (final raw in json['courses'] as List)
-              if (raw is Map)
-                TimetablePreviewCourse.fromJson(raw.cast<String, dynamic>()),
-        ],
-        inferredWeeks: json['inferredWeeks'] == true,
-      );
+  factory TimetablePreviewData.fromJson(
+    Map<String, dynamic> json,
+  ) => TimetablePreviewData(
+    title:
+        '${json['title'] == null || json['title'] == '抢课预览' ? '课表预览' : json['title']}',
+    weekCount: asInt(json['weekCount']) ?? 1,
+    courses: [
+      if (json['courses'] is List)
+        for (final raw in json['courses'] as List)
+          if (raw is Map)
+            TimetablePreviewCourse.fromJson(raw.cast<String, dynamic>()),
+    ],
+    inferredWeeks: json['inferredWeeks'] == true,
+  );
 }
 
 /// 预览里的一条上课时段（同一门课的不同时段拆成多条）。

@@ -23,10 +23,15 @@ void main() {
   late HttpServer server;
   late String baseUrl;
   late List<Map<String, dynamic>> selectedRows;
+  late List<Map<String, dynamic>> rejectedRows;
+  Map<String, List<Map<String, dynamic>>>? selectedRowsByScope;
   late List<Map<String, dynamic>> dropBodies;
   late List<Map<String, dynamic>> selectedSubClassRows;
   late List<Map<String, dynamic>> selectedSubClassBodies;
   var selectedHits = 0;
+  var rejectedHits = 0;
+  int? rejectedFailStatus;
+  String? failSelectedXnm;
   var dropHits = 0;
   var subClassHits = 0;
   var subClassFail = false;
@@ -37,6 +42,11 @@ void main() {
     id: 's1',
     name: '主修选课',
     params: {'xkxnm': '2025', 'xkxqm': '12'},
+  );
+  const scope2 = CourseScope(
+    id: 's2',
+    name: '通识选课',
+    params: {'xkxnm': '2026', 'xkxqm': '12'},
   );
 
   Map<String, dynamic> row(
@@ -57,6 +67,8 @@ void main() {
     'xkxnm': '2025',
     'xkxqm': '12',
     'txbsfrl': '1',
+    'ztbj': '1',
+    'ztmc': '已选上',
   };
 
   setUp(() async {
@@ -78,10 +90,15 @@ void main() {
       row('TOKEN-1', 'JXB-1', 'K001', '高等数学', '王老师'),
       row('TOKEN-2', 'JXB-2', 'K002', '大学英语', '李老师'),
     ];
+    rejectedRows = [];
+    selectedRowsByScope = null;
     dropBodies = [];
     selectedSubClassRows = [];
     selectedSubClassBodies = [];
     selectedHits = 0;
+    rejectedHits = 0;
+    rejectedFailStatus = null;
+    failSelectedXnm = null;
     dropHits = 0;
     subClassHits = 0;
     subClassFail = false;
@@ -100,12 +117,31 @@ void main() {
       req.response.headers.contentType = ContentType.json;
       if (path == '/api/campus-open/course-select/selected') {
         selectedHits++;
-        req.response.write(
-          jsonEncode({
-            'ok': true,
-            'data': {'tmpList': selectedRows},
-          }),
-        );
+        if (failSelectedXnm != null && params['xkxnm'] == failSelectedXnm) {
+          req.response.statusCode = 500;
+          req.response.write(jsonEncode({'detail': 'mock 轮次读取失败'}));
+        } else {
+          final rows = selectedRowsByScope?[params['xkxnm']] ?? selectedRows;
+          req.response.write(
+            jsonEncode({
+              'ok': true,
+              'data': {'tmpList': rows},
+            }),
+          );
+        }
+      } else if (path == '/api/campus-open/course-select/screened-out') {
+        rejectedHits++;
+        if (rejectedFailStatus != null) {
+          req.response.statusCode = rejectedFailStatus!;
+          req.response.write(jsonEncode({'detail': 'mock 筛除查询失败'}));
+        } else {
+          req.response.write(
+            jsonEncode({
+              'ok': true,
+              'data': {'totalCount': 0, 'totalPage': 0, 'items': rejectedRows},
+            }),
+          );
+        }
       } else if (path == '/api/campus-open/course-select/drop') {
         dropHits++;
         dropBodies.add(params);
@@ -229,7 +265,12 @@ void main() {
     selectedRows = [
       row('TOKEN-1', 'JXB-1', 'K001', '高等数学', '王老师'),
       {...row('TOKEN-2', 'JXB-2', 'K002', '大学英语', '李老师'), 'jxbmc': '大学英语01班'},
-      {'do_jxb_id': 'TOKEN-NO-ID', 'kch_id': 'K003', 'kcmc': '无编号课程'},
+      {
+        'do_jxb_id': 'TOKEN-NO-ID',
+        'kch_id': 'K003',
+        'kcmc': '无编号课程',
+        'ztbj': '1',
+      },
     ];
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
@@ -333,17 +374,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
-  testWidgets('当前行缺少退课凭证时拒绝提交', (tester) async {
+  testWidgets('当前行缺少退课凭证时不可退课也不提交', (tester) async {
     selectedRows = [
-      {'kch_id': 'K003', 'jxb_id': '', 'kcmc': '缺凭证课程', 'jsxm': '赵老师'},
+      {
+        'kch_id': 'K003',
+        'jxb_id': '',
+        'kcmc': '缺凭证课程',
+        'jsxm': '赵老师',
+        'ztbj': '1',
+      },
     ];
     await tester.pumpWidget(page());
     await waitFor(tester, () => find.text('缺凭证课程').evaluate().isNotEmpty);
-    await tester.tap(find.widgetWithText(OutlinedButton, '退课'));
-    await waitFor(
-      tester,
-      () => find.textContaining('缺少当前退课凭证').evaluate().isNotEmpty,
-    );
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
     expect(dropHits, 0);
     expect(find.text('缺凭证课程'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 300));
@@ -428,6 +471,139 @@ void main() {
     expect(subClassHits, 1);
     expect(find.textContaining('结果未确认'), findsNothing);
     expect(find.text('普通物理'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('跨轮次平铺选上、待选、被筛；被筛只读且无退课按钮', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2200);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    selectedRowsByScope = {
+      '2025': [
+        row('TOKEN-1', 'JXB-1', 'K001', '高等数学', '王老师'),
+        {
+          ...row('TOKEN-2', 'JXB-2', 'K002', '大学英语', '李老师'),
+          'ztbj': '0',
+          'ztmc': '待筛选',
+        },
+      ],
+      '2026': [],
+    };
+    rejectedRows = [
+      {
+        'kch': 'K003',
+        'kcmc': '大学体育',
+        'jxbmc': '大学体育02班',
+        'jsxx': '1003/周老师/讲师',
+        'sksj': '星期三第3-4节',
+        'jxdd': '东操场',
+      },
+    ];
+    await tester.pumpWidget(
+      const MaterialApp(home: CourseSelectedPage(scopes: [scope, scope2])),
+    );
+    await waitFor(tester, () => find.text('大学体育').evaluate().isNotEmpty);
+    expect(find.text('选上'), findsOneWidget);
+    expect(find.text('待选'), findsOneWidget);
+    expect(find.text('被筛'), findsOneWidget);
+    expect(find.text('已选课程'), findsOneWidget);
+    expect(find.textContaining('主修选课'), findsNothing);
+    expect(find.textContaining('通识选课'), findsNothing);
+    expect(find.text('大学体育02班'), findsOneWidget);
+    expect(find.textContaining('教师：周老师'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNWidgets(2));
+    final rejectedCard = find.ancestor(
+      of: find.text('大学体育'),
+      matching: find.byType(AppCard),
+    );
+    expect(
+      find.descendant(
+        of: rejectedCard,
+        matching: find.widgetWithText(OutlinedButton, '退课'),
+      ),
+      findsNothing,
+    );
+    expect(selectedHits, 2);
+    expect(rejectedHits, 1);
+    expect(dropHits, 0);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('筛除专门查询失败时整页错误，重试成功后恢复', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    rejectedFailStatus = 502;
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('已选课程加载失败').evaluate().isNotEmpty);
+    expect(find.text('高等数学'), findsNothing);
+    expect(find.text('大学英语'), findsNothing);
+    expect(rejectedHits, 1);
+    rejectedFailStatus = null;
+    await tester.tap(find.widgetWithText(FilledButton, '重试'));
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    expect(find.text('大学英语'), findsOneWidget);
+    expect(find.text('选上'), findsNWidgets(2));
+    expect(rejectedHits, 2);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('部分轮次读取失败时展示成功轮次并整页只读降级', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    selectedRowsByScope = {
+      '2025': [row('TOKEN-1', 'JXB-1', 'K001', '高等数学', '王老师')],
+      '2026': [],
+    };
+    failSelectedXnm = '2026';
+    await tester.pumpWidget(
+      const MaterialApp(home: CourseSelectedPage(scopes: [scope, scope2])),
+    );
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(
+      tester,
+      () => find.textContaining('部分选课轮次读取失败').evaluate().isNotEmpty,
+    );
+    expect(find.textContaining('当前已暂停退课'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsNothing);
+    expect(find.text('高等数学'), findsOneWidget);
+    expect(find.text('大学英语'), findsNothing);
+    expect(selectedHits, 2);
+    expect(rejectedHits, 1);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('下拉刷新强刷已选和筛除状态，不复用旧列表', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(page());
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    expect(find.text('选上'), findsNWidgets(2));
+    selectedRows = [
+      {
+        ...row('TOKEN-2', 'JXB-2', 'K002', '大学英语', '李老师'),
+        'ztbj': '0',
+        'ztmc': '待筛选',
+      },
+    ];
+    rejectedRows = [
+      {'kch': 'K001', 'kcmc': '高等数学', 'jxbmc': '高等数学01班'},
+    ];
+    final pull = tester
+        .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
+        .show();
+    await waitFor(tester, () => find.text('被筛').evaluate().isNotEmpty);
+    await pull;
+    await tester.pump();
+    expect(find.text('高等数学'), findsOneWidget);
+    expect(find.text('被筛'), findsOneWidget);
+    expect(find.text('待选'), findsOneWidget);
+    expect(find.text('选上'), findsNothing);
+    expect(selectedHits, 2);
+    expect(rejectedHits, 2);
+    expect(find.widgetWithText(OutlinedButton, '退课'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 300));
   });
 }

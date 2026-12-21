@@ -101,6 +101,13 @@ class MockCampusServer {
   /// 测试用：只让选课轮次 display 接口返回指定 HTTP 状态码。
   int? debugCourseDisplayStatus;
 
+  /// 测试用：只让筛除结果查询接口返回指定 HTTP 状态码。
+  int? debugScreenedOutStatus;
+  String? debugScreenedOutBody;
+
+  /// 测试用：筛除结果查询请求次数。
+  int debugScreenedOutCalls = 0;
+
   /// 测试用：收到的选课提交请求次数（验证写操作不自动重试）。
   int debugSelectCalls = 0;
 
@@ -124,12 +131,20 @@ class MockCampusServer {
     _selectedCourses.add(Map<String, String>.from(row));
   }
 
+  /// 测试用：塞一条筛除结果行（无退课凭证）。
+  void debugAddRejectedCourse(Map<String, String> row) {
+    _rejectedCourses.add(Map<String, String>.from(row));
+  }
+
   /// 测试用：清空本地模拟的已选课程与抢课状态。
   void debugResetCourseSelection() {
     debugSelectFailures = 0;
     debugSelectExpiresSession = false;
     debugCourseReadStatus = null;
     debugCourseDisplayStatus = null;
+    debugScreenedOutStatus = null;
+    debugScreenedOutBody = null;
+    debugScreenedOutCalls = 0;
     debugSelectCalls = 0;
     debugLastSelectForm = null;
     debugDropFailures = 0;
@@ -137,9 +152,11 @@ class MockCampusServer {
     debugDropCalls = 0;
     debugLastDropForm = null;
     _selectedCourses.clear();
+    _rejectedCourses.clear();
   }
 
   final List<Map<String, String>> _selectedCourses = <Map<String, String>>[];
+  final List<Map<String, String>> _rejectedCourses = <Map<String, String>>[];
 
   /// 测试用：最近一次收到的报名提交体（验证预填回传 / 自述字段透传 / 附件字段剔除）。
   Map<String, String>? debugLastSignupForm;

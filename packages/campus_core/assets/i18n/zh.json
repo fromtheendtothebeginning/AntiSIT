@@ -159,6 +159,8 @@
       "classTimetableMissingClass": "当前账号缺少班级信息，暂时无法读取班级推荐课表",
       "classTimetableParseFailed": "班级推荐课表解析失败（教务返回格式不符合预期）",
       "selectedParseFailed": "已选课程解析失败（教务返回的不是 JSON）：{0}",
+      "screenedOutHttpFailed": "筛除结果查询返回 HTTP {0}",
+      "screenedOutParseFailed": "筛除结果解析失败（教务返回的不是 JSON）：{0}",
       "subClassDialogFailed": "子教学班选择页加载失败（HTTP {0}）",
       "selectedSubClassesParseFailed": "已选子教学班解析失败（教务返回的不是 JSON）：{0}"
     },

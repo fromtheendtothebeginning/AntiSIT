@@ -471,6 +471,8 @@ extension MockCampusJwxtRoutes on MockCampusServer {
           'do_jxb_id': jxb,
           'kch_id': form['kch_id'] ?? '',
           'kcmc': selectedName,
+          'ztbj': '0',
+          'ztmc': '待筛选',
         });
         return _text(res, 200, '1', 'text/plain; charset=utf-8');
 
@@ -485,6 +487,34 @@ extension MockCampusJwxtRoutes on MockCampusServer {
           );
         }
         return _json(res, {'tmpList': _selectedCourses});
+
+      // 筛除结果查询：列表行天然是已筛除，分页统计可以全为 0，items 才是数据。
+      case '/jwglxt/xsxk/tjxkyzb_cxSxResultTjxkYzb.html':
+        if (!s.jwxt) return _jwxtExpired(res);
+        debugScreenedOutCalls++;
+        if (debugScreenedOutBody != null) {
+          return _text(
+            res,
+            200,
+            debugScreenedOutBody!,
+            'text/html; charset=utf-8',
+          );
+        }
+        final status = debugScreenedOutStatus ?? debugCourseReadStatus;
+        if (status != null) {
+          return _text(
+            res,
+            status,
+            'mock: 筛除结果查询错误',
+            'text/plain; charset=utf-8',
+          );
+        }
+        return _json(res, {
+          'totalCount': 0,
+          'totalPage': 0,
+          'currentResult': 0,
+          'items': _rejectedCourses,
+        });
     }
     _text(res, 404, 'mock: 未实现的教务路径 $path', 'text/plain; charset=utf-8');
   }

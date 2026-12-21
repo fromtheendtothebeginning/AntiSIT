@@ -653,4 +653,117 @@ void main() {
     expect(events.last.ok, isFalse);
     expect(events.last.batchDone, isTrue);
   });
+
+  test('思考深度使用白名单档位，非法值回退默认', () async {
+    for (final effort in const ['', 'none', 'low', 'medium', 'high']) {
+      final ai = _FakeAi([const AiChatReply(text: '好的', usedTools: true)]);
+      final runner = CourseAiRunner(
+        ai: ai,
+        scopes: const [],
+        selected: [selected],
+        selectedComplete: true,
+        selectedErr: null,
+        reasoningEffort: effort,
+      );
+      await runner.generate('帮我');
+      expect(ai.seenEfforts, [effort]);
+    }
+    final invalidAi = _FakeAi([const AiChatReply(text: '好的', usedTools: true)]);
+    final invalid = CourseAiRunner(
+      ai: invalidAi,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+      reasoningEffort: 'ultra',
+    );
+    await invalid.generate('帮我');
+    expect(invalidAi.seenEfforts, ['']);
+  });
+
+  test('选择高思考后首次按档位发送，截断降级重试仍自动关闭思考', () async {
+    final ai = _FakeAi([
+      const AiChatReply(text: '半截', finishReason: 'length', usedTools: true),
+      const AiChatReply(text: '完整回答', usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+      reasoningEffort: 'high',
+    );
+    final result = await runner.generate('帮我');
+    expect(ai.seenEfforts, ['high', 'none']);
+    expect(result.text, '完整回答');
+  });
+
+  test('结算轮沿用所选思考档位', () async {
+    final ai = _FakeAi([
+      for (var i = 0; i < 8; i++)
+        AiChatReply(
+          text: '过程${i + 1}',
+          usedTools: true,
+          toolCalls: [
+            AiToolCall(
+              id: 'c$i',
+              name: 'get_selection_state',
+              argumentsJson: '{}',
+            ),
+          ],
+        ),
+      const AiChatReply(text: '预算用完，先说明已确认结果。', usedTools: true),
+    ]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+      reasoningEffort: 'medium',
+    );
+    final result = await runner.generate('帮我找课');
+    expect(result.text, '预算用完，先说明已确认结果。');
+    expect(ai.seenEfforts, hasLength(9));
+    expect(ai.seenEfforts.every((e) => e == 'medium'), isTrue);
+  });
+
+  test('自定义规则附在内置规则之后，不改变只读安全约束且不进入历史', () async {
+    final ai = _FakeAi([const AiChatReply(text: '好的', usedTools: true)]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+      customRules: '  优先周三晚上的课\n避开张老师  ',
+    );
+    await runner.generate('帮我');
+    final system = ai.seenMessages.single.first;
+    expect(system.role, 'system');
+    final builtinAt = system.content.indexOf('规则：');
+    final customAt = system.content.indexOf('用户自定义规则');
+    expect(builtinAt, greaterThanOrEqualTo(0));
+    expect(customAt, greaterThan(builtinAt));
+    expect(system.content, contains('只能通过工具读取教务数据'));
+    expect(system.content, contains('不要包含已经选上的课'));
+    expect(system.content, endsWith('优先周三晚上的课\n避开张老师'));
+    expect(runner.history.any((m) => m.content.contains('避开张老师')), isFalse);
+    expect(ai.seenTools.any((t) => t.name == 'propose_plan'), isTrue);
+  });
+
+  test('空白自定义规则不追加区块', () async {
+    final ai = _FakeAi([const AiChatReply(text: '好的', usedTools: true)]);
+    final runner = CourseAiRunner(
+      ai: ai,
+      scopes: const [],
+      selected: [selected],
+      selectedComplete: true,
+      selectedErr: null,
+      customRules: '  \n  ',
+    );
+    await runner.generate('帮我');
+    expect(ai.seenMessages.single.first.content, isNot(contains('用户自定义规则')));
+  });
 }

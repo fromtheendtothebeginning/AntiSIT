@@ -55,7 +55,7 @@ const _selected = SelectedCourse(
 );
 
 const _preview = TimetablePreviewData(
-  title: '抢课预览',
+  title: '课表预览',
   weekCount: 20,
   inferredWeeks: true,
   courses: [
@@ -120,7 +120,7 @@ void main() {
     expect(await CourseSelectPageCache.readPreview(), isNull);
 
     const withKey = TimetablePreviewData(
-      title: '抢课预览',
+      title: '课表预览',
       weekCount: 3,
       courses: [
         TimetablePreviewCourse(

@@ -7,6 +7,7 @@ import 'package:campus_core/campus_core.dart';
 
 import 'course_ai_service.dart';
 import 'course_ai_markdown.dart';
+import 'course_ai_preferences.dart';
 import 'course_ai_session.dart';
 import 'course_select_models.dart';
 import 'course_select_text.dart';
@@ -51,6 +52,7 @@ class _CourseAiPageState extends State<CourseAiPage> {
   late CourseAiSession _current;
   List<CourseAiSession> _sessions = [];
   bool _currentSaved = false;
+  CourseAiPreferences _prefs = const CourseAiPreferences();
   late final Future<void> _loadFuture;
   int _newIdSeed = 0;
   AiCancelToken? _activeCancel;
@@ -76,7 +78,7 @@ class _CourseAiPageState extends State<CourseAiPage> {
     super.initState();
     _current = _makeNewSession();
     _scroll.addListener(_onScroll);
-    _loadFuture = _loadSessions();
+    _loadFuture = Future.wait([_loadSessions(), _loadPreferences()]);
   }
 
   @override
@@ -123,6 +125,20 @@ class _CourseAiPageState extends State<CourseAiPage> {
     _scrollToEnd(animated: false);
   }
 
+  Future<void> _loadPreferences() async {
+    final loaded = await CourseAiPreferencesStore.load();
+    if (!mounted) return;
+    setState(() => _prefs = loaded);
+  }
+
+  Future<bool> _savePreferences(CourseAiPreferences raw) async {
+    final next = raw.normalized();
+    final ok = await CourseAiPreferencesStore.save(next);
+    if (!ok || !mounted) return false;
+    setState(() => _prefs = next);
+    return true;
+  }
+
   String _titleFrom(String text) {
     final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (compact.isEmpty) return crs('ai.untitled');
@@ -136,23 +152,23 @@ class _CourseAiPageState extends State<CourseAiPage> {
     return '${dt.year}-${two(dt.month)}-${two(dt.day)} ${two(dt.hour)}:${two(dt.minute)}';
   }
 
-  void _scheduleSave({bool immediate = false}) {
-    if (!_currentSaved && _sessions.isEmpty) return;
+  void _scheduleSave({bool immediate = false, bool force = false}) {
+    if (!force && !_currentSaved && _sessions.isEmpty) return;
     if (!immediate) {
       _saveTimer?.cancel();
       _saveTimer = Timer(const Duration(milliseconds: 400), () {
         _saveTimer = null;
-        _enqueueSave();
+        _enqueueSave(force: force);
       });
       return;
     }
     _saveTimer?.cancel();
     _saveTimer = null;
-    _enqueueSave();
+    _enqueueSave(force: force);
   }
 
-  void _enqueueSave() {
-    if (!_currentSaved && _sessions.isEmpty) return;
+  void _enqueueSave({bool force = false}) {
+    if (!force && !_currentSaved && _sessions.isEmpty) return;
     final snapshot = CourseAiSessionSnapshot(
       currentId: _currentSaved ? _current.id : null,
       sessions: List<CourseAiSession>.of(_sessions),
@@ -169,12 +185,18 @@ class _CourseAiPageState extends State<CourseAiPage> {
     _scheduleSave(immediate: immediate);
   }
 
-  void _toast(String message) {
+  void _toast(String message, {Duration? duration}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          duration: duration ?? const Duration(seconds: 4),
+          // 浮在输入栏上方，短暂提示也不遮住发送/停止按钮。
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 76),
+        ),
       );
   }
 
@@ -407,87 +429,72 @@ class _CourseAiPageState extends State<CourseAiPage> {
   Future<void> _openHistory() async {
     await _loadFuture;
     if (!mounted) return;
-    final sessions = List<CourseAiSession>.of(_sessions)
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       // 弹层压在会话内容上，必须是不透明底；card 是 55% 玻璃色，会透出下层字。
       backgroundColor: Color.alphaBlend(SemColors.menuBg, SemColors.bg),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 480),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          crs('ai.history'),
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (sessions.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
-                    child: Text(
-                      crs('ai.historyEmpty'),
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: SemColors.textMuted,
-                      ),
-                    ),
-                  )
-                else
-                  Flexible(
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: sessions.length,
-                      itemBuilder: (context, index) {
-                        final s = sessions[index];
-                        final isCurrent = _currentSaved && s.id == _current.id;
-                        return ListTile(
-                          title: Text(
-                            s.title.trim().isEmpty
-                                ? crs('ai.untitled')
-                                : s.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(_formatTime(s.updatedAt)),
-                          trailing: isCurrent
-                              ? Text(
-                                  crs('ai.current'),
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: SemColors.accent,
-                                  ),
-                                )
-                              : null,
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            _switchToSession(s);
-                          },
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (_) => _CourseAiHistorySheet(page: this),
     );
+  }
+
+  Future<void> _openSettings() async {
+    await _loadFuture;
+    if (!mounted) return;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Color.alphaBlend(SemColors.menuBg, SemColors.bg),
+      builder: (_) =>
+          _CourseAiSettingsSheet(initial: _prefs, onSave: _savePreferences),
+    );
+    if (saved == true && mounted) {
+      _toast(crs('ai.saved'), duration: const Duration(milliseconds: 1800));
+    }
+  }
+
+  /// 删除一条本机会话；先停止并等待当前生成退出，最后强制写入当前快照，
+  /// 防止迟到的回调或早先排队的保存把已删会话重新写回来。
+  Future<void> _deleteSession(CourseAiSession target) async {
+    await _loadFuture;
+    if (!mounted) return;
+    if (!_sessions.any((s) => s.id == target.id)) return;
+    final wasCurrent = _current.id == target.id;
+    if (wasCurrent) await _cancelActiveAndWait();
+    if (!mounted) return;
+    final index = _sessions.indexWhere((s) => s.id == target.id);
+    if (index < 0) return;
+    final deletingCurrent = _current.id == target.id;
+    _sessions.removeAt(index);
+    if (deletingCurrent) {
+      _runToken++;
+      _streamTimer?.cancel();
+      _streamTimer = null;
+      _sessions.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      final next = _sessions.isEmpty ? null : _sessions.first;
+      setState(() {
+        if (next == null) {
+          _current = _makeNewSession();
+          _currentSaved = false;
+        } else {
+          _current = next;
+          _currentSaved = true;
+        }
+        _sending = false;
+        _activeCancel = null;
+        _activeAiLine = null;
+        _runDone = null;
+        _followOutput = true;
+        _nearBottom = true;
+      });
+    } else {
+      setState(() {});
+    }
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    _enqueueSave(force: true);
+    if (deletingCurrent) _scrollToEnd(animated: false);
   }
 
   Future<void> _send() async {
@@ -549,6 +556,8 @@ class _CourseAiPageState extends State<CourseAiPage> {
         initialScope: widget.initialScope,
         pendingTargets: widget.currentTargets,
         history: session.history,
+        reasoningEffort: _prefs.reasoningEffort,
+        customRules: _prefs.customRules,
       );
       final result = await runner.generate(
         text,
@@ -1294,6 +1303,11 @@ class _CourseAiPageState extends State<CourseAiPage> {
             onPressed: _openHistory,
             icon: const Icon(Icons.history_rounded),
           ),
+          IconButton(
+            tooltip: crs('ai.settings'),
+            onPressed: _openSettings,
+            icon: const Icon(Icons.tune_rounded),
+          ),
         ],
       ),
       body: GlassFadedBody(
@@ -1311,6 +1325,326 @@ class _CourseAiPageState extends State<CourseAiPage> {
             if (_proposal != null) _proposalCard(),
             _inputBar(context),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 历史弹层独立保有「正在删除」状态，删除后立即按页面最新列表重绘。
+class _CourseAiHistorySheet extends StatefulWidget {
+  const _CourseAiHistorySheet({required this.page});
+
+  final _CourseAiPageState page;
+
+  @override
+  State<_CourseAiHistorySheet> createState() => _CourseAiHistorySheetState();
+}
+
+class _CourseAiHistorySheetState extends State<_CourseAiHistorySheet> {
+  String? _deletingId;
+
+  Future<void> _delete(CourseAiSession session) async {
+    if (_deletingId != null) return;
+    final ok = await showCourseConfirmDialog(
+      context,
+      title: crs('ai.deleteSession'),
+      content: Text(crs('ai.deleteBody')),
+      confirmLabel: crs('ai.delete'),
+      destructive: true,
+    );
+    if (!ok || !mounted || _deletingId != null) return;
+    setState(() => _deletingId = session.id);
+    await widget.page._deleteSession(session);
+    if (!mounted) return;
+    setState(() => _deletingId = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = widget.page;
+    final sessions = List<CourseAiSession>.of(page._sessions)
+      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 480),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      crs('ai.history'),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (sessions.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+                child: Text(
+                  crs('ai.historyEmpty'),
+                  style: TextStyle(fontSize: 13, color: SemColors.textMuted),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: sessions.length,
+                  itemBuilder: (context, index) {
+                    final s = sessions[index];
+                    final isCurrent =
+                        page._currentSaved && s.id == page._current.id;
+                    final deleting = _deletingId == s.id;
+                    return ListTile(
+                      title: Text(
+                        s.title.trim().isEmpty ? crs('ai.untitled') : s.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(page._formatTime(s.updatedAt)),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isCurrent)
+                            Text(
+                              crs('ai.current'),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: SemColors.accent,
+                              ),
+                            ),
+                          const SizedBox(width: 4),
+                          if (deleting)
+                            const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          else
+                            IconButton(
+                              key: ValueKey('course-ai-delete-${s.id}'),
+                              tooltip: crs('ai.deleteSession'),
+                              onPressed: _deletingId == null
+                                  ? () => _delete(s)
+                                  : null,
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                size: 20,
+                                color: SemColors.textMuted,
+                              ),
+                            ),
+                        ],
+                      ),
+                      onTap: _deletingId != null
+                          ? null
+                          : () {
+                              Navigator.of(context).pop();
+                              page._switchToSession(s);
+                            },
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 思考深度与自定义规则设置草稿：保存成功才关闭；写入失败保留草稿并提示。
+class _CourseAiSettingsSheet extends StatefulWidget {
+  const _CourseAiSettingsSheet({required this.initial, required this.onSave});
+
+  final CourseAiPreferences initial;
+  final Future<bool> Function(CourseAiPreferences prefs) onSave;
+
+  @override
+  State<_CourseAiSettingsSheet> createState() => _CourseAiSettingsSheetState();
+}
+
+class _CourseAiSettingsSheetState extends State<_CourseAiSettingsSheet> {
+  late String _effort;
+  late final TextEditingController _rules;
+  bool _saving = false;
+  bool _saveFailed = false;
+
+  static const _effortLabels = <String, String>{
+    '': 'ai.effortDefault',
+    'none': 'ai.effortNone',
+    'low': 'ai.effortLow',
+    'medium': 'ai.effortMedium',
+    'high': 'ai.effortHigh',
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    final normalized = widget.initial.normalized();
+    _effort = normalized.reasoningEffort;
+    _rules = TextEditingController(text: normalized.customRules);
+  }
+
+  @override
+  void dispose() {
+    _rules.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
+    final ok = await widget.onSave(
+      CourseAiPreferences(reasoningEffort: _effort, customRules: _rules.text),
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _saveFailed = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                crs('ai.settings'),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                crs('ai.thinkingDepth'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final entry in _effortLabels.entries)
+                    ChoiceChip(
+                      key: ValueKey(
+                        'course-ai-effort-${entry.key.isEmpty ? 'default' : entry.key}',
+                      ),
+                      label: Text(crs(entry.value)),
+                      selected: _effort == entry.key,
+                      onSelected: _saving
+                          ? null
+                          : (_) => setState(() {
+                              _effort = entry.key;
+                              _saveFailed = false;
+                            }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                crs('ai.thinkingHint'),
+                style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                crs('ai.customRules'),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('course-ai-custom-rules'),
+                controller: _rules,
+                enabled: !_saving,
+                minLines: 3,
+                maxLines: 6,
+                maxLength: CourseAiPreferences.maxRulesChars,
+                textInputAction: TextInputAction.newline,
+                onChanged: (_) {
+                  if (_saveFailed) setState(() => _saveFailed = false);
+                },
+                decoration: InputDecoration(
+                  hintText: crs('ai.customRulesHint'),
+                  filled: true,
+                  fillColor: SemColors.inputFill,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: SemColors.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: SemColors.border),
+                  ),
+                ),
+              ),
+              Text(
+                crs('ai.customRulesNote'),
+                style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+              ),
+              if (_saveFailed) ...[
+                const SizedBox(height: 10),
+                Text(
+                  crs('ai.saveFailed'),
+                  key: const ValueKey('course-ai-save-failed'),
+                  style: TextStyle(fontSize: 12.5, color: SemColors.danger),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => Navigator.of(context).pop(false),
+                    child: Text(crs('common.cancel')),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    key: const ValueKey('course-ai-save-settings'),
+                    onPressed: _saving ? null : _save,
+                    child: Text(crs('ai.save')),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

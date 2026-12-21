@@ -27,7 +27,7 @@ void main() {
   });
 
   TimetablePreviewData demo() => const TimetablePreviewData(
-    title: '抢课预览',
+    title: '课表预览',
     weekCount: 3,
     courses: [
       TimetablePreviewCourse(
@@ -50,7 +50,7 @@ void main() {
   testWidgets('预览只显示课程与周次，不出现日期或调休', (tester) async {
     await pumpPreview(tester, demo());
 
-    expect(find.text('抢课预览'), findsOneWidget);
+    expect(find.text('课表预览'), findsOneWidget);
     expect(find.text('高等数学'), findsOneWidget);
     expect(find.textContaining('/'), findsNothing);
     expect(find.textContaining('调休'), findsNothing);
@@ -87,7 +87,7 @@ void main() {
     await pumpPreview(
       tester,
       const TimetablePreviewData(
-        title: '抢课预览',
+        title: '课表预览',
         weekCount: 20,
         inferredWeeks: true,
         courses: [
@@ -115,7 +115,7 @@ void main() {
 
   testWidgets('多时段详情列出全部时间与配对地点，并显示可读课程代码', (tester) async {
     final data = TimetablePreviewData(
-      title: '抢课预览',
+      title: '课表预览',
       weekCount: 12,
       courses: [
         TimetablePreviewCourse(
@@ -163,7 +163,7 @@ void main() {
 
   testWidgets('详情不把 32 位 GUID 内部 ID 当课程代码', (tester) async {
     const data = TimetablePreviewData(
-      title: '抢课预览',
+      title: '课表预览',
       weekCount: 3,
       courses: [
         TimetablePreviewCourse(

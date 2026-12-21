@@ -202,7 +202,7 @@ void main() {
     );
     expect(button.onPressed, isNull);
 
-    await tester.tap(find.text('预览课表'));
+    await tester.tap(find.text('课表预览'));
     await tester.pump();
     expect(previewed, 1);
     expect(find.text('选课计划'), findsOneWidget);

@@ -244,4 +244,83 @@ void main() {
     expect(mock.debugDropCalls, 1);
     expect(c.loggedIn, isFalse);
   });
+
+  test('已选行按 ztbj/ztmc 区分选上与待选，并保留原始凭证', () async {
+    final c = await loggedIn();
+    final scopes = await c.courseScopes();
+    mock.debugAddSelectedCourse({
+      'jxb_id': 'J-ACC',
+      'do_jxb_id': 'D-ACC',
+      'kch_id': 'K001',
+      'kcmc': '高等数学',
+      'ztbj': '1',
+      'ztmc': '已选上',
+    });
+    mock.debugAddSelectedCourse({
+      'jxb_id': 'J-PEND',
+      'do_jxb_id': 'D-PEND',
+      'kch_id': 'K002',
+      'kcmc': '大学英语',
+      'ztbj': '0',
+      'ztmc': '待筛选',
+    });
+    final rows = await c.selectedCourses(scopes[0]);
+    expect(rows, hasLength(2));
+    expect(rows[0].enrollmentState, CourseEnrollmentState.accepted);
+    expect(rows[1].enrollmentState, CourseEnrollmentState.pending);
+    expect(rows.every((r) => r.canDrop), isTrue);
+  });
+
+  test('筛除结果走专门接口：totalCount=0 仍解析 items，只读且错误可区分', () async {
+    final c = await loggedIn();
+    mock.debugAddRejectedCourse({
+      'kch': 'K009',
+      'kcmc': '大学体育',
+      'jxbmc': '大学体育02班',
+      'jsxx': '1009/周老师/讲师',
+      'sksj': '星期三第3-4节',
+      'jxdd': '东操场',
+    });
+    final rows = await c.screenedOutCourses();
+    expect(mock.debugScreenedOutCalls, 1);
+    expect(rows, hasLength(1));
+    expect(rows.single.name, '大学体育');
+    expect(rows.single.enrollmentState, CourseEnrollmentState.rejected);
+    expect(rows.single.teacher, '周老师');
+    expect(rows.single.canDrop, isFalse);
+    expect(rows.single.raw.containsKey('do_jxb_id'), isFalse);
+
+    mock.debugScreenedOutStatus = 502;
+    await expectLater(
+      c.screenedOutCourses(),
+      throwsA(
+        isA<ApiError>().having(
+          (e) => e.message,
+          'message',
+          contains('筛除结果查询返回 HTTP 502'),
+        ),
+      ),
+    );
+    mock.debugScreenedOutStatus = null;
+    mock.debugScreenedOutBody = '<html>维护页面</html>';
+    await expectLater(
+      c.screenedOutCourses(),
+      throwsA(
+        isA<ApiError>().having(
+          (e) => e.message,
+          'message',
+          contains('筛除结果解析失败'),
+        ),
+      ),
+    );
+    mock.debugScreenedOutBody = null;
+    mock.debugScreenedOutStatus = 401;
+    await expectLater(
+      c.screenedOutCourses(),
+      throwsA(
+        isA<ApiError>().having((e) => e.sessionLost, 'sessionLost', isTrue),
+      ),
+    );
+    expect(c.loggedIn, isFalse);
+  });
 }

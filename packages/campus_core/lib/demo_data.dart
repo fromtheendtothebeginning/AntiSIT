@@ -304,8 +304,22 @@ class DemoData {
       teacher: '刘敏',
       courseId: 'o-music',
       sectionId: 'o-music-s1',
+      enrollmentState: CourseEnrollmentState.accepted,
     ),
   };
+
+  /// 演示模式的被筛课程，方便一次查看三种状态。
+  static List<SelectedCourse> screenedOutCourses() => const [
+    SelectedCourse(
+      id: '',
+      name: '创新创业基础',
+      teacher: '陈老师',
+      courseId: 'o-rejected',
+      sectionId: '',
+      enrollmentState: CourseEnrollmentState.rejected,
+      raw: {'jxbmc': '创新创业基础03班', 'ztmc': '已筛除'},
+    ),
+  ];
 
   /// 提交选课（演示）：满员 / 已选走对应状态，其余一律成功并记进「已选」。
   static CourseSelectResult selectCourse(
@@ -331,6 +345,8 @@ class DemoData {
       teacher: section.teacher,
       courseId: offer.id,
       sectionId: section.id,
+      enrollmentState: CourseEnrollmentState.pending,
+      raw: {'do_jxb_id': 'sel-${section.id}', 'ztmc': '待筛选'},
     );
     return CourseSelectResult(
       CourseSelectStatus.success,

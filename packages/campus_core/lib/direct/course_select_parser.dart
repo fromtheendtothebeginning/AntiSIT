@@ -419,6 +419,26 @@ class SelectedSubClass {
 }
 
 /// 已选课程。
+/// 教务选课状态：选上、待筛选、筛除，以及字段不足时的未知。
+enum CourseEnrollmentState { accepted, pending, rejected, unknown }
+
+/// 解析教务行上的状态字段。`ztbj=1` 是官方表格的黑色「已选上」，
+/// `ztbj=0` 是红色「待筛选」；有可识别的 `ztmc` 时以明确文字为准。
+CourseEnrollmentState parseZfEnrollmentState(Map<String, String> raw) {
+  final text = (raw['ztmc'] ?? '').trim();
+  if (text.contains('已选上')) return CourseEnrollmentState.accepted;
+  if (text.contains('待筛选') || text.contains('待选')) {
+    return CourseEnrollmentState.pending;
+  }
+  if (text.contains('被筛') || text.contains('筛除') || text.contains('已筛')) {
+    return CourseEnrollmentState.rejected;
+  }
+  final flag = (raw['ztbj'] ?? '').trim().toLowerCase();
+  if (flag == '1' || flag == 'true') return CourseEnrollmentState.accepted;
+  if (flag == '0' || flag == 'false') return CourseEnrollmentState.pending;
+  return CourseEnrollmentState.unknown;
+}
+
 class SelectedCourse {
   const SelectedCourse({
     required this.id,
@@ -430,6 +450,7 @@ class SelectedCourse {
     this.location = '',
     this.credit = '',
     this.raw = const {},
+    this.enrollmentState = CourseEnrollmentState.unknown,
   });
 
   final String id;
@@ -445,6 +466,17 @@ class SelectedCourse {
 
   /// 上游原始字段，用于后续补全时间与附带课程关系。
   final Map<String, String> raw;
+
+  /// 当前选课状态；筛除行只来自专门查询接口，不含退课凭证。
+  final CourseEnrollmentState enrollmentState;
+
+  /// 仅选上/待筛选且带教务当前退课令牌的课程允许发起退课。
+  bool get canDrop {
+    if (enrollmentState == CourseEnrollmentState.rejected) return false;
+    final token = (raw['do_jxb_id'] ?? '').trim();
+    return token.isNotEmpty &&
+        (courseId.trim().isNotEmpty || id.trim().isNotEmpty);
+  }
 
   /// 可读的教务教学班名称；纯数字短号与长内部 ID 不算名称。
   String get teachingClassName => _readableTeachingClassName(raw['jxbmc']);
@@ -480,19 +512,32 @@ class SelectedCourse {
     'location': location,
     'credit': credit,
     'raw': raw,
+    'enrollmentState': enrollmentState.name,
   };
 
-  factory SelectedCourse.fromJson(Map<String, dynamic> json) => SelectedCourse(
-    id: _jsonString(json['id']),
-    name: _jsonString(json['name']),
-    teacher: _jsonString(json['teacher']),
-    courseId: _jsonString(json['courseId']),
-    sectionId: _jsonString(json['sectionId']),
-    time: _jsonString(json['time']),
-    location: _jsonString(json['location']),
-    credit: _jsonString(json['credit']),
-    raw: _jsonStringMap(json['raw']),
-  );
+  factory SelectedCourse.fromJson(Map<String, dynamic> json) {
+    final raw = _jsonStringMap(json['raw']);
+    final stored = '${json['enrollmentState'] ?? ''}'.trim();
+    final parsed = switch (stored) {
+      'accepted' => CourseEnrollmentState.accepted,
+      'pending' => CourseEnrollmentState.pending,
+      'rejected' => CourseEnrollmentState.rejected,
+      'unknown' => CourseEnrollmentState.unknown,
+      _ => null,
+    };
+    return SelectedCourse(
+      id: _jsonString(json['id']),
+      name: _jsonString(json['name']),
+      teacher: _jsonString(json['teacher']),
+      courseId: _jsonString(json['courseId']),
+      sectionId: _jsonString(json['sectionId']),
+      time: _jsonString(json['time']),
+      location: _jsonString(json['location']),
+      credit: _jsonString(json['credit']),
+      raw: raw,
+      enrollmentState: parsed ?? parseZfEnrollmentState(raw),
+    );
+  }
 }
 
 /// 选课请求的业务结果。
@@ -963,6 +1008,7 @@ List<SelectedCourse> parseZfSelectedCourses(Object? json) {
     ]);
     final name = _first(fields, const ['kcmc', 'kc_mc']);
     if (id.isEmpty && name.isEmpty) continue;
+    final state = parseZfEnrollmentState(fields);
     out.add(
       SelectedCourse(
         id: id,
@@ -977,6 +1023,36 @@ List<SelectedCourse> parseZfSelectedCourses(Object? json) {
         ),
         credit: _first(fields, const ['xf', 'credit']),
         raw: fields,
+        enrollmentState: state,
+      ),
+    );
+  }
+  return out;
+}
+
+/// 解析教务「筛除结果查询」的响应。该列表的行天然都是被筛课程；
+/// 不使用可能为 0 的分页统计字段，只以 `items` 实际行为准。
+/// 行里没有退课令牌，也不伪造教学班 id。
+List<SelectedCourse> parseZfScreenedOutCourses(Object? json) {
+  final out = <SelectedCourse>[];
+  for (final raw in _rowsOf(json, const ['items'])) {
+    if (raw is! Map) continue;
+    final fields = _stringMapOf(raw);
+    final name = (fields['kcmc'] ?? '').trim();
+    final courseId = _first(fields, const ['kch', 'kch_id']);
+    if (name.isEmpty && courseId.isEmpty) continue;
+    out.add(
+      SelectedCourse(
+        id: '',
+        name: name,
+        teacher: _teacherOf(fields),
+        courseId: courseId,
+        sectionId: '',
+        time: _scheduleText((fields['sksj'] ?? '').trim()),
+        location: _scheduleText((fields['jxdd'] ?? '').trim(), dedupe: true),
+        credit: _first(fields, const ['xf']),
+        raw: fields,
+        enrollmentState: CourseEnrollmentState.rejected,
       ),
     );
   }

@@ -15,6 +15,7 @@ dependencies:
   flutter_markdown_plus: ^1.1.0
   campus_core:
     path: ../campus_core
+  shared_preferences: ^2.5.5
 
 # 文案与参数随包走：assets/i18n/<语言>.json（PluginI18n 按 key 取）、
 # assets/config.json（提交间隔与次数上限，PluginConfig 读）。

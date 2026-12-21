@@ -324,6 +324,22 @@ const List<String> _selectedFields = [
   'xkly',
 ];
 
+/// 教务「筛除结果查询」专门页面（选课菜单 N253513），不是已选列表的差集。
+const String zfScreenedOutPath = '/xsxk/tjxkyzb_cxSxResultTjxkYzb.html';
+const String zfScreenedOutGnmkdm = 'N253513';
+const int zfScreenedOutRows = 1500;
+
+/// 筛除结果查询表单。page/rows 与原页面 jqGrid 的 1500 行默认值一致；
+/// 服务端返回的 totalCount 可能为 0，解析时只认 items 行。
+Map<String, String> buildZfScreenedOutParams({int? nowMs}) => {
+  '_search': 'false',
+  'nd': '${nowMs ?? DateTime.now().millisecondsSinceEpoch}',
+  'page': '1',
+  'rows': '$zfScreenedOutRows',
+  'sidx': '',
+  'sord': 'asc',
+};
+
 Map<String, String> _pick(Map<String, String> source, List<String> keys) {
   final out = <String, String>{};
   for (final key in keys) {

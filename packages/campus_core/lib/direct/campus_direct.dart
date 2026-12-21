@@ -564,6 +564,12 @@ class CampusDirect {
         return _jwxt!.selectedCourses(scope);
       }, _ensureJwxt);
 
+  /// 被筛课程（教务专门筛除结果查询，只读）。
+  Future<List<SelectedCourse>> screenedOutCourses() => _withReloginT(() async {
+    await _ensureJwxt();
+    return _jwxt!.screenedOutCourses();
+  }, _ensureJwxt);
+
   /// 校园码（校付宝公网直连，两种模式共用）：码值 + 校园卡余额。
   Future<Map<String, dynamic>> ecard() async {
     _requireEcardCreds();

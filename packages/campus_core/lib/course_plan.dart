@@ -389,7 +389,7 @@ List<String> previewMeetingPlaces(String location, int meetingCount) {
 /// 已选 + 待抢/附带 → 预览课表数据（不含日期和调休）。
 TimetablePreviewData buildTimetablePreview(
   List<CoursePlanEntry> entries, {
-  String title = '抢课预览',
+  String title = '课表预览',
   int defaultWeeks = kCoursePlanDefaultWeeks,
 }) {
   final courses = <TimetablePreviewCourse>[];

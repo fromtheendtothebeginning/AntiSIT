@@ -93,12 +93,13 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     }
   }
 
-  /// 打开当前轮次的已选课程二级页；退课后回到本页强制刷新已选与冲突。
+  /// 打开统一的已选课程二级页（全部轮次）；退课后回本页强刷已选与冲突。
   Future<void> _openSelected() async {
-    final scope = _scope;
-    if (scope == null) return;
+    if (_scopes.isEmpty) return;
     final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => CourseSelectedPage(scope: scope)),
+      MaterialPageRoute(
+        builder: (_) => CourseSelectedPage(scopes: List.unmodifiable(_scopes)),
+      ),
     );
     if (!mounted || changed != true) return;
     await _loadSelectionState(force: true);
@@ -259,11 +260,6 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                 tooltip: crs('page.aiTooltip'),
                 onPressed: _openAi,
                 icon: const Icon(Icons.auto_awesome_outlined),
-              ),
-              IconButton(
-                tooltip: crs('page.previewTooltip'),
-                onPressed: _openPreview,
-                icon: const Icon(Icons.calendar_view_week_outlined),
               ),
               IconButton(
                 tooltip: crs('page.planTooltip'),

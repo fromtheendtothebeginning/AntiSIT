@@ -1330,7 +1330,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     return updated;
   }
 
-  /// 打开只读预览课表（已选 + 待抢）。
+  /// 从计划打开只读课表预览（已选 + 待抢）。
   Future<void> _openPreview() async {
     final cap = PluginRegistry.I.capability<TimetableCapability>(
       PluginIds.timetable,

@@ -324,4 +324,38 @@ extension JwxtCourseApi on JwxtClient {
     }
     return parseZfSelectedCourses(j);
   }
+
+  /// 被筛课程：只走教务专门「筛除结果查询」页面，不用已选列表做差集。
+  Future<List<SelectedCourse>> screenedOutCourses() async {
+    if (!loggedIn) throw ApiError(coreT('campus.jwxt.notLoggedIn'));
+    final ms = DateTime.now().millisecondsSinceEpoch;
+    final pageUrl = '$_jwglxt$zfScreenedOutPath?gnmkdm=$zfScreenedOutGnmkdm';
+    final resp = await _http.postForm(
+      '$_jwglxt$zfScreenedOutPath?doType=query&gnmkdm=$zfScreenedOutGnmkdm&_=$ms',
+      buildZfScreenedOutParams(nowMs: ms),
+      headers: {
+        'Referer': pageUrl,
+        'X-Requested-With': 'XMLHttpRequest',
+        'Origin': base,
+      },
+      redirect: false,
+    );
+    if (_deadSession(resp) || _courseAuthExpired(resp)) _sessionLost();
+    if (isZfLoginPage(resp.text)) _sessionLost();
+    if (resp.status < 200 || resp.status >= 300) {
+      throw ApiError(
+        coreT('campus.jwxt.screenedOutHttpFailed', [resp.status]),
+        resp.status,
+      );
+    }
+    final j = _parse(resp);
+    if (j == null) {
+      throw ApiError(
+        coreT('campus.jwxt.screenedOutParseFailed', [
+          loginPageSnippet(resp.text),
+        ]),
+      );
+    }
+    return parseZfScreenedOutCourses(j);
+  }
 }
