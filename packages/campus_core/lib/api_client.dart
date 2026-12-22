@@ -34,11 +34,13 @@ class ApiClient {
     _http = http.Client();
     _queue = Future.value();
     _recoverInFlight = null;
+    _recoverEpoch = null;
     _captchaTail = Future.value();
     _snapshotItems = null;
     _snapshotAt = null;
     _snapshotLoad = null;
     _snapshotToken = null;
+    _snapshotEpoch = -1;
     _snapshotUnsupported = false;
     captchaPrompt = null;
     tunnelWarmup.value = 0;
@@ -48,6 +50,7 @@ class ApiClient {
   Future<void> _queue = Future.value();
   Future<void> _captchaTail = Future.value();
   Future<bool>? _recoverInFlight; // 并发 401 时共享同一次 refresh/重登，防止登录请求风暴触发 429
+  int? _recoverEpoch; // 该次恢复属于哪个 sessionEpoch；会话变了不能复用旧恢复结果
 
   // ── 服务器每小时轮询快照 ──
   // 服务端 08:00-20:00 每小时查一次，App 先读这份缓存；某类没缓存（或缓存接口 404，
@@ -56,6 +59,7 @@ class ApiClient {
   DateTime? _snapshotAt;
   Future<void>? _snapshotLoad;
   String? _snapshotToken;
+  int _snapshotEpoch = -1;
   bool _snapshotUnsupported = false;
   static const Duration _snapshotTtl = Duration(minutes: 10);
 
@@ -124,6 +128,9 @@ class ApiClient {
       var captchaRounds = 0;
       while (true) {
         http.Response resp;
+        // 请求实际带着哪个代次的凭据发出去：收到 401 时如果会话已经变了
+        //（注销 / 换账号 / 换服务器），不能再拿旧请求触发新会话的恢复。
+        final sendEpoch = AppState.I.sessionEpoch;
         try {
           final req = http.Request(method, _uri(path, query));
           final token = st.token;
@@ -172,7 +179,7 @@ class ApiClient {
           // 并发 401 共享同一次恢复；恢复后仍 401 说明 token 确实不被接受，直接抛出
           if (!recovered) {
             recovered = true;
-            if (await _recoverAuth()) continue;
+            if (st.sessionEpoch == sendEpoch && await _recoverAuth()) continue;
           }
         }
 
@@ -296,27 +303,46 @@ class ApiClient {
   }
 
   /// 单飞恢复登录态：refresh 成功或用记住的密码重登成功返回 true。
+  ///
+  /// 并发 401 只在**同一会话代次**内共享同一次恢复；用户注销或换号后，
+  /// 新会话必须走自己的恢复，不能拿到旧会话的恢复结果。
   Future<bool> _recoverAuth() {
-    return _recoverInFlight ??= _recoverAuthImpl().whenComplete(
-      () => _recoverInFlight = null,
-    );
+    final epoch = AppState.I.sessionEpoch;
+    if (_recoverInFlight != null && _recoverEpoch == epoch) {
+      return _recoverInFlight!;
+    }
+    late final Future<bool> future;
+    future = _recoverAuthImpl(epoch).whenComplete(() {
+      if (identical(_recoverInFlight, future)) {
+        _recoverInFlight = null;
+        _recoverEpoch = null;
+      }
+    });
+    _recoverInFlight = future;
+    _recoverEpoch = epoch;
+    return future;
   }
 
-  Future<bool> _recoverAuthImpl() async {
+  Future<bool> _recoverAuthImpl(int epoch) async {
     final st = AppState.I;
+    if (st.sessionEpoch != epoch) return false;
     final newToken = await refresh();
     if (newToken != null) return true;
+    if (st.sessionEpoch != epoch) return false;
     if (st.hasCreds) {
+      // 捕获发起时的账号密码：异步登录期间用户换号 / 清凭据，结果作废。
+      final username = st.username!;
+      final password = st.password!;
       try {
-        final r = await login(st.username!, st.password!);
+        final r = await login(username, password);
         final t = r['access_token'];
         if (t is String && t.isNotEmpty) {
-          await st.saveLogin(
+          return await st.saveLogin(
             token: t,
-            username: st.username!,
-            password: st.password,
+            username: username,
+            password: password,
+            expectedEpoch: epoch,
           );
-          return true;
         }
       } catch (_) {}
     }
@@ -334,11 +360,13 @@ class ApiClient {
       throw ApiError(coreT('api.directModeNoLogin'));
     }
     _requireServer();
+    final epoch = st.sessionEpoch;
+    final server = st.serverUrl;
     http.Response resp;
     try {
       resp = await _http
           .post(
-            _uri('/api/login', null),
+            Uri.parse('$server/api/login'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({'username': username, 'password': password}),
           )
@@ -362,6 +390,13 @@ class ApiClient {
         resp.statusCode,
       );
     }
+    if (st.sessionEpoch != epoch ||
+        st.serverUrl != server ||
+        st.direct ||
+        st.demo) {
+      // 登录请求在途时用户注销 / 换了服务器或账号：这个 token 已经不属于当前会话。
+      throw ApiError(coreT('api.loginExpired'));
+    }
     return j;
   }
 
@@ -369,12 +404,14 @@ class ApiClient {
   Future<String?> refresh() async {
     final st = AppState.I;
     if (st.demo || st.direct) return null;
+    final epoch = st.sessionEpoch;
+    final server = st.serverUrl;
     final token = st.token;
     if (token == null) return null;
     try {
       final resp = await _http
           .post(
-            _uri('/api/refresh', null),
+            Uri.parse('$server/api/refresh'),
             headers: {'Authorization': 'Bearer $token'},
           )
           .timeout(const Duration(seconds: 30));
@@ -382,12 +419,18 @@ class ApiClient {
       final j = jsonDecode(utf8.decode(resp.bodyBytes));
       final t = j is Map ? j['access_token'] : null;
       if (t is String && t.isNotEmpty) {
-        await st.saveLogin(
+        if (st.sessionEpoch != epoch ||
+            st.serverUrl != server ||
+            st.token != token) {
+          return null; // 期间已注销 / 换账号 / 换服务器：续期结果作废
+        }
+        final saved = await st.saveLogin(
           token: t,
           username: st.username ?? '',
           password: st.password,
+          expectedEpoch: epoch,
         );
-        return t;
+        return saved ? t : null;
       }
     } catch (_) {}
     return null;
@@ -411,6 +454,10 @@ class ApiClient {
   /// 服务端轮询快照里取一类数据；没有缓存 / 旧服务器 / 已过期返回 null。
   Future<Map<String, dynamic>?> _cached(String kind) async {
     if (_useDirect || AppState.I.demo || _snapshotUnsupported) return null;
+    if (_snapshotEpoch != AppState.I.sessionEpoch) {
+      invalidateSnapshot();
+      _snapshotEpoch = AppState.I.sessionEpoch;
+    }
     final token = AppState.I.token;
     if (token == null || token.isEmpty) return null;
     if (_snapshotToken != token) {

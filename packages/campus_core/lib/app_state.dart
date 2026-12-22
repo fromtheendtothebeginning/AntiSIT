@@ -41,6 +41,11 @@ class AppState extends ChangeNotifier {
   bool demo = false;
   AppMode mode = AppMode.server;
 
+  /// 会话代次：每次登录、退出、换账号、换服务器或切换模式都递增。
+  /// 异步的刷新 / 自动重登在写回前比对它，过期结果一律丢弃，
+  /// 避免注销后把 token「复活」或把旧账号的 token 写给新账号 / 新服务器。
+  int sessionEpoch = 0;
+
   String serverUrl = ''; // 空 = 尚未配置，引导去「连接设置」填写
 
   String? token; // JWT，持久化（30 天有效，服务重启不失效）
@@ -256,23 +261,29 @@ class AppState extends ChangeNotifier {
   Future<void> persistDirect() => _persist();
 
   Future<void> setMode(AppMode m) async {
+    if (mode != m) sessionEpoch++;
     mode = m;
     await _persist();
     notifyListeners();
   }
 
   /// 登录成功后写入会话；[remember] 为 false 时密码只留在内存。
-  Future<void> saveLogin({
+  Future<bool> saveLogin({
     required String token,
     required String username,
     String? password,
+    int? expectedEpoch,
   }) async {
+    // 刷新 / 自动重登是异步完成的：调用方捕获了发起时的代次，
+    // 期间用户注销或换了账号/服务器就不能再写回。
+    if (expectedEpoch != null && sessionEpoch != expectedEpoch) return false;
     // 只有真的换账号才清工具页缓存：token 续期 / 掉线自动重登也走这里，
     // 每次都清会把用户上次看过的数据全抹掉，再进二级页就只剩转圈。
     final switchedAccount =
         username.isNotEmpty &&
         this.username != null &&
         this.username != username;
+    sessionEpoch++;
     this.token = token;
     this.username = username;
     if (password != null && password.isNotEmpty) this.password = password;
@@ -284,9 +295,11 @@ class AppState extends ChangeNotifier {
     }
     await _persist();
     notifyListeners();
+    return true;
   }
 
   Future<void> setDemo(bool v) async {
+    if (demo != v) sessionEpoch++;
     demo = v;
     if (v) token = null;
     CourseSelectCache.I.clear();
@@ -307,7 +320,19 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setServer(String url) async {
-    serverUrl = normalizeServer(url);
+    final next = normalizeServer(url);
+    if (next == serverUrl) return;
+    // 换服务器就是换会话：旧 JWT 不能发给新主机，记住的旧密码也不能
+    // 在新服务器 401 后拿去自动重登。用户名留在内存里方便重新填写。
+    serverUrl = next;
+    sessionEpoch++;
+    token = null;
+    password = null;
+    statusInfo = null;
+    studentInfo = null;
+    await ToolPageCache.clearAll();
+    await ToolCache.clear();
+    CourseSelectCache.I.clear();
     await _persist();
     notifyListeners();
   }
@@ -439,6 +464,7 @@ class AppState extends ChangeNotifier {
 
   /// 直连模式：切换当前学校（保留各校凭据不区分，切换即重新登录）。
   Future<void> setSchool(SchoolProfile s) async {
+    if (school.name != s.name) sessionEpoch++;
     school = s;
     await _persist();
     notifyListeners();
@@ -471,6 +497,7 @@ class AppState extends ChangeNotifier {
     bool keepCreds = true,
     bool manual = false,
   }) async {
+    sessionEpoch++;
     token = null;
     statusInfo = null;
     studentInfo = null;
@@ -492,6 +519,7 @@ class AppState extends ChangeNotifier {
   /// 直连模式退出：清校园密码（保留学号/寝室/姓名便于再次登录）。
   /// [manual] 为 true 时连记住密码一起关掉，否则下次查询会自己登回去。
   Future<void> clearDirectSession({bool manual = false}) async {
+    sessionEpoch++;
     creds.password = '';
     creds.payPassword = '';
     if (manual) remember = false;
