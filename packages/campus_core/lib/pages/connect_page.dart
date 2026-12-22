@@ -352,6 +352,7 @@ class _ConnectPageState extends State<ConnectPage> {
       sid: _sid,
       pwd: _pwd,
       payPwd: _payPwd,
+      payPasswordHint: coreT('connect.creds.payPasswordHint'),
       dormBuilding: _dormBuilding,
       dormRoom: _dormRoom,
       realName: _realName,

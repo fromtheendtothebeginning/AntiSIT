@@ -26,6 +26,7 @@ class ConnectCredentialsCard extends StatefulWidget {
     this.title,
     this.hint,
     this.testLabel,
+    this.payPasswordHint,
     this.showAuthPassword = true,
     this.showGrade = true,
   }) : assert(
@@ -62,6 +63,9 @@ class ConnectCredentialsCard extends StatefulWidget {
 
   /// 测试按钮文案；null = 「测试连接」。
   final String? testLabel;
+
+  /// 支付密码字段的说明；null = 不显示。
+  final String? payPasswordHint;
 
   /// 是否显示「统一身份认证密码」（服务器模式没有这一项）。
   final bool showAuthPassword;
@@ -125,6 +129,8 @@ class _ConnectCredentialsCardState extends State<ConnectCredentialsCard> {
                     : Icons.visibility_outlined,
               ),
             ),
+            helperText: widget.payPasswordHint,
+            helperMaxLines: 3,
           ),
           const SizedBox(height: 10),
           // 楼号和寝室号分开填，内部仍拼成校付宝要的「24号楼1016」。

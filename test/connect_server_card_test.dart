@@ -63,6 +63,40 @@ void main() {
       findsNothing,
       reason: '年级是直连模式的教务导入用',
     );
+    expect(find.text('仅用于自建服务器代理'), findsOneWidget);
+    expect(
+      find.text('支付密码默认身份证后六位，带X将X变为10算作一位'),
+      findsNothing,
+      reason: '支付密码默认规则只在直连模式提示',
+    );
+  });
+
+  testWidgets('直连模式在支付密码旁提示默认规则，代理提醒只在服务器模式显示', (tester) async {
+    const serverHint = '仅用于自建服务器代理';
+    const payHint = '支付密码默认身份证后六位，带X将X变为10算作一位';
+    await pumpConnect(tester);
+
+    expect(find.text(serverHint), findsOneWidget);
+    expect(find.text(payHint), findsNothing);
+
+    await tester.tap(find.text('直连模式'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(serverHint), findsNothing);
+    expect(find.text(payHint), findsOneWidget);
+    final payGlass = find.ancestor(
+      of: find.text(payHint),
+      matching: find.byType(GlassField),
+    );
+    expect(
+      find.descendant(of: payGlass, matching: find.text('校园卡支付密码')),
+      findsOneWidget,
+      reason: '说明要贴在校园卡支付密码字段上',
+    );
+    final payField = tester.widget<TextField>(
+      find.descendant(of: payGlass, matching: find.byType(TextField)),
+    );
+    expect(payField.decoration?.helperMaxLines, 3);
   });
 
   testWidgets('填完点保存：校园与抢课凭据落盘，模式仍是服务器', (tester) async {

@@ -249,6 +249,7 @@
       "studentId": "学号",
       "password": "统一身份认证密码",
       "payPassword": "校园卡支付密码",
+      "payPasswordHint": "支付密码默认身份证后六位，带X将X变为10算作一位",
       "dormBuilding": "楼号",
       "dormRoom": "寝室号",
       "realName": "姓名",
@@ -315,6 +316,7 @@
     "server": {
       "title": "服务器地址",
       "host": "IP 或域名（可带端口）",
+      "hostHint": "仅用于自建服务器代理",
       "clear": "清空",
       "localDebug": "本地调试",
       "saveAndLogin": "保存并登录",

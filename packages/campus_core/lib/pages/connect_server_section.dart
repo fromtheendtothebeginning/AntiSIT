@@ -91,6 +91,8 @@ class ConnectServerSection extends StatelessWidget {
                 keyboardType: TextInputType.url,
                 hintText: '192.168.1.10:8000 / my.server.cn:8443',
                 prefixIcon: const Icon(Icons.dns_outlined),
+                helperText: coreT('connect.server.hostHint'),
+                helperMaxLines: 2,
               ),
               const SizedBox(height: 6),
               Wrap(
