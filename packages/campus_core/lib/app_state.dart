@@ -85,6 +85,7 @@ class AppState extends ChangeNotifier {
   /// 只缩放「面 / 滑块 / 描边」的 alpha，字色不跟着变：调到最透时字仍然读得清，
   /// 不会出现「越滑越看不清」那种只有单一令牌管不到的情况。
   double navOpacity = 1.0;
+  bool _navOpacityDirty = false;
 
   /// 启动动画开关：默认关闭；关 = 直接进主页，不播开机那几秒的 logo 装配。
   ///
@@ -432,12 +433,41 @@ class AppState extends ChangeNotifier {
   }
 
   /// 底栏不透明度：限制在 0.30–1.00（再透字就压不住了）。
+  ///
+  /// 滑块拖动过程用 [previewNavOpacity] 只改内存并通知重建；松手时 [commitNavOpacity]
+  /// 才落盘一次，避免每挪一格都把全部设置与安全存储写一遍。
   Future<void> setNavOpacity(double v) async {
-    final q = (v.clamp(0.30, 1.0) * 100).round() / 100; // 1% 一步
-    if ((navOpacity - q).abs() < 0.0001) return;
+    final q = _quantizeNavOpacity(v);
+    if ((navOpacity - q).abs() < 0.0001) {
+      if (!_navOpacityDirty) return;
+      _navOpacityDirty = false;
+      await _persist();
+      notifyListeners();
+      return;
+    }
     navOpacity = q;
+    _navOpacityDirty = false;
     await _persist();
     notifyListeners();
+  }
+
+  double _quantizeNavOpacity(double v) =>
+      (v.clamp(0.30, 1.0) * 100).round() / 100; // 1% 一步
+
+  /// 滑块拖动中的预览：即时通知界面，但不写盘。
+  void previewNavOpacity(double v) {
+    final q = _quantizeNavOpacity(v);
+    if ((navOpacity - q).abs() < 0.0001) return;
+    navOpacity = q;
+    _navOpacityDirty = true;
+    notifyListeners();
+  }
+
+  /// 滑块松手：若拖动改过值，落盘一次。
+  Future<void> commitNavOpacity() async {
+    if (!_navOpacityDirty) return;
+    _navOpacityDirty = false;
+    await _persist();
   }
 
   /// 启动动画开关。
