@@ -298,13 +298,14 @@ class ExtBridge extends WebBridge {
       case 'net.campus':
         if (args is! Map) throw ArgumentError(etx('ext.bridge.netCampusArgs'));
         final campusArgs = Map<String, Object?>.from(args);
-        // 拓展不填 proxy 时，服务器模式自动用 App 已连上的校园隧道
-        if ('${campusArgs['proxy'] ?? ''}'.trim().isEmpty) {
-          final proxy = await campusProxyUrl();
-          if (proxy.isNotEmpty) campusArgs['proxy'] = proxy;
+        // 代理只能由 App 按自己管理的校园隧道注入；拓展自带代理会绕过宿主出口策略
+        if ('${campusArgs.remove('proxy') ?? ''}'.trim().isNotEmpty) {
+          throw ArgumentError(etx('ext.bridge.netCampusProxyForbidden'));
         }
+        final proxy = await campusProxyUrl();
         return ExtNetService.I.campusRequest(
           campusArgs,
+          proxyUrl: proxy,
           onHost: (host) =>
               _ensureConsent('net.host:$host', allowPrompt: !headless),
         );

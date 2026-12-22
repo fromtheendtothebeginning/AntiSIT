@@ -146,6 +146,7 @@
       "secretsSetArgs": "secrets.set 要带 {key, value}",
       "netRequestArgs": "net.request 要带 {url}",
       "netCampusArgs": "net.campus 要带 {url}",
+      "netCampusProxyForbidden": "net.campus 的代理由 App 管理，拓展不能自己指定 proxy",
       "aiSetModelOnly": "ai.setModel 只允许内置「拓展工坊」调用",
       "unknownMethod": "未知接口：{0}",
       "noPermission": "这条拓展没有声明「{0}」权限（{1}），接口已拒",

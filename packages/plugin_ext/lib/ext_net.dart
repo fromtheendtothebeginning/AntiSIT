@@ -104,9 +104,12 @@ class ExtNetService {
   }
 
   /// 校内明文通道 `net.campus`：与 [request] 的区别是只允许 http、目标可以是内网
-  /// （仍拒绝本机 / 回环 / 链路本地 / CGNAT）、可带 [proxyUrl] 隧道代理、不跟随重定向。
+  /// （仍拒绝本机 / 回环 / 链路本地 / CGNAT）、不跟随重定向。
+  ///
+  /// [proxyUrl] 只能由宿主根据自己管理的校园隧道注入，绝不从 [args] 读取。
   Future<Map<String, Object?>> campusRequest(
     Map<String, Object?> args, {
+    String proxyUrl = '',
     Future<void> Function(String host)? onHost,
   }) async {
     final method = '${args['method'] ?? 'GET'}'.toUpperCase();
@@ -120,13 +123,13 @@ class ExtNetService {
     final uri = await validateCampusUrl('${args['url'] ?? ''}');
     await onHost?.call(uri.host);
 
-    final proxyUrl = '${args['proxy'] ?? ''}'.trim();
+    final proxy = proxyUrl.trim();
     final asBase64 = '${args['responseEncoding'] ?? ''}'.trim() == 'base64';
-    if (proxyUrl.isEmpty) {
+    if (proxy.isEmpty) {
       return _campusDirect(method, uri, headers, body, asBase64: asBase64);
     }
     return _campusViaProxy(
-      proxyUrl,
+      proxy,
       method,
       uri,
       headers,
