@@ -492,4 +492,29 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });
+
+  testWidgets('无任务变化的抢课通知不触发整页重建', (tester) async {
+    final ping = _PingGrabManager();
+    CourseGrabManager.resetForTest(ping);
+    await useLargeWindow(tester);
+    final prevHook = debugOnRebuildDirtyWidget;
+    addTearDown(() => debugOnRebuildDirtyWidget = prevHook);
+    var pageBuilds = 0;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      if (element.widget is CourseSelectPage) pageBuilds++;
+    };
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    pageBuilds = 0;
+    ping.ping();
+    await tester.pump();
+    expect(pageBuilds, 0, reason: '活动任务集合没变时，进度通知不应 setState 重建整页（浮层自己刷新即可）');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+}
+
+class _PingGrabManager extends CourseGrabManager {
+  void ping() => notifyListeners();
 }

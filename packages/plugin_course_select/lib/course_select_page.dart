@@ -33,6 +33,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
   bool _hideConflicting = false;
   bool _onlyUnselected = false;
   final Set<String> _seenGrabFinished = {};
+  final Set<String> _activeGrabIds = {};
 
   @override
   CourseScope? get _scope => _scopes.isEmpty || _scopeIndex >= _scopes.length
@@ -52,6 +53,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     super.initState();
     _grab.addListener(_onGrabChanged);
     _seenGrabFinished.addAll(_grab.finishedJobs.map((j) => j.id));
+    _activeGrabIds.addAll(_grab.activeJobs.map((j) => j.id));
     _bootstrap();
   }
 
@@ -63,15 +65,24 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     super.dispose();
   }
 
-  /// 任务由管理器独立推进；页面只更新浮层、在终态时提示一次，并在成功后
-  /// 合并刷新已选，不把每个重试都变成一次整页重建之外的额外网络等待。
+  /// 任务由管理器独立推进：浮层自己监听进度；页面只在活动任务集合变化
+  /// （入队 / 终态）时重建课程卡片，并在终态时提示一次、成功后刷新已选。
   void _onGrabChanged() {
     if (!mounted) return;
     final fresh = [
       for (final job in _grab.finishedJobs)
         if (_seenGrabFinished.add(job.id)) job,
     ];
-    setState(() {});
+    final activeNow = <String>{for (final job in _grab.activeJobs) job.id};
+    final activeChanged =
+        activeNow.length != _activeGrabIds.length ||
+        !_activeGrabIds.containsAll(activeNow);
+    if (activeChanged) {
+      _activeGrabIds
+        ..clear()
+        ..addAll(activeNow);
+      setState(() {});
+    }
     for (final job in fresh) {
       if (job.status == CourseGrabJobStatus.stopped) continue;
       ScaffoldMessenger.of(context)
@@ -254,6 +265,159 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                         !selectedGroupContainsCourse(group, _selected))))
               group,
         ];
+        final leading = <Widget>[
+          ToolRefreshBar(
+            refreshing: _refreshing,
+            fromCache: _fromCache,
+            failed: _refreshFailed,
+            onRefresh: _refreshAll,
+          ),
+          if (_hasVisibleData && _scopesErr != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                _connectHint(_scopesErr!),
+                style: TextStyle(fontSize: 12.5, color: SemColors.danger),
+              ),
+            ),
+          if (_scopes.length > 1) _scopeChips(),
+          _searchBar(),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (_isGeneralScope) _generalTypeChip(),
+                if (_isGeneralScope) _generalTypeStatus(),
+                _offerFilters(),
+              ],
+            ),
+          ),
+          _classTimetableStatus(),
+          _screenedHistoryStatus(),
+          if (_teacherQuery.isNotEmpty) ...[
+            _teacherLockBanner(),
+            const SizedBox(height: 8),
+          ],
+          if (_teacherFallbackAvailable) ...[
+            _teacherFallbackButton(),
+            const SizedBox(height: 8),
+          ],
+          if (_selectedLoading) ...[
+            _selectedLoadingHint(),
+            const SizedBox(height: 8),
+          ],
+          if (_selectedErr != null && !_selectedLoading) _selectionWarning(),
+          if (_targets.isNotEmpty) ...[
+            _planSummary(),
+            const SizedBox(height: 8),
+          ],
+          if (_loadingOffers && displayOffers.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 4),
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+          if (_loadingOffers && displayOffers.isEmpty) _searchProgress(),
+          if (!_loadingOffers) _teacherScanWarnings(),
+          if (_offersErr != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8, top: 4),
+              child: CourseNotice(
+                icon: Icons.error_outline_rounded,
+                tone: CourseNoticeTone.danger,
+                message: _offersErr!,
+              ),
+            ),
+          if (!_loadingOffers &&
+              displayOffers.isEmpty &&
+              _offersErr == null &&
+              !classFilterWaiting &&
+              !screenedFilterWaiting &&
+              !typeCatalogUncertain)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  _keyword.isEmpty
+                      ? (_generalTypeFilter.isNotEmpty
+                            ? crs('page.noMatch')
+                            : crs('page.emptyOffers'))
+                      : crs('page.noMatch'),
+                  style: TextStyle(color: SemColors.textMuted),
+                ),
+              ),
+            ),
+          if (!_loadingOffers &&
+              _offersErr == null &&
+              displayOffers.isNotEmpty &&
+              _onlyClassTimetable &&
+              _classTimetableReady &&
+              groupedOffers.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  crs(
+                    _hasMore
+                        ? 'offer.noClassTimetableLoaded'
+                        : 'offer.noClassTimetable',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: SemColors.textMuted),
+                ),
+              ),
+            ),
+          if (!_loadingOffers &&
+              _offersErr == null &&
+              displayOffers.isNotEmpty &&
+              visibleGroups.isEmpty &&
+              _onlyUnselected &&
+              !_onlyPreviouslyScreened &&
+              groupedOffers.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  crs('offer.noUnselected'),
+                  style: TextStyle(color: SemColors.textMuted),
+                ),
+              ),
+            ),
+        ];
+        final trailing = <Widget>[
+          if (!_loadingOffers &&
+              _offersErr == null &&
+              displayOffers.isNotEmpty &&
+              groupedOffers.isNotEmpty &&
+              !screenedFilterWaiting &&
+              _onlyPreviouslyScreened &&
+              visibleGroups.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  crs(
+                    _hasMore
+                        ? 'offer.noPreviousScreenedLoaded'
+                        : 'offer.noPreviousScreened',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: SemColors.textMuted),
+                ),
+              ),
+            ),
+          if (_hasMore && _generalTypeFilter.isEmpty)
+            Center(
+              child: TextButton(
+                onPressed: _loadingOffers
+                    ? null
+                    : () => _loadOffers(more: true),
+                child: Text(crs('page.loadMore')),
+              ),
+            ),
+        ];
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
@@ -308,7 +472,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                           // 下拉刷新圈从悬浮顶栏底边开始，不贴着屏幕最上沿。
                           edgeOffset: topInset,
                           onRefresh: _refreshAll,
-                          child: ListView(
+                          child: ListView.builder(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(
                               12,
@@ -316,196 +480,29 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                               12,
                               24,
                             ),
-                            children: [
-                              ToolRefreshBar(
-                                refreshing: _refreshing,
-                                fromCache: _fromCache,
-                                failed: _refreshFailed,
-                                onRefresh: _refreshAll,
-                              ),
-                              if (_hasVisibleData && _scopesErr != null)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
-                                  ),
-                                  child: Text(
-                                    _connectHint(_scopesErr!),
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      color: SemColors.danger,
-                                    ),
-                                  ),
-                                ),
-                              if (_scopes.length > 1) _scopeChips(),
-                              _searchBar(),
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    if (_isGeneralScope) _generalTypeChip(),
-                                    if (_isGeneralScope) _generalTypeStatus(),
-                                    _offerFilters(),
-                                  ],
-                                ),
-                              ),
-                              _classTimetableStatus(),
-                              _screenedHistoryStatus(),
-                              if (_teacherQuery.isNotEmpty) ...[
-                                _teacherLockBanner(),
-                                const SizedBox(height: 8),
-                              ],
-                              if (_teacherFallbackAvailable) ...[
-                                _teacherFallbackButton(),
-                                const SizedBox(height: 8),
-                              ],
-                              if (_selectedLoading) ...[
-                                _selectedLoadingHint(),
-                                const SizedBox(height: 8),
-                              ],
-                              if (_selectedErr != null && !_selectedLoading)
-                                _selectionWarning(),
-                              if (_targets.isNotEmpty) ...[
-                                _planSummary(),
-                                const SizedBox(height: 8),
-                              ],
-                              if (_loadingOffers && displayOffers.isNotEmpty)
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 4),
-                                  child: LinearProgressIndicator(minHeight: 2),
-                                ),
-                              if (_loadingOffers && displayOffers.isEmpty)
-                                _searchProgress(),
-                              if (!_loadingOffers) _teacherScanWarnings(),
-                              if (_offersErr != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    bottom: 8,
-                                    top: 4,
-                                  ),
-                                  child: CourseNotice(
-                                    icon: Icons.error_outline_rounded,
-                                    tone: CourseNoticeTone.danger,
-                                    message: _offersErr!,
-                                  ),
-                                ),
-                              if (!_loadingOffers &&
-                                  displayOffers.isEmpty &&
-                                  _offersErr == null &&
-                                  !classFilterWaiting &&
-                                  !screenedFilterWaiting &&
-                                  !typeCatalogUncertain)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 28,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      _keyword.isEmpty
-                                          ? (_generalTypeFilter.isNotEmpty
-                                                ? crs('page.noMatch')
-                                                : crs('page.emptyOffers'))
-                                          : crs('page.noMatch'),
-                                      style: TextStyle(
-                                        color: SemColors.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (!_loadingOffers &&
-                                  _offersErr == null &&
-                                  displayOffers.isNotEmpty &&
-                                  _onlyClassTimetable &&
-                                  _classTimetableReady &&
-                                  groupedOffers.isEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 28,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      crs(
-                                        _hasMore
-                                            ? 'offer.noClassTimetableLoaded'
-                                            : 'offer.noClassTimetable',
-                                      ),
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: SemColors.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (!_loadingOffers &&
-                                  _offersErr == null &&
-                                  displayOffers.isNotEmpty &&
-                                  visibleGroups.isEmpty &&
-                                  _onlyUnselected &&
-                                  !_onlyPreviouslyScreened &&
-                                  groupedOffers.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 28,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      crs('offer.noUnselected'),
-                                      style: TextStyle(
-                                        color: SemColors.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              for (final group in visibleGroups)
-                                _offerCard(group),
-                              if (!_loadingOffers &&
-                                  _offersErr == null &&
-                                  displayOffers.isNotEmpty &&
-                                  groupedOffers.isNotEmpty &&
-                                  !screenedFilterWaiting &&
-                                  _onlyPreviouslyScreened &&
-                                  visibleGroups.isEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 28,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      crs(
-                                        _hasMore
-                                            ? 'offer.noPreviousScreenedLoaded'
-                                            : 'offer.noPreviousScreened',
-                                      ),
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: SemColors.textMuted,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (_hasMore && _generalTypeFilter.isEmpty)
-                                Center(
-                                  child: TextButton(
-                                    onPressed: _loadingOffers
-                                        ? null
-                                        : () => _loadOffers(more: true),
-                                    child: Text(crs('page.loadMore')),
-                                  ),
-                                ),
-                            ],
+                            itemCount:
+                                leading.length +
+                                visibleGroups.length +
+                                trailing.length,
+                            itemBuilder: (context, index) {
+                              if (index < leading.length) return leading[index];
+                              final groupIndex = index - leading.length;
+                              if (groupIndex < visibleGroups.length) {
+                                return _offerCard(visibleGroups[groupIndex]);
+                              }
+                              return trailing[groupIndex -
+                                  visibleGroups.length];
+                            },
                           ),
                         ),
                       ),
               ),
-              if (_grab.jobs.isNotEmpty)
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 0,
-                  child: SafeArea(top: false, child: _grabDock()),
-                ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 0,
+                child: _GrabDockBar(grab: _grab, onOpenTasks: _openGrabTasks),
+              ),
             ],
           ),
         );
@@ -1045,67 +1042,6 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     );
   }
 
-  /// 独立的底部任务浮层：不属于列表子项，出现/消失/重试都不会推动课程列表。
-  Widget _grabDock() {
-    final active = _grab.activeJobs.length;
-    final finished = _grab.finishedJobs;
-    final ok = finished.where((j) => j.isSuccess).length;
-    final failed = finished.length - ok;
-    final summary = active > 0
-        ? crs('grab.dockActive', [active])
-        : crs('grab.dockFinished', [ok, failed]);
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-      // 常驻浮层压在课程文字上方，用主题近实底压住穿透，不动底部导航的模糊设置。
-      surface: SemColors.menuBg,
-      child: Row(
-        children: [
-          if (active > 0)
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else
-            Icon(
-              Icons.check_circle_outline_rounded,
-              size: 18,
-              color: SemColors.success,
-            ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              summary,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: SemColors.textPrimary,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          TextButton(
-            onPressed: _openGrabTasks,
-            child: Text(crs('grab.viewTasks')),
-          ),
-          if (active > 0)
-            IconButton(
-              tooltip: crs('grab.stopAll'),
-              onPressed: _grab.stopAll,
-              icon: const Icon(Icons.stop_circle_outlined, size: 20),
-            )
-          else
-            IconButton(
-              tooltip: crs('grab.clearFinished'),
-              onPressed: _grab.clearFinished,
-              icon: const Icon(Icons.close_rounded, size: 18),
-            ),
-        ],
-      ),
-    );
-  }
-
   String _grabStatusText(CourseGrabJob job) => switch (job.status) {
     CourseGrabJobStatus.succeeded => crs('grab.statusSucceeded'),
     CourseGrabJobStatus.failed => crs('grab.statusFailed'),
@@ -1603,4 +1539,82 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       overflow: TextOverflow.ellipsis,
     ),
   );
+}
+
+/// 抢课进度浮层：自己监听管理器，原地刷新进度/按钮，不推动课程页重建。
+class _GrabDockBar extends StatelessWidget {
+  const _GrabDockBar({required this.grab, required this.onOpenTasks});
+
+  final CourseGrabManager grab;
+  final VoidCallback onOpenTasks;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: grab,
+      builder: (context, _) {
+        if (grab.jobs.isEmpty) return const SizedBox.shrink();
+        final active = grab.activeJobs.length;
+        final finished = grab.finishedJobs;
+        final ok = finished.where((j) => j.isSuccess).length;
+        final failed = finished.length - ok;
+        final summary = active > 0
+            ? crs('grab.dockActive', [active])
+            : crs('grab.dockFinished', [ok, failed]);
+        return SafeArea(
+          top: false,
+          child: AppCard(
+            padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+            // 常驻浮层压在课程文字上方，用主题近实底压住穿透，不动底部导航的模糊设置。
+            surface: SemColors.menuBg,
+            child: Row(
+              children: [
+                if (active > 0)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 18,
+                    color: SemColors.success,
+                  ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    summary,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: SemColors.textPrimary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                TextButton(
+                  onPressed: onOpenTasks,
+                  child: Text(crs('grab.viewTasks')),
+                ),
+                if (active > 0)
+                  IconButton(
+                    tooltip: crs('grab.stopAll'),
+                    onPressed: grab.stopAll,
+                    icon: const Icon(Icons.stop_circle_outlined, size: 20),
+                  )
+                else
+                  IconButton(
+                    tooltip: crs('grab.clearFinished'),
+                    onPressed: grab.clearFinished,
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
