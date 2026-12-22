@@ -1,0 +1,844 @@
+Resolving dependencies...
+Downloading packages...
+  characters 1.4.0 (1.4.1 available)
+  cli_util 0.4.2 (0.6.2 available)
+  clock 1.1.2 (1.1.3 available)
+  cross_file 0.3.5+2 (0.4.1 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  dbus 0.7.15 (0.8.1 available)
+  file_selector_android 0.5.2+6 (0.5.2+13 available)
+  file_selector_ios 0.5.3+4 (0.5.3+7 available)
+  file_selector_linux 0.9.4 (0.9.4+1 available)
+  file_selector_macos 0.9.5 (0.9.5+2 available)
+  file_selector_web 0.9.4+2 (0.9.5 available)
+  file_selector_windows 0.9.3+5 (0.9.3+6 available)
+  flutter_lints 5.0.0 (6.0.0 available)
+  flutter_local_notifications 19.5.0 (23.2.0 available)
+  flutter_local_notifications_linux 6.0.0 (9.0.0 available)
+  flutter_local_notifications_platform_interface 9.1.0 (13.0.0 available)
+  flutter_local_notifications_windows 1.0.3 (4.1.0 available)
+  flutter_plugin_android_lifecycle 2.0.34 (2.0.35 available)
+  flutter_secure_storage 10.3.4 (11.2.0 available)
+  flutter_secure_storage_darwin 0.3.2 (0.4.3 available)
+  flutter_secure_storage_windows 4.1.0 (4.2.2 available)
+  flutter_svg 2.3.0 (2.6.0 available)
+  image_picker 1.2.2 (1.2.4 available)
+  image_picker_android 0.8.13+17 (0.8.13+25 available)
+  image_picker_ios 0.8.13+3 (0.8.13+16 available)
+  image_picker_platform_interface 2.11.1 (2.11.2 available)
+  intl 0.20.2 (0.20.3 available)
+  jni_util 1.0.0 (1.0.1 available)
+  lints 5.1.1 (6.1.0 available)
+  matcher 0.12.17 (0.12.20 available)
+  material_color_utilities 0.11.1 (0.13.1 available)
+  meta 1.16.0 (1.19.0 available)
+  package_config 2.2.0 (3.0.0 available)
+  package_info_plus 9.0.1 (10.2.2 available)
+  package_info_plus_platform_interface 3.2.1 (4.1.0 available)
+  path_provider 2.1.5 (2.1.7 available)
+  path_provider_android 2.3.1 (2.3.2 available)
+  path_provider_foundation 2.5.1 (2.6.1 available)
+  path_provider_linux 2.2.1 (2.2.3 available)
+  path_provider_platform_interface 2.1.2 (2.1.3 available)
+  path_provider_windows 2.3.0 (2.3.1 available)
+  petitparser 7.0.2 (7.3.0 available)
+  platform 3.1.6 (3.2.0 available)
+  qr 3.0.3 (4.0.1 available)
+  share_plus 12.0.2 (13.3.1 available)
+  share_plus_platform_interface 6.1.0 (7.2.0 available)
+  shared_preferences 2.5.5 (2.5.6 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.6 (2.6.2 available)
+  stack_trace 1.12.1 (1.12.2 available)
+  test_api 0.7.6 (0.7.16 available)
+  timezone 0.10.1 (0.11.2 available)
+  url_launcher 6.3.2 (6.3.3 available)
+  url_launcher_android 6.3.29 (6.3.35 available)
+  url_launcher_ios 6.3.6 (6.4.2 available)
+  url_launcher_linux 3.2.2 (3.2.3 available)
+  url_launcher_macos 3.2.5 (3.2.6 available)
+  url_launcher_web 2.4.1 (2.4.3 available)
+  url_launcher_windows 3.1.5 (3.1.7 available)
+  vector_graphics 1.2.2 (1.3.2 available)
+  vector_graphics_codec 1.1.13 (1.2.0 available)
+  vector_graphics_compiler 1.2.3 (1.3.10 available)
+  vector_math 2.2.0 (2.4.4 available)
+  wakelock_plus 1.4.0 (1.8.2 available)
+  wakelock_plus_platform_interface 1.3.0 (1.7.0 available)
+  web 1.1.1 (1.1.2 available)
+  webview_flutter 4.13.1 (4.14.1 available)
+  webview_flutter_android 4.12.0 (4.14.1 available)
+  webview_flutter_wkwebview 3.25.0 (3.27.2 available)
+  win32 5.15.0 (6.4.0 available)
+  workmanager 0.9.0+2 (0.10.10 available)
+  workmanager_android 0.9.2 (0.10.9 available)
+  workmanager_apple 0.9.3 (0.9.11 available)
+  workmanager_platform_interface 0.9.3 (0.10.5 available)
+  xml 6.6.1 (7.2.0 available)
+Got dependencies!
+75 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Running Gradle task 'assembleRelease'...                        
+[ci-mirror] gradle plugins=[GoogleCentralMirror, Gradle Central Plugin Repository] deps=[GoogleCentralMirror, Google, MavenRepo]
+[ci-mirror] android plugins=[maven, Google, MavenRepo, Gradle Central Plugin Repository, maven2, maven3, maven4] deps=[]
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+A problem occurred configuring project ':flutter_local_notifications'.
+> Could not resolve all artifacts for configuration 'classpath'.
+   > Could not resolve org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.20.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:gradle-settings-api:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:repository:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:aaptcompiler:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:shared:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.lint:lint-model:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-emulator-control-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-retention-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder-model:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:gradle-api:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0 > com.android.tools:common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.analytics-library:tracker:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:manifest-merger:31.6.0
+      > Could not resolve org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.20.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.20/kotlin-stdlib-jdk8-1.9.20.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.20/kotlin-stdlib-jdk8-1.9.20.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdklib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:crash:31.6.0
+      > Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve commons-io:commons-io:2.13.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+      > Could not resolve commons-io:commons-io:2.13.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/commons-io/commons-io/2.13.0/commons-io-2.13.0.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/commons-io/commons-io/2.13.0/commons-io-2.13.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.ow2.asm:asm:9.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.lint:lint-typedef-remover:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:gradle-api:8.6.0
+      > Could not resolve org.ow2.asm:asm:9.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.6/asm-9.6.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.6/asm-9.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.ow2.asm:asm-analysis:9.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve org.ow2.asm:asm-analysis:9.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-analysis/9.6/asm-analysis-9.6.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-analysis/9.6/asm-analysis-9.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.ow2.asm:asm-commons:9.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+      > Could not resolve org.ow2.asm:asm-commons:9.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-commons/9.6/asm-commons-9.6.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-commons/9.6/asm-commons-9.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.ow2.asm:asm-util:9.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve org.ow2.asm:asm-util:9.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-util/9.6/asm-util-9.6.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-util/9.6/asm-util-9.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.bouncycastle:bcpkix-jdk18on:1.77.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:apkzlib:8.6.0
+      > Could not resolve org.bouncycastle:bcpkix-jdk18on:1.77.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcpkix-jdk18on/1.77/bcpkix-jdk18on-1.77.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcpkix-jdk18on/1.77/bcpkix-jdk18on-1.77.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.glassfish.jaxb:jaxb-runtime:2.3.2.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdklib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:repository:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+      > Could not resolve org.glassfish.jaxb:jaxb-runtime:2.3.2.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/glassfish/jaxb/jaxb-runtime/2.3.2/jaxb-runtime-2.3.2.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/glassfish/jaxb/jaxb-runtime/2.3.2/jaxb-runtime-2.3.2.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve net.sf.jopt-simple:jopt-simple:4.9.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve net.sf.jopt-simple:jopt-simple:4.9.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/net/sf/jopt-simple/jopt-simple/4.9/jopt-simple-4.9.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/net/sf/jopt-simple/jopt-simple/4.9/jopt-simple-4.9.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.squareup:javapoet:1.10.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+      > Could not resolve com.squareup:javapoet:1.10.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/squareup/javapoet/1.10.0/javapoet-1.10.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/squareup/javapoet/1.10.0/javapoet-1.10.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.protobuf:protobuf-java:3.22.3.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.ddms:ddmlib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:aapt2-proto:8.6.0-11315950
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:aaptcompiler:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-device-provider-ddmlib-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-device-provider-gradle-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-additional-test-output-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-coverage-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-emulator-control-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-logcat-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-apk-installer-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-retention-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:shared:31.6.0 > com.android.tools.analytics-library:protos:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.analytics-library:tracker:31.6.0
+      > Could not resolve com.google.protobuf:protobuf-java:3.22.3.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/3.22.3/protobuf-java-3.22.3.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/3.22.3/protobuf-java-3.22.3.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.protobuf:protobuf-java-util:3.22.3.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve com.google.protobuf:protobuf-java-util:3.22.3.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java-util/3.22.3/protobuf-java-util-3.22.3.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java-util/3.22.3/protobuf-java-util-3.22.3.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.code.gson:gson:2.10.1.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdklib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:shared:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:manifest-merger:31.6.0
+      > Could not resolve com.google.code.gson:gson:2.10.1.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve io.grpc:grpc-core:1.57.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+      > Could not resolve io.grpc:grpc-core:1.57.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-core/1.57.0/grpc-core-1.57.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/io/grpc/grpc-core/1.57.0/grpc-core-1.57.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve io.grpc:grpc-netty:1.57.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+      > Could not resolve io.grpc:grpc-netty:1.57.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-netty/1.57.0/grpc-netty-1.57.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/io/grpc/grpc-netty/1.57.0/grpc-netty-1.57.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve io.grpc:grpc-protobuf:1.57.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+      > Could not resolve io.grpc:grpc-protobuf:1.57.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-protobuf/1.57.0/grpc-protobuf-1.57.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/io/grpc/grpc-protobuf/1.57.0/grpc-protobuf-1.57.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve io.grpc:grpc-stub:1.57.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+      > Could not resolve io.grpc:grpc-stub:1.57.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-stub/1.57.0/grpc-stub-1.57.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/io/grpc/grpc-stub/1.57.0/grpc-stub-1.57.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.crypto.tink:tink:1.7.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve com.google.crypto.tink:tink:1.7.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve net.sf.kxml:kxml2:2.3.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.ddms:ddmlib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.lint:lint-model:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.layoutlib:layoutlib-api:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:manifest-merger:31.6.0
+      > Could not resolve net.sf.kxml:kxml2:2.3.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.flatbuffers:flatbuffers-java:1.12.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve com.google.flatbuffers:flatbuffers-java:1.12.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/flatbuffers/flatbuffers-java/1.12.0/flatbuffers-java-1.12.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/flatbuffers/flatbuffers-java/1.12.0/flatbuffers-java-1.12.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.tensorflow:tensorflow-lite-metadata:0.1.0-rc2.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve org.tensorflow:tensorflow-lite-metadata:0.1.0-rc2.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/tensorflow/tensorflow-lite-metadata/0.1.0-rc2/tensorflow-lite-metadata-0.1.0-rc2.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/tensorflow/tensorflow-lite-metadata/0.1.0-rc2/tensorflow-lite-metadata-0.1.0-rc2.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.guava:guava:32.0.1-jre.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:aaptcompiler:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:crash:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:shared:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.lint:lint-typedef-remover:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder-test-api:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:gradle-api:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0 > com.android.tools:common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.analytics-library:tracker:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:apkzlib:8.6.0
+      > Could not resolve com.google.guava:guava:32.0.1-jre.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/guava/guava/32.0.1-jre/guava-32.0.1-jre.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/guava/guava/32.0.1-jre/guava-32.0.1-jre.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve javax.inject:javax.inject:1.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+      > Could not resolve javax.inject:javax.inject:1.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/javax/inject/javax.inject/1/javax.inject-1.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/javax/inject/javax.inject/1/javax.inject-1.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.bouncycastle:bcprov-jdk18on:1.77.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:apkzlib:8.6.0
+      > Could not resolve org.bouncycastle:bcprov-jdk18on:1.77.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.77/bcprov-jdk18on-1.77.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.77/bcprov-jdk18on-1.77.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.jetbrains.intellij.deps:trove4j:1.0.20200330.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+      > Could not resolve org.jetbrains.intellij.deps:trove4j:1.0.20200330.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/intellij/deps/trove4j/1.0.20200330/trove4j-1.0.20200330.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/intellij/deps/trove4j/1.0.20200330/trove4j-1.0.20200330.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.jetbrains.kotlin:kotlin-reflect:1.9.20.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+      > Could not resolve org.jetbrains.kotlin:kotlin-reflect:1.9.20.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/1.9.20/kotlin-reflect-1.9.20.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/1.9.20/kotlin-reflect-1.9.20.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.apache.commons:commons-compress:1.21.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdklib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:repository:31.6.0
+      > Could not resolve org.apache.commons:commons-compress:1.21.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/1.21/commons-compress-1.21.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/1.21/commons-compress-1.21.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.apache.httpcomponents:httpcore:4.4.16.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdklib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:crash:31.6.0
+      > Could not resolve org.apache.httpcomponents:httpcore:4.4.16.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.jimfs:jimfs:1.1.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:repository:31.6.0
+      > Could not resolve com.google.jimfs:jimfs:1.1.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/jimfs/jimfs/1.1/jimfs-1.1.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/jimfs/jimfs/1.1/jimfs-1.1.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.sun.activation:javax.activation:1.2.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:repository:31.6.0
+      > Could not resolve com.sun.activation:javax.activation:1.2.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/sun/activation/javax.activation/1.2.0/javax.activation-1.2.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/sun/activation/javax.activation/1.2.0/javax.activation-1.2.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.jetbrains:annotations:23.0.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.ddms:ddmlib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.layoutlib:layoutlib-api:31.6.0
+      > Could not resolve org.jetbrains:annotations:23.0.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.apache.httpcomponents:httpclient:4.5.14.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:crash:31.6.0
+      > Could not resolve org.apache.httpcomponents:httpclient:4.5.14.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve net.java.dev.jna:jna-platform:5.6.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:shared:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0 > com.android.tools:common:31.6.0
+      > Could not resolve net.java.dev.jna:jna-platform:5.6.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/5.6.0/jna-platform-5.6.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/5.6.0/jna-platform-5.6.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.googlecode.juniversalchardet:juniversalchardet:1.0.3.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+      > Could not resolve com.googlecode.juniversalchardet:juniversalchardet:1.0.3.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve javax.annotation:javax.annotation-api:1.3.2.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+      > Could not resolve javax.annotation:javax.annotation-api:1.3.2.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/javax/annotation/javax.annotation-api/1.3.2/javax.annotation-api-1.3.2.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/javax/annotation/javax.annotation-api/1.3.2/javax.annotation-api-1.3.2.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.auto.value:auto-value-annotations:1.6.2.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve com.google.auto.value:auto-value-annotations:1.6.2.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/auto/value/auto-value-annotations/1.6.2/auto-value-annotations-1.6.2.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/auto/value/auto-value-annotations/1.6.2/auto-value-annotations-1.6.2.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.errorprone:error_prone_annotations:2.3.1.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve com.google.errorprone:error_prone_annotations:2.3.1.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.dagger:dagger:2.28.3.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve com.google.dagger:dagger:2.28.3.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/dagger/dagger/2.28.3/dagger-2.28.3.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/dagger/dagger/2.28.3/dagger-2.28.3.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.bitbucket.b_c:jose4j:0.9.5.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve org.bitbucket.b_c:jose4j:0.9.5.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/bitbucket/b_c/jose4j/0.9.5/jose4j-0.9.5.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/bitbucket/b_c/jose4j/0.9.5/jose4j-0.9.5.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.slf4j:slf4j-api:1.7.30.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve org.slf4j:slf4j-api:1.7.30.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.30/slf4j-api-1.7.30.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.30/slf4j-api-1.7.30.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.jetbrains.kotlin:kotlin-stdlib:1.3.71.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10
+      > Could not resolve org.jetbrains.kotlin:kotlin-stdlib:1.3.71.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.3.71/kotlin-stdlib-1.3.71.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.3.71/kotlin-stdlib-1.3.71.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.jdom:jdom2:2.0.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10
+      > Could not resolve org.jdom:jdom2:2.0.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jdom/jdom2/2.0.6/jdom2-2.0.6.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jdom/jdom2/2.0.6/jdom2-2.0.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve commons-codec:commons-codec:1.10.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+      > Could not resolve commons-codec:commons-codec:1.10.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.10/commons-codec-1.10.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.10/commons-codec-1.10.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.squareup:javawriter:2.5.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+      > Could not resolve com.squareup:javawriter:2.5.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/squareup/javawriter/2.5.0/javawriter-2.5.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/squareup/javawriter/2.5.0/javawriter-2.5.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.code.findbugs:jsr305:3.0.2.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:apkzlib:8.6.0
+      > Could not resolve com.google.code.findbugs:jsr305:3.0.2.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.pom'. Received status code 429 from server: Too Many Requests
+> Failed to notify project evaluation listener.
+   > java.lang.NullPointerException (no error message)
+   > java.lang.NullPointerException (no error message)
+> There are 4 more failures with identical causes.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 3m 51s
+Running Gradle task 'assembleRelease'...                          231.5s
+[!] Gradle threw an error while downloading artifacts from the network.
+Retrying Gradle Build: #1, wait time: 100ms
+Running Gradle task 'assembleRelease'...                        
+[ci-mirror] gradle plugins=[GoogleCentralMirror, Gradle Central Plugin Repository] deps=[GoogleCentralMirror, Google, MavenRepo]
+[ci-mirror] android plugins=[maven, Google, MavenRepo, Gradle Central Plugin Repository, maven2, maven3, maven4] deps=[]
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+A problem occurred configuring project ':flutter_local_notifications'.
+> Could not resolve all artifacts for configuration 'classpath'.
+   > Could not resolve org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.20.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:gradle-settings-api:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:repository:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:aaptcompiler:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:shared:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.lint:lint-model:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-emulator-control-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-retention-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder-model:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:gradle-api:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0 > com.android.tools:common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.analytics-library:tracker:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:manifest-merger:31.6.0
+      > Could not resolve org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.20.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.20/kotlin-stdlib-jdk8-1.9.20.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.9.20/kotlin-stdlib-jdk8-1.9.20.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdklib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:crash:31.6.0
+      > Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve commons-io:commons-io:2.13.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+      > Could not resolve commons-io:commons-io:2.13.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/commons-io/commons-io/2.13.0/commons-io-2.13.0.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/commons-io/commons-io/2.13.0/commons-io-2.13.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.ow2.asm:asm:9.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.lint:lint-typedef-remover:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:gradle-api:8.6.0
+      > Could not resolve org.ow2.asm:asm:9.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.6/asm-9.6.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.6/asm-9.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.ow2.asm:asm-analysis:9.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve org.ow2.asm:asm-analysis:9.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-analysis/9.6/asm-analysis-9.6.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-analysis/9.6/asm-analysis-9.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.ow2.asm:asm-commons:9.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+      > Could not resolve org.ow2.asm:asm-commons:9.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-commons/9.6/asm-commons-9.6.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-commons/9.6/asm-commons-9.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.ow2.asm:asm-util:9.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve org.ow2.asm:asm-util:9.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-util/9.6/asm-util-9.6.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-util/9.6/asm-util-9.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.bouncycastle:bcpkix-jdk18on:1.77.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:apkzlib:8.6.0
+      > Could not resolve org.bouncycastle:bcpkix-jdk18on:1.77.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcpkix-jdk18on/1.77/bcpkix-jdk18on-1.77.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcpkix-jdk18on/1.77/bcpkix-jdk18on-1.77.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.glassfish.jaxb:jaxb-runtime:2.3.2.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdklib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:repository:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+      > Could not resolve org.glassfish.jaxb:jaxb-runtime:2.3.2.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/glassfish/jaxb/jaxb-runtime/2.3.2/jaxb-runtime-2.3.2.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/glassfish/jaxb/jaxb-runtime/2.3.2/jaxb-runtime-2.3.2.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve net.sf.jopt-simple:jopt-simple:4.9.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve net.sf.jopt-simple:jopt-simple:4.9.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/net/sf/jopt-simple/jopt-simple/4.9/jopt-simple-4.9.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/net/sf/jopt-simple/jopt-simple/4.9/jopt-simple-4.9.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.squareup:javapoet:1.10.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+      > Could not resolve com.squareup:javapoet:1.10.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/squareup/javapoet/1.10.0/javapoet-1.10.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/squareup/javapoet/1.10.0/javapoet-1.10.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.protobuf:protobuf-java:3.22.3.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.ddms:ddmlib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:aapt2-proto:8.6.0-11315950
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:aaptcompiler:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-device-provider-ddmlib-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-device-provider-gradle-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-additional-test-output-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-coverage-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-emulator-control-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-logcat-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-apk-installer-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-host-retention-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:shared:31.6.0 > com.android.tools.analytics-library:protos:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.analytics-library:tracker:31.6.0
+      > Could not resolve com.google.protobuf:protobuf-java:3.22.3.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/3.22.3/protobuf-java-3.22.3.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/3.22.3/protobuf-java-3.22.3.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.protobuf:protobuf-java-util:3.22.3.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve com.google.protobuf:protobuf-java-util:3.22.3.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java-util/3.22.3/protobuf-java-util-3.22.3.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java-util/3.22.3/protobuf-java-util-3.22.3.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.code.gson:gson:2.10.1.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdklib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:shared:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:manifest-merger:31.6.0
+      > Could not resolve com.google.code.gson:gson:2.10.1.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve io.grpc:grpc-core:1.57.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+      > Could not resolve io.grpc:grpc-core:1.57.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-core/1.57.0/grpc-core-1.57.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/io/grpc/grpc-core/1.57.0/grpc-core-1.57.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve io.grpc:grpc-netty:1.57.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+      > Could not resolve io.grpc:grpc-netty:1.57.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-netty/1.57.0/grpc-netty-1.57.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/io/grpc/grpc-netty/1.57.0/grpc-netty-1.57.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve io.grpc:grpc-protobuf:1.57.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+      > Could not resolve io.grpc:grpc-protobuf:1.57.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-protobuf/1.57.0/grpc-protobuf-1.57.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/io/grpc/grpc-protobuf/1.57.0/grpc-protobuf-1.57.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve io.grpc:grpc-stub:1.57.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+      > Could not resolve io.grpc:grpc-stub:1.57.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-stub/1.57.0/grpc-stub-1.57.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/io/grpc/grpc-stub/1.57.0/grpc-stub-1.57.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.crypto.tink:tink:1.7.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve com.google.crypto.tink:tink:1.7.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve net.sf.kxml:kxml2:2.3.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.ddms:ddmlib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.lint:lint-model:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.layoutlib:layoutlib-api:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:manifest-merger:31.6.0
+      > Could not resolve net.sf.kxml:kxml2:2.3.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.flatbuffers:flatbuffers-java:1.12.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve com.google.flatbuffers:flatbuffers-java:1.12.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/flatbuffers/flatbuffers-java/1.12.0/flatbuffers-java-1.12.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/flatbuffers/flatbuffers-java/1.12.0/flatbuffers-java-1.12.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.tensorflow:tensorflow-lite-metadata:0.1.0-rc2.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0
+      > Could not resolve org.tensorflow:tensorflow-lite-metadata:0.1.0-rc2.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/tensorflow/tensorflow-lite-metadata/0.1.0-rc2/tensorflow-lite-metadata-0.1.0-rc2.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/tensorflow/tensorflow-lite-metadata/0.1.0-rc2/tensorflow-lite-metadata-0.1.0-rc2.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.guava:guava:32.0.1-jre.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:aaptcompiler:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:crash:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:shared:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.lint:lint-typedef-remover:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder-test-api:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:gradle-api:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0 > com.android.tools:common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.analytics-library:tracker:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:apkzlib:8.6.0
+      > Could not resolve com.google.guava:guava:32.0.1-jre.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/guava/guava/32.0.1-jre/guava-32.0.1-jre.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/guava/guava/32.0.1-jre/guava-32.0.1-jre.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve javax.inject:javax.inject:1.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+      > Could not resolve javax.inject:javax.inject:1.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/javax/inject/javax.inject/1/javax.inject-1.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/javax/inject/javax.inject/1/javax.inject-1.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.bouncycastle:bcprov-jdk18on:1.77.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:apkzlib:8.6.0
+      > Could not resolve org.bouncycastle:bcprov-jdk18on:1.77.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.77/bcprov-jdk18on-1.77.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.77/bcprov-jdk18on-1.77.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.jetbrains.intellij.deps:trove4j:1.0.20200330.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+      > Could not resolve org.jetbrains.intellij.deps:trove4j:1.0.20200330.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/intellij/deps/trove4j/1.0.20200330/trove4j-1.0.20200330.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/intellij/deps/trove4j/1.0.20200330/trove4j-1.0.20200330.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.jetbrains.kotlin:kotlin-reflect:1.9.20.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0
+      > Could not resolve org.jetbrains.kotlin:kotlin-reflect:1.9.20.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/1.9.20/kotlin-reflect-1.9.20.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/1.9.20/kotlin-reflect-1.9.20.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.apache.commons:commons-compress:1.21.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdklib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:repository:31.6.0
+      > Could not resolve org.apache.commons:commons-compress:1.21.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/1.21/commons-compress-1.21.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/1.21/commons-compress-1.21.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.apache.httpcomponents:httpcore:4.4.16.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdklib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:crash:31.6.0
+      > Could not resolve org.apache.httpcomponents:httpcore:4.4.16.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.jimfs:jimfs:1.1.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:repository:31.6.0
+      > Could not resolve com.google.jimfs:jimfs:1.1.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/jimfs/jimfs/1.1/jimfs-1.1.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/jimfs/jimfs/1.1/jimfs-1.1.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.sun.activation:javax.activation:1.2.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:repository:31.6.0
+      > Could not resolve com.sun.activation:javax.activation:1.2.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/sun/activation/javax.activation/1.2.0/javax.activation-1.2.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/sun/activation/javax.activation/1.2.0/javax.activation-1.2.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.jetbrains:annotations:23.0.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.ddms:ddmlib:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.layoutlib:layoutlib-api:31.6.0
+      > Could not resolve org.jetbrains:annotations:23.0.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.apache.httpcomponents:httpclient:4.5.14.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:crash:31.6.0
+      > Could not resolve org.apache.httpcomponents:httpclient:4.5.14.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve net.java.dev.jna:jna-platform:5.6.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.analytics-library:shared:31.6.0
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools:sdk-common:31.6.0 > com.android.tools:common:31.6.0
+      > Could not resolve net.java.dev.jna:jna-platform:5.6.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/5.6.0/jna-platform-5.6.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/5.6.0/jna-platform-5.6.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.googlecode.juniversalchardet:juniversalchardet:1.0.3.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > androidx.databinding:databinding-compiler-common:8.6.0
+      > Could not resolve com.googlecode.juniversalchardet:juniversalchardet:1.0.3.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve javax.annotation:javax.annotation-api:1.3.2.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.6.0
+      > Could not resolve javax.annotation:javax.annotation-api:1.3.2.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/javax/annotation/javax.annotation-api/1.3.2/javax.annotation-api-1.3.2.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/javax/annotation/javax.annotation-api/1.3.2/javax.annotation-api-1.3.2.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.auto.value:auto-value-annotations:1.6.2.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve com.google.auto.value:auto-value-annotations:1.6.2.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/auto/value/auto-value-annotations/1.6.2/auto-value-annotations-1.6.2.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/auto/value/auto-value-annotations/1.6.2/auto-value-annotations-1.6.2.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.errorprone:error_prone_annotations:2.3.1.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve com.google.errorprone:error_prone_annotations:2.3.1.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.dagger:dagger:2.28.3.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve com.google.dagger:dagger:2.28.3.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/dagger/dagger/2.28.3/dagger-2.28.3.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/dagger/dagger/2.28.3/dagger-2.28.3.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.bitbucket.b_c:jose4j:0.9.5.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve org.bitbucket.b_c:jose4j:0.9.5.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/bitbucket/b_c/jose4j/0.9.5/jose4j-0.9.5.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/bitbucket/b_c/jose4j/0.9.5/jose4j-0.9.5.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.slf4j:slf4j-api:1.7.30.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:bundletool:1.16.0
+      > Could not resolve org.slf4j:slf4j-api:1.7.30.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.30/slf4j-api-1.7.30.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.30/slf4j-api-1.7.30.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.jetbrains.kotlin:kotlin-stdlib:1.3.71.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build.jetifier:jetifier-core:1.0.0-beta10
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10
+      > Could not resolve org.jetbrains.kotlin:kotlin-stdlib:1.3.71.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.3.71/kotlin-stdlib-1.3.71.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.3.71/kotlin-stdlib-1.3.71.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve org.jdom:jdom2:2.0.6.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10
+      > Could not resolve org.jdom:jdom2:2.0.6.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jdom/jdom2/2.0.6/jdom2-2.0.6.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jdom/jdom2/2.0.6/jdom2-2.0.6.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve commons-codec:commons-codec:1.10.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+      > Could not resolve commons-codec:commons-codec:1.10.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.10/commons-codec-1.10.pom'.
+            > Could not GET 'https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.10/commons-codec-1.10.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.squareup:javawriter:2.5.0.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0
+      > Could not resolve com.squareup:javawriter:2.5.0.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/squareup/javawriter/2.5.0/javawriter-2.5.0.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/squareup/javawriter/2.5.0/javawriter-2.5.0.pom'. Received status code 429 from server: Too Many Requests
+   > Could not resolve com.google.code.findbugs:jsr305:3.0.2.
+     Required by:
+         project :flutter_local_notifications > com.android.tools.build:gradle:8.6.0 > com.android.tools.build:builder:8.6.0 > com.android.tools.build:apkzlib:8.6.0
+      > Could not resolve com.google.code.findbugs:jsr305:3.0.2.
+         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.pom'.
+            > Could not HEAD 'https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.pom'. Received status code 429 from server: Too Many Requests
+> Failed to notify project evaluation listener.
+   > java.lang.NullPointerException (no error message)
+   > java.lang.NullPointerException (no error message)
+> There are 4 more failures with identical causes.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 3m 51s
+Running Gradle task 'assembleRelease'...                          231.8s
+[!] Gradle threw an error while downloading artifacts from the network.
+Gradle task assembleRelease failed with exit code 1
