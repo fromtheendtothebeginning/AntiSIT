@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.13',
+    date: '2026-12-22',
+    notes: [
+      '修复课表中考试卡的座位在窄列下显示为省略号，现在按可用空间换行完整显示座位',
+      '修复已选课程状态显示为「未知」，按教务个人课表的蓝/红标记正确识别已选上与待筛选，旧缓存也会自动重新识别',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.12',
     date: '2026-12-21',
     notes: [
