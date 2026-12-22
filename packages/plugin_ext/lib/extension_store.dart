@@ -9,7 +9,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'builtin_extensions.dart';
 import 'ext_consent.dart';
+import 'ext_keys.dart';
 import 'ext_notification.dart';
+import 'ext_secrets.dart';
 import 'extension_item.dart';
 import 'ext_text.dart';
 
@@ -38,6 +40,7 @@ class ExtensionStore extends ChangeNotifier {
   static const String _kDataPrefix = 'plugin.ext.data.';
 
   List<ExtensionItem> _items = [];
+  bool _legacyKeysMigrated = false;
 
   /// 接口给**内置拓展**改的卡片显示值（extId → {name / desc / icon}）。
   /// 内置项本身不落盘，改动只能另存这一层（用户自己加的走清单条目，见 [setCard]）。
@@ -180,6 +183,7 @@ class ExtensionStore extends ChangeNotifier {
       }
     }
     _items = [...builtins, ...stored];
+    await _migrateLegacyKeys();
     _order = sp.getStringList(_kOrder) ?? [];
     hideUrls = sp.getBool(_kHideUrls) ?? false;
     _builtinCard = _parseBuiltinCard(sp.getString(_kBuiltinCard));
@@ -377,7 +381,10 @@ class ExtensionStore extends ChangeNotifier {
 
   Future<Object?> dataGet(String extId, String key) async {
     final sp = await SharedPreferences.getInstance();
-    final raw = sp.getString('$_kDataPrefix$extId.$key');
+    var raw = sp.getString(extNamespacedKey(_kDataPrefix, extId, key));
+    if (raw == null && !_legacyKeysMigrated) {
+      raw = sp.getString(extLegacyKey(_kDataPrefix, extId, key));
+    }
     if (raw == null) return null;
     try {
       return jsonDecode(raw);
@@ -388,26 +395,57 @@ class ExtensionStore extends ChangeNotifier {
 
   Future<void> dataSet(String extId, String key, Object? value) async {
     final sp = await SharedPreferences.getInstance();
-    await sp.setString('$_kDataPrefix$extId.$key', jsonEncode(value));
+    await sp.setString(
+      extNamespacedKey(_kDataPrefix, extId, key),
+      jsonEncode(value),
+    );
+    await sp.remove(extLegacyKey(_kDataPrefix, extId, key));
   }
 
   Future<void> dataRemove(String extId, String key) async {
     final sp = await SharedPreferences.getInstance();
-    await sp.remove('$_kDataPrefix$extId.$key');
+    await sp.remove(extNamespacedKey(_kDataPrefix, extId, key));
+    await sp.remove(extLegacyKey(_kDataPrefix, extId, key));
   }
 
   /// 清掉某条拓展的全部键值数据（删除拓展时用）。返回清掉的条数。
   Future<int> clearData(String extId) async {
     final sp = await SharedPreferences.getInstance();
-    final prefix = '$_kDataPrefix$extId.';
+    final prefix = extNamespacedPrefix(_kDataPrefix, extId);
+    final legacyPrefix = extLegacyPrefix(_kDataPrefix, extId);
     final keys = [
       for (final k in sp.getKeys())
-        if (k.startsWith(prefix)) k,
+        if (k.startsWith(prefix) || k.startsWith(legacyPrefix)) k,
     ];
     for (final k in keys) {
       await sp.remove(k);
     }
     return keys.length;
+  }
+
+  /// 旧版直接用 '.' 拼 `data.<extId>.<key>` / `secret.*` / `consent.*`，id 含点号时
+  /// 会跨拓展撞键。加载清单后一次性把所有已装拓展的旧键迁到新命名空间并停用旧键回退。
+  Future<void> _migrateLegacyKeys() async {
+    final sp = await SharedPreferences.getInstance();
+    final ids = extIdsLongestFirst([for (final e in _items) e.id]);
+    final keys = [
+      for (final k in sp.getKeys())
+        if (k.startsWith(_kDataPrefix) && !k.startsWith('$_kDataPrefix@')) k,
+    ];
+    for (final k in keys) {
+      final owner = splitLegacyNamespacedKey(
+        k.substring(_kDataPrefix.length),
+        ids,
+      );
+      if (owner == null) continue;
+      final raw = sp.get(k);
+      final nk = extNamespacedKey(_kDataPrefix, owner.id, owner.key);
+      if (raw is String && !sp.containsKey(nk)) await sp.setString(nk, raw);
+      await sp.remove(k);
+    }
+    _legacyKeysMigrated = true;
+    await ExtSecrets.migrateLegacy(ids);
+    await ExtConsentService.migrateLegacy(ids);
   }
 
   /// 只写用户自己加的（内置的在源码清单里，不落盘——改清单升级 App 就生效）。

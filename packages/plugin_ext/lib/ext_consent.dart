@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:campus_core/campus_core.dart';
+import 'ext_keys.dart';
 import 'ext_text.dart';
 
 class ExtConsentService {
@@ -16,11 +17,16 @@ class ExtConsentService {
   static final ExtConsentService I = ExtConsentService._();
 
   static const String _prefix = 'plugin.ext.consent.';
+  static bool _legacyReadAllowed = true;
 
   /// 同一个能力同时被请求多次时只弹一个框，其余等同一个结果。
   final Map<String, Future<bool>> _pending = <String, Future<bool>>{};
 
-  String _key(String extId, String capability) => '$_prefix$extId.$capability';
+  String _key(String extId, String capability) =>
+      extNamespacedKey(_prefix, extId, capability);
+
+  String _legacyKey(String extId, String capability) =>
+      extLegacyKey(_prefix, extId, capability);
 
   /// 授权记录的结构版本：2 起「没问过用户」不再被存成 false。
   static const String _schemaKey = 'plugin.ext.consent.schema';
@@ -47,8 +53,15 @@ class ExtConsentService {
 
   Future<Map<String, bool>> grants(String extId) async {
     final prefs = await SharedPreferences.getInstance();
-    final prefix = '$_prefix$extId.';
+    final prefix = extNamespacedPrefix(_prefix, extId);
+    final legacyPrefix = extLegacyPrefix(_prefix, extId);
     final out = <String, bool>{};
+    if (_legacyReadAllowed) {
+      for (final key in prefs.getKeys()) {
+        if (!key.startsWith(legacyPrefix) || key == _schemaKey) continue;
+        out[key.substring(legacyPrefix.length)] = prefs.getBool(key) ?? false;
+      }
+    }
     for (final key in prefs.getKeys()) {
       if (!key.startsWith(prefix)) continue;
       out[key.substring(prefix.length)] = prefs.getBool(key) ?? false;
@@ -56,27 +69,60 @@ class ExtConsentService {
     return out;
   }
 
+  /// 加载已装拓展清单时调用：把旧的 `consent.<id>.<capability>` 迁到新命名空间，
+  /// 之后停用旧键回退，防止 `foo` 借 `foo.bar` 的旧授权跨拓展生效。
+  static Future<void> migrateLegacy(Iterable<String> installedIds) async {
+    final prefs = await SharedPreferences.getInstance();
+    final ids = extIdsLongestFirst(installedIds);
+    for (final key
+        in prefs
+            .getKeys()
+            .where((k) => k.startsWith(_prefix) && !k.startsWith('$_prefix@'))
+            .toList()) {
+      if (key == _schemaKey) continue;
+      final owner = splitLegacyNamespacedKey(
+        key.substring(_prefix.length),
+        ids,
+      );
+      if (owner == null) continue;
+      final value = prefs.getBool(key);
+      if (value != null) {
+        final nk = extNamespacedKey(_prefix, owner.id, owner.key);
+        if (!prefs.containsKey(nk)) await prefs.setBool(nk, value);
+      }
+      await prefs.remove(key);
+    }
+    _legacyReadAllowed = false;
+  }
+
   Future<void> revoke(String extId, String capability) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_key(extId, capability));
+    await prefs.remove(_legacyKey(extId, capability));
   }
 
   /// 权限管理界面：用户直接打开 / 关闭某项授权。
   Future<void> allow(String extId, String capability) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_key(extId, capability), true);
+    await prefs.remove(_legacyKey(extId, capability));
   }
 
   Future<void> deny(String extId, String capability) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_key(extId, capability), false);
+    await prefs.remove(_legacyKey(extId, capability));
   }
 
   Future<void> revokeAll(String extId) async {
     final prefs = await SharedPreferences.getInstance();
-    final prefix = '$_prefix$extId.';
+    final prefix = extNamespacedPrefix(_prefix, extId);
+    final legacyPrefix = extLegacyPrefix(_prefix, extId);
     for (final key
-        in prefs.getKeys().where((k) => k.startsWith(prefix)).toList()) {
+        in prefs
+            .getKeys()
+            .where((k) => k.startsWith(prefix) || k.startsWith(legacyPrefix))
+            .toList()) {
       await prefs.remove(key);
     }
   }
@@ -97,7 +143,10 @@ class ExtConsentService {
   }) async {
     final prefs = await SharedPreferences.getInstance();
     final key = _key(extId, capability);
-    final saved = prefs.getBool(key);
+    var saved = prefs.getBool(key);
+    if (saved == null && _legacyReadAllowed) {
+      saved = prefs.getBool(_legacyKey(extId, capability));
+    }
     if (saved != null) return saved;
     // 无页面后台刷新 / 后台定时器：只认已经存下的授权，绝不弹框、也不落拒绝记录。
     if (!allowPrompt) return false;

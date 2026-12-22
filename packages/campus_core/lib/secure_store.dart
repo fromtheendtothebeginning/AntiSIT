@@ -14,6 +14,11 @@ abstract class SecureStore {
   static SecureStore I = MemorySecureStore();
 }
 
+/// 支持枚举键名的安全存储（迁移按拓展划分的旧键用；不支持的实现按逐键回退处理）。
+abstract interface class SecureKeyEnumerable {
+  Future<Iterable<String>> keys();
+}
+
 /// 底层加密存储的最小接口：真机是 [FlutterSecureStorage]，测试注入假实现。
 abstract interface class SecureStorageBackend {
   Future<String?> read(String key);
@@ -30,7 +35,8 @@ class _PlatformBackend implements SecureStorageBackend {
   @override
   Future<String?> read(String key) => _s.read(key: key);
   @override
-  Future<void> write(String key, String value) => _s.write(key: key, value: value);
+  Future<void> write(String key, String value) =>
+      _s.write(key: key, value: value);
   @override
   Future<void> delete(String key) => _s.delete(key: key);
   @override
@@ -38,9 +44,9 @@ class _PlatformBackend implements SecureStorageBackend {
 }
 
 /// 生产实现：Android Keystore / iOS Keychain / Windows DPAPI。
-class FlutterSecureStore implements SecureStore {
+class FlutterSecureStore implements SecureStore, SecureKeyEnumerable {
   FlutterSecureStore({SecureStorageBackend? backend})
-      : _storage = backend ?? const _PlatformBackend(_secureStorage);
+    : _storage = backend ?? const _PlatformBackend(_secureStorage);
 
   /// 显式写 `resetOnError`：插件默认就是 true，但这是「密文解不开就清空重建」
   /// 的兜底开关，写出来免得哪天默认值变了悄悄退化成一直读空。
@@ -85,6 +91,17 @@ class FlutterSecureStore implements SecureStore {
   }
 
   @override
+  Future<Iterable<String>> keys() async {
+    final out = <String>{..._mem.keys};
+    try {
+      if (_storage is _PlatformBackend) {
+        out.addAll((await _secureStorage.readAll()).keys);
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  @override
   Future<String?> read(String key) async {
     try {
       return await _storage.read(key) ?? _mem[key];
@@ -117,9 +134,11 @@ class FlutterSecureStore implements SecureStore {
 }
 
 /// 进程内内存实现（默认）：只活到进程结束，测试与未初始化的兜底。
-class MemorySecureStore implements SecureStore {
+class MemorySecureStore implements SecureStore, SecureKeyEnumerable {
   final Map<String, String> mem = {};
 
+  @override
+  Future<Iterable<String>> keys() async => List<String>.from(mem.keys);
   @override
   Future<String?> read(String key) async => mem[key];
   @override
