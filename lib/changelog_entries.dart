@@ -19,6 +19,13 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.1-dev.15',
+    date: '2026-12-22',
+    notes: [
+      '连接设置补充提醒：服务器模式仅用于自建服务器代理；直连模式的校园卡支付密码旁会提示默认规则——支付密码默认身份证后六位，带X将X变为10算作一位',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.1-dev.14',
     date: '2026-12-22',
     notes: [
