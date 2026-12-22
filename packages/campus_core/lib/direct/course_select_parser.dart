@@ -422,8 +422,12 @@ class SelectedSubClass {
 /// 教务选课状态：选上、待筛选、筛除，以及字段不足时的未知。
 enum CourseEnrollmentState { accepted, pending, rejected, unknown }
 
-/// 解析教务行上的状态字段。`ztbj=1` 是官方表格的黑色「已选上」，
-/// `ztbj=0` 是红色「待筛选」；有可识别的 `ztmc` 时以明确文字为准。
+/// 解析教务行上的选课状态。
+///
+/// 有可识别的 `ztmc` 时以明确文字为准。真实已选行与选课下的个人课表行
+/// 通常不带 `ztbj/ztmc`，而是用 `sxbj`：官方个人课表脚本把 `sxbj == "1"`
+/// 画成蓝色「已选上」，其余已返回的值画成红色斜体「待筛选」。
+/// `ztbj` 仅作为旧数据 / 其它教务表格的兼容兜底。
 CourseEnrollmentState parseZfEnrollmentState(Map<String, String> raw) {
   final text = (raw['ztmc'] ?? '').trim();
   if (text.contains('已选上')) return CourseEnrollmentState.accepted;
@@ -432,6 +436,12 @@ CourseEnrollmentState parseZfEnrollmentState(Map<String, String> raw) {
   }
   if (text.contains('被筛') || text.contains('筛除') || text.contains('已筛')) {
     return CourseEnrollmentState.rejected;
+  }
+  final selectedFlag = (raw['sxbj'] ?? '').trim();
+  if (selectedFlag.isNotEmpty) {
+    return selectedFlag == '1'
+        ? CourseEnrollmentState.accepted
+        : CourseEnrollmentState.pending;
   }
   final flag = (raw['ztbj'] ?? '').trim().toLowerCase();
   if (flag == '1' || flag == 'true') return CourseEnrollmentState.accepted;
@@ -525,6 +535,8 @@ class SelectedCourse {
       'unknown' => CourseEnrollmentState.unknown,
       _ => null,
     };
+    final storedUnknown =
+        parsed == null || parsed == CourseEnrollmentState.unknown;
     return SelectedCourse(
       id: _jsonString(json['id']),
       name: _jsonString(json['name']),
@@ -535,7 +547,9 @@ class SelectedCourse {
       location: _jsonString(json['location']),
       credit: _jsonString(json['credit']),
       raw: raw,
-      enrollmentState: parsed ?? parseZfEnrollmentState(raw),
+      // 旧缓存曾把真实 sxbj 行写成 unknown；读回时按原始行重新识别，
+      // 仍没有状态证据才保持未知。
+      enrollmentState: storedUnknown ? parseZfEnrollmentState(raw) : parsed,
     );
   }
 }

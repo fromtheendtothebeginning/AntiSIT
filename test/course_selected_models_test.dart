@@ -31,7 +31,7 @@ void main() {
     enrollmentState: parseZfEnrollmentState(extra),
   );
 
-  test('状态映射：优先明确 ztmc，其次官方颜色标记 ztbj，未知不误判', () {
+  test('状态映射：优先明确 ztmc，其次个人课表蓝/红标记 sxbj，兼容 ztbj，未知不误判', () {
     expect(
       parseZfEnrollmentState({'ztbj': '1', 'ztmc': '已选上'}),
       CourseEnrollmentState.accepted,
@@ -61,6 +61,77 @@ void main() {
       parseZfEnrollmentState({'ztbj': '2', 'ztmc': '其他'}),
       CourseEnrollmentState.unknown,
     );
+    // 真实已选行 / 个人课表：sxbj=1 为蓝色已选上，sxbj=0 为红色斜体待筛选。
+    expect(
+      parseZfEnrollmentState({'sxbj': '1'}),
+      CourseEnrollmentState.accepted,
+    );
+    expect(
+      parseZfEnrollmentState({'sxbj': '0'}),
+      CourseEnrollmentState.pending,
+    );
+    expect(
+      parseZfEnrollmentState({'sxbj': '1', 'ztbj': '0'}),
+      CourseEnrollmentState.accepted,
+      reason: '两种标记同时出现时以个人课表实际着色用的 sxbj 为准',
+    );
+    expect(
+      parseZfEnrollmentState({'sxbj': '0', 'ztbj': '1'}),
+      CourseEnrollmentState.pending,
+    );
+    expect(
+      parseZfEnrollmentState({'sxbj': '1', 'ztmc': '待筛选'}),
+      CourseEnrollmentState.pending,
+      reason: '明确状态文字优先于颜色标记',
+    );
+    expect(
+      parseZfEnrollmentState({'sxbj': '1', 'ztmc': '已筛除'}),
+      CourseEnrollmentState.rejected,
+    );
+  });
+
+  test('真实已选行只有 sxbj 时能区分已选上与待筛选，旧 unknown 缓存按 raw 修复', () {
+    final rows = parseZfSelectedCourses({
+      'tmpList': [
+        {
+          'do_jxb_id': 'D1',
+          'jxb_id': 'J1',
+          'kch_id': 'K001',
+          'kcmc': '已选上的课',
+          'sxbj': '1',
+        },
+        {
+          'do_jxb_id': 'D2',
+          'jxb_id': 'J2',
+          'kch_id': 'K002',
+          'kcmc': '待筛选的课',
+          'sxbj': '0',
+        },
+      ],
+    });
+    expect(rows.map((r) => r.enrollmentState), [
+      CourseEnrollmentState.accepted,
+      CourseEnrollmentState.pending,
+    ]);
+    expect(rows.every((r) => r.canDrop), isTrue);
+
+    final oldCache = SelectedCourse.fromJson({
+      'id': 'D1',
+      'name': '旧缓存里还是未知的课',
+      'courseId': 'K001',
+      'raw': {'do_jxb_id': 'D1', 'jxb_id': 'J1', 'sxbj': '1'},
+      'enrollmentState': 'unknown',
+    });
+    expect(oldCache.enrollmentState, CourseEnrollmentState.accepted);
+
+    final noEvidence = SelectedCourse.fromJson({
+      'id': 'D3',
+      'name': '仍无状态证据的课',
+      'courseId': 'K003',
+      'raw': {'do_jxb_id': 'D3'},
+      'enrollmentState': 'unknown',
+    });
+    expect(noEvidence.enrollmentState, CourseEnrollmentState.unknown);
   });
 
   test('已选行解析状态并可往返序列化；未知旧缓存不乱猜', () {

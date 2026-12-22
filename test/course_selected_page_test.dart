@@ -278,6 +278,43 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
+  testWidgets('真实已选行没有 ztbj/ztmc 时按 sxbj 显示选上与待选，不再显示状态未知', (tester) async {
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    selectedRows = [
+      row('TOKEN-1', 'JXB-1', 'K001', '高等数学', '王老师')
+        ..remove('ztbj')
+        ..remove('ztmc')
+        ..['sxbj'] = '1',
+      row('TOKEN-2', 'JXB-2', 'K002', '大学英语', '李老师')
+        ..remove('ztbj')
+        ..remove('ztmc')
+        ..['sxbj'] = '0',
+    ];
+    await tester.pumpWidget(page());
+    await waitFor(
+      tester,
+      () =>
+          find.text('高等数学').evaluate().isNotEmpty &&
+          find.text('大学英语').evaluate().isNotEmpty,
+    );
+    expect(find.text('选上'), findsOneWidget);
+    expect(find.text('待选'), findsOneWidget);
+    expect(find.text('状态未知'), findsNothing);
+    await waitFor(
+      tester,
+      () => find.widgetWithText(OutlinedButton, '退课').evaluate().length == 2,
+    );
+    expect(
+      find.widgetWithText(OutlinedButton, '退课'),
+      findsNWidgets(2),
+      reason: '已选上与待选且有凭证的课程均可退课',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
   testWidgets('已选课程展示真实教学班名称或编号，不显示退课提交令牌', (tester) async {
     tester.view.physicalSize = const Size(1080, 1900);
     tester.view.devicePixelRatio = 2;
