@@ -7,6 +7,14 @@ import 'crypto.dart';
 import 'xg_parser.dart';
 import 'http_session.dart';
 
+/// 报名表单准备结果：POST 只使用这里已算好的表单，不再回头重新拉取。
+class XgSignupForm {
+  const XgSignupForm({required this.form, required this.savePath});
+
+  final Map<String, String> form;
+  final String savePath;
+}
+
 /// 学工（zftal-xgxt）客户端：统一身份认证 CAS 登录、第二课堂分数、活动列表 / 详情 / 报名。
 class XgClient {
   XgClient({
@@ -50,6 +58,19 @@ class XgClient {
     loggedIn = false;
     _http.clearCookies();
     throw ApiError(coreT('campus.xg.sessionLost'), null, null, true);
+  }
+
+  /// 写操作发出后结果无法确认（3xx / 非 JSON）：抛「结果未确认」，
+  /// **不抛 sessionLost**，避免上层自动重登后再次提交。
+  Never _writeUncertain(int status) {
+    loggedIn = false;
+    _http.clearCookies();
+    throw ApiError(
+      coreT('campus.xg.writeUncertain', [status]),
+      status,
+      true,
+      false,
+    );
   }
 
   /// 可达性探测（连接设置页「测试连接」）。
@@ -406,7 +427,10 @@ class XgClient {
 
   /// 扫码签到 / 签退（hdId / hdActId 来自签到二维码路径段）。
   ///
-  /// 写操作：只提交一次、绝不重试；会话失效时学校没见到提交，重登后重试一次是安全的。
+  /// 写操作：只提交一次、绝不自动重试。
+  ///
+  /// POST 之后收到 3xx 或无法解析的响应，学校侧可能已受理也可能只是会话过期：
+  /// 一律按「结果未确认」抛出，不抛 sessionLost，避免上层重登后再次提交。
   Future<Map<String, dynamic>> signInOrSignOut(
     Object hdId,
     Object hdActId,
@@ -418,9 +442,9 @@ class XgClient {
       headers: _xgHeaders,
       redirect: false,
     );
-    if (resp.status >= 300 && resp.status < 400) _sessionLost();
+    if (resp.status >= 300 && resp.status < 400) _writeUncertain(resp.status);
     final r = _parse(resp);
-    if (r is! Map) _sessionLost();
+    if (r is! Map) _writeUncertain(resp.status);
     final msg = (r['msg'] ?? '').toString();
     if (r['code'] != 0) {
       throw ApiError(
@@ -432,7 +456,7 @@ class XgClient {
 
   /// 报名（培训）二维码的扫码签到（hdgl/shsj/qd.zf，与签到 / 签退是不同接口）。
   ///
-  /// 写操作：只提交一次、绝不重试；code != 0 抛 ApiError(学校原文)。
+  /// 写操作：只提交一次、绝不自动重试；POST 后无法确认结果时按「结果未确认」抛出。
   Future<Map<String, dynamic>> trainingSignIn(Object hdId, Object pxId) async {
     if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final now = DateTime.now();
@@ -446,9 +470,9 @@ class XgClient {
       headers: _xgHeaders,
       redirect: false,
     );
-    if (resp.status >= 300 && resp.status < 400) _sessionLost();
+    if (resp.status >= 300 && resp.status < 400) _writeUncertain(resp.status);
     final r = _parse(resp);
-    if (r is! Map) _sessionLost();
+    if (r is! Map) _writeUncertain(resp.status);
     final msg = (r['msg'] ?? '').toString();
     if (r['code'] != 0) {
       throw ApiError(
@@ -484,10 +508,9 @@ class XgClient {
     throw ApiError(coreT('campus.xg.signupNetworkHint', [lastError]));
   }
 
-  /// 活动报名：先 GET 学校动态表单定义（预填值全部来自 defaultValue），原样 urlencoded 提交。
-  ///
-  /// 写操作：只提交一次、绝不重试（重复提交会生成多条申请记录）。
-  Future<Map<String, dynamic>> signupActivity(Object id) async {
+  /// 活动报名准备（只读）：GET 学校动态表单定义（预填值全部来自 defaultValue），
+  /// 校验必填项并算好待提交表单。会话失效按 sessionLost 抛出，调用方可在提交前重登一次。
+  Future<XgSignupForm> prepareSignup(Object id) async {
     if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final formResp = await _signupFormWithRetry(id);
     if (formResp.status >= 300 && formResp.status < 400) _sessionLost();
@@ -546,15 +569,26 @@ class XgClient {
     }
     form['hdid'] = '$id';
     form.putIfAbsent('decisionSignature', () => '');
+    return XgSignupForm(
+      form: form,
+      savePath: '${d['saveUrl'] ?? _signupUrlPath}',
+    );
+  }
+
+  /// 报名提交（写操作）：只提交一次、绝不重试（重复提交会生成多条申请记录）。
+  Future<Map<String, dynamic>> submitSignup(XgSignupForm prepared) async {
+    if (!loggedIn) throw ApiError(coreT('campus.xg.notLoggedIn'));
     final resp = await _http.postForm(
-      '$_api${d['saveUrl'] ?? _signupUrlPath}',
-      form,
+      '$_api${prepared.savePath}',
+      prepared.form,
       headers: _xgHeaders,
       redirect: false,
     );
+    if (resp.status >= 300 && resp.status < 400) _writeUncertain(resp.status);
     final r = _parse(resp);
-    if (r is! Map || r['code'] != 0) {
-      final msg = r is Map ? (r['msg'] ?? '').toString() : '';
+    if (r is! Map) _writeUncertain(resp.status);
+    if (r['code'] != 0) {
+      final msg = (r['msg'] ?? '').toString();
       throw ApiError(
         msg.isNotEmpty ? msg : coreT('campus.xg.signupFailed', [resp.status]),
       );
@@ -562,5 +596,11 @@ class XgClient {
     return {
       'instance_id': ((r['data'] as Map?)?['instanceId'] ?? '').toString(),
     };
+  }
+
+  /// 活动报名：准备表单 + 提交一次。
+  Future<Map<String, dynamic>> signupActivity(Object id) async {
+    final prepared = await prepareSignup(id);
+    return submitSignup(prepared);
   }
 }

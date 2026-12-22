@@ -248,6 +248,22 @@ $_mockCasErrorSkeleton
           },
         });
 
+      // 扫码签到 / 签退：写操作。默认成功，测试可让 POST 返回 302 / HTML 模拟结果不明。
+      case '/zftal-xgxt-web/hdgl/flow/signInOrSignOut.zf':
+        debugSignPostCalls++;
+        if (!s.xg) return _redirect(res, _casLoginUrl(path));
+        if (debugSignPostMode == 'redirect') return _redirect(res, _casLoginUrl(path));
+        if (debugSignPostMode == 'html') return _html(res, '<html>login</html>');
+        return _json(res, {'code': 0, 'msg': '签到成功'});
+
+      // 报名（培训）二维码扫码签到。
+      case '/zftal-xgxt-web/hdgl/shsj/qd.zf':
+        debugTrainingSignPostCalls++;
+        if (!s.xg) return _redirect(res, _casLoginUrl(path));
+        if (debugSignPostMode == 'redirect') return _redirect(res, _casLoginUrl(path));
+        if (debugSignPostMode == 'html') return _html(res, '<html>login</html>');
+        return _json(res, {'code': 0, 'msg': '培训签到成功'});
+
       // 活动报名（学工工作流 hdsq）：先取动态表单定义（预填值全部由学校生成），
       // 再 urlencoded 平铺提交，成功返回工作流实例 ID——与真实系统同款协议。
       case '/zftal-xgxt-web/dynamic/form/find/hdsq/default.zf':
@@ -290,7 +306,10 @@ $_mockCasErrorSkeleton
         });
 
       case '/zftal-xgxt-web/hdgl/flow/apply/hdsq.zf':
+        debugSignupPostCalls++;
         if (!s.xg) return _redirect(res, _casLoginUrl(path));
+        if (debugSignupPostMode == 'redirect') return _redirect(res, _casLoginUrl(path));
+        if (debugSignupPostMode == 'html') return _html(res, '<html>login</html>');
         debugLastSignupForm = form;
         final aid = form['hdid'] ?? '';
         if (aid.isEmpty || form['xh'] != MockCampusServer.studentId || (form['hdkssj'] ?? '').isEmpty) {

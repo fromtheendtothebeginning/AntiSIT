@@ -184,6 +184,7 @@
       "signedQueryFailed": "我的报名查询失败（{0}）",
       "creditsQueryFailed": "加分明细查询失败（{0}）",
       "signInFailed": "签到未成功（HTTP {0}）",
+      "writeUncertain": "提交结果未确认（HTTP {0}）：学校没有返回可识别结果，请先查询是否已经生效，不要直接重复提交",
       "signupNetworkHint": "{0}\n\n多半是学校学工系统这边临时断开了连接（与 App 无关）：过一会儿再点报名，或先用浏览器登录学工系统完成报名",
       "formQueryFailed": "报名表单获取失败",
       "formMissing": "报名表还有 {0} 项没填：{1}{2}。请先到学工系统补齐个人资料后再报名",

@@ -425,29 +425,36 @@ class CampusDirect {
       }, _ensureXg);
 
   /// 活动报名（写操作：只提交一次，报名内容由学校表单预填）。
-  Future<Map<String, dynamic>> activitySignup(String aid) =>
-      _withRelogin(() async {
-        await _ensureXg();
-        return {'ok': true, 'data': await _xg!.signupActivity(aid)};
-      }, _ensureXg);
+  ///
+  /// 只有提交前的「取表单」是只读的，可在会话失效时重登一次；真正 POST 后不重试。
+  Future<Map<String, dynamic>> activitySignup(String aid) async {
+    final prepared = await _withReloginT(() async {
+      await _ensureXg();
+      return _xg!.prepareSignup(aid);
+    }, _ensureXg);
+    return {'ok': true, 'data': await _xg!.submitSignup(prepared)};
+  }
 
   /// 扫码签到 / 签退（写操作：只提交一次）；hdId / hdActId 来自签到二维码的路径段。
+  ///
+  /// 不套 [_withReloginT]：POST 之后即使学校回登录页，也不能重登重发；
+  /// 结果按「未确认」交给用户先核实。
   Future<Map<String, dynamic>> activitySignInOrSignOut(
     Object hdId,
     Object hdActId,
-  ) => _withRelogin(() async {
+  ) async {
     await _ensureXg();
     return {'ok': true, 'data': await _xg!.signInOrSignOut(hdId, hdActId)};
-  }, _ensureXg);
+  }
 
   /// 报名（培训）二维码的扫码签到（写操作：只提交一次）；hdId / pxId 来自二维码的路径段。
   Future<Map<String, dynamic>> activityTrainingSignIn(
     Object hdId,
     Object pxId,
-  ) => _withRelogin(() async {
+  ) async {
     await _ensureXg();
     return {'ok': true, 'data': await _xg!.trainingSignIn(hdId, pxId)};
-  }, _ensureXg);
+  }
 
   Future<Map<String, dynamic>> grades({String? xnm, String? xqm}) =>
       _withRelogin(() async {

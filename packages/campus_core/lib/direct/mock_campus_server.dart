@@ -161,6 +161,15 @@ class MockCampusServer {
   /// 测试用：最近一次收到的报名提交体（验证预填回传 / 自述字段透传 / 附件字段剔除）。
   Map<String, String>? debugLastSignupForm;
 
+  /// 测试用：签到 / 培训签到 POST 的异常响应模式（'redirect' / 'html'，null 正常成功）。
+  String? debugSignPostMode;
+  int debugSignPostCalls = 0;
+  int debugTrainingSignPostCalls = 0;
+
+  /// 测试用：报名提交 POST 的异常响应模式；跨校重登场景用它断言只提交一次。
+  String? debugSignupPostMode;
+  int debugSignupPostCalls = 0;
+
   /// 测试用：模拟新生账号在正方侧没有可用密码（浏览器里只能点统一身份认证登入），
   /// 账号密码表单永远回「用户名或密码错误」；统一认证 CAS 仍可用同一密码登录。
   bool debugJwxtPasswordLoginRejected = false;
