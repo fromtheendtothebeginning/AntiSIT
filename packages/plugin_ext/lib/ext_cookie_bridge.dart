@@ -31,20 +31,41 @@ class ExtCookieBridge {
 
   static Future<void> clear() async {
     if (!supported) return;
-    await _channel.invokeMethod<bool>('clear');
+    await _channel.invokeMethod<Object?>('clear');
   }
 
-  /// 只删这些域的 Cookie（`login.clear` 用）。
+  /// 只清这些域的 Cookie 与按 origin 的 WebStorage（`login.clear` 用）。
   ///
-  /// `ok=false` 表示清完仍读得到 Cookie；`scoped=false` 表示按域精确删没清干净、
-  /// **兜底清了整个 CookieStore**（别的 WebView 登录态也没了，要如实告诉用户）。
-  static Future<({bool ok, bool scoped})> remove(List<String> urls) async {
+  /// `ok=false` 表示还有该域读得到的 Cookie；`needsFullClear=true` 表示按域没清干净，
+  /// 需要宿主明确询问用户后才能清空整个 WebView 数据；`scoped=false` 只在真的做了
+  /// 全局清理（用户确认后的 removeAll，或旧版原生兜底）时为 false。
+  static Future<({bool ok, bool scoped, bool needsFullClear})> remove(
+    List<String> urls,
+  ) async {
     if (!supported) {
       throw UnsupportedError(etx('ext.consent.api.androidOnly'));
     }
     final raw = await _channel.invokeMethod<Map<Object?, Object?>>('remove', {
       'urls': urls,
     });
+    return (
+      ok: raw?['ok'] == true,
+      scoped: raw?['scoped'] != false,
+      needsFullClear: raw?['needsFullClear'] == true,
+    );
+  }
+
+  /// 仅在宿主弹窗获得用户确认后调用：清空本机所有 WebView 的 Cookie 与 WebStorage。
+  static Future<({bool ok, bool scoped})> removeAll([
+    List<String> urls = const [],
+  ]) async {
+    if (!supported) {
+      throw UnsupportedError(etx('ext.consent.api.androidOnly'));
+    }
+    final raw = await _channel.invokeMethod<Map<Object?, Object?>>(
+      'removeAll',
+      {'urls': urls},
+    );
     return (ok: raw?['ok'] == true, scoped: raw?['scoped'] != false);
   }
 

@@ -168,10 +168,11 @@ Future<Object?> loginOpen({
   return result;
 }
 
-/// 退出登录：把这些域的 Cookie 从系统 CookieStore 删掉，返回 `{ok, scoped}`。
+/// 退出登录：只清拓展声明、且用户逐域同意的站点 Cookie 与按 origin 的 WebStorage。
 ///
-/// 按域精确删没清干净时会兜底清整个 CookieStore（`scoped=false`）：宁可多清，
-/// 也不要「退出成功、一点登录又回到原账号」。
+/// 同意 A、拒绝 B 时只动 A，返回 `{ok:false, scoped:true, skipped:[B]}`。若原生端
+/// 按域清不干净，**不自动全局清理**：宿主弹窗明确告知会清空本机所有 WebView 数据，
+/// 用户确认后才 `removeAll`（`scoped=false`）；拒绝则返回按域清理后的部分结果。
 Future<Object?> loginClear({
   required BuildContext context,
   required String extId,
@@ -182,23 +183,89 @@ Future<Object?> loginClear({
   if (!ExtCookieBridge.supported) {
     throw ArgumentError(etx('ext.consent.api.androidOnly'));
   }
-  final urls = <String>[];
+  final byHost = <String, List<String>>{};
   final raw = args['cookieUrls'];
   if (raw is List) {
     for (final entry in raw) {
       final uri = ExtLoginPage.parseHttpsUrl('$entry');
-      urls.add(uri.toString());
+      byHost.putIfAbsent(uri.host, () => []).add(uri.toString());
     }
   }
-  if (urls.isEmpty) throw ArgumentError(etx('ext.consent.api.loginClearEmpty'));
-  await ensureExtConsent(
-    context: context,
-    extId: extId,
-    item: item,
-    capability: 'login.open:${Uri.parse(urls.first).host}',
-  );
-  final outcome = await ExtCookieBridge.remove(urls);
-  return {'ok': outcome.ok, 'scoped': outcome.scoped};
+  if (byHost.isEmpty) {
+    throw ArgumentError(etx('ext.consent.api.loginClearEmpty'));
+  }
+
+  // 逐域征求同意：只同意哪几个域，原生端就只碰哪几个域。
+  final allowedUrls = <String>[];
+  final skipped = <String>[];
+  String? deniedCapability;
+  for (final entry in byHost.entries) {
+    final capability = 'login.clear:${entry.key}';
+    final allowed = await askExtConsent(
+      context: context,
+      extId: extId,
+      item: item,
+      capability: capability,
+    );
+    if (allowed) {
+      allowedUrls.addAll(entry.value);
+    } else {
+      skipped.add(entry.key);
+      deniedCapability ??= capability;
+    }
+  }
+  if (allowedUrls.isEmpty) {
+    throw ArgumentError(etx('ext.consent.api.notAllowed', [deniedCapability]));
+  }
+
+  final outcome = await ExtCookieBridge.remove(allowedUrls);
+  final incompleteScoped =
+      outcome.scoped && (outcome.needsFullClear || !outcome.ok);
+  if (incompleteScoped) {
+    var confirmGlobal = false;
+    if (context.mounted) {
+      confirmGlobal =
+          await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (ctx) => AlertDialog(
+              title: Text(etx('ext.consent.api.globalClearTitle')),
+              content: Text(
+                etx('ext.consent.api.globalClearBody', [
+                  item?.name ?? extId,
+                  byHost.keys.join('、'),
+                ]),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(etx('ext.consent.api.globalClearCancel')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(etx('ext.consent.api.globalClearConfirm')),
+                ),
+              ],
+            ),
+          ) ??
+          false;
+    }
+    if (confirmGlobal) {
+      final full = await ExtCookieBridge.removeAll(allowedUrls);
+      return {'ok': full.ok, 'scoped': full.scoped};
+    }
+    return {
+      'ok': false,
+      'scoped': true,
+      if (skipped.isNotEmpty) 'skipped': skipped,
+      'needsFullClear': true,
+    };
+  }
+  return {
+    'ok': outcome.ok && skipped.isEmpty,
+    'scoped': outcome.scoped,
+    if (skipped.isNotEmpty) 'skipped': skipped,
+  };
 }
 
 /// 后台保活：开启前先要用户同意；关闭时直接停前台服务。

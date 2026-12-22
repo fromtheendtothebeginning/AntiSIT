@@ -244,6 +244,11 @@ class ExtConsentService {
         capability.substring('login.open:'.length),
       ]);
     }
+    if (capability.startsWith('login.clear:')) {
+      return etx('ext.consent.loginClearTitle', [
+        capability.substring('login.clear:'.length),
+      ]);
+    }
     if (capability == 'background.keepalive') {
       return etx('ext.consent.backgroundTitle');
     }
@@ -265,6 +270,10 @@ class ExtConsentService {
     if (capability.startsWith('login.open:')) {
       final host = capability.substring('login.open:'.length);
       return etx('ext.consent.loginText', [extName, host]);
+    }
+    if (capability.startsWith('login.clear:')) {
+      final host = capability.substring('login.clear:'.length);
+      return etx('ext.consent.loginClearText', [extName, host]);
     }
     if (capability == 'background.keepalive') {
       return etx('ext.consent.backgroundText', [extName]);
@@ -288,6 +297,11 @@ class ExtConsentService {
     if (capability.startsWith('login.open:')) {
       return etx('ext.consent.loginShort', [
         capability.substring('login.open:'.length),
+      ]);
+    }
+    if (capability.startsWith('login.clear:')) {
+      return etx('ext.consent.loginClearShort', [
+        capability.substring('login.clear:'.length),
       ]);
     }
     if (capability == 'background.keepalive') {

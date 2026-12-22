@@ -42,11 +42,12 @@ class CookieBridge(private val messenger: BinaryMessenger) {
                     val urls = call.argument<List<String>>("urls") ?: emptyList()
                     runOffThread(result) { removeLogin(urls) }
                 }
-                "clear" -> runOffThread(result) {
-                    nukeCookies()
-                    wipeWebStorage()
-                    mapOf("ok" to true, "scoped" to false)
+                // 只有宿主弹窗获得用户明确确认后才调用：清空整个浏览数据目录。
+                "removeAll" -> {
+                    val urls = call.argument<List<String>>("urls") ?: emptyList()
+                    runOffThread(result) { nukeAll(urls) }
                 }
+                "clear" -> runOffThread(result) { nukeAll(emptyList()) }
                 else -> result.notImplemented()
             }
         }
@@ -66,24 +67,36 @@ class CookieBridge(private val messenger: BinaryMessenger) {
     }
 
     /**
-     * 退出登录，返回 `{ok, scoped}`：
-     * * `ok`：清完后确实读不到 Cookie 了；
-     * * `scoped`：是否只清了声明的那些域（false = 兜底清了整个浏览数据目录）。
+     * 按域退出登录，返回 `{ok, scoped, needsFullClear}`：
+     * * `ok`：Cookie 与按 origin 的 WebStorage 都处理干净了；
+     * * `scoped`：这里始终只碰声明域（true）；只有 [nukeAll] 全局清才是 false；
+     * * `needsFullClear`：按域还清不干净，需要宿主弹窗问用户是否允许全局清，
+     *   这里**绝不自动兜底清空**整个浏览器数据目录（别的 WebView 登录态会跟着没）。
      *
-     * 做三件事，缺一不可：
+     * 做两件事：
      * 1. 按域 + 路径删 Cookie（保住别的 WebView 的登录态）；
-     * 2. 清 **WebStorage**——学习通这类站点会把「下次自动登录」也塞进
-     *    localStorage；只清 Cookie 时页面看着是登出的，一进首页又自己跳回已登录；
-     * 3. 复核，还读得到就 `removeAllCookies` 兜底。
+     * 2. 按 origin 删 **WebStorage**——学习通这类站点会把「下次自动登录」也塞进
+     *    localStorage；只清 Cookie 时页面看着是登出的，一进首页又自己跳回已登录。
      */
     private fun removeLogin(urls: List<String>): Map<String, Any> {
         val manager = CookieManager.getInstance()
         scopedRemoveCookies(manager, urls)
-        wipeWebStorage()
-        if (isClean(manager, urls)) return mapOf("ok" to true, "scoped" to true)
+        val webScoped = removeScopedWebStorage(urls)
+        val clean = isClean(manager, urls) && webScoped
+        return mapOf(
+            "ok" to clean,
+            "scoped" to true,
+            "needsFullClear" to !clean,
+        )
+    }
 
+    /** 用户明确确认后的全局清理（CookieStore + 全部 WebStorage）。 */
+    private fun nukeAll(urls: List<String>): Map<String, Any> {
         nukeCookies()
-        return mapOf("ok" to isClean(manager, urls), "scoped" to false)
+        wipeWebStorage()
+        val manager = CookieManager.getInstance()
+        val clean = urls.isEmpty() || isClean(manager, urls)
+        return mapOf("ok" to clean, "scoped" to false)
     }
 
     /**
@@ -140,7 +153,35 @@ class CookieBridge(private val messenger: BinaryMessenger) {
     }
 
     /**
-     * 清掉 WebStorage（localStorage / IndexedDB / WebSQL）。
+     * 只删这些 URL 对应 origin 的 WebStorage（localStorage / IndexedDB / WebSQL）。
+     * API 抛错或无法定位 origin 时返回 false，由宿主询问用户后再全局清理。
+     */
+    private fun removeScopedWebStorage(urls: List<String>): Boolean {
+        val origins = LinkedHashSet<String>()
+        for (url in urls) {
+            val uri = Uri.parse(url)
+            val host = uri.host ?: continue
+            if (host.isBlank()) continue
+            val scheme = uri.scheme ?: "https"
+            val port = uri.port
+            val defaultPort = (scheme == "https" && port == 443) ||
+                (scheme == "http" && port == 80)
+            val suffix = if (port == -1 || defaultPort) "" else ":$port"
+            origins.add("$scheme://$host$suffix")
+        }
+        if (origins.isEmpty()) return true
+        return try {
+            val storage = WebStorage.getInstance()
+            for (origin in origins) storage.deleteOrigin(origin)
+            settle()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * 清掉全部 WebStorage（localStorage / IndexedDB / WebSQL），只在用户确认全局清理后调用。
      *
      * 学习通登录成功后会往 localStorage 里写「下次自动登录」的标记：只清 Cookie
      * 的话，用户点「重新登录」看到的是干净登录页，但页面里的脚本凭 localStorage
