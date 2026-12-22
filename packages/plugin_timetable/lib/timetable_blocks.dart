@@ -516,21 +516,40 @@ Widget _eventCardBody(
       used += h1;
     }
   }
-  final seatH = e.seat.isEmpty
-      ? 0.0
-      : measureTextHeight(
-          context,
-          tts('course.seatWith', [e.seat]),
-          seatStyle,
-          maxWidth: w,
-          maxLines: 1,
-          oneLine: true,
-        );
-  var showSeat = false;
-  if (e.seat.isNotEmpty && used + seatH <= avail) {
-    showSeat = true;
-    used += seatH;
+  // 座位不能被省略号吞掉：窄列允许换行，量到完整放得下才显示；
+  // 剩余高度连完整座位都放不下时不画（完整值仍在详情里），不显示半截「座位…」。
+  final seatText = e.seat.isEmpty ? '' : tts('course.seatWith', [e.seat]);
+  var seatLines = 0;
+  var seatH = 0.0;
+  if (seatText.isNotEmpty) {
+    final remaining = avail - used;
+    final first = measureWrappedText(
+      context,
+      seatText,
+      seatStyle,
+      maxWidth: w,
+      maxLines: 1,
+    );
+    final maxByHeight = first.height > 0 && remaining >= first.height
+        ? (remaining / first.height).floor()
+        : 0;
+    for (var lines = 1; lines <= maxByHeight; lines++) {
+      final measured = measureWrappedText(
+        context,
+        seatText,
+        seatStyle,
+        maxWidth: w,
+        maxLines: lines,
+      );
+      if (measured.fits && measured.height <= remaining) {
+        seatLines = lines;
+        seatH = measured.height;
+        break;
+      }
+    }
   }
+  final showSeat = seatLines > 0;
+  if (showSeat) used += seatH;
   final pushDown =
       !compact &&
       avail - used >= 6 &&
@@ -574,10 +593,10 @@ Widget _eventCardBody(
         ),
       if (showSeat)
         Text(
-          tts('course.seatWith', [e.seat]),
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
+          seatText,
+          maxLines: seatLines,
+          softWrap: true,
+          overflow: TextOverflow.clip,
           style: seatStyle,
         ),
     ],

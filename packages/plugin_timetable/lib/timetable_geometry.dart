@@ -276,6 +276,29 @@ double measureTextHeight(
   return h;
 }
 
+/// 与 [Text] 相同的样式 / 宽度 / 文字缩放量排版，返回实际高度以及是否
+/// 在 [maxLines] 行内完整显示。用于需要换行但不能以省略号截断的内容。
+({double height, bool fits}) measureWrappedText(
+  BuildContext context,
+  String text,
+  TextStyle style, {
+  required double maxWidth,
+  required int maxLines,
+}) {
+  final tp = TextPainter(
+    text: TextSpan(
+      text: text,
+      style: DefaultTextStyle.of(context).style.merge(style),
+    ),
+    maxLines: maxLines,
+    textDirection: TextDirection.ltr,
+    textScaler: MediaQuery.textScalerOf(context),
+  )..layout(maxWidth: maxWidth);
+  final result = (height: tp.height, fits: !tp.didExceedMaxLines);
+  tp.dispose();
+  return result;
+}
+
 /// 按与 [Text] 相同的样式量单行宽度（判断一行放不放得下）。
 double measureTextWidth(BuildContext context, String text, TextStyle style) {
   final tp = TextPainter(
