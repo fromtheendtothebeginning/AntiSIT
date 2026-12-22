@@ -40,3 +40,15 @@ settingsEvaluated { settings ->
     }
     println "[ci-mirror] ${settings.rootDir.name} plugins=${pluginRepos.collect { it.name }} deps=${depRepos.collect { it.name }}"
 }
+
+// Flutter 插件自己的 android/build.gradle 会写 buildscript {
+//   repositories { google(); mavenCentral() }
+// }
+// 这段 buildscript 仓库不继承根工程的 allprojects 仓库，也不经过 settings 的
+// dependencyResolutionManagement。2026-12-22 发 1.49.2-dev.1 时
+// flutter_local_notifications 的 AGP 8.6.0 classpath 就在 Maven Central 429 上挂了
+// （不换下一个仓库，workflow 重试四次全败）。在项目脚本求值前给每个项目的
+// buildscript 仓库也注入同一个 Google Central 镜像并放到最前。
+beforeProject { project ->
+    putMirrorFirst(project.buildscript.repositories)
+}
