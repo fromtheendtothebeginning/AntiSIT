@@ -412,6 +412,8 @@ class WorkshopStore {
     runtime: ExtensionItem.runtimeCordis,
     version: draft.manifest.version,
     permissions: draft.manifest.permissions,
+    // 工坊草稿也是代码：预览与安装都走权限门，没声明就不能调用敏感接口。
+    permissionsEnforced: true,
     minAppVersion: draft.manifest.minAppVersion,
   );
 
@@ -450,6 +452,7 @@ class WorkshopStore {
             runtime: ExtensionItem.runtimeCordis,
             version: draft.manifest.version,
             permissions: draft.manifest.permissions,
+            permissionsEnforced: true,
             minAppVersion: draft.manifest.minAppVersion,
           )
         : existing.copyWith(
@@ -458,6 +461,7 @@ class WorkshopStore {
             runtime: ExtensionItem.runtimeCordis,
             version: draft.manifest.version,
             permissions: draft.manifest.permissions,
+            permissionsEnforced: true,
             minAppVersion: draft.manifest.minAppVersion,
           );
     if (existing == null) {

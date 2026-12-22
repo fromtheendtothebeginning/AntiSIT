@@ -161,11 +161,25 @@ class ExtensionStore extends ChangeNotifier {
       debugPrint('[ext] 授权记录迁移失败，按原样继续：$e');
     }
     final sp = await SharedPreferences.getInstance();
-    _items = [
-      ...builtins,
-      for (final raw in sp.getStringList(_kItems) ?? <String>[])
-        ..._tryParseOne(raw),
-    ];
+    // 旧版本工坊安装的草稿没写 permissionsEnforced，落盘再读回来会绕过权限门。
+    // 这类条目（bundled Cordis、非市场来源、非内置）统一补标并回写。
+    var gateMigrated = false;
+    final stored = <ExtensionItem>[];
+    for (final raw in sp.getStringList(_kItems) ?? <String>[]) {
+      for (final e in _tryParseOne(raw)) {
+        if (e.bundled &&
+            !e.builtin &&
+            e.runtime == ExtensionItem.runtimeCordis &&
+            !e.fromMarket &&
+            !e.permissionsEnforced) {
+          stored.add(e.copyWith(permissionsEnforced: true));
+          gateMigrated = true;
+        } else {
+          stored.add(e);
+        }
+      }
+    }
+    _items = [...builtins, ...stored];
     _order = sp.getStringList(_kOrder) ?? [];
     hideUrls = sp.getBool(_kHideUrls) ?? false;
     _builtinCard = _parseBuiltinCard(sp.getString(_kBuiltinCard));
@@ -189,6 +203,7 @@ class ExtensionStore extends ChangeNotifier {
       ];
       await _persist();
     }
+    if (gateMigrated) await _persist();
     loaded = true;
     notifyListeners();
   }
