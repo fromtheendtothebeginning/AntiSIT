@@ -434,6 +434,19 @@ Widget _eventCardBody(
   );
   final seatStyle = TextStyle(fontSize: 9, color: SemColors.textSecondary);
   final (placePrefix, placeCode) = _splitPlace(e.place);
+  final seatValue = e.seat.trim();
+  // 带座位的卡先留出一行座位的高度，课名/时间只在这个预算内取舍；
+  // 否则窄列里课名多折一行就会把座位整行挤没。
+  final seatReserve = seatValue.isEmpty
+      ? 0.0
+      : measureTextHeight(
+          context,
+          seatValue,
+          seatStyle,
+          maxWidth: w,
+          maxLines: 1,
+        );
+  final budgetAvail = math.max(avail - seatReserve, 0.0);
 
   double nameAt(int lines) => measureTextHeight(
     context,
@@ -462,21 +475,88 @@ Widget _eventCardBody(
   // 课名尽量多留行；为了塞时间可以把 3 行降到 2 行，但不降到 1 行——课名比时间更重要。
   var nameLines = 1;
   for (final n in const [3, 2, 1]) {
-    if (nameAt(n) <= avail) {
+    if (nameAt(n) <= budgetAvail) {
       nameLines = n;
       break;
     }
   }
   var used = nameAt(nameLines);
   var showTime = false;
-  if (timeH > 0 && used + timeH <= avail) {
+  if (timeH > 0 && used + timeH <= budgetAvail) {
     showTime = true;
     used += timeH;
-  } else if (nameLines > 2 && nameAt(2) + timeH <= avail) {
+  } else if (nameLines > 2 && nameAt(2) + timeH <= budgetAvail) {
     nameLines = 2;
     used = nameAt(2) + timeH;
     showTime = true;
   }
+
+  // 座位是考试卡的关键信息：先给它预留高度，再用剩下的空间放地点。
+  // 优先完整「座位 12」单行；放不下改紧凑「座12」；仍放不下至少保留纯座位号。
+  // 每种写法都量到能在剩余行数内完整显示才画，绝不绘制成省略号。
+  ({int lines, double height})? fitSeat(String text, double remaining) {
+    if (text.isEmpty) return null;
+    final first = measureWrappedText(
+      context,
+      text,
+      seatStyle,
+      maxWidth: w,
+      maxLines: 1,
+    );
+    if (first.height <= 0 || remaining < first.height) return null;
+    final maxByHeight = (remaining / first.height).floor();
+    for (var lines = 1; lines <= maxByHeight; lines++) {
+      final measured = measureWrappedText(
+        context,
+        text,
+        seatStyle,
+        maxWidth: w,
+        maxLines: lines,
+      );
+      if (measured.fits && measured.height <= remaining) {
+        return (lines: lines, height: measured.height);
+      }
+    }
+    return null;
+  }
+
+  var seatText = '';
+  var seatLines = 0;
+  var seatH = 0.0;
+  if (seatValue.isNotEmpty) {
+    final remaining = avail - used;
+    final fullText = tts('course.seatWith', [seatValue]);
+    final full = fitSeat(fullText, remaining);
+    var chosenText = '';
+    ({int lines, double height})? chosen;
+    if (full != null && full.lines == 1) {
+      chosenText = fullText;
+      chosen = full;
+    } else {
+      final compactText = tts('course.seatShort', [seatValue]);
+      final compact = fitSeat(compactText, remaining);
+      if (compact != null) {
+        chosenText = compactText;
+        chosen = compact;
+      } else {
+        final bare = fitSeat(seatValue, remaining);
+        if (bare != null) {
+          chosenText = seatValue;
+          chosen = bare;
+        } else if (full != null) {
+          chosenText = fullText;
+          chosen = full;
+        }
+      }
+    }
+    if (chosen != null) {
+      seatText = chosenText;
+      seatLines = chosen.lines;
+      seatH = chosen.height;
+      used += seatH;
+    }
+  }
+  final showSeat = seatLines > 0;
 
   final codeH = placeCode.isEmpty
       ? 0.0
@@ -516,40 +596,6 @@ Widget _eventCardBody(
       used += h1;
     }
   }
-  // 座位不能被省略号吞掉：窄列允许换行，量到完整放得下才显示；
-  // 剩余高度连完整座位都放不下时不画（完整值仍在详情里），不显示半截「座位…」。
-  final seatText = e.seat.isEmpty ? '' : tts('course.seatWith', [e.seat]);
-  var seatLines = 0;
-  var seatH = 0.0;
-  if (seatText.isNotEmpty) {
-    final remaining = avail - used;
-    final first = measureWrappedText(
-      context,
-      seatText,
-      seatStyle,
-      maxWidth: w,
-      maxLines: 1,
-    );
-    final maxByHeight = first.height > 0 && remaining >= first.height
-        ? (remaining / first.height).floor()
-        : 0;
-    for (var lines = 1; lines <= maxByHeight; lines++) {
-      final measured = measureWrappedText(
-        context,
-        seatText,
-        seatStyle,
-        maxWidth: w,
-        maxLines: lines,
-      );
-      if (measured.fits && measured.height <= remaining) {
-        seatLines = lines;
-        seatH = measured.height;
-        break;
-      }
-    }
-  }
-  final showSeat = seatLines > 0;
-  if (showSeat) used += seatH;
   final pushDown =
       !compact &&
       avail - used >= 6 &&
@@ -593,6 +639,7 @@ Widget _eventCardBody(
         ),
       if (showSeat)
         Text(
+          key: ValueKey('tt-event-seat-${e.id}'),
           seatText,
           maxLines: seatLines,
           softWrap: true,

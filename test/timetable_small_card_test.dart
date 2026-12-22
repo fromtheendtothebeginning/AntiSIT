@@ -105,28 +105,50 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    // 常规座位号：窄列放不下「座位 12」单行，允许折成两行完整显示。
+    final seatKey = const ValueKey('tt-event-seat-e-exam-seat');
+
+    // 两节高的常规考试：窄列改用紧凑「座12」完整显示，不再折两行挤掉座位；
+    // 优先给座位留空间后，教室编号和楼名仍然保留。
     await pumpExam('12', '10:00');
-    final shortSeat = find.text('座位 12');
+    final shortSeat = find.byKey(seatKey);
     expect(shortSeat, findsOneWidget);
     final shortParagraph = tester.renderObject<RenderParagraph>(shortSeat);
-    expect(shortParagraph.text.toPlainText(), '座位 12');
+    expect(shortParagraph.text.toPlainText(), '座12');
     expect(shortParagraph.didExceedMaxLines, isFalse);
-    expect(shortParagraph.size.height, greaterThan(18));
+    expect(find.text('A201'), findsOneWidget);
+    expect(find.text('一教'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // 较长座位号：高度允许时继续换行完整显示，数字一个不少。
+    // 一节高的考试：旧实现会因折行高度不够整行消失；现在紧凑座位号仍要显示。
+    await pumpExam('12', '09:05');
+    final compactSeat = find.byKey(seatKey);
+    expect(compactSeat, findsOneWidget, reason: '座位号不能因空间紧就消失');
+    final compactParagraph = tester.renderObject<RenderParagraph>(compactSeat);
+    expect(compactParagraph.text.toPlainText(), '座12');
+    expect(compactParagraph.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
+
+    // 较长座位号：高度允许时完整换行显示，数字一个不少。
     await pumpExam('123456', '11:55');
-    final longSeat = find.text('座位 123456');
+    final longSeat = find.byKey(seatKey);
     expect(longSeat, findsOneWidget);
     final longParagraph = tester.renderObject<RenderParagraph>(longSeat);
-    expect(longParagraph.text.toPlainText(), '座位 123456');
+    expect(longParagraph.text.toPlainText(), '座123456');
     expect(longParagraph.didExceedMaxLines, isFalse);
     expect(tester.takeException(), isNull);
 
-    // 高度实在不够完整显示时整行不画（详情里仍可看完整座位），绝不留省略号。
+    // 两节高的常规考试里，较长学号也保留紧凑标签并完整显示，不只露一串数字。
     await pumpExam('123456', '10:00');
-    expect(find.textContaining('座位'), findsNothing);
+    final bareSeat = find.byKey(seatKey);
+    expect(bareSeat, findsOneWidget);
+    final bareParagraph = tester.renderObject<RenderParagraph>(bareSeat);
+    expect(bareParagraph.text.toPlainText(), '座123456');
+    expect(bareParagraph.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
+
+    // 极端超长内容连纯数字都放不完时才省略整行，绝不画半截省略号。
+    await pumpExam('123456789012345678901234567890', '09:05');
+    expect(find.byKey(seatKey), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
