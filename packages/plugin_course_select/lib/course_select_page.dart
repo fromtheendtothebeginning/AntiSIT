@@ -30,7 +30,6 @@ class CourseSelectPage extends StatefulWidget {
 
 class _CourseSelectPageState extends State<CourseSelectPage>
     with _CourseSelectService {
-  bool _hideConflicting = false;
   bool _onlyUnselected = false;
   final Set<String> _seenGrabFinished = {};
   final Set<String> _activeGrabIds = {};
@@ -252,7 +251,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             (_generalCatalogLoading ||
                 _generalCatalogErr != null ||
                 !_generalCatalogComplete);
-        final visibleGroups = [
+        final baseVisibleGroups = [
           for (final group in groupedOffers)
             if ((!_onlyUnselected ||
                     !selectedGroupContainsCourse(group, _selected)) &&
@@ -265,6 +264,20 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                         !selectedGroupContainsCourse(group, _selected))))
               group,
         ];
+        final conflictReady =
+            _selectedComplete && !_selectedLoading && _selectedErr == null;
+        final conflictPlan = [..._selected, ..._targets.map((t) => t.entry)];
+        final visibleGroups = <CourseOfferGroup>[];
+        var hiddenByConflict = 0;
+        for (final group in baseVisibleGroups) {
+          if (_hideConflicting &&
+              conflictReady &&
+              _courseGroupAllConflicted(group, conflictPlan)) {
+            hiddenByConflict++;
+            continue;
+          }
+          visibleGroups.add(group);
+        }
         final leading = <Widget>[
           ToolRefreshBar(
             refreshing: _refreshing,
@@ -297,6 +310,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
           ),
           _classTimetableStatus(),
           _screenedHistoryStatus(),
+          _conflictScanStatus(),
           if (_teacherQuery.isNotEmpty) ...[
             _teacherLockBanner(),
             const SizedBox(height: 8),
@@ -371,12 +385,29 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               visibleGroups.isEmpty &&
               _onlyUnselected &&
               !_onlyPreviouslyScreened &&
+              hiddenByConflict == 0 &&
               groupedOffers.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(
                 child: Text(
                   crs('offer.noUnselected'),
+                  style: TextStyle(color: SemColors.textMuted),
+                ),
+              ),
+            ),
+          if (!_loadingOffers &&
+              _offersErr == null &&
+              displayOffers.isNotEmpty &&
+              groupedOffers.isNotEmpty &&
+              visibleGroups.isEmpty &&
+              hiddenByConflict > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  crs('offer.noConflictFree'),
+                  textAlign: TextAlign.center,
                   style: TextStyle(color: SemColors.textMuted),
                 ),
               ),
@@ -389,6 +420,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               groupedOffers.isNotEmpty &&
               !screenedFilterWaiting &&
               _onlyPreviouslyScreened &&
+              hiddenByConflict == 0 &&
               visibleGroups.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 28),
@@ -840,7 +872,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       FilterChip(
         label: Text(crs('page.hideConflicts')),
         selected: _hideConflicting,
-        onSelected: (value) => setState(() => _hideConflicting = value),
+        onSelected: _setHideConflicting,
         avatar: Icon(
           _hideConflicting
               ? Icons.visibility_off_rounded
@@ -891,6 +923,50 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           child: Text(crs('offer.classTimetableRetry')),
+        ),
+      ),
+    );
+  }
+
+  /// 屏蔽冲突时的教学班批量检查进度与失败重试。
+  Widget _conflictScanStatus() {
+    if (!_hideConflicting) return const SizedBox.shrink();
+    if (_conflictScanActive) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              crs('offer.conflictScanning', [
+                _conflictScanDone,
+                _conflictScanTotal,
+              ]),
+              style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_conflictScanFailed <= 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: CourseNotice(
+        icon: Icons.error_outline_rounded,
+        tone: CourseNoticeTone.danger,
+        message: crs('offer.conflictScanFailed', [_conflictScanFailed]),
+        action: TextButton(
+          onPressed: () => unawaited(_ensureConflictScan()),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(crs('offer.conflictScanRetry')),
         ),
       ),
     );

@@ -178,6 +178,10 @@
     "inPlan": "已加入计划",
     "conflictLine": "与 {0} 时间冲突",
     "hiddenConflicts": "已屏蔽 {0} 个冲突教学班",
+    "noConflictFree": "当前结果的教学班都与已有安排冲突",
+    "conflictScanning": "正在检查教学班冲突（{0}/{1}）…",
+    "conflictScanFailed": "有 {0} 门课程教学班读取失败，已暂保留显示",
+    "conflictScanRetry": "重试",
     "subClassBadge": "含子教学班"
   },
   "capacity": {

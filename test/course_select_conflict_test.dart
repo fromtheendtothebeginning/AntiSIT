@@ -12,10 +12,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   late HttpServer server;
   var conflictOnly = false;
+  var twoCourses = false;
+  var failSectionsFor = '';
+  var sectionCalls = <String>[];
 
   Future<void> handle(HttpRequest req) async {
     final path = req.uri.path;
-    await utf8.decoder.bind(req).join();
+    final raw = await utf8.decoder.bind(req).join();
+    final decoded = raw.isEmpty
+        ? const <String, dynamic>{}
+        : jsonDecode(raw) as Map<String, dynamic>;
+    final params =
+        (decoded['params'] ?? const <String, dynamic>{})
+            as Map<String, dynamic>;
     req.response.headers.contentType = ContentType.json;
     if (path == '/api/campus-open/course-select/scopes/index') {
       req.response.write(
@@ -57,51 +66,93 @@ void main() {
                 'jxbrl': 60,
                 'yxzrs': 12,
               },
+              if (twoCourses)
+                {
+                  'kch_id': 'K002',
+                  'kcmc': '大学物理',
+                  'kclbmc': '通识课',
+                  'kcxzmc': '必修',
+                  'kzmc': '通识课,科学素养',
+                  'jsxm': '李老师',
+                  'sksj': '周一1-2节',
+                  'jxdd': 'A201',
+                  'jxbrl': 60,
+                  'yxzrs': 12,
+                },
             ],
           },
         }),
       );
     } else if (path == '/api/campus-open/course-select/sections') {
-      req.response.write(
-        jsonEncode({
-          'ok': true,
-          'data': {
-            'tmpList': [
-              {
-                'jxb_id': 'JXB1',
-                'do_jxb_id': 'T1',
-                'jxbmc': '高等数学01班',
-                'jsxm': '李老师',
-                'sksj': '周一1-2节',
-                'jxdd': 'A101',
-                'jxbrl': '60',
-                'yxzrs': '12',
-              },
-              if (!conflictOnly)
+      final courseId = '${params['kch_id'] ?? ''}';
+      sectionCalls.add(courseId);
+      if (failSectionsFor == courseId) {
+        req.response.statusCode = 500;
+        req.response.write(jsonEncode({'detail': '教学班读取失败'}));
+      } else {
+        final rows = courseId == 'K002'
+            ? [
                 {
-                  'jxb_id': 'JXB2',
-                  'do_jxb_id': 'T2',
-                  'jxbmc': '高等数学02班',
+                  'jxb_id': 'JXB21',
+                  'do_jxb_id': 'T21',
+                  'jxbmc': '大学物理01班',
                   'jsxm': '李老师',
-                  'sksj': '周二3-4节',
-                  'jxdd': 'A102',
+                  'sksj': '周一1-2节',
+                  'jxdd': 'A201',
                   'jxbrl': '60',
                   'yxzrs': '12',
                 },
-              {
-                'jxb_id': 'JXB3',
-                'do_jxb_id': 'T3',
-                'jxbmc': '高等数学03班',
-                'jsxm': '李老师',
-                'sksj': '周一1-2节',
-                'jxdd': 'A103',
-                'jxbrl': '60',
-                'yxzrs': '12',
-              },
-            ],
-          },
-        }),
-      );
+                {
+                  'jxb_id': 'JXB23',
+                  'do_jxb_id': 'T23',
+                  'jxbmc': '大学物理02班',
+                  'jsxm': '李老师',
+                  'sksj': '周一1-2节',
+                  'jxdd': 'A202',
+                  'jxbrl': '60',
+                  'yxzrs': '12',
+                },
+              ]
+            : [
+                {
+                  'jxb_id': 'JXB1',
+                  'do_jxb_id': 'T1',
+                  'jxbmc': '高等数学01班',
+                  'jsxm': '李老师',
+                  'sksj': '周一1-2节',
+                  'jxdd': 'A101',
+                  'jxbrl': '60',
+                  'yxzrs': '12',
+                },
+                if (!conflictOnly)
+                  {
+                    'jxb_id': 'JXB2',
+                    'do_jxb_id': 'T2',
+                    'jxbmc': '高等数学02班',
+                    'jsxm': '李老师',
+                    'sksj': '周二3-4节',
+                    'jxdd': 'A102',
+                    'jxbrl': '60',
+                    'yxzrs': '12',
+                  },
+                {
+                  'jxb_id': 'JXB3',
+                  'do_jxb_id': 'T3',
+                  'jxbmc': '高等数学03班',
+                  'jsxm': '李老师',
+                  'sksj': '周一1-2节',
+                  'jxdd': 'A103',
+                  'jxbrl': '60',
+                  'yxzrs': '12',
+                },
+              ];
+        req.response.write(
+          jsonEncode({
+            'ok': true,
+            'data': {'tmpList': rows},
+          }),
+        );
+      }
     } else if (path == '/api/campus-open/course-select/selected') {
       req.response.write(
         jsonEncode({
@@ -140,6 +191,9 @@ void main() {
     await AppState.I.load();
     await PluginI18n.load(kCourseSelectTextId);
     conflictOnly = false;
+    twoCourses = false;
+    failSectionsFor = '';
+    sectionCalls = [];
     AppState.I
       ..demo = false
       ..mode = AppMode.server
@@ -213,7 +267,7 @@ void main() {
     await tester.pump(const Duration(seconds: 20));
   });
 
-  testWidgets('全部冲突教学班被屏蔽时不显示暂无教学班数据', (tester) async {
+  testWidgets('全部教学班冲突时课程卡片隐藏并显示明确空状态', (tester) async {
     conflictOnly = true;
     tester.view.physicalSize = const Size(1080, 1900);
     tester.view.devicePixelRatio = 2;
@@ -228,10 +282,75 @@ void main() {
     await waitFor(tester, () => find.text('高等数学01班').evaluate().isNotEmpty);
     await tester.tap(find.text('屏蔽冲突'));
     await tester.pump();
+    expect(find.text('高等数学'), findsNothing);
     expect(find.text('高等数学01班'), findsNothing);
     expect(find.text('高等数学03班'), findsNothing);
-    expect(find.text('已屏蔽 2 个冲突教学班'), findsOneWidget);
+    expect(find.text('已屏蔽 2 个冲突教学班'), findsNothing);
     expect(find.text('暂无教学班数据'), findsNothing);
+    expect(find.text('当前结果的教学班都与已有安排冲突'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('开启屏蔽冲突会读取未展开课程教学班并隐藏全冲突课程', (tester) async {
+    twoCourses = true;
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('大学物理').evaluate().isNotEmpty);
+    expect(find.text('高等数学'), findsOneWidget);
+    expect(sectionCalls, isEmpty);
+
+    await tester.tap(find.text('屏蔽冲突'));
+    await tester.pump();
+    await waitFor(
+      tester,
+      () =>
+          find.text('大学物理').evaluate().isEmpty &&
+          find.text('高等数学').evaluate().isNotEmpty,
+    );
+    expect(sectionCalls.toSet(), {'K001', 'K002'});
+    expect(find.text('高等数学'), findsOneWidget);
+
+    await tester.tap(find.text('屏蔽冲突'));
+    await tester.pump();
+    expect(find.text('大学物理'), findsOneWidget);
+    await tester.tap(find.text('屏蔽冲突'));
+    await tester.pump();
+    await waitFor(tester, () => find.text('大学物理').evaluate().isEmpty);
+    expect(sectionCalls.toSet(), {'K001', 'K002'});
+    expect(sectionCalls, hasLength(2), reason: '缓存已有教学班不应重复请求');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('教学班读取失败的课程暂保留，重试成功后按全冲突隐藏', (tester) async {
+    twoCourses = true;
+    failSectionsFor = 'K002';
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('大学物理').evaluate().isNotEmpty);
+    await tester.tap(find.text('屏蔽冲突'));
+    await tester.pump();
+    await waitFor(
+      tester,
+      () => find.text('有 1 门课程教学班读取失败，已暂保留显示').evaluate().isNotEmpty,
+    );
+    expect(find.text('大学物理'), findsOneWidget);
+    expect(find.text('高等数学'), findsOneWidget);
+
+    failSectionsFor = '';
+    await tester.tap(find.text('重试'));
+    await tester.pump();
+    await waitFor(tester, () => find.text('大学物理').evaluate().isEmpty);
+    expect(find.text('高等数学'), findsOneWidget);
+    expect(find.text('有 1 门课程教学班读取失败，已暂保留显示'), findsNothing);
+    expect(sectionCalls.where((id) => id == 'K002'), hasLength(2));
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));

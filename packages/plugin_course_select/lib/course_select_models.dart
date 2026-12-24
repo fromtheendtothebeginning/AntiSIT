@@ -56,26 +56,38 @@ String courseGroupKey(CourseOffer offer) =>
 String _normalizeClassMatch(String value) =>
     value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
+Set<String> _classMatchCodes(Iterable<Object?> candidates) {
+  final codes = <String>{};
+  for (final candidate in candidates) {
+    final code = readableCourseCode([candidate]);
+    if (code.isNotEmpty) codes.add(_normalizeClassMatch(code));
+  }
+  return codes;
+}
+
 /// 课程是否出现在行政班推荐课表中。
 ///
-/// 两侧都有课程代码时必须代码相等，避免同名不同课误命中；只有任一侧缺代码
-/// （或代码为内部 GUID）时才退回规范化课程名。这里只匹配课程，不要求教学班相同。
+/// 任一可读课程代码相同，或规范化完整课程名相同即命中。不同来源的课程号字段
+/// 可能缺失、使用内部 ID 或编码体系不同，不能用单侧首个代码不同就排除同名课程。
+/// 只做精确规范化名匹配，不做子串、别名或教师/教学班猜测。
 bool courseExistsInClassTimetable(
   CourseOffer offer,
   Iterable<ClassRecommendedCourse> timetable,
 ) {
-  final code = _normalizeClassMatch(
-    readableCourseCode([offer.raw['kch'], offer.raw['kch_id'], offer.id]),
-  );
+  final codes = _classMatchCodes([
+    offer.raw['kch'],
+    offer.raw['kch_id'],
+    offer.raw['kcid'],
+    offer.raw['kcb_id'],
+    offer.id,
+  ]);
   final name = _normalizeClassMatch(offer.name);
   for (final course in timetable) {
-    final classCode = _normalizeClassMatch(
-      readableCourseCode([course.courseCode]),
-    );
-    if (code.isNotEmpty && classCode.isNotEmpty) {
-      if (code == classCode) return true;
-      continue;
-    }
+    final classCodes = _classMatchCodes([
+      course.courseCode,
+      course.courseCodeId,
+    ]);
+    if (codes.intersection(classCodes).isNotEmpty) return true;
     if (name.isNotEmpty && name == _normalizeClassMatch(course.name)) {
       return true;
     }
@@ -646,6 +658,23 @@ List<CourseConflict> conflictsForCourseSection(
     sections: List.unmodifiable([...free, ...conflicted]),
     hiddenCount: 0,
   );
+}
+
+/// 某门课程的全部教学班是否都与既有计划冲突。空列表或读取失败不当成全冲突。
+bool allSectionsConflict(
+  CourseScope scope,
+  CourseOffer offer,
+  List<CourseSection> sections,
+  Iterable<CoursePlanEntry> planEntries,
+) {
+  if (sections.isEmpty) return false;
+  final plan = planEntries.toList(growable: false);
+  for (final section in sections) {
+    if (conflictsForCourseSection(scope, offer, section, plan).isEmpty) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /// 一次已选状态读取的结果：任一轮次失败都算不完整（一键计划必须等它成功）。

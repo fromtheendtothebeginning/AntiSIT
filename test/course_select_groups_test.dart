@@ -285,6 +285,44 @@ void main() {
     expect(withPending.hiddenCount, 3);
   });
 
+  test('全部教学班都冲突才判定整门课冲突，混合或空列表不隐藏', () {
+    final scope = CourseScope(id: 's1', name: '主修', params: const {});
+    final selected = SelectedCourse(
+      id: 'SEL1',
+      name: '已选课',
+      teacher: '',
+      courseId: 'K900',
+      sectionId: 'SEL1',
+      time: '周一1-2节',
+      location: '',
+      credit: '',
+      raw: const {},
+    );
+    final plan = [selectedPlanEntry(scope, selected)];
+    final offer = _offer();
+    expect(
+      allSectionsConflict(scope, offer, [
+        _section('c1', '甲', time: '周一1-2节'),
+        _section('c2', '乙', time: '周一1-2节'),
+      ], plan),
+      isTrue,
+    );
+    expect(
+      allSectionsConflict(scope, offer, [
+        _section('c1', '甲', time: '周一1-2节'),
+        _section('f1', '乙', time: '周二1-2节'),
+      ], plan),
+      isFalse,
+    );
+    expect(allSectionsConflict(scope, offer, const [], plan), isFalse);
+    expect(
+      allSectionsConflict(scope, offer, [
+        _section('c1', '甲', time: '周一1-2节'),
+      ], const []),
+      isFalse,
+    );
+  });
+
   group('已选课程匹配', () {
     const scope = CourseScope(id: 's1', name: '主修', params: {});
     CoursePlanEntry selected({

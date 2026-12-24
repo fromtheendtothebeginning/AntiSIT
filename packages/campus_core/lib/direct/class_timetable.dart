@@ -11,6 +11,7 @@ class ClassRecommendedCourse {
   const ClassRecommendedCourse({
     required this.name,
     required this.courseCode,
+    this.courseCodeId = '',
     required this.teacher,
     required this.weekday,
     required this.weekdayName,
@@ -24,6 +25,7 @@ class ClassRecommendedCourse {
 
   final String name;
   final String courseCode;
+  final String courseCodeId;
   final String teacher;
   final int? weekday;
   final String weekdayName;
@@ -55,6 +57,7 @@ List<ClassRecommendedCourse> parseClassRecommendedTimetable(Object? json) {
       ClassRecommendedCourse(
         name: name,
         courseCode: _text(raw, 'kch'),
+        courseCodeId: _text(raw, 'kch_id'),
         teacher: _text(raw, 'xm'),
         weekday: weekday,
         weekdayName: _text(raw, 'xqjmc'),

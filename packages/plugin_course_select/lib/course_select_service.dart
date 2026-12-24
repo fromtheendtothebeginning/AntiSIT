@@ -64,6 +64,12 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   final Map<String, ({int token, int epoch, int? seq})> _sectionRequests = {};
   int _sectionRequestToken = 0;
   int _sectionEpoch = 0;
+  bool _hideConflicting = false;
+  int _conflictScanSeq = 0;
+  bool _conflictScanActive = false;
+  int _conflictScanTotal = 0;
+  int _conflictScanDone = 0;
+  int _conflictScanFailed = 0;
   String? _expanded;
   final Map<String, String> _selectedTeacher = {};
   Future<void> _scopeCacheWrite = Future<void>.value();
@@ -216,6 +222,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     final sections = view?.sections;
     _resetGeneralCatalogState();
     _resetClassTimetableState();
+    _resetConflictScanState();
     setState(() {
       _scopes = scopes;
       _scopeIndex = index;
@@ -290,6 +297,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       if (!preserve) {
         _resetGeneralCatalogState();
         _resetClassTimetableState();
+        _resetConflictScanState();
       }
       setState(() {
         _scopes = scopes;
@@ -765,6 +773,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _startGeneralCatalogForScope(scope, force: force);
     }
     final keepVisible = reset && preserveVisible && keyword.isEmpty;
+    if (reset && !keepVisible) _resetConflictScanState();
     setState(() {
       _loadingOffers = true;
       _offersErr = null;
@@ -884,6 +893,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       if (keyword.isEmpty && !resolved.teacherMode) {
         unawaited(_writeScopeCache());
       }
+      if (_hideConflicting) unawaited(_ensureConflictScan(force: force));
     } catch (e) {
       if (!mounted || seq != _offersSeq) return;
       setState(() => _offersErr = _errorText(e));
@@ -1132,6 +1142,102 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     }
   }
 
+  /// 清空冲突批量扫描进度；在途读取通过序号失效，结果不能再影响界面。
+  void _resetConflictScanState() {
+    _conflictScanSeq++;
+    _conflictScanActive = false;
+    _conflictScanTotal = 0;
+    _conflictScanDone = 0;
+    _conflictScanFailed = 0;
+  }
+
+  /// 开启「屏蔽冲突」后读取当前结果各课程组缺少的教学班，用于判断整门课是否全冲突。
+  Future<void> _ensureConflictScan({bool force = false}) async {
+    if (!_hideConflicting) return;
+    if (_conflictScanActive && !force) return;
+    final unique = <String, CourseOffer>{};
+    for (final offer in _rawOffers) {
+      unique.putIfAbsent(_keyOf(offer), () => offer);
+    }
+    final offers = unique.values.toList(growable: false);
+    final pending = [
+      for (final offer in offers)
+        if (force || !_sections.containsKey(_keyOf(offer))) offer,
+    ];
+    final token = ++_conflictScanSeq;
+    if (pending.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _conflictScanActive = false;
+          _conflictScanTotal = offers.length;
+          _conflictScanDone = offers.length;
+          _conflictScanFailed = 0;
+        });
+      }
+      return;
+    }
+    final epoch = _sectionEpoch;
+    final seq = _offersSeq;
+    var done = offers.length - pending.length;
+    var failed = 0;
+    bool current() =>
+        mounted &&
+        token == _conflictScanSeq &&
+        epoch == _sectionEpoch &&
+        seq == _offersSeq;
+
+    setState(() {
+      _conflictScanActive = true;
+      _conflictScanTotal = offers.length;
+      _conflictScanDone = done;
+      _conflictScanFailed = 0;
+    });
+    var index = 0;
+    Future<void> worker() async {
+      while (true) {
+        if (!current()) return;
+        final i = index++;
+        if (i >= pending.length) return;
+        final offer = pending[i];
+        await _loadSections(offer, force: force);
+        if (!current()) return;
+        if (!_sections.containsKey(_keyOf(offer))) failed++;
+        done++;
+        setState(() {
+          _conflictScanDone = done;
+          _conflictScanFailed = failed;
+        });
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < 4; i++) worker()]);
+    if (!current()) return;
+    setState(() {
+      _conflictScanActive = false;
+      _conflictScanDone = done;
+      _conflictScanFailed = failed;
+    });
+  }
+
+  void _setHideConflicting(bool value) {
+    if (_hideConflicting == value) return;
+    setState(() => _hideConflicting = value);
+    if (value) unawaited(_ensureConflictScan());
+  }
+
+  /// 课程组全部教学班是否都与已选/待抢计划冲突；未读取或空列表不能判为隐藏。
+  bool _courseGroupAllConflicted(
+    CourseOfferGroup group,
+    List<CoursePlanEntry> planEntries,
+  ) {
+    final scope = _scope;
+    if (scope == null) return false;
+    final sections = _sections[group.key];
+    if (sections == null || sections.isEmpty) return false;
+    final offer = group.offers.first;
+    return allSectionsConflict(scope, offer, sections, planEntries);
+  }
+
   /// 课程在教学班缓存里的键（轮次 + 课程 id）。
   String _keyOf(CourseOffer offer) => courseGroupKey(offer);
 
@@ -1142,6 +1248,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     final seq = ++_offersSeq;
     _resetGeneralCatalogState();
     _resetClassTimetableState();
+    _resetConflictScanState();
     setState(() {
       _scopeIndex = index;
       _offers = [];
@@ -1174,6 +1281,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     if (!mounted || seq != _offersSeq || _scopeIndex != index) return;
     var hasView = false;
     if (cached != null) {
+      _resetConflictScanState();
       setState(() {
         _offers = cached.offers;
         _rawOffers = cached.offers;
@@ -1192,6 +1300,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _hasCachedData = true;
       });
       hasView = true;
+      if (_hideConflicting) unawaited(_ensureConflictScan());
     }
     if (hasView && !AppState.I.autoRefreshTools) {
       return;
@@ -1232,6 +1341,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     final keyword = _keyword;
     if (scope == null || keyword.isEmpty || _loadingOffers) return;
     final seq = ++_offersSeq;
+    _resetConflictScanState();
     setState(() {
       _loadingOffers = true;
       _offersErr = null;
@@ -1316,6 +1426,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
             ? crs('search.teacherScanFailed', [failed])
             : null;
       });
+      if (_hideConflicting) unawaited(_ensureConflictScan());
     } catch (e) {
       if (!mounted || seq != _offersSeq) return;
       setState(() {

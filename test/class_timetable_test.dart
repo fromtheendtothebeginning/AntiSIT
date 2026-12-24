@@ -14,6 +14,7 @@ void main() {
         {
           'kcmc': 'JAVA程序设计',
           'kch': 'B3180012',
+          'kch_id': 'OLD-KCH-0001',
           'xm': '孙怀英',
           'xqj': '2',
           'xqjmc': '星期二',
@@ -31,6 +32,7 @@ void main() {
     final row = rows.single;
     expect(row.name, 'JAVA程序设计');
     expect(row.courseCode, 'B3180012');
+    expect(row.courseCodeId, 'OLD-KCH-0001');
     expect(row.teacher, '孙怀英');
     expect(row.weekday, 2);
     expect(row.weekdayName, '星期二');
