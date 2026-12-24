@@ -273,7 +273,6 @@ void main() {
     ];
     const view = CachedScopeView(
       offers: [offer],
-      hasMore: false,
       expanded: 'zf-0-01|K001',
       sections: sections,
     );
@@ -286,6 +285,33 @@ void main() {
       '2650890',
     ]);
     expect(restored.sections!.first.toJson().containsKey('ordinal'), isFalse);
+  });
+
+  test('旧缓存 hasMore=true 视为不完整不恢复，完整旧缓存仍兼容', () {
+    const offer = CourseOffer(
+      id: 'K001',
+      name: '高等数学',
+      teacher: '',
+      time: '',
+      location: '',
+      credit: '',
+      capacity: null,
+      selected: null,
+      scopeId: 'zf-0-01',
+      raw: {},
+    );
+    final legacy = <String, dynamic>{
+      'offers': [offer.toJson()],
+      'hasMore': true,
+      'expanded': null,
+      'sections': null,
+    };
+    expect(CachedScopeView.fromJson(legacy), isNull);
+    final complete = <String, dynamic>{...legacy, 'hasMore': false};
+    final restored = CachedScopeView.fromJson(complete);
+    expect(restored, isNotNull);
+    expect(restored!.offers.single.name, '高等数学');
+    expect(restored.toJson().containsKey('hasMore'), isFalse);
   });
 
   testWidgets('重开页面先显示轮次课程已选和展开教学班，再自动刷新', (tester) async {

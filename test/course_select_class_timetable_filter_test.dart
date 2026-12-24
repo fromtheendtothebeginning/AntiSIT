@@ -14,6 +14,8 @@ void main() {
   var offersCalls = 0;
   var classCalls = 0;
   var manyCourses = false;
+  var failOffersAtStart = 0;
+  var repeatFirstPage = false;
   var classFailuresRemaining = 0;
   var unexpectedWrites = 0;
   Completer<void>? classGate;
@@ -22,7 +24,7 @@ void main() {
 
   List<Map<String, Object?>> offerRows() => manyCourses
       ? [
-          for (var i = 1; i <= 51; i++)
+          for (var i = 1; i <= 151; i++)
             {
               'kch_id': 'K${i.toString().padLeft(3, '0')}',
               'kch': 'CC${i.toString().padLeft(3, '0')}',
@@ -117,15 +119,22 @@ void main() {
       final start = ((int.tryParse('${params['kspage'] ?? '1'}') ?? 1) - 1)
           .clamp(0, 999);
       final end = (start + 50).clamp(0, rows.length);
-      final pageRows = start >= rows.length
+      final pageRows = repeatFirstPage
+          ? rows.sublist(0, rows.length < 50 ? rows.length : 50)
+          : start >= rows.length
           ? const <Map<String, Object?>>[]
           : rows.sublist(start, end);
-      req.response.write(
-        jsonEncode({
-          'ok': true,
-          'data': {'tmpList': pageRows},
-        }),
-      );
+      if (failOffersAtStart > 0 && start == failOffersAtStart) {
+        req.response.statusCode = 500;
+        req.response.write(jsonEncode({'detail': '分页读取失败'}));
+      } else {
+        req.response.write(
+          jsonEncode({
+            'ok': true,
+            'data': {'tmpList': pageRows},
+          }),
+        );
+      }
     } else if (path == '/api/campus-open/course-select/selected') {
       req.response.write(
         jsonEncode({
@@ -165,7 +174,10 @@ void main() {
       } else {
         final rows = <Map<String, Object>>[];
         if (manyCourses) {
-          if (bh == 'BH1') rows.add(classRow('CC051', '分页课程051'));
+          if (bh == 'BH1') {
+            rows.add(classRow('CC051', '分页课程051'));
+            rows.add(classRow('CC131', '分页课程131'));
+          }
         } else if (bh == 'BH1') {
           rows.add(classRow('C001', '推荐课程甲'));
           rows.add(classRow('C002', '推荐课程乙'));
@@ -219,6 +231,8 @@ void main() {
     offersCalls = 0;
     classCalls = 0;
     manyCourses = false;
+    failOffersAtStart = 0;
+    repeatFirstPage = false;
     classFailuresRemaining = 0;
     unexpectedWrites = 0;
     classGate = null;
@@ -359,13 +373,16 @@ void main() {
     await finishPage(tester);
   });
 
-  testWidgets('班级课表筛选遇到分页时提示可加载更多并在翻页后命中', (tester) async {
+  testWidgets('自动取完全部分页后，班级课表筛选直接命中后续页课程', (tester) async {
     manyCourses = true;
     await useLargeWindow(tester);
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(
       tester,
-      () => find.text('分页课程001').evaluate().isNotEmpty && searchReady(tester),
+      () =>
+          offersCalls >= 4 &&
+          find.text('分页课程001').evaluate().isNotEmpty &&
+          searchReady(tester),
     );
     await tester.tap(find.byKey(const ValueKey('only-class-timetable-filter')));
     await tester.pump();
@@ -373,25 +390,72 @@ void main() {
       tester,
       () =>
           classCalls == 1 &&
-          find.text('当前已加载结果中没有班级课表课程，可加载更多继续查找').evaluate().isNotEmpty,
+          find.text('分页课程051').evaluate().isNotEmpty &&
+          find.text('分页课程131').evaluate().isNotEmpty,
     );
     expect(find.text('分页课程001'), findsNothing);
-    expect(find.text('分页课程051'), findsNothing);
-    final more = find.widgetWithText(TextButton, '加载更多');
-    await tester.ensureVisible(more);
-    await tester.pump();
-    final offersBeforeMore = offersCalls;
-    await tester.tap(more);
+    expect(find.text('分页课程050'), findsNothing);
+    expect(find.text('加载更多'), findsNothing);
+    expect(find.textContaining('可加载更多'), findsNothing);
+    expect(classCalls, 1, reason: '自动取全后只重算命中，不重取班级课表');
+    expect(offersCalls, 4, reason: '151 门课分 4 页顺序取完，筛选不再追加请求');
+    await finishPage(tester);
+  });
+
+  testWidgets('自动翻页中途失败不发布半截结果，刷新重试后取全', (tester) async {
+    manyCourses = true;
+    failOffersAtStart = 100;
+    await useLargeWindow(tester);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(
+      tester,
+      () =>
+          offersCalls >= 3 &&
+          searchReady(tester) &&
+          find.byIcon(Icons.cloud_off_outlined).evaluate().isNotEmpty,
+    );
+    expect(find.text('分页课程001'), findsNothing, reason: '前两页已返回也不能当完整列表发布');
+    expect(find.text('没有匹配的课程'), findsNothing);
+    failOffersAtStart = 0;
+    final callsBeforeRetry = offersCalls;
+    await tester.tap(find.byIcon(Icons.refresh_rounded));
     await tester.pump();
     await waitFor(
       tester,
       () =>
-          offersCalls > offersBeforeMore &&
-          find.text('分页课程051').evaluate().isNotEmpty,
+          offersCalls > callsBeforeRetry &&
+          find.text('分页课程001').evaluate().isNotEmpty &&
+          searchReady(tester),
+    );
+    expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('only-class-timetable-filter')));
+    await tester.pump();
+    await waitFor(
+      tester,
+      () =>
+          classCalls == 1 &&
+          find.text('分页课程051').evaluate().isNotEmpty &&
+          find.text('分页课程131').evaluate().isNotEmpty,
     );
     expect(find.text('分页课程001'), findsNothing);
-    expect(find.text('分页课程050'), findsNothing);
-    expect(classCalls, 1, reason: '翻页只重算命中，不重取班级课表');
+    await finishPage(tester);
+  });
+
+  testWidgets('服务端忽略分页参数重复返回同一页时明确失败而不死循环', (tester) async {
+    manyCourses = true;
+    repeatFirstPage = true;
+    await useLargeWindow(tester);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(
+      tester,
+      () =>
+          offersCalls >= 2 &&
+          searchReady(tester) &&
+          find.textContaining('课程列表没有完整获取').evaluate().isNotEmpty,
+    );
+    expect(offersCalls, 2, reason: '检测到第二页没有新课程后立即停止');
+    expect(find.text('分页课程001'), findsNothing);
+    expect(find.text('没有匹配的课程'), findsNothing);
     await finishPage(tester);
   });
 

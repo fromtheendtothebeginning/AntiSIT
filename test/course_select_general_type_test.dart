@@ -370,7 +370,14 @@ void main() {
     await chooseType(tester, '全部类型');
     expect(find.text('通识类型：全部'), findsOneWidget);
     expect(find.text('通识课程01'), findsOneWidget);
-    expect(find.text('通识课程51'), findsNothing, reason: '清除类型筛选回到常规分页课程');
+    expect(find.text('加载更多'), findsNothing);
+    expect(find.textContaining('可加载更多'), findsNothing);
+    for (var i = 0; i < 10 && find.text('通识课程52').evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(ListView).first, const Offset(0, -700));
+      await tester.pump();
+    }
+    expect(find.text('通识课程52'), findsOneWidget, reason: '清除类型筛选后仍是完整列表');
+    expect(find.text('通识课程51'), findsOneWidget);
     expect(sectionsCalls, 0);
     await finishPage(tester);
   });
@@ -455,37 +462,48 @@ void main() {
     await finishPage(tester);
   });
 
-  testWidgets('通识目录到 200 门上限时保留已知类型并提示可能不完整', (tester) async {
+  testWidgets('通识列表与类型目录自动取全，超过旧 200 门上限仍可筛选', (tester) async {
     manyCourses = true;
     await useLargeWindow(tester);
     await loadGeneral(tester, firstCourse: '批量课程001');
     await waitFor(
       tester,
       () =>
-          successSecondPages >= 3 &&
-          find.textContaining('已读取前 200 门通识课程').evaluate().isNotEmpty,
+          offersCalls >= 6 &&
+          successSecondPages >= 5 &&
+          searchReady(tester) &&
+          find.textContaining('正在读取通识类型').evaluate().isEmpty &&
+          find.textContaining('通识类型目录未完整读取').evaluate().isEmpty,
     );
     expect(find.text('批量课程001'), findsOneWidget);
-    expect(find.text('批量课程201'), findsNothing);
+    expect(find.textContaining('已读取前 200 门通识课程'), findsNothing);
+    expect(find.text('加载更多'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('general-type-filter')));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(ListTile, '常见通识类型'), findsOneWidget);
-    expect(find.widgetWithText(ListTile, '未扫描到的类型'), findsNothing);
-    await tester.tap(find.widgetWithText(ListTile, '企业文化与职业素养').last);
+    expect(find.widgetWithText(ListTile, '未扫描到的类型'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, '未扫描到的类型').last);
     await tester.pumpAndSettle();
-    expect(find.text('批量课程001'), findsOneWidget);
-    expect(find.textContaining('已读取前 200 门通识课程'), findsOneWidget);
+    expect(find.text('批量课程201'), findsOneWidget, reason: '旧上限之后的课程类型也能筛出');
+    expect(find.text('批量课程001'), findsNothing);
+    expect(find.textContaining('已读取前 200 门通识课程'), findsNothing);
     await finishPage(tester);
   });
 
   testWidgets('类型目录读取失败时提示不误报无匹配，重试后重算当前搜索', (tester) async {
     failSecondPage = true;
     await useLargeWindow(tester);
-    await loadGeneral(tester, requireSecond: false);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(
       tester,
-      () => find.textContaining('通识类型目录未完整读取').evaluate().isNotEmpty,
+      () =>
+          offersCalls >= 2 &&
+          searchReady(tester) &&
+          find.textContaining('通识类型目录未完整读取').evaluate().isNotEmpty &&
+          find.byIcon(Icons.cloud_off_outlined).evaluate().isNotEmpty,
     );
+    expect(find.text('通识课程01'), findsNothing, reason: '分页中途失败不能发布已取到的第一页');
+    expect(find.text('没有匹配的课程'), findsNothing);
     await search(tester, '数智时代');
     await waitFor(
       tester,
@@ -507,6 +525,7 @@ void main() {
     );
     expect(find.text('通识课程52'), findsOneWidget);
     expect(find.textContaining('通识类型目录未完整读取'), findsNothing);
+    expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
     expect(find.text('没有匹配的课程'), findsNothing);
     await finishPage(tester);
   });

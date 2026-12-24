@@ -18,7 +18,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   List<CourseOffer> _offers = [];
   bool _loadingOffers = false;
   String? _offersErr;
-  bool _hasMore = false;
   int _offersSeq = 0;
   List<CourseOffer> _rawOffers = [];
   String _teacherQuery = '';
@@ -35,7 +34,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   bool _generalCatalogLoading = false;
   bool _generalCatalogLoaded = false;
   bool _generalCatalogComplete = false;
-  bool _generalCatalogLimited = false;
   String? _generalCatalogErr;
   String _generalCatalogScopeKey = '';
   String _generalTypeFilter = '';
@@ -83,8 +81,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   final List<CourseGrabTarget> _targets = [];
 
   static const int _teacherScanLimit = 200;
-  static const int _generalCatalogLimit = 200;
-  int get _generalTypeScanLimit => _generalCatalogLimit;
+  static const int _offersPageSize = 50;
 
   bool get _isGeneralScope {
     final scope = _scope;
@@ -225,7 +222,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _resetTeacherSearchState();
       _offers = view?.offers ?? const [];
       _rawOffers = view?.offers ?? const [];
-      _hasMore = view?.hasMore ?? false;
       _sections.clear();
       _sectionErrors.clear();
       _loadingSections.clear();
@@ -302,7 +298,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         if (!preserve) {
           _offers = [];
           _offersErr = null;
-          _hasMore = false;
           _sections.clear();
           _sectionErrors.clear();
           _loadingSections.clear();
@@ -384,7 +379,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       scope,
       CachedScopeView(
         offers: List.unmodifiable(_rawOffers),
-        hasMore: _hasMore,
         expanded: expanded,
         sections: sections == null ? null : List.unmodifiable(sections),
       ),
@@ -427,7 +421,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     _generalCatalogLoading = false;
     _generalCatalogLoaded = false;
     _generalCatalogComplete = false;
-    _generalCatalogLimited = false;
     _generalCatalogErr = null;
     _generalTypeFilter = '';
     _generalCatalogRevision.value++;
@@ -625,37 +618,22 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _generalCatalogLoading = true;
       _generalCatalogLoaded = sameScope && _generalCatalogLoaded;
       _generalCatalogComplete = false;
-      _generalCatalogLimited = false;
       _generalCatalogErr = null;
       if (!sameScope) _generalTypeFilter = '';
     });
     _generalCatalogRevision.value++;
     if (!isGeneralScope(scope)) return;
     try {
-      final fetched = <CourseOffer>[];
-      var start = 0;
-      var mayHaveMore = false;
-      while (fetched.length < _generalCatalogLimit) {
-        final page = await ApiClient.I.courseOffers(
-          scope,
-          start: start,
-          pageSize: 50,
-          force: force,
-        );
-        if (!mounted ||
-            seq != _generalCatalogSeq ||
-            _generalCatalogScopeKey != key) {
-          return;
-        }
-        fetched.addAll(page);
-        start += page.length;
-        mayHaveMore = page.length >= 50;
-        if (!mayHaveMore) break;
-      }
-      final limited = mayHaveMore && fetched.length >= _generalCatalogLimit;
-      final offers = fetched.length > _generalCatalogLimit
-          ? fetched.sublist(0, _generalCatalogLimit)
-          : fetched;
+      final fetched = await _fetchAllCourseOffers(
+        scope,
+        force: force,
+        isCurrent: () =>
+            mounted &&
+            seq == _generalCatalogSeq &&
+            _generalCatalogScopeKey == key,
+      );
+      if (fetched == null) return;
+      final offers = fetched;
       final choices = generalTypeOptions(
         offers,
         scopeName: scope.name,
@@ -675,10 +653,9 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _generalCatalogOffers = offers;
         _generalCatalogLoading = false;
         _generalCatalogLoaded = true;
-        _generalCatalogComplete = !limited;
-        _generalCatalogLimited = limited;
+        _generalCatalogComplete = true;
         _generalCatalogErr = null;
-        if (!limited && _generalTypeFilter.isNotEmpty) {
+        if (_generalTypeFilter.isNotEmpty) {
           _generalTypeFilter = canonical ?? '';
         }
       });
@@ -692,7 +669,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _generalCatalogLoading = false;
         _generalCatalogLoaded = true;
         _generalCatalogComplete = false;
-        _generalCatalogLimited = false;
         _generalCatalogErr = _errorText(e);
       });
     } finally {
@@ -727,19 +703,56 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     if (!mounted || _scope == null || courseScopeCacheKey(_scope!) != key) {
       return;
     }
-    if (_keyword.trim().isNotEmpty &&
-        (_generalCatalogComplete || _generalCatalogLimited)) {
+    if (_keyword.trim().isNotEmpty && _generalCatalogComplete) {
       await _loadOffers(reset: true);
     }
   }
 
-  /// 分页加载课程（reset = 从头，more = 追加）。
+  /// 顺序翻页取完当前轮次/关键词下的全部课程；不使用递归。
+  ///
+  /// 任一页失败直接抛出，调用方不会拿到半截结果；[isCurrent] 返回 false 时
+  /// 中止并返回 null（已被新一轮请求取代或页面已销毁）。
+  Future<List<CourseOffer>?> _fetchAllCourseOffers(
+    CourseScope scope, {
+    String keyword = '',
+    bool force = false,
+    required bool Function() isCurrent,
+  }) async {
+    final all = <CourseOffer>[];
+    final seen = <String>{};
+    var start = 0;
+    while (true) {
+      final page = await ApiClient.I.courseOffers(
+        scope,
+        keyword: keyword,
+        start: start,
+        pageSize: _offersPageSize,
+        force: force,
+      );
+      if (!isCurrent()) return null;
+      if (page.isEmpty) break;
+      final added = <String>{};
+      for (final offer in page) {
+        final key = _keyOf(offer);
+        if (seen.add(key)) added.add(key);
+      }
+      // 满页却没有任何新课程：服务端可能忽略了分页参数，不能无限翻页。
+      if (page.length >= _offersPageSize && added.isEmpty) {
+        throw ApiError(crs('page.offersLoadIncomplete'));
+      }
+      all.addAll(page);
+      start += page.length;
+      if (page.length < _offersPageSize) break;
+    }
+    return all;
+  }
+
+  /// 加载课程（一次取全所有分页后才应用搜索与筛选）。
   ///
   /// 关键词命中教师时，学校返回的课程行往往不含教师，需要按教学班把教师
   /// 匹配出来并锁定；普通课程名搜索不会预加载教学班。
   Future<void> _loadOffers({
     bool reset = false,
-    bool more = false,
     bool force = false,
     bool preserveVisible = false,
   }) async {
@@ -757,7 +770,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _offersErr = null;
       if (reset && !keepVisible) {
         _offers = [];
-        _hasMore = false;
         _sections.clear();
         _sectionErrors.clear();
         _loadingSections.clear();
@@ -769,15 +781,13 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       }
     });
     try {
-      final start = reset ? 0 : _rawOffers.length;
-      final list = await ApiClient.I.courseOffers(
+      final raw = await _fetchAllCourseOffers(
         scope,
         keyword: keyword,
-        start: start,
         force: force,
+        isCurrent: () => mounted && seq == _offersSeq,
       );
-      if (!mounted || seq != _offersSeq) return;
-      final raw = reset ? list : [..._rawOffers, ...list];
+      if (raw == null) return;
       final upstream = await _resolveKeywordOffers(raw, keyword, seq);
       if (!mounted || seq != _offersSeq || upstream == null) return;
       var resolved = upstream;
@@ -833,7 +843,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
           : resolved.offers;
       setState(() {
         _rawOffers = raw;
-        _hasMore = list.length >= 50;
         _offers = appliedOffers;
         _teacherQuery = resolved.teacherMode ? keyword : '';
         _teacherLockNames = resolved.teacherMode ? resolved.teachers : const [];
@@ -1137,7 +1146,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _scopeIndex = index;
       _offers = [];
       _offersErr = null;
-      _hasMore = false;
       _sections.clear();
       _sectionErrors.clear();
       _loadingSections.clear();
@@ -1169,7 +1177,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       setState(() {
         _offers = cached.offers;
         _rawOffers = cached.offers;
-        _hasMore = cached.hasMore;
         _sections.clear();
         _sectionErrors.clear();
         _loadingSections.clear();
@@ -1229,7 +1236,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _loadingOffers = true;
       _offersErr = null;
       _offers = [];
-      _hasMore = false;
       _sections.clear();
       _sectionErrors.clear();
       _loadingSections.clear();
@@ -1302,7 +1308,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
         _teacherScanFailed = failed;
         _teacherScanLimited = limited;
         _teacherFallbackAvailable = false;
-        _hasMore = false;
         _offers = filtered.offers;
         if (matches.isNotEmpty) {
           _selectedTeacher.addAll(filtered.locks);

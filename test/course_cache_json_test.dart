@@ -161,7 +161,6 @@ void main() {
       scope,
       const CachedScopeView(
         offers: [_offer],
-        hasMore: true,
         expanded: 'scope-1|K001',
         sections: [_section],
       ),
@@ -178,7 +177,7 @@ void main() {
     final view = await CourseSelectPageCache.readScopeView(scope);
     expect(view?.toJson(), isNotNull);
     expect(view?.offers.single.toJson(), _offer.toJson());
-    expect(view?.hasMore, isTrue);
+    expect(view?.toJson().containsKey('hasMore'), isFalse);
     expect(view?.expanded, 'scope-1|K001');
     expect(view?.sections?.single.toJson(), _section.toJson());
     final selected = await CourseSelectPageCache.readSelected();

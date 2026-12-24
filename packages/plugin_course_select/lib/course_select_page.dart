@@ -359,11 +359,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(
                 child: Text(
-                  crs(
-                    _hasMore
-                        ? 'offer.noClassTimetableLoaded'
-                        : 'offer.noClassTimetable',
-                  ),
+                  crs('offer.noClassTimetable'),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: SemColors.textMuted),
                 ),
@@ -398,23 +394,10 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(
                 child: Text(
-                  crs(
-                    _hasMore
-                        ? 'offer.noPreviousScreenedLoaded'
-                        : 'offer.noPreviousScreened',
-                  ),
+                  crs('offer.noPreviousScreened'),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: SemColors.textMuted),
                 ),
-              ),
-            ),
-          if (_hasMore && _generalTypeFilter.isEmpty)
-            Center(
-              child: TextButton(
-                onPressed: _loadingOffers
-                    ? null
-                    : () => _loadOffers(more: true),
-                child: Text(crs('page.loadMore')),
               ),
             ),
         ];
@@ -634,8 +617,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     final showLoading =
         _generalCatalogLoading && !(_loadingOffers && _offers.isEmpty);
     final failed = _generalCatalogErr != null && !_generalCatalogLoading;
-    final limited = _generalCatalogLimited && !_generalCatalogLoading;
-    if (!showLoading && !failed && !limited) {
+    if (!showLoading && !failed) {
       return const SizedBox.shrink();
     }
     return Padding(
@@ -663,12 +645,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               crs('type.loadFailed', [_generalCatalogErr!]),
               style: TextStyle(fontSize: 12, color: SemColors.danger),
             ),
-          if (limited)
-            Text(
-              crs('type.scanLimit', [_generalTypeScanLimit]),
-              style: TextStyle(fontSize: 12, color: SemColors.textMuted),
-            ),
-          if (failed || limited)
+          if (failed)
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -705,7 +682,6 @@ class _CourseSelectPageState extends State<CourseSelectPage>
     final choices = _generalTypeChoices;
     final selected = _generalTypeFilter.trim().toLowerCase();
     final loading = _generalCatalogLoading;
-    final limited = _generalCatalogLimited && !loading;
     final failed = _generalCatalogErr != null && !loading;
     Widget? trailingFor(String value) => value.trim().toLowerCase() == selected
         ? Icon(Icons.check_rounded, color: SemColors.accent)
@@ -755,18 +731,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                     style: TextStyle(fontSize: 12.5, color: SemColors.danger),
                   ),
                 ),
-              if (limited)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    crs('type.scanLimit', [_generalTypeScanLimit]),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: SemColors.textMuted,
-                    ),
-                  ),
-                ),
-              if ((failed || limited) && !loading)
+              if (failed && !loading)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(

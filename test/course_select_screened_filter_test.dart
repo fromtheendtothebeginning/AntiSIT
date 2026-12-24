@@ -471,7 +471,7 @@ void main() {
     await finishPage(tester);
   });
 
-  testWidgets('与搜索、只看未选、班级课表叠加；零结果区分加载更多与当前无命中', (tester) async {
+  testWidgets('与搜索、只看未选、班级课表叠加；零结果给出明确提示', (tester) async {
     await useLargeWindow(tester);
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(
@@ -533,7 +533,7 @@ void main() {
     await finishPage(tester);
   });
 
-  testWidgets('分页时提示可加载更多，翻页后命中前轮被筛课程', (tester) async {
+  testWidgets('自动取完全部分页后，筛除历史筛选直接命中后续页课程', (tester) async {
     await useLargeWindow(tester);
     manyCourses = true;
     screenedRows = [
@@ -543,6 +543,7 @@ void main() {
     await waitFor(
       tester,
       () =>
+          offersCalls >= 2 &&
           find.text('分页课程001').evaluate().isNotEmpty &&
           searchReady(tester) &&
           selectedCalls >= 2,
@@ -551,26 +552,14 @@ void main() {
     await tester.pump();
     await waitFor(
       tester,
-      () =>
-          screenedCalls == 1 &&
-          find.text('当前已加载结果中没有前轮被筛且未选的课程，可加载更多继续查找').evaluate().isNotEmpty,
+      () => screenedCalls == 1 && find.text('分页课程051').evaluate().isNotEmpty,
     );
     expect(find.text('分页课程001'), findsNothing);
-    expect(find.text('分页课程051'), findsNothing);
-    final more = find.widgetWithText(TextButton, '加载更多');
-    await tester.ensureVisible(more);
-    await tester.pump();
-    final offersBeforeMore = offersCalls;
-    await tester.tap(more);
-    await tester.pump();
-    await waitFor(
-      tester,
-      () =>
-          offersCalls > offersBeforeMore &&
-          find.text('分页课程051').evaluate().isNotEmpty,
-    );
-    expect(find.text('分页课程001'), findsNothing);
-    expect(screenedCalls, 1, reason: '翻页只重算命中，不重取筛除历史');
+    expect(find.text('分页课程050'), findsNothing);
+    expect(find.text('加载更多'), findsNothing);
+    expect(find.textContaining('可加载更多'), findsNothing);
+    expect(offersCalls, 2, reason: '首屏自动取完两页，筛选不再追加请求');
+    expect(screenedCalls, 1, reason: '取全后只重算命中，不重取筛除历史');
     expect(unexpectedWrites, 0);
     await finishPage(tester);
   });

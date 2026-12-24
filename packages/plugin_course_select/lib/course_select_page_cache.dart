@@ -45,15 +45,9 @@ class CachedCourseScopes {
 }
 
 class CachedScopeView {
-  const CachedScopeView({
-    required this.offers,
-    required this.hasMore,
-    this.expanded,
-    this.sections,
-  });
+  const CachedScopeView({required this.offers, this.expanded, this.sections});
 
   final List<CourseOffer> offers;
-  final bool hasMore;
   final String? expanded;
 
   /// 仅保存展开课程的教学班；null 表示没有可恢复的展开内容。
@@ -61,7 +55,6 @@ class CachedScopeView {
 
   Map<String, dynamic> toJson() => {
     'offers': [for (final o in offers) o.toJson()],
-    'hasMore': hasMore,
     'expanded': expanded,
     'sections': sections == null
         ? null
@@ -71,6 +64,8 @@ class CachedScopeView {
   static CachedScopeView? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final json = raw.cast<String, dynamic>();
+    // 旧版只缓存了前几页时 hasMore 为 true；不能当完整结果恢复给筛选使用。
+    if (json['hasMore'] == true) return null;
     final offersRaw = json['offers'];
     if (offersRaw is! List) return null;
     final offers = <CourseOffer>[];
@@ -93,7 +88,6 @@ class CachedScopeView {
         : null;
     return CachedScopeView(
       offers: List.unmodifiable(offers),
-      hasMore: json['hasMore'] == true,
       expanded: expanded,
       sections: sections == null ? null : List.unmodifiable(sections),
     );

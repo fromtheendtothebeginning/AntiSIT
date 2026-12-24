@@ -415,38 +415,28 @@ void main() {
     await finishPage(tester);
   });
 
-  testWidgets('当前页全部已选时给出提示并保留加载更多，加载后显示未选新增', (tester) async {
+  testWidgets('自动取完全部分页后再按只看未选筛选，直接显示后续页未选课程', (tester) async {
     pageMode = 'allSelected';
     await useLargeWindow(tester);
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(
       tester,
       () =>
-          offersCalls == 1 &&
+          offersCalls == 2 &&
           selectedCalls == 1 &&
           find.text('已选').evaluate().isNotEmpty,
     );
     await waitForSearchReady(tester);
+    expect(find.text('当前结果均已选'), findsNothing, reason: '未应用只看未选前不显示空态');
     final chip = find.widgetWithText(FilterChip, '只看未选');
     await tester.tap(chip);
     await tester.pump();
-    await waitFor(tester, () => find.text('当前结果均已选').evaluate().isNotEmpty);
-    expect(find.text('课程01'), findsNothing);
-    expect(find.text('未选新增课程'), findsNothing);
-    final loadMore = find.widgetWithText(TextButton, '加载更多');
-    expect(loadMore, findsOneWidget);
-    expect(tester.widget<TextButton>(loadMore).onPressed, isNotNull);
-
-    await tester.ensureVisible(loadMore);
-    await tester.tap(loadMore);
-    await tester.pump();
-    await waitFor(
-      tester,
-      () => offersCalls == 2 && find.text('未选新增课程').evaluate().isNotEmpty,
-    );
+    await waitFor(tester, () => find.text('未选新增课程').evaluate().isNotEmpty);
     expect(tester.widget<FilterChip>(chip).selected, isTrue);
     expect(find.text('当前结果均已选'), findsNothing);
+    expect(find.text('课程01'), findsNothing);
     expect(find.text('加载更多'), findsNothing);
+    expect(offersCalls, 2, reason: '首屏顺序取完两页，筛选不再触发加载更多');
     await finishPage(tester);
   });
 }
