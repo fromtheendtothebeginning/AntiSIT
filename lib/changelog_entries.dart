@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.2-dev.2',
+    date: '2026-12-24',
+    notes: [
+      '抢课课程列表改为自动取完全部分页后再筛选：只看未选、只看班级课表、前轮被筛未选与通识类型筛选不再受当前已加载页限制；移除手动「加载更多」，中途分页失败会明确提示重试，不展示半截结果',
+      '更新拓展与插件市场文案：按当前 Cordis 拓展形态（ext.json + main.js）说明导入与权限，明确学号、成绩和校园凭据不开放，课表授权后才只读提供；统一「添加第三方源」等操作与导航路径',
+      '修正拓展接口注册表、依赖插件说明和相关文档中的旧版网页形态描述，与当前实现保持一致',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.2-dev.1',
     date: '2026-12-22',
     notes: [
