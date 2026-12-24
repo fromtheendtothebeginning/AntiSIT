@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.2-dev.4',
+    date: '2026-12-24',
+    notes: [
+      '修复抢课课程列表在真实教务分页下漏掉部分课程：现在一次读全后再搜索和筛选，「只看班级课表」「只看未选」、前轮被筛未选、通识类型筛选与教师查找都能覆盖完整目录，抢课 AI 查询同步修复',
+      '修复开启「屏蔽冲突」后后台正在进行的抢课任务没有参与冲突判断：后台任务与某门课的全部教学班冲突时会隐藏整门课，仅部分冲突时保留课程并隐藏冲突教学班',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.2-dev.3',
     date: '2026-12-24',
     notes: [
