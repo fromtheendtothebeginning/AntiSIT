@@ -9,7 +9,7 @@ import 'extension_store.dart';
 import 'extensions_page.dart';
 import 'ext_text.dart';
 
-/// 拓展：网页形态的小功能，用户自己填网址 / 导入 JSON 添加，点开就是对应网页。
+/// 拓展：Cordis 小工具与网址书签，用户自己添加、从插件市场安装或用拓展工坊生成。
 ///
 /// 默认开启、依赖 WebView 内核（启用本插件会连带启用 `webview`，停内核则一起停）；
 /// 内置拓展（拓展工坊）随包发布，其余靠用户自己加或从市场装。

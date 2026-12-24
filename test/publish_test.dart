@@ -302,7 +302,7 @@ void main() {
     expect(find.byWidgetPredicate((w) => '${w.runtimeType}' == 'QrImageView'),
         findsNWidgets(2), reason: '直装二维码 + 源二维码');
     expect(find.text('直装（扫码安装）'), findsOneWidget);
-    expect(find.text('添加插件源（接收后续更新）'), findsOneWidget);
+    expect(find.text('添加第三方源（接收后续更新）'), findsOneWidget);
     expect(find.text('me/antisit-ext'), findsWidgets,
         reason: '结果卡片里展示源地址（输入框也留着同一串）');
     expect(repo.files, contains('market.json'));

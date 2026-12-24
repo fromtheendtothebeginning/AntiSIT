@@ -2,11 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:plugin_ext/api_registry.dart';
 
-/// 依赖插件的接口注册表：登记 / 查表 / 卸载清理 / 缺接口判定 / 版本门。
+/// 接口登记表的纯单元测试（登记 / 查表 / 卸载清理 / 缺接口判定 / 版本门）；目前未接入运行时跨拓展调用。
 void main() {
   setUp(() => ExtApiRegistry.I = ExtApiRegistry());
 
-  test('依赖插件登记接口，应用插件按名字取用', () {
+  test('依赖插件登记接口后可按名字查表', () {
     final reg = ExtApiRegistry.I;
     reg.register(const ExtApiEntry(extId: 'sit.core-lib', name: 'core.format', reference: 'core.format'));
     reg.register(const ExtApiEntry(extId: 'sit.core-lib', name: 'core.storage', reference: 'core.storage'));
@@ -66,4 +66,3 @@ void main() {
     });
   });
 }
-

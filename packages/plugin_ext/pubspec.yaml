@@ -15,7 +15,7 @@ dependencies:
     path: ../campus_core
   # 拓展清单与每个拓展自己的存储都落在本地（plugin.ext.* 前缀）
   shared_preferences: ^2.5.5
-  # 导入 html/js/css 压缩包：解压到本地后内联成一份自包含页面
+  # 导入 / 安装 Cordis 拓展 zip：解压并校验清单与入口文件
   archive: ^4.0.0
   path_provider: ^2.1.5
   # 拼接 / 校验拓展包内部路径（防止清单把入口指到目录外）

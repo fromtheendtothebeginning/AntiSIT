@@ -136,7 +136,7 @@ class PublishResult {
   final String repo;
   final String branch;
 
-  /// 别人在「市场 → 添加第三方源」里填的值。
+  /// 别人在「插件市场 → 插件源 → 添加第三方源」里填的值。
   final String sourceInput;
 
   /// 发布密钥的公钥指纹（别人添加源时要核对）。
@@ -215,7 +215,7 @@ class ThemePublishResult {
   final String repo;
   final String branch;
 
-  /// 别人在「市场 → 添加第三方源」里填的值。
+  /// 别人在「插件市场 → 插件源 → 添加第三方源」里填的值。
   final String sourceInput;
   final String fingerprint;
   final String themeUrl;

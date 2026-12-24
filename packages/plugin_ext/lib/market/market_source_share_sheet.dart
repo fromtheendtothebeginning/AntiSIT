@@ -9,7 +9,7 @@ import 'market_sources.dart';
 
 /// 第三方源的分享二维码：内容与作者发布页生成的「源安装码」同形。
 ///
-/// 对方在「拓展 → 扫一扫」或「市场 → 插件源 → 扫一扫添加源」扫这张码后，App 会先拉一次
+/// 对方在「拓展 → 扫一扫」或「拓展 → 插件市场 → 插件源 → 扫一扫添加源」扫这张码后，App 会先拉一次
 /// 目录、核对二维码里的公钥指纹，一致才让他确认添加——所以这张码能安全地带来源地址。
 Future<void> showSourceShareSheet(BuildContext context, ExtSource src) async {
   final repo = src.shareRepo;

@@ -315,21 +315,21 @@ const PluginBundle pluginBundle = PluginBundle(providers: [DeepSeekProvider()]);
   生成的关系表里也有「用到的能力」一列。能力挂在不存在的插件 id 上时，
   由 `PluginRegistry.validateCapabilities` 报成管理页顶部的一条告警。
 
-## 拓展（网页形态的小功能）
+## 拓展（Cordis 插件）
 
-「拓展」（`plugin_ext`，**默认开启**、硬依赖 WebView 内核 `webview`）把网页当小功能挂进
-底栏：用户填网址、导入 html/js/css 压缩包（自动解压 + 内联成自包含页面）或粘贴 JSON 添加，
-发行方还能在源码里放**编译前固定的内置拓展**（用户端只读）。打开网页时内核会注入
-`antiSIT` 通道，网页据此读 App 配色、用自己（按拓展 id 隔离）的本地存储、弹提示、
-发通知、在自己的页面栈里前进后退、关页面——通道契约 `WebBridge` 在 campus_core，
-内核（`plugin_webview`）只管收发，支持哪些方法由前端（`plugin_ext`）决定。
-写法、接口表与最小示例见 [拓展（网页形态的小功能）](extensions.md)。
+「拓展」（`plugin_ext`，**默认开启**、硬依赖 WebView 内核 `webview`）把跑在 Cordis 里的
+小工具挂进底栏：用户可以添加网址（网页书签）、导入 Cordis 压缩包（`ext.json` + `main.js`）、
+粘贴网页书签 JSON，发行方还能在源码里放**编译前固定的内置拓展**（用户端只读），也可以从
+插件市场安装或用拓展工坊生成。Cordis 拓展的 `main.js` 在内核加载的自包含页面里运行，
+通过 `ExtBridge` 的 `antiSIT` 通道使用宿主能力（配色、提示、通知、文件、相机、AI、课表等）；
+通道契约 `WebBridge` 在 campus_core，内核（`plugin_webview`）负责收发，支持哪些方法由前端
+（`plugin_ext`）决定。写法、接口表与最小示例见 [拓展（Cordis 插件）](extensions.md)。
 
-同一页里还有第二个标签**「市场」**：从插件市场（网页形态拓展的目录，单独一个仓库）
-发现并安装拓展——装的是同一套 zip，装完就出现在「我的」里。目录必须过**签名校验**
-（公钥内置在 App 里），包必须对得上 sha256 才解压；敏感接口（`storage` / `network` /
-`ai` / `notification`）要在清单里声明，安装时列给用户看。目录格式、投稿流程与权限表见
-[拓展 → 插件市场](extensions.md)。
+从拓展页的「添加拓展」可进入**插件市场**（目录单独一个仓库）；市场条目还可声明 `requires`
+依赖关系，安装时按依赖顺序先装依赖再装应用插件，并用树状进度显示。目录必须过**签名校验**
+（公钥内置在 App 里），包必须对得上 sha256 才解压；敏感权限要在清单里声明，安装时翻成
+用户能看懂的说明。目录格式、投稿流程、权限表与当前接口调用边界见
+[拓展 → 插件市场](extensions.md) 的「依赖插件与应用插件」。
 
 ## 导入一个插件
 

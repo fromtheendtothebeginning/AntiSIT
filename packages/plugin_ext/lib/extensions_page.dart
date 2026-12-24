@@ -20,10 +20,10 @@ import 'market/market_sources.dart';
 import 'market/market_sources_page.dart';
 import 'ext_text.dart';
 
-/// 「拓展」页：网页形态的小功能，用户自己加进来。
+/// 「拓展」页：Cordis 拓展与网址书签的入口，用户自己添加或从市场安装。
 ///
 /// 单页列出自己的拓展（加法与市场都收进「添加拓展」）；加进来的每条以卡片呈现，
-/// 点开就是对应网页，网页里带着 `antiSIT` 那套接口。
+/// Cordis 拓展点开在拓展运行时里执行，网址条目打开对应网页。
 class ExtensionsPage extends StatefulWidget {
   const ExtensionsPage({super.key});
 

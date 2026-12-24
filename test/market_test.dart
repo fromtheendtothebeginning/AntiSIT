@@ -456,7 +456,7 @@ void main() {
           reason: '「刷新源」必须同时强制重拉官方目录，而不只是第三方源');
     });
 
-    testWidgets('列出来源与版本，装之前把要用的接口摊给用户看', (tester) async {
+    testWidgets('列出来源与版本，装之前把需要的敏感权限摊给用户看', (tester) async {
       final signer = await newSigner();
       MarketSource.publicKeys = {'k-test': signer['pub']!};
       final (catalog, sig, zip) = await makeCatalog(signer: signer);
@@ -473,7 +473,7 @@ void main() {
       // 安装弹窗：来源 / 权限说明 / 装完能卸载
       expect(find.text('安装「记一笔」？'), findsOneWidget);
       expect(find.textContaining('插件市场 · AntiSIT'), findsOneWidget);
-      expect(find.text('它要用的接口'), findsOneWidget);
+      expect(find.text('它需要的敏感权限'), findsOneWidget);
       expect(find.textContaining('在本机保存数据'), findsOneWidget,
           reason: '声明的 storage 权限要翻成人话');
     });

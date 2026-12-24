@@ -52,7 +52,7 @@
     "sourceTitle": "第三方插件源",
     "bundleTitle": "拓展安装码",
     "linkTitle": "网址",
-    "sourceAction": "添加插件源",
+    "sourceAction": "添加第三方源",
     "bundleAction": "下载拓展",
     "linkAction": "添加链接",
     "fingerprint": "公钥指纹：{0}"

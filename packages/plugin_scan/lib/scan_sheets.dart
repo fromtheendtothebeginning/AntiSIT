@@ -343,7 +343,7 @@ class ScanDetailSheet extends StatelessWidget {
 }
 
 /// 拓展模式的结果面板：网址 →「添加链接」，安装码 →「下载拓展」，
-/// 第三方源 →「添加插件源」；点下去把 [ScanOutcome] 带回调用方。
+/// 第三方源 →「添加第三方源」；点下去把 [ScanOutcome] 带回调用方。
 class ScanExtensionSheet extends StatelessWidget {
   const ScanExtensionSheet({super.key, required this.outcome});
 

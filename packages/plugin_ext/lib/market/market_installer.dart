@@ -230,8 +230,8 @@ class MarketInstaller {
       );
       await store.update(item);
     }
-    // 装好 / 更新后把包内 ext.json 声明的接口登记到注册表（依赖插件只提供接口、不画界面；
-    // 应用插件声明的接口也能给后面装的应用插件用）。
+    // 装好 / 更新后把包内 ext.json 声明的 api 名登记到当前进程的内存注册表。
+    // 目前只做登记与卸载撤销；运行时按名调用、启动恢复和缺失接口提示尚未接入。
     registerManifestApis(bundle.manifest);
     return item;
   }
@@ -357,8 +357,9 @@ class MarketInstaller {
 
   /// 安装计划里的所有条目（按顺序逐个下载）：应用插件先装依赖，再装自己。
   ///
-  /// 下载进度通过 [onStep] 报出去（树状下载界面按它上色）；单个失败不挡后面的，
-  /// 但缺了依赖的应用插件不会被装（见下面的 depends 检查）。
+  /// 下载进度通过 [onStep] 报出去（树状下载界面按它上色）；单个条目失败只记录，
+  /// 仍会继续尝试后面的条目（包括依赖失败后的应用插件自身），没有额外的
+  /// depends 拦截或回滚。目录里完全找不到的依赖由界面在调用安装计划前拒绝。
   Future<ExtInstallReport> installPlan(
     ExtInstallPlan plan, {
     void Function(ExtTreeRow row)? onStep,
@@ -417,7 +418,8 @@ class MarketInstaller {
   }
 
   /// 卸载：清单条目、解压目录、它的数据一起清（与拓展页里的删除同一个动作），
-  /// 它登记的接口也从注册表里撤掉（依赖它的应用插件会开始报「缺少依赖插件」）。
+  /// 同时撤销当前进程里它登记的接口。运行时消费和「缺少依赖插件」提示尚未接入，
+  /// 因此这里不会让已装应用插件立即报错或改变界面状态。
   Future<void> uninstall(String id) async {
     ExtApiRegistry.I.unregisterOwner(id);
     await store.remove(id);

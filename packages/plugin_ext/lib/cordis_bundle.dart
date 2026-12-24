@@ -34,13 +34,14 @@ class CordisManifest {
   final List<String> permissions;
   final String minAppVersion;
 
-  /// `application`（应用插件）/ `dependency`（依赖插件，只暴露接口不画界面）。
+  /// 清单里的角色声明（`application` / `dependency`）；当前仅解析保存。
   final String role;
 
-  /// 依赖的其他拓展声明的接口名（装本插件前要能满足）。
+  /// 清单里的依赖声明（原样保存）；当前安装规划读取的是市场目录条目的 `requires`，不是这里。
   final List<String> requires;
 
-  /// 本插件对外暴露的接口名（依赖插件必填；应用插件也可声明）。
+  /// 本插件对外声明的接口名；当前仅市场安装/更新时把这里的名字登记到接口注册表，
+  /// 运行时调用尚未接入。
   final List<String> api;
 
   static const int nameMaxLength = ExtensionItem.nameMaxLength;

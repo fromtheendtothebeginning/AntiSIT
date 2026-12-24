@@ -1,12 +1,12 @@
 import '../extension_item.dart' show compareVersions;
 import 'market_entry.dart';
 
-/// 拓展的两种角色（与 Dart 插件体系里的「功能 / 依赖」是两套东西，别混）：
+/// 拓展的两种声明角色（与 Dart 插件体系里的「功能 / 依赖」是两套东西，别混）：
 ///
-/// * **依赖插件**（dependency）：只暴露接口（`api`）给别的拓展调用，自己不画界面，
-///   在「拓展」页不占卡片；
-/// * **应用插件**（application）：可以创建一个或多个前端组件（卡片 / 页面 / 面板），
-///   也能用依赖插件暴露的接口，还能把自己暴露的接口给后面装的应用插件用。
+/// * **依赖插件**（dependency）：目录里声明为其他拓展的前置依赖，可声明 `api`；
+///   当前只参与安装依赖规划和依赖树标签，尚未隐藏其拓展卡片或接入接口调用；
+/// * **应用插件**（application）：普通拓展，可用 `requires` 声明要先装好的依赖；
+///   跨拓展接口调用目前也尚未接入。
 enum ExtRole { application, dependency }
 
 /// 把字符串解析成角色；认不出按应用插件处理（老目录没有这个字段）。
@@ -51,19 +51,20 @@ class ExtNode {
 
   final MarketEntry entry;
 
-  /// 这个条目是依赖插件还是应用插件。
+  /// 这个条目在依赖规划里的角色：依赖插件或应用插件。
   ExtRole role;
 
   /// 它自己声明的依赖（未递归）。
   List<ExtDependency> dependencies;
 
-  /// 它对外暴露的接口名（依赖插件必填，应用插件可选）。
+  /// 目录条目的 `api` 字段：仅保存，当前没有生产代码消费；
+  /// 已安装包内声明的接口登记见 `api_registry.dart`。
   List<String> apis;
 
   String get id => entry.id;
   String get name => entry.name;
 
-  /// 依赖插件在卡片 / 列表里只显示成一行「提供接口」。
+  /// 是否为依赖插件；当前用于安装依赖树里的「依赖」标签。
   bool get isDependency => role == ExtRole.dependency;
 }
 
