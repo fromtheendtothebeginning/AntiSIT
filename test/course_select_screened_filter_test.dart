@@ -120,10 +120,15 @@ void main() {
       if (keyword.isNotEmpty) {
         rows = rows.where((r) => '${r['kcmc']}'.contains(keyword)).toList();
       }
+      final fullRange =
+          (int.tryParse('${params['jspage'] ?? ''}') ?? 0) >=
+          zfCourseListAllPages;
       final start = ((int.tryParse('${params['kspage'] ?? '1'}') ?? 1) - 1)
           .clamp(0, 999);
       final end = (start + 50).clamp(0, rows.length);
-      final pageRows = start >= rows.length
+      final pageRows = fullRange
+          ? rows
+          : start >= rows.length
           ? const <Map<String, Object?>>[]
           : rows.sublist(start, end);
       req.response.write(
@@ -533,7 +538,7 @@ void main() {
     await finishPage(tester);
   });
 
-  testWidgets('自动取完全部分页后，筛除历史筛选直接命中后续页课程', (tester) async {
+  testWidgets('一次取全目录后，筛除历史筛选直接命中末尾课程', (tester) async {
     await useLargeWindow(tester);
     manyCourses = true;
     screenedRows = [
@@ -543,7 +548,7 @@ void main() {
     await waitFor(
       tester,
       () =>
-          offersCalls >= 2 &&
+          offersCalls >= 1 &&
           find.text('分页课程001').evaluate().isNotEmpty &&
           searchReady(tester) &&
           selectedCalls >= 2,
@@ -558,7 +563,7 @@ void main() {
     expect(find.text('分页课程050'), findsNothing);
     expect(find.text('加载更多'), findsNothing);
     expect(find.textContaining('可加载更多'), findsNothing);
-    expect(offersCalls, 2, reason: '首屏自动取完两页，筛选不再追加请求');
+    expect(offersCalls, 1, reason: '首屏一次取全目录，筛选不再追加请求');
     expect(screenedCalls, 1, reason: '取全后只重算命中，不重取筛除历史');
     expect(unexpectedWrites, 0);
     await finishPage(tester);

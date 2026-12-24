@@ -31,6 +31,13 @@ const String zfSelectedSubClassesPath = '/xsxk/zzxkyzb_cxZkcZzxkYzb.html';
 const String zfClassRecommendedTimetablePath = '/kbdy/bjkbdy_cxBjKb.html';
 const String zfClassRecommendedTimetableGnmkdm = 'N214505';
 
+/// 正方选课课程列表一次取全时传给 [jspage] 的页码上界。
+///
+/// 实网 `kspage`/`jspage` 是页码区间而不是记录号：服务端每页条数不固定，
+/// 中途会出现不足一页的返回但仍有余下课程。上界远大于目录页数时服务端只
+/// 返回到最后一页为止；实测 20000 可一次返回当前完整目录（991 门）。
+const int zfCourseListAllPages = 20000;
+
 /// 取页面里 `<input type="hidden" name="x" value="y">` 的隐藏域。
 Map<String, String> parseZfHiddenFields(String html) {
   final out = <String, String>{};
@@ -367,6 +374,10 @@ void _addJgId(Map<String, String> out, Map<String, String> source) {
 }
 
 /// 课程列表请求参数（对应正方 zzxkYzb.js 的 requestMap）。
+///
+/// `start`/`pageSize` 保留为调用方的**客户端逻辑分页**参数，不再编码进
+/// `kspage`/`jspage`：上游按页码区间返回且每页条数不固定，用记录号偏移会漏课。
+/// 传输层始终一次请求完整目录，由调用方对返回列表做逻辑切片。
 Map<String, String> buildZfCourseListParams(
   Map<String, String> source, {
   String keyword = '',
@@ -390,8 +401,8 @@ Map<String, String> buildZfCourseListParams(
   } else {
     out.remove('zh');
   }
-  out['kspage'] = '${start + 1}';
-  out['jspage'] = '${start + pageSize}';
+  out['kspage'] = '1';
+  out['jspage'] = '$zfCourseListAllPages';
   return out;
 }
 

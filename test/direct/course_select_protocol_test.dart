@@ -195,8 +195,8 @@ void main() {
       expect(params['jxbzb'], 'ZB');
       expect(params['zh'], 'ZH');
       expect(params['filter_list[0]'], '数学');
-      expect(params['kspage'], '51');
-      expect(params['jspage'], '100');
+      expect(params['kspage'], '1');
+      expect(params['jspage'], '$zfCourseListAllPages');
       expect(params.containsKey('jg_id_1'), isFalse);
       expect(params['jg_id'], 'JG1');
     });

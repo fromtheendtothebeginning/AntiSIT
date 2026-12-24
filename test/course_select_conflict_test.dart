@@ -1,22 +1,84 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_course_select/course_grab_manager.dart';
+import 'package:plugin_course_select/course_select_models.dart';
 import 'package:plugin_course_select/course_select_page.dart';
 import 'package:plugin_course_select/course_select_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// 后台任务在首次准备阶段一直等待，保证测试期间任务保持在活动状态。
+class _PendingGrabGateway implements CourseGrabGateway {
+  @override
+  Future<SelectionSnapshot> selected(List<CourseScope> scopes) =>
+      Completer<SelectionSnapshot>().future;
+
+  @override
+  Future<List<CourseSection>> sections(CourseOffer offer) =>
+      Completer<List<CourseSection>>().future;
+
+  @override
+  Future<List<CourseSubClassGroup>> subClassGroups(
+    CourseOffer offer,
+    CourseSection section,
+  ) => Completer<List<CourseSubClassGroup>>().future;
+
+  @override
+  Future<CourseSelectResult> submit(
+    CourseOffer offer,
+    CourseSection section, {
+    required List<String> subClassTokens,
+  }) => Completer<CourseSelectResult>().future;
+}
+
+CourseGrabTarget _backgroundTarget(String time) {
+  const scope = CourseScope(id: 'bg-scope', name: '后台任务轮次', params: {});
+  final offer = CourseOffer(
+    id: 'BG001',
+    name: '后台待抢课程',
+    teacher: '测试教师',
+    time: time,
+    location: '',
+    credit: '',
+    capacity: 60,
+    selected: 0,
+    scopeId: scope.id,
+    raw: const {},
+  );
+  final section = CourseSection(
+    id: 'BG-JXB1',
+    courseId: offer.id,
+    name: '后台待抢课程01班',
+    teacher: offer.teacher,
+    time: time,
+    location: '',
+    capacity: 60,
+    selected: 0,
+    raw: const {},
+  );
+  return CourseGrabTarget(
+    scope: scope,
+    offer: offer,
+    section: section,
+    entry: targetPlanEntry(scope, offer, section),
+  );
+}
 
 /// 抢课：课程类型展示、同课程冲突排序与「屏蔽冲突」开关。
 void main() {
   late HttpServer server;
   var conflictOnly = false;
   var twoCourses = false;
+  var selectedConflicts = true;
   var failSectionsFor = '';
   var sectionCalls = <String>[];
+  var activeHandlers = 0;
 
-  Future<void> handle(HttpRequest req) async {
+  Future<void> handleRequest(HttpRequest req) async {
     final path = req.uri.path;
     final raw = await utf8.decoder.bind(req).join();
     final decoded = raw.isEmpty
@@ -159,13 +221,14 @@ void main() {
           'ok': true,
           'data': {
             'tmpList': [
-              {
-                'kch_id': 'K900',
-                'jxb_id': 'JXB9',
-                'kcmc': '已选课程',
-                'jsxm': '王老师',
-                'sksj': '周一1-2节',
-              },
+              if (selectedConflicts)
+                {
+                  'kch_id': 'K900',
+                  'jxb_id': 'JXB9',
+                  'kcmc': '已选课程',
+                  'jsxm': '王老师',
+                  'sksj': '周一1-2节',
+                },
             ],
           },
         }),
@@ -175,6 +238,15 @@ void main() {
       req.response.write(jsonEncode({'detail': 'not found'}));
     }
     await req.response.close();
+  }
+
+  Future<void> handle(HttpRequest req) async {
+    activeHandlers++;
+    try {
+      await handleRequest(req);
+    } finally {
+      activeHandlers--;
+    }
   }
 
   setUpAll(() async {
@@ -192,8 +264,10 @@ void main() {
     await PluginI18n.load(kCourseSelectTextId);
     conflictOnly = false;
     twoCourses = false;
+    selectedConflicts = true;
     failSectionsFor = '';
     sectionCalls = [];
+    activeHandlers = 0;
     AppState.I
       ..demo = false
       ..mode = AppMode.server
@@ -204,9 +278,13 @@ void main() {
         ..password = 'unified-pw')
       ..serverUrl = 'http://127.0.0.1:${server.port}'
       ..autoRefreshTools = false;
+    CourseGrabManager.resetForTest(
+      CourseGrabManager(gateway: _PendingGrabGateway()),
+    );
   });
 
   tearDown(() async {
+    CourseGrabManager.resetForTest(CourseGrabManager());
     CourseSelectCache.I.clear();
   });
 
@@ -352,6 +430,83 @@ void main() {
     expect(find.text('有 1 门课程教学班读取失败，已暂保留显示'), findsNothing);
     expect(sectionCalls.where((id) => id == 'K002'), hasLength(2));
 
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('后台活动任务与部分教学班冲突时保留卡片，屏蔽后只显示空闲班', (tester) async {
+    selectedConflicts = false;
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    final job = CourseGrabManager.instance.enqueue(
+      _backgroundTarget('周一1-2节'),
+      const [CourseScope(id: 'bg-scope', name: '后台任务轮次', params: {})],
+    );
+    expect(job, isNotNull);
+    expect(job!.isActive, isTrue);
+    await tester.pump();
+
+    await tester.tap(find.text('屏蔽冲突'));
+    await tester.pump();
+    await waitFor(tester, () => sectionCalls.isNotEmpty);
+    await tester.pump();
+    expect(find.text('高等数学'), findsOneWidget, reason: '还有空闲教学班时不能隐藏整张课程卡片');
+    final course = find.text('高等数学').last;
+    await tester.ensureVisible(course);
+    await tester.pump(const Duration(milliseconds: 100));
+    final callsBeforeExpand = sectionCalls.length;
+    await tester.tap(course);
+    await tester.pump();
+    await waitFor(tester, () => sectionCalls.length > callsBeforeExpand);
+    await tester.pump();
+    await waitFor(tester, () => find.text('高等数学02班').evaluate().isNotEmpty);
+    expect(find.text('高等数学02班'), findsOneWidget);
+    expect(find.text('高等数学01班'), findsNothing);
+    expect(find.text('高等数学03班'), findsNothing);
+    expect(find.text('已屏蔽 2 个冲突教学班'), findsOneWidget);
+
+    CourseGrabManager.instance.stopAll();
+    await tester.pump();
+    await waitFor(tester, () => activeHandlers <= 0);
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('后台活动任务与全部教学班冲突时隐藏整卡并显示空状态', (tester) async {
+    selectedConflicts = false;
+    conflictOnly = true;
+    tester.view.physicalSize = const Size(1080, 1900);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    final job = CourseGrabManager.instance.enqueue(
+      _backgroundTarget('周一1-2节'),
+      const [CourseScope(id: 'bg-scope', name: '后台任务轮次', params: {})],
+    );
+    expect(job, isNotNull);
+    await tester.pump();
+
+    await tester.tap(find.text('屏蔽冲突'));
+    await tester.pump();
+    await waitFor(
+      tester,
+      () =>
+          sectionCalls.isNotEmpty &&
+          find.text('高等数学').evaluate().isEmpty &&
+          find.text('当前结果的教学班都与已有安排冲突').evaluate().isNotEmpty,
+    );
+    expect(find.text('高等数学01班'), findsNothing);
+    expect(find.text('高等数学03班'), findsNothing);
+
+    CourseGrabManager.instance.stopAll();
+    await tester.pump();
+    await waitFor(tester, () => activeHandlers <= 0);
+    await tester.pump();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });

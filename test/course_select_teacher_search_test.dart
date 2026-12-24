@@ -17,6 +17,7 @@ void main() {
   var sectionsDelay = Duration.zero;
   var activeSections = 0;
   var maxActiveSections = 0;
+  var irregularCatalog = false;
 
   Future<void> handle(HttpRequest req) async {
     final path = req.uri.path;
@@ -60,13 +61,33 @@ void main() {
       final many = [
         for (var i = 1; i <= 8; i++) {'kch_id': 'K10$i', 'kcmc': '并发课程$i'},
       ];
-      final rows = switch (keyword) {
-        '张明' => [all[0], all[1]],
-        '高等数学' => [all[0]],
-        '王老师' => <Map<String, String>>[],
-        '并发' => many,
-        _ => all,
-      };
+      final List<Map<String, String>> rows;
+      if (irregularCatalog) {
+        final catalog = [
+          for (var i = 1; i <= 120; i++)
+            {
+              'kch_id': 'T${i.toString().padLeft(3, '0')}',
+              'kcmc': i == 60 ? '尾部课程' : '批量课程$i',
+            },
+        ];
+        final fullRange =
+            (int.tryParse('${params['jspage'] ?? ''}') ?? 0) >=
+            zfCourseListAllPages;
+        // 模拟实网：小的 jspage 只返回不足一页的片段，只有完整页码上界才返回全部。
+        rows = keyword.isNotEmpty
+            ? const []
+            : fullRange
+            ? catalog
+            : catalog.take(7).toList();
+      } else {
+        rows = switch (keyword) {
+          '张明' => [all[0], all[1]],
+          '高等数学' => [all[0]],
+          '王老师' => <Map<String, String>>[],
+          '并发' => many,
+          _ => all,
+        };
+      }
       req.response.write(
         jsonEncode({
           'ok': true,
@@ -89,6 +110,9 @@ void main() {
           req.response.write(jsonEncode({'detail': 'sections unavailable'}));
         } else {
           final rows = switch (courseId) {
+            'T060' => [
+              {'jxb_id': 'JXB-T060', 'jxbmc': '尾部课程01班', 'jsxm': '尾部教师'},
+            ],
             'K001' => [
               {'jxb_id': 'JXB1', 'jxbmc': '高等数学01班', 'jsxm': '张明'},
               {'jxb_id': 'JXB2', 'jxbmc': '高等数学02班', 'jsxm': '李华'},
@@ -157,6 +181,7 @@ void main() {
     sectionsDelay = Duration.zero;
     activeSections = 0;
     maxActiveSections = 0;
+    irregularCatalog = false;
     AppState.I.serverUrl = 'http://127.0.0.1:${server.port}';
   });
 
@@ -381,6 +406,34 @@ void main() {
     await waitFor(tester, () => activeSections == 0);
     expect(sectionsCalls, 1, reason: '在途刷新必须去重');
     expect(maxActiveSections, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('不规则短页下仍取全目录，教师兜底能命中首个短块之后的课程', (tester) async {
+    irregularCatalog = true;
+    await useLargeWindow(tester);
+    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
+    await waitFor(
+      tester,
+      () => find.text('批量课程1').evaluate().isNotEmpty && searchEnabled(tester),
+    );
+    await search(tester, '尾部教师');
+    expect(sectionsCalls, 0);
+    await waitFor(
+      tester,
+      () => find.text('在当前轮次全部课程中查找该教师').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.text('在当前轮次全部课程中查找该教师'));
+    await tester.pump();
+    await waitFor(
+      tester,
+      () =>
+          find.textContaining('已锁定教师：尾部教师').evaluate().isNotEmpty &&
+          find.text('尾部课程').evaluate().isNotEmpty,
+    );
+    expect(sectionsCalls, 120, reason: '一次取全后扫描到完整目录末尾，不再把不足一页当作结束');
+    expect(find.text('批量课程1'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });

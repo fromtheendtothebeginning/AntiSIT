@@ -87,7 +87,6 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   final List<CourseGrabTarget> _targets = [];
 
   static const int _teacherScanLimit = 200;
-  static const int _offersPageSize = 50;
 
   bool get _isGeneralScope {
     final scope = _scope;
@@ -716,43 +715,30 @@ mixin _CourseSelectService on State<CourseSelectPage> {
     }
   }
 
-  /// 顺序翻页取完当前轮次/关键词下的全部课程；不使用递归。
+  /// 取完当前轮次/关键词下的全部课程；不使用递归。
   ///
-  /// 任一页失败直接抛出，调用方不会拿到半截结果；[isCurrent] 返回 false 时
-  /// 中止并返回 null（已被新一轮请求取代或页面已销毁）。
+  /// 正方按页码区间返回且每页条数不固定，中途短页不代表结束；这里一次请求
+  /// 完整范围再按稳定课程键去重。请求失败直接抛出，调用方不会拿到半截结果；
+  /// [isCurrent] 返回 false 时中止并返回 null（已被新一轮请求取代或页面已销毁）。
   Future<List<CourseOffer>?> _fetchAllCourseOffers(
     CourseScope scope, {
     String keyword = '',
     bool force = false,
     required bool Function() isCurrent,
   }) async {
-    final all = <CourseOffer>[];
+    final all = await ApiClient.I.courseOffers(
+      scope,
+      keyword: keyword,
+      start: 0,
+      pageSize: zfCourseListAllPages,
+      force: force,
+    );
+    if (!isCurrent()) return null;
     final seen = <String>{};
-    var start = 0;
-    while (true) {
-      final page = await ApiClient.I.courseOffers(
-        scope,
-        keyword: keyword,
-        start: start,
-        pageSize: _offersPageSize,
-        force: force,
-      );
-      if (!isCurrent()) return null;
-      if (page.isEmpty) break;
-      final added = <String>{};
-      for (final offer in page) {
-        final key = _keyOf(offer);
-        if (seen.add(key)) added.add(key);
-      }
-      // 满页却没有任何新课程：服务端可能忽略了分页参数，不能无限翻页。
-      if (page.length >= _offersPageSize && added.isEmpty) {
-        throw ApiError(crs('page.offersLoadIncomplete'));
-      }
-      all.addAll(page);
-      start += page.length;
-      if (page.length < _offersPageSize) break;
-    }
-    return all;
+    return [
+      for (final offer in all)
+        if (seen.add(_keyOf(offer))) offer,
+    ];
   }
 
   /// 加载课程（一次取全所有分页后才应用搜索与筛选）。
@@ -1356,22 +1342,18 @@ mixin _CourseSelectService on State<CourseSelectPage> {
       _resetTeacherSearchState();
     });
     try {
-      final fetched = <CourseOffer>[];
-      var start = 0;
-      var mayHaveMore = false;
-      while (fetched.length < _teacherScanLimit) {
-        final page = await ApiClient.I.courseOffers(
-          scope,
-          start: start,
-          pageSize: 50,
-        );
-        if (!mounted || seq != _offersSeq) return;
-        fetched.addAll(page);
-        start += page.length;
-        mayHaveMore = page.length >= 50;
-        if (!mayHaveMore) break;
-      }
-      final limited = mayHaveMore && fetched.length >= _teacherScanLimit;
+      final all = await ApiClient.I.courseOffers(
+        scope,
+        start: 0,
+        pageSize: zfCourseListAllPages,
+      );
+      if (!mounted || seq != _offersSeq) return;
+      final seen = <String>{};
+      final fetched = [
+        for (final offer in all)
+          if (seen.add(_keyOf(offer))) offer,
+      ];
+      final limited = fetched.length > _teacherScanLimit;
       final offers = fetched.length > _teacherScanLimit
           ? fetched.sublist(0, _teacherScanLimit)
           : fetched;

@@ -90,33 +90,27 @@ void main() {
     } else if (path == '/api/campus-open/course-select/offers') {
       offersCalls++;
       lastKeyword = '${params['filter_list[0]'] ?? ''}';
-      final start = int.tryParse('${params['kspage'] ?? ''}') ?? 1;
       final List<Map<String, Object?>> rows;
       if (pageMode == 'allSelected') {
-        if (start > 1) {
-          rows = [
+        rows = [
+          for (var i = 1; i <= 50; i++)
             {
-              'kch_id': 'K051',
-              'kcmc': '未选新增课程',
+              'kch_id': 'K${i.toString().padLeft(3, '0')}',
+              'kcmc': '课程${i.toString().padLeft(2, '0')}',
               'jxbrl': 73,
               'yxzrs': 74,
-              'sksj': '周五5-6节',
+              'sksj': '周一1-2节',
               'jxdd': '一教A101',
             },
-          ];
-        } else {
-          rows = [
-            for (var i = 1; i <= 50; i++)
-              {
-                'kch_id': 'K${i.toString().padLeft(3, '0')}',
-                'kcmc': '课程${i.toString().padLeft(2, '0')}',
-                'jxbrl': 73,
-                'yxzrs': 74,
-                'sksj': '周一1-2节',
-                'jxdd': '一教A101',
-              },
-          ];
-        }
+          {
+            'kch_id': 'K051',
+            'kcmc': '未选新增课程',
+            'jxbrl': 73,
+            'yxzrs': 74,
+            'sksj': '周五5-6节',
+            'jxdd': '一教A101',
+          },
+        ];
       } else {
         final keyword = '${params['filter_list[0]'] ?? ''}';
         rows =
@@ -415,14 +409,14 @@ void main() {
     await finishPage(tester);
   });
 
-  testWidgets('自动取完全部分页后再按只看未选筛选，直接显示后续页未选课程', (tester) async {
+  testWidgets('一次取全目录后再按只看未选筛选，直接显示末尾未选课程', (tester) async {
     pageMode = 'allSelected';
     await useLargeWindow(tester);
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(
       tester,
       () =>
-          offersCalls == 2 &&
+          offersCalls == 1 &&
           selectedCalls == 1 &&
           find.text('已选').evaluate().isNotEmpty,
     );
@@ -436,7 +430,7 @@ void main() {
     expect(find.text('当前结果均已选'), findsNothing);
     expect(find.text('课程01'), findsNothing);
     expect(find.text('加载更多'), findsNothing);
-    expect(offersCalls, 2, reason: '首屏顺序取完两页，筛选不再触发加载更多');
+    expect(offersCalls, 1, reason: '首屏一次取全目录，筛选不再触发加载更多');
     await finishPage(tester);
   });
 }

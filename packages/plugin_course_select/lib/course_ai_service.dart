@@ -104,9 +104,6 @@ class CourseAiRunner {
   CourseAiProposal? _accepted;
 
   static const int _allCoursesLimit = 500;
-  static const int _allCoursesPageSize = 50;
-  static const int _allCoursesMaxPagesPerScope = 40;
-  static const int _allCoursesMaxPages = 60;
 
   static const int _maxTargetsDefault = 5;
   static const int _maxRoundsDefault = 8;
@@ -1006,6 +1003,7 @@ class CourseAiRunner {
       scope,
       keyword: keyword,
       start: 0,
+      pageSize: zfCourseListAllPages,
     );
     final out = <Map<String, Object?>>[];
     for (final o in list.take(20)) {
@@ -1058,62 +1056,40 @@ class CourseAiRunner {
     }
     final out = <Map<String, Object?>>[];
     final summaries = <Map<String, Object?>>[];
-    var totalPages = 0;
     for (final scope in targets) {
       _checkCancel(cancel);
-      var start = 0;
       var count = 0;
-      var pages = 0;
       final seen = <String>{};
-      while (true) {
-        _checkCancel(cancel);
-        if (pages >= _allCoursesMaxPagesPerScope ||
-            totalPages >= _allCoursesMaxPages) {
+      final all = await ApiClient.I.courseOffers(
+        scope,
+        keyword: keyword,
+        start: 0,
+        pageSize: zfCourseListAllPages,
+      );
+      _checkCancel(cancel);
+      for (final o in all) {
+        if (!seen.add(o.id)) continue;
+        if (out.length >= _allCoursesLimit) {
           return {
             'ok': false,
-            'error': '读取课程分页次数过多（已读 ${out.length} 门），请用 keyword 或 scopeId 缩小范围',
+            'error': '可选课程超过 $_allCoursesLimit 门，请用 keyword 或 scopeId 缩小范围',
             'scopes': [
               ...summaries,
               {'scopeId': scope.id, 'name': scope.name, 'count': count},
             ],
+            'count': out.length,
           };
         }
-        final page = await ApiClient.I.courseOffers(
-          scope,
-          keyword: keyword,
-          start: start,
-          pageSize: _allCoursesPageSize,
-        );
-        _checkCancel(cancel);
-        pages++;
-        totalPages++;
-        if (page.isEmpty) break;
-        for (final o in page) {
-          if (!seen.add(o.id)) continue;
-          if (out.length >= _allCoursesLimit) {
-            return {
-              'ok': false,
-              'error': '可选课程超过 $_allCoursesLimit 门，请用 keyword 或 scopeId 缩小范围',
-              'scopes': [
-                ...summaries,
-                {'scopeId': scope.id, 'name': scope.name, 'count': count},
-              ],
-              'count': out.length,
-            };
-          }
-          _offers['${scope.id}|${o.id}'] = o;
-          out.add({
-            'scopeId': scope.id,
-            'offerId': o.id,
-            'name': o.name,
-            'teacher': o.teacher,
-            'remaining': o.remaining,
-            'alreadyFull': o.isFull,
-          });
-          count++;
-        }
-        if (page.length < _allCoursesPageSize) break;
-        start += page.length;
+        _offers['${scope.id}|${o.id}'] = o;
+        out.add({
+          'scopeId': scope.id,
+          'offerId': o.id,
+          'name': o.name,
+          'teacher': o.teacher,
+          'remaining': o.remaining,
+          'alreadyFull': o.isFull,
+        });
+        count++;
       }
       summaries.add({'scopeId': scope.id, 'name': scope.name, 'count': count});
     }

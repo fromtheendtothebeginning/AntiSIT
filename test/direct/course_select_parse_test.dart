@@ -325,7 +325,7 @@ void main() {
   });
 
   group('请求参数', () {
-    test('课程列表：偏移量从 1 开始，保留筛选词与控制值', () {
+    test('课程列表：一次请求完整页码范围，保留筛选词与控制值', () {
       final params = buildZfCourseListParams(
         {
           'xkxnm': '2026',
@@ -340,8 +340,8 @@ void main() {
         start: 50,
         pageSize: 50,
       );
-      expect(params['kspage'], '51');
-      expect(params['jspage'], '100');
+      expect(params['kspage'], '1');
+      expect(params['jspage'], '$zfCourseListAllPages');
       expect(params['filter_list[0]'], '数学');
       expect(params['xkkz_id'], 'ID1');
       expect(params['xkkz_xh'], 'XH1');

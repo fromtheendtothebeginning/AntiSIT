@@ -266,7 +266,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
         ];
         final conflictReady =
             _selectedComplete && !_selectedLoading && _selectedErr == null;
-        final conflictPlan = [..._selected, ..._targets.map((t) => t.entry)];
+        final conflictPlan = _planEntries;
         final visibleGroups = <CourseOfferGroup>[];
         var hiddenByConflict = 0;
         for (final group in baseVisibleGroups) {
@@ -1283,10 +1283,13 @@ class _CourseSelectPageState extends State<CourseSelectPage>
         : sectionsForTeacher(sections, activeTeacher, strict: true);
     final ordered = scope == null
         ? (sections: visibleSections, hiddenCount: 0)
-        : orderSectionsByConflict(scope, offer, visibleSections, [
-            ..._selected,
-            ..._targets.map((t) => t.entry),
-          ], hideConflicting: _hideConflicting);
+        : orderSectionsByConflict(
+            scope,
+            offer,
+            visibleSections,
+            _planEntries,
+            hideConflicting: _hideConflicting,
+          );
     return AppCard(
       padding: const EdgeInsets.all(14),
       onTap: () {

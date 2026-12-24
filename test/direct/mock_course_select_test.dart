@@ -4,7 +4,7 @@ import 'package:campus_core/campus_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 抢课直连链路：登录 → 选课轮次 → 课程列表（分页 / 搜索）→ 教学班 → 选课（满员重试）→ 已选课程。
+/// 抢课直连链路：登录 → 选课轮次 → 课程列表（逻辑切片 / 搜索）→ 教学班 → 选课（满员重试）→ 已选课程。
 void main() {
   final mock = MockCampusServer.instance;
 
@@ -43,7 +43,7 @@ void main() {
     expect(scopes[1].params['xkkz_xh'], 'XH2');
   });
 
-  test('课程列表：余量/满员判定、关键词过滤与 kspage/jspage 记录号分页', () async {
+  test('课程列表：余量/满员判定、关键词过滤与本地逻辑分页', () async {
     final c = await loggedIn();
     final scopes = await c.courseScopes();
 

@@ -890,18 +890,19 @@ class ApiClient {
         }
         final r = await _serverCourseCall(
           '/api/campus-open/course-select/offers',
-          params: buildZfCourseListParams(
-            scope.params,
-            keyword: keyword,
-            start: start,
-            pageSize: pageSize,
-          ),
+          params: buildZfCourseListParams(scope.params, keyword: keyword),
         );
-        return parseZfCourseOffers(
+        final all = parseZfCourseOffers(
           r['data'],
           scopeId: scope.id,
           scopeParams: scope.params,
         );
+        final from = start < 0 ? 0 : start;
+        if (from >= all.length) return const <CourseOffer>[];
+        if (pageSize <= 0 || from + pageSize >= all.length) {
+          return all.sublist(from);
+        }
+        return all.sublist(from, from + pageSize);
       },
     );
   }

@@ -118,10 +118,11 @@ void main() {
         );
       } else {
         final allRows = generalRows();
-        final from = (start - 1).clamp(0, allRows.length);
-        final to = (from + 50).clamp(0, allRows.length);
-        final tabRows = allRows.sublist(from, to);
-        if (start > 1) {
+        final fullRange =
+            (int.tryParse('${params['jspage'] ?? ''}') ?? 0) >=
+            zfCourseListAllPages;
+        final List<Map<String, Object?>> tabRows;
+        if (fullRange) {
           final gate = secondPageGate;
           final oldGated = gate != null;
           if (gate != null) {
@@ -138,6 +139,11 @@ void main() {
             return;
           }
           successSecondPages++;
+          tabRows = allRows;
+        } else {
+          final from = (start - 1).clamp(0, allRows.length);
+          final to = (from + 50).clamp(0, allRows.length);
+          tabRows = allRows.sublist(from, to);
         }
         req.response.write(
           jsonEncode({
@@ -335,7 +341,7 @@ void main() {
     await tester.pump(const Duration(seconds: 20));
   }
 
-  testWidgets('通识目录跨页建立类型选项，精确类型筛选可叠加只看未选且清除恢复', (tester) async {
+  testWidgets('通识目录一次取全建立类型选项，精确类型筛选可叠加只看未选且清除恢复', (tester) async {
     await useLargeWindow(tester);
     await loadGeneral(tester);
     await waitFor(tester, () => find.text('已选').evaluate().isNotEmpty);
@@ -344,7 +350,7 @@ void main() {
 
     await chooseType(tester, '数智时代与信息技术');
     expect(find.text('通识类型：数智时代与信息技术'), findsOneWidget);
-    expect(find.text('通识课程51'), findsOneWidget, reason: '第二页课程仅靠类型筛选也应展示');
+    expect(find.text('通识课程51'), findsOneWidget, reason: '完整目录中的后续课程仅靠类型筛选也应展示');
     expect(find.text('通识课程52'), findsOneWidget);
     expect(find.text('通识课程01'), findsNothing);
 
@@ -462,15 +468,15 @@ void main() {
     await finishPage(tester);
   });
 
-  testWidgets('通识列表与类型目录自动取全，超过旧 200 门上限仍可筛选', (tester) async {
+  testWidgets('通识列表与类型目录一次取全，超过旧 200 门上限仍可筛选', (tester) async {
     manyCourses = true;
     await useLargeWindow(tester);
     await loadGeneral(tester, firstCourse: '批量课程001');
     await waitFor(
       tester,
       () =>
-          offersCalls >= 6 &&
-          successSecondPages >= 5 &&
+          offersCalls >= 1 &&
+          successSecondPages >= 1 &&
           searchReady(tester) &&
           find.textContaining('正在读取通识类型').evaluate().isEmpty &&
           find.textContaining('通识类型目录未完整读取').evaluate().isEmpty,
@@ -497,12 +503,12 @@ void main() {
     await waitFor(
       tester,
       () =>
-          offersCalls >= 2 &&
+          offersCalls >= 1 &&
           searchReady(tester) &&
           find.textContaining('通识类型目录未完整读取').evaluate().isNotEmpty &&
           find.byIcon(Icons.cloud_off_outlined).evaluate().isNotEmpty,
     );
-    expect(find.text('通识课程01'), findsNothing, reason: '分页中途失败不能发布已取到的第一页');
+    expect(find.text('通识课程01'), findsNothing, reason: '完整目录读取失败不能发布半截结果');
     expect(find.text('没有匹配的课程'), findsNothing);
     await search(tester, '数智时代');
     await waitFor(

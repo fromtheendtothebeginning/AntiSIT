@@ -14,8 +14,7 @@ void main() {
   var offersCalls = 0;
   var classCalls = 0;
   var manyCourses = false;
-  var failOffersAtStart = 0;
-  var repeatFirstPage = false;
+  var failOffers = false;
   var classFailuresRemaining = 0;
   var unexpectedWrites = 0;
   Completer<void>? classGate;
@@ -116,15 +115,18 @@ void main() {
       if (keyword.isNotEmpty) {
         rows = rows.where((r) => '${r['kcmc']}'.contains(keyword)).toList();
       }
+      final fullRange =
+          (int.tryParse('${params['jspage'] ?? ''}') ?? 0) >=
+          zfCourseListAllPages;
       final start = ((int.tryParse('${params['kspage'] ?? '1'}') ?? 1) - 1)
           .clamp(0, 999);
       final end = (start + 50).clamp(0, rows.length);
-      final pageRows = repeatFirstPage
-          ? rows.sublist(0, rows.length < 50 ? rows.length : 50)
+      final pageRows = fullRange
+          ? rows
           : start >= rows.length
           ? const <Map<String, Object?>>[]
           : rows.sublist(start, end);
-      if (failOffersAtStart > 0 && start == failOffersAtStart) {
+      if (failOffers) {
         req.response.statusCode = 500;
         req.response.write(jsonEncode({'detail': '分页读取失败'}));
       } else {
@@ -231,8 +233,7 @@ void main() {
     offersCalls = 0;
     classCalls = 0;
     manyCourses = false;
-    failOffersAtStart = 0;
-    repeatFirstPage = false;
+    failOffers = false;
     classFailuresRemaining = 0;
     unexpectedWrites = 0;
     classGate = null;
@@ -373,14 +374,14 @@ void main() {
     await finishPage(tester);
   });
 
-  testWidgets('自动取完全部分页后，班级课表筛选直接命中后续页课程', (tester) async {
+  testWidgets('一次取全目录后，班级课表筛选直接命中末尾课程', (tester) async {
     manyCourses = true;
     await useLargeWindow(tester);
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(
       tester,
       () =>
-          offersCalls >= 4 &&
+          offersCalls >= 1 &&
           find.text('分页课程001').evaluate().isNotEmpty &&
           searchReady(tester),
     );
@@ -398,25 +399,25 @@ void main() {
     expect(find.text('加载更多'), findsNothing);
     expect(find.textContaining('可加载更多'), findsNothing);
     expect(classCalls, 1, reason: '自动取全后只重算命中，不重取班级课表');
-    expect(offersCalls, 4, reason: '151 门课分 4 页顺序取完，筛选不再追加请求');
+    expect(offersCalls, 1, reason: '151 门课一次取全，筛选不再追加请求');
     await finishPage(tester);
   });
 
-  testWidgets('自动翻页中途失败不发布半截结果，刷新重试后取全', (tester) async {
+  testWidgets('完整目录读取失败不发布半截结果，刷新重试后取全', (tester) async {
     manyCourses = true;
-    failOffersAtStart = 100;
+    failOffers = true;
     await useLargeWindow(tester);
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(
       tester,
       () =>
-          offersCalls >= 3 &&
+          offersCalls >= 1 &&
           searchReady(tester) &&
           find.byIcon(Icons.cloud_off_outlined).evaluate().isNotEmpty,
     );
-    expect(find.text('分页课程001'), findsNothing, reason: '前两页已返回也不能当完整列表发布');
+    expect(find.text('分页课程001'), findsNothing, reason: '读取失败不能发布半截结果');
     expect(find.text('没有匹配的课程'), findsNothing);
-    failOffersAtStart = 0;
+    failOffers = false;
     final callsBeforeRetry = offersCalls;
     await tester.tap(find.byIcon(Icons.refresh_rounded));
     await tester.pump();
@@ -438,24 +439,6 @@ void main() {
           find.text('分页课程131').evaluate().isNotEmpty,
     );
     expect(find.text('分页课程001'), findsNothing);
-    await finishPage(tester);
-  });
-
-  testWidgets('服务端忽略分页参数重复返回同一页时明确失败而不死循环', (tester) async {
-    manyCourses = true;
-    repeatFirstPage = true;
-    await useLargeWindow(tester);
-    await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
-    await waitFor(
-      tester,
-      () =>
-          offersCalls >= 2 &&
-          searchReady(tester) &&
-          find.textContaining('课程列表没有完整获取').evaluate().isNotEmpty,
-    );
-    expect(offersCalls, 2, reason: '检测到第二页没有新课程后立即停止');
-    expect(find.text('分页课程001'), findsNothing);
-    expect(find.text('没有匹配的课程'), findsNothing);
     await finishPage(tester);
   });
 

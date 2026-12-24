@@ -76,7 +76,10 @@ extension JwxtCourseApi on JwxtClient {
     );
   }
 
-  /// 某轮次下的可选课程。[start] 是 0 基偏移，对应正方 kspage/jspage 的 1 基记录号。
+  /// 某轮次下的可选课程。[start]/[pageSize] 是客户端逻辑分页的偏移与条数。
+  ///
+  /// 正方列表接口按页码区间返回且每页条数不固定，这里一次取全后再切片；
+  /// 不能把 [start] 当作上游 kspage，否则中途短页会让调用方永久漏掉后续课程。
   Future<List<CourseOffer>> courseOffers(
     CourseScope scope, {
     String keyword = '',
@@ -107,7 +110,17 @@ extension JwxtCourseApi on JwxtClient {
         coreT('campus.jwxt.offerParseFailed', [loginPageSnippet(resp.text)]),
       );
     }
-    return parseZfCourseOffers(j, scopeId: scope.id, scopeParams: scope.params);
+    final all = parseZfCourseOffers(
+      j,
+      scopeId: scope.id,
+      scopeParams: scope.params,
+    );
+    final from = start < 0 ? 0 : start;
+    if (from >= all.length) return const [];
+    if (pageSize <= 0 || from + pageSize >= all.length) {
+      return all.sublist(from);
+    }
+    return all.sublist(from, from + pageSize);
   }
 
   /// 某门课的教学班。

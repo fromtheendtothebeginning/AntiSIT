@@ -199,7 +199,7 @@ void main() {
     return (jsonDecode(msg.content) as Map).cast<String, Object?>();
   }
 
-  test('list_all_courses 自动遍历全部轮次与分页，并缓存课程供 list_sections 使用', () async {
+  test('list_all_courses 自动遍历全部轮次并一次取全，缓存课程供 list_sections 使用', () async {
     final ai = _FakeAi([
       const AiChatReply(
         usedTools: true,
@@ -257,10 +257,15 @@ void main() {
       'alreadyFull',
     });
     expect(courses.last['scopeId'], 's2');
-    expect(
-      requests.where((r) => r['path'].toString().endsWith('/offers')),
-      hasLength(3),
-    );
+    final offerRequests = requests
+        .where((r) => r['path'].toString().endsWith('/offers'))
+        .toList();
+    expect(offerRequests, hasLength(2));
+    for (final req in offerRequests) {
+      final params = (req['params'] as Map).cast<String, Object?>();
+      expect(params['kspage'], '1');
+      expect(params['jspage'], '$zfCourseListAllPages');
+    }
 
     final sectionMsg = ai.seenMessages[2].where((m) => m.role == 'tool').last;
     final sections = (jsonDecode(sectionMsg.content) as Map)
