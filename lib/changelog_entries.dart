@@ -19,6 +19,14 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.2-dev.3',
+    date: '2026-12-24',
+    notes: [
+      '修复「只看班级课表」漏掉部分课程：课程号字段缺失、使用内部编号或与班级课表编码不一致时，同名课程仍会正确显示',
+      '开启「屏蔽冲突」后会自动检查各课程的教学班，所有教学班都与已选或待抢计划冲突的课程不再显示；仅部分冲突时保留课程并隐藏冲突教学班，读取失败会暂留课程并可重试',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.2-dev.2',
     date: '2026-12-24',
     notes: [
