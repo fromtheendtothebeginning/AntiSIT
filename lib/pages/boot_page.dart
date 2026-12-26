@@ -87,8 +87,13 @@ class _BootPageState extends State<BootPage> {
     _setStage(ht('boot.initial'));
     final settingsOk = await step(
       ht('boot.readSettings'),
-      () => AppState.I.load(),
+      () => AppState.I.loadForStartup(),
     );
+    if (settingsOk) {
+      // 记住的密码与工具卡速览不挡首屏；各自使用前仍会显式等待，后台预热只是提速。
+      unawaited(AppState.I.loadDeferred());
+      unawaited(AppState.I.ensureToolCacheLoaded());
+    }
     // 设置读完才决定要不要动画；读失败也按关闭处理，不能把默认值当用户选择。
     final animationAllowed = settingsOk && AppState.I.bootAnimation;
     if (mounted) {

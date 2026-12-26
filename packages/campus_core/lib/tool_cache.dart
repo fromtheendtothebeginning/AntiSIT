@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'json_num.dart';
@@ -43,17 +44,30 @@ class ToolCache {
 
   static ScoreSnapshot? _score;
   static ElectricitySnapshot? _electricity;
+  static int _scoreGen = 0;
+  static int _electricityGen = 0;
+  static bool _scoreRead = false;
+  static bool _electricityRead = false;
+  static Future<void>? _loading;
+
+  /// 测试用：拦在真正解码之前，模拟磁盘读取很慢、期间又写入了更新结果。
+  @visibleForTesting
+  static Future<String?> Function(String key)? debugReadForTest;
 
   static ScoreSnapshot? get score => _score;
   static ElectricitySnapshot? get electricity => _electricity;
 
   static set score(ScoreSnapshot? v) {
+    ++_scoreGen;
     _score = v;
+    _scoreRead = true;
     unawaited(_persist(_scoreKey, v?.raw));
   }
 
   static set electricity(ElectricitySnapshot? v) {
+    ++_electricityGen;
     _electricity = v;
+    _electricityRead = true;
     unawaited(_persist(_electricityKey, v?.raw));
   }
 
@@ -64,19 +78,57 @@ class ToolCache {
   static ElectricitySnapshot? electricityOf(Object? data) =>
       data is Map<String, dynamic> ? ElectricitySnapshot.fromJson(data) : null;
 
-  /// 启动时读回上次的快照（失败当作没有，不影响后续刷新）。
-  static Future<void> load() async {
-    try {
-      final sp = await SharedPreferences.getInstance();
-      final score = _decode(sp.getString(_scoreKey));
-      if (score != null) _score = ScoreSnapshot.fromJson(score);
-      final ele = _decode(sp.getString(_electricityKey));
-      if (ele != null) _electricity = ElectricitySnapshot.fromJson(ele);
-    } catch (_) {}
+  /// 功能使用前按需读回上次快照；并发调用共用同一趟读取，失败留待下次重试。
+  ///
+  /// 读取期间若新查询已写入某个快照（或 clear 清空），该槽位的旧盘值必须丢弃，
+  /// 不能把刚更新的余额 / 学分覆盖回上次启动时的值。
+  static Future<void> ensureLoaded() {
+    if (_scoreRead && _electricityRead) return Future<void>.value();
+    final running = _loading;
+    if (running != null) return running;
+    final sg = _scoreGen;
+    final eg = _electricityGen;
+    late final Future<void> task;
+    task = () async {
+      try {
+        final sp = await SharedPreferences.getInstance();
+        final read = debugReadForTest;
+        final score = _decode(
+          read == null ? sp.getString(_scoreKey) : await read(_scoreKey),
+        );
+        final ele = _decode(
+          read == null
+              ? sp.getString(_electricityKey)
+              : await read(_electricityKey),
+        );
+        if (sg == _scoreGen && !_scoreRead) {
+          _score = score == null ? null : ScoreSnapshot.fromJson(score);
+          _scoreRead = true;
+        }
+        if (eg == _electricityGen && !_electricityRead) {
+          _electricity = ele == null ? null : ElectricitySnapshot.fromJson(ele);
+          _electricityRead = true;
+        }
+      } catch (_) {
+        // 读盘失败当作暂时没有缓存；不标记已读，下次 ensure 还能重试。
+      } finally {
+        if (identical(_loading, task)) _loading = null;
+      }
+    }();
+    _loading = task;
+    return task;
   }
+
+  /// 兼容旧入口：与 [ensureLoaded] 相同。
+  static Future<void> load() => ensureLoaded();
 
   /// 退出登录 / 换账号时清空，别把上一个账号的数据留给下一个人。
   static Future<void> clear() async {
+    ++_scoreGen;
+    ++_electricityGen;
+    _scoreRead = false;
+    _electricityRead = false;
+    _loading = null;
     _score = null;
     _electricity = null;
     try {

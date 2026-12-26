@@ -66,6 +66,8 @@ class _ScoreTargetSettingsPageState extends State<ScoreTargetSettingsPage> {
       _err = null;
     });
     try {
+      // 默认年级来自上次成绩快照，使用前才等待缓存读取，不把它挂在启动关键路径上。
+      await AppState.I.ensureToolCacheLoaded();
       final targets = await ScoreTargets.load();
       final cohort = resolveScoreCohort(widget.cohort);
       final policy = targets.forCohort(cohort);

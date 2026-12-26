@@ -27,6 +27,9 @@ class _ToolsPageState extends State<ToolsPage> {
 
   /// 预取各工具插件的卡面速览（电费余额、二课学分…），拿不到就保持默认副标题。
   Future<void> _prefetch() async {
+    // 工具页是速览缓存的第一个消费者：先读本机快照刷新卡面，再按设置决定是否联网预取。
+    await AppState.I.ensureToolCacheLoaded();
+    if (mounted) setState(() {});
     if (!AppState.I.loggedIn) return;
     await PluginRegistry.I.prefetchTools();
     if (mounted) setState(() {});

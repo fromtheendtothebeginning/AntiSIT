@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -47,6 +49,21 @@ class _LoginPageState extends State<LoginPage> {
     _sid.text = st.creds.studentId;
     _campusPwd.text = st.creds.password;
     _error = widget.initialError;
+    unawaited(_fillSavedServerLogin());
+  }
+
+  /// 直连启动时服务器账号密码未解密；登录页展示服务器表单前补读，
+  /// 用户已经开始输入时绝不覆盖输入框。
+  Future<void> _fillSavedServerLogin() async {
+    final st = AppState.I;
+    await st.ensureServerLoginLoaded();
+    if (!mounted) return;
+    if (_user.text.isEmpty && (st.username ?? '').isNotEmpty) {
+      _user.text = st.username!;
+    }
+    if (_pwd.text.isEmpty && (st.password ?? '').isNotEmpty) {
+      _pwd.text = st.password!;
+    }
   }
 
   @override

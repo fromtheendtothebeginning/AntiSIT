@@ -87,6 +87,25 @@ class AppState extends ChangeNotifier {
   double navOpacity = 1.0;
   bool _navOpacityDirty = false;
 
+  // ── 加密字段的加载状态 ──
+  // 直连模式启动时不必解密仅服务器会话使用的 token / username / password；
+  // 密码在首次真正需要（自动重登、登录页回填）时才读。Known 表示内存值已经
+  // 读回或由用户操作写成权威值，_persist 只写这些字段，避免把未加载的 null
+  // 写回加密存储。Gen 用来丢弃过期的在途读取，防止覆盖刚写入的新值。
+  int _tokenGen = 0;
+  int _usernameGen = 0;
+  int _passwordGen = 0;
+  int _credsGen = 0;
+  bool _tokenKnown = false;
+  bool _usernameKnown = false;
+  bool _passwordKnown = false;
+  bool _credsKnown = false;
+  Future<void>? _passwordLoading;
+  Future<void>? _serverSessionLoading;
+
+  /// 旧明文迁移的写入串行执行；普通读取不受影响。
+  static Future<void> _migrationTail = Future<void>.value();
+
   /// 启动动画开关：默认关闭；关 = 直接进主页，不播开机那几秒的 logo 装配。
   ///
   /// 名字写全（boot / startup）而不是 `animation`：以后再加别的动画开关时
@@ -112,8 +131,65 @@ class AppState extends ChangeNotifier {
 
   bool get direct => mode == AppMode.direct;
 
-  /// 读回持久化的设置与加密凭据，并做旧明文值的迁移。
+  /// 启动关键路径：读回偏好与当前模式立即需要的凭据，不等待密码和工具缓存。
+  Future<void> loadForStartup() async {
+    await _loadCritical();
+    loaded = true;
+    notifyListeners();
+  }
+
+  /// 完整读取：后台任务、备份恢复与测试沿用；包含延后密码、工具缓存与契约层文案。
   Future<void> load() async {
+    await _loadCritical();
+    await loadDeferred();
+    await ensureToolCacheLoaded();
+    // 契约层自己的文案表在这里就装好：后台 isolate 只跑 AppState.load()（不跑
+    // PluginRegistry.load），二课提醒的通知标题 / 渠道名也要能取到中文。
+    await PluginI18n.load(kCoreTextId);
+    loaded = true;
+    notifyListeners();
+  }
+
+  /// 关键路径之后可在后台预热：仅服务器模式需要记住的密码，且按代次丢弃过期结果。
+  Future<void> loadDeferred() => ensureSavedPassword();
+
+  /// 记住的服务器密码只在使用前解密（401 自动重登、登录页回填）；并发调用共用一次读取。
+  Future<void> ensureSavedPassword({bool forServerLogin = false}) {
+    if ((!forServerLogin && direct) || !remember || _passwordKnown) {
+      return Future<void>.value();
+    }
+    final running = _passwordLoading;
+    if (running != null) return running;
+    final gen = _passwordGen;
+    late final Future<void> task;
+    task = () async {
+      try {
+        final v = await _migrate(
+          SecureStore.I,
+          await SharedPreferences.getInstance(),
+          'password',
+        );
+        if (gen != _passwordGen || !remember) return;
+        password = v;
+        _passwordKnown = true;
+      } catch (_) {
+        // 解密失败按没有记住密码处理；不标记已知，下次需要时还能重试。
+      } finally {
+        if (identical(_passwordLoading, task)) _passwordLoading = null;
+      }
+    }();
+    _passwordLoading = task;
+    return task;
+  }
+
+  /// 成绩/电费速览缓存按功能加载；顺带填入二课达标线等默认年级来源。
+  Future<void> ensureToolCacheLoaded() async {
+    await ToolCache.ensureLoaded();
+    studentInfo ??= ToolCache.score?.student;
+  }
+
+  Future<void> _loadCritical() async {
+    loaded = false;
     final sp = await SharedPreferences.getInstance();
     final secure = SecureStore.I;
     serverUrl = sp.getString('server_url') ?? '';
@@ -121,8 +197,6 @@ class AppState extends ChangeNotifier {
     remember = sp.getBool('remember') ?? true;
     displayName = sp.getString('profile_display_name');
     avatarPath = sp.getString('profile_avatar_path');
-    // 敏感值走加密存储；早期版本留在明文 SharedPreferences 里的旧值一次性迁入
-    token = await _migrate(secure, sp, 'token');
     themeMode = switch (sp.getString('theme_mode')) {
       'light' => ThemeMode.light,
       'dark' => ThemeMode.dark,
@@ -155,21 +229,101 @@ class AppState extends ChangeNotifier {
       (s) => s.name == active,
       orElse: () => schools.first,
     );
-    creds = CampusCreds.fromJson(
-      _decodeObj(await _migrate(secure, sp, 'direct_creds')),
-    );
-    if (remember) {
-      username = await _migrate(secure, sp, 'username');
-      password = await _migrate(secure, sp, 'password');
+
+    // 作废上一次加载/在途读取，并进入“尚未读入”状态。
+    final tokenGen = ++_tokenGen;
+    final usernameGen = ++_usernameGen;
+    final passwordGen = ++_passwordGen;
+    final credsGen = ++_credsGen;
+    _tokenKnown = false;
+    _usernameKnown = false;
+    _passwordKnown = false;
+    _credsKnown = false;
+    _passwordLoading = null;
+    _serverSessionLoading = null;
+    token = null;
+    username = null;
+    password = null;
+    creds = CampusCreds();
+
+    final directMode = mode == AppMode.direct;
+    final readToken = !directMode;
+    final readUsername = !directMode && remember;
+    // 敏感值走加密存储；早期版本留在明文 SharedPreferences 里的旧值一次性迁入。
+    // 三个独立读取同时发起；密码不在这里等待。
+    final tokenF = readToken
+        ? _migrate(secure, sp, 'token')
+        : Future<String?>.value();
+    final usernameF = readUsername
+        ? _migrate(secure, sp, 'username')
+        : Future<String?>.value();
+    final credsF = _migrate(secure, sp, 'direct_creds');
+    final values = await Future.wait<String?>([tokenF, usernameF, credsF]);
+    if (readToken && tokenGen == _tokenGen) {
+      token = values[0];
+      _tokenKnown = true;
     }
-    await ToolCache.load(); // 工具卡副标题 / 子页首屏直接用上次的快照
-    studentInfo ??= ToolCache.score?.student; // 二课达标线等默认年级用，不必等分数页先加载
-    // 契约层自己的文案表在这里就装好：后台 isolate 只跑 AppState.load()（不跑
-    // PluginRegistry.load），二课提醒的通知标题 / 渠道名也要能取到中文。
-    await PluginI18n.load(kCoreTextId);
-    loaded = true;
-    // 主题等偏好可能在首帧后才异步加载完成，通知根组件按持久化偏好重建
-    notifyListeners();
+    if (readUsername && usernameGen == _usernameGen) {
+      username = values[1];
+      _usernameKnown = true;
+    }
+    if (credsGen == _credsGen) {
+      creds = CampusCreds.fromJson(_decodeObj(values[2]));
+      _credsKnown = true;
+    }
+    // passwordGen 本次未加载，但递增可让上一轮的延后读取失效。
+    assert(passwordGen == _passwordGen);
+  }
+
+  /// 直连启动时跳过的服务器会话字段，在切回服务器模式前补读。
+  Future<void> _ensureServerSession() {
+    if (_tokenKnown && (!remember || _usernameKnown)) {
+      return Future<void>.value();
+    }
+    final running = _serverSessionLoading;
+    if (running != null) return running;
+    late final Future<void> task;
+    task = () async {
+      try {
+        final sp = await SharedPreferences.getInstance();
+        final secure = SecureStore.I;
+        final tokenF = _tokenKnown
+            ? Future<void>.value()
+            : () async {
+                final gen = ++_tokenGen;
+                final v = await _migrate(secure, sp, 'token');
+                if (gen != _tokenGen) return;
+                token = v;
+                _tokenKnown = true;
+              }();
+        final usernameF = (!remember || _usernameKnown)
+            ? Future<void>.value()
+            : () async {
+                final gen = ++_usernameGen;
+                final v = await _migrate(secure, sp, 'username');
+                if (gen != _usernameGen) return;
+                username = v;
+                _usernameKnown = true;
+              }();
+        await Future.wait([tokenF, usernameF]);
+      } catch (_) {
+        // 读不到按未登录处理；切模式本身不能失败。
+      } finally {
+        if (identical(_serverSessionLoading, task)) {
+          _serverSessionLoading = null;
+        }
+      }
+    }();
+    _serverSessionLoading = task;
+    return task;
+  }
+
+  /// 服务器登录页回填前调用：即便当前处于直连模式，也补齐记住的服务器账号密码。
+  Future<void> ensureServerLoginLoaded() async {
+    await Future.wait([
+      _ensureServerSession(),
+      ensureSavedPassword(forServerLogin: true),
+    ]);
   }
 
   /// 加密存储优先；它没有而明文 SharedPreferences 里有（旧版本写入的）→
@@ -183,8 +337,15 @@ class AppState extends ChangeNotifier {
     if (v != null && v.isNotEmpty) return v;
     final legacy = sp.getString(key);
     if (legacy == null || legacy.isEmpty) return null;
-    await secure.write(key, legacy);
-    await sp.remove(key);
+    final write = _migrationTail.then((_) async {
+      await secure.write(key, legacy);
+      await sp.remove(key);
+    });
+    _migrationTail = write.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    await write;
     return legacy;
   }
 
@@ -232,14 +393,17 @@ class AppState extends ChangeNotifier {
     await sp.setString('app_mode', direct ? 'direct' : 'server');
     await sp.setString('direct_schools', SchoolProfile.encodeList(schools));
     await sp.setString('direct_school', school.name);
-    await _putSecure(secure, sp, 'direct_creds', jsonEncode(creds.toJson()));
-    await _putSecure(secure, sp, 'token', token);
-    if (remember && username != null && password != null) {
-      await _putSecure(secure, sp, 'username', username!);
-      await _putSecure(secure, sp, 'password', password!);
-    } else {
+    // 仅写已读入 / 已由用户设置的加密字段；未加载的字段保持盘上原值。
+    if (_credsKnown) {
+      await _putSecure(secure, sp, 'direct_creds', jsonEncode(creds.toJson()));
+    }
+    if (_tokenKnown) await _putSecure(secure, sp, 'token', token);
+    if (!remember) {
       await _putSecure(secure, sp, 'username', null);
       await _putSecure(secure, sp, 'password', null);
+    } else {
+      if (_usernameKnown) await _putSecure(secure, sp, 'username', username);
+      if (_passwordKnown) await _putSecure(secure, sp, 'password', password);
     }
   }
 
@@ -262,6 +426,8 @@ class AppState extends ChangeNotifier {
   Future<void> persistDirect() => _persist();
 
   Future<void> setMode(AppMode m) async {
+    // 直连启动时没有解密服务器会话字段；切回服务器前先补齐，避免把未登录误当退出。
+    if (mode != m && m == AppMode.server) await _ensureServerSession();
     if (mode != m) sessionEpoch++;
     mode = m;
     await _persist();
@@ -285,9 +451,18 @@ class AppState extends ChangeNotifier {
         this.username != null &&
         this.username != username;
     sessionEpoch++;
+    ++_tokenGen;
     this.token = token;
+    _tokenKnown = true;
+    ++_usernameGen;
     this.username = username;
-    if (password != null && password.isNotEmpty) this.password = password;
+    _usernameKnown = true;
+    if (password != null && password.isNotEmpty) {
+      ++_passwordGen;
+      _passwordLoading = null;
+      this.password = password;
+      _passwordKnown = true;
+    }
     demo = false;
     if (switchedAccount) {
       await ToolPageCache.clearAll();
@@ -302,7 +477,11 @@ class AppState extends ChangeNotifier {
   Future<void> setDemo(bool v) async {
     if (demo != v) sessionEpoch++;
     demo = v;
-    if (v) token = null;
+    if (v) {
+      ++_tokenGen;
+      token = null;
+      _tokenKnown = true;
+    }
     CourseSelectCache.I.clear();
     await _persist();
     notifyListeners();
@@ -327,8 +506,13 @@ class AppState extends ChangeNotifier {
     // 在新服务器 401 后拿去自动重登。用户名留在内存里方便重新填写。
     serverUrl = next;
     sessionEpoch++;
+    ++_tokenGen;
     token = null;
+    _tokenKnown = true;
+    ++_passwordGen;
+    _passwordLoading = null;
     password = null;
+    _passwordKnown = true;
     statusInfo = null;
     studentInfo = null;
     await ToolPageCache.clearAll();
@@ -528,16 +712,26 @@ class AppState extends ChangeNotifier {
     bool manual = false,
   }) async {
     sessionEpoch++;
+    ++_tokenGen;
     token = null;
+    _tokenKnown = true;
     statusInfo = null;
     studentInfo = null;
     if (manual) {
       // 主动退出：密码与自动重登都清掉（服务器地址 / 用户名仍保留，方便重新登录）
       remember = false;
+      ++_passwordGen;
+      _passwordLoading = null;
       password = null;
+      _passwordKnown = true;
     } else if (!keepCreds) {
+      ++_usernameGen;
+      ++_passwordGen;
+      _passwordLoading = null;
       username = null;
+      _usernameKnown = true;
       password = null;
+      _passwordKnown = true;
     }
     await ToolPageCache.clearAll();
     await ToolCache.clear();
@@ -550,6 +744,8 @@ class AppState extends ChangeNotifier {
   /// [manual] 为 true 时连记住密码一起关掉，否则下次查询会自己登回去。
   Future<void> clearDirectSession({bool manual = false}) async {
     sessionEpoch++;
+    ++_credsGen;
+    _credsKnown = true;
     creds.password = '';
     creds.payPassword = '';
     if (manual) remember = false;

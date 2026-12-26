@@ -329,6 +329,9 @@ class ApiClient {
     final newToken = await refresh();
     if (newToken != null) return true;
     if (st.sessionEpoch != epoch) return false;
+    // 记住的密码可能还在延后读取：自动重登真正要用时再等它，失败按无凭据处理。
+    await st.ensureSavedPassword();
+    if (st.sessionEpoch != epoch) return false;
     if (st.hasCreds) {
       // 捕获发起时的账号密码：异步登录期间用户换号 / 清凭据，结果作废。
       final username = st.username!;
