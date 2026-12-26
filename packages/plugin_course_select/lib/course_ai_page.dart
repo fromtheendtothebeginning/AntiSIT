@@ -777,8 +777,6 @@ class _CourseAiPageState extends State<CourseAiPage> {
               line.reasoning,
               color: SemColors.textSecondary,
               fontSize: 12.5,
-              // 仅思考过程还在增长时走纯文本；正文开始输出后思考已定稿，可解析 Markdown。
-              streaming: line.streaming && line.text.trim().isEmpty,
             ),
           ),
         ],
@@ -1049,7 +1047,6 @@ class _CourseAiPageState extends State<CourseAiPage> {
           line.text,
           color: SemColors.textPrimary,
           fontSize: 13.5,
-          streaming: line.streaming,
         ),
       );
     } else if (line.streaming && !openTool) {

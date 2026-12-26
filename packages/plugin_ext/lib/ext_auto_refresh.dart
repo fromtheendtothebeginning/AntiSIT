@@ -37,30 +37,10 @@ class ExtAutoRefresh with WidgetsBindingObserver {
   /// 单条隐藏页的最长等待时间（同步 + 排通知）。
   static const Duration runTimeout = Duration(seconds: 30);
 
-  /// 调度器默认节奏：冷启动 / 回前台都先让首帧、启动动画与输入先走完，
-  /// 不把隐藏 WebView 的初始化塞进首屏黄金时间。
-  @visibleForTesting
-  Duration coldStartDelay = const Duration(seconds: 8);
-  @visibleForTesting
-  Duration foregroundDelay = const Duration(seconds: 3);
-  @visibleForTesting
-  Duration periodicDelay = const Duration(seconds: 1);
-
-  /// 多条拓展逐个执行时，每条之间至少让出主线程一小段，避免同帧连续建 WebView。
-  @visibleForTesting
-  Duration betweenItems = const Duration(seconds: 1);
-
-  /// 测试可替换运行体 / 等待实现，避免真的起 WebView 或真的等数秒。
-  @visibleForTesting
-  Future<void> Function()? debugRunOverride;
-  @visibleForTesting
-  Future<void> Function(Duration)? debugDelay;
-
   final Set<String> _open = <String>{};
   bool _started = false;
   bool _running = false;
   Timer? _periodic;
-  Timer? _deferred;
   Timer? _retry;
   int _retryCount = 0;
 
@@ -86,46 +66,9 @@ class ExtAutoRefresh with WidgetsBindingObserver {
       // 测试 / 没有 binding：不挂生命周期，仍可手动触发 runOnce。
     }
     _startPeriodic();
-    // 冷启动不立即跑：等首屏稳定后（默认 8s）再让隐藏 WebView 工作。
-    _scheduleRun(coldStartDelay);
-  }
-
-  Future<void> _wait(Duration d) => (debugDelay ?? Future<void>.delayed)(d);
-
-  /// 延后一次执行；等待期间退后台会由 [_cancelDeferred] 撤销，回前台重新计时。
-  void _scheduleRun(Duration delay) {
-    _deferred?.cancel();
-    _deferred = Timer(delay, () {
-      _deferred = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mountedLifecycle) unawaited(_run());
     });
-  }
-
-  void _cancelDeferred() {
-    _deferred?.cancel();
-    _deferred = null;
-  }
-
-  @visibleForTesting
-  void debugResetScheduler() {
-    _periodic?.cancel();
-    _periodic = null;
-    _deferred?.cancel();
-    _deferred = null;
-    _retry?.cancel();
-    _retry = null;
-    _retryCount = 0;
-    _running = false;
-    _started = false;
-    debugRunOverride = null;
-    debugDelay = null;
-    coldStartDelay = const Duration(seconds: 8);
-    foregroundDelay = const Duration(seconds: 3);
-    periodicDelay = const Duration(seconds: 1);
-    betweenItems = const Duration(seconds: 1);
-    try {
-      WidgetsBinding.instance.removeObserver(this);
-    } catch (_) {}
   }
 
   bool get mountedLifecycle {
@@ -141,19 +84,16 @@ class ExtAutoRefresh with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _startPeriodic();
-      // 回前台也先让转场 / 输入走完，默认 3s 后再补这一轮。
-      _scheduleRun(foregroundDelay);
+      unawaited(_run());
     } else {
       _stopPeriodic();
-      _cancelDeferred();
     }
   }
 
   void _startPeriodic() {
     _periodic?.cancel();
     _periodic = Timer.periodic(interval, (_) {
-      // 到点也先让出当前帧与输入，不打断正在进行的滚动 / 手势。
-      if (mountedLifecycle) _scheduleRun(periodicDelay);
+      if (mountedLifecycle) unawaited(_run());
     });
   }
 
@@ -164,18 +104,6 @@ class ExtAutoRefresh with WidgetsBindingObserver {
 
   Future<void> _run() async {
     if (_running) return;
-    final override = debugRunOverride;
-    if (override != null) {
-      _running = true;
-      try {
-        await override();
-      } catch (e) {
-        debugPrint('[ext] 自动刷新调度失败：$e');
-      } finally {
-        _running = false;
-      }
-      return;
-    }
     if (AppState.I.demo) return;
     if (defaultTargetPlatform != TargetPlatform.android &&
         defaultTargetPlatform != TargetPlatform.iOS) {
@@ -198,14 +126,12 @@ class ExtAutoRefresh with WidgetsBindingObserver {
     try {
       if (!ExtensionStore.I.loaded) await ExtensionStore.I.load();
       final appVersion = await ExtensionItem.appVersionLoader();
-      final eligible = <ExtensionItem>[];
-      for (final item in ExtensionStore.I.items) {
-        // 清单判定含异步读 ext.json，不阻塞 UI isolate 的帧。
-        if (await isEligible(item, appVersion: appVersion)) eligible.add(item);
-      }
+      final eligible = [
+        for (final item in ExtensionStore.I.items)
+          if (isEligible(item, appVersion: appVersion)) item,
+      ];
       if (eligible.isEmpty) return;
       final sp = await SharedPreferences.getInstance();
-      var ranAny = false;
       for (final item in eligible) {
         if (_open.contains(item.id)) continue;
         final now = DateTime.now().millisecondsSinceEpoch;
@@ -213,11 +139,7 @@ class ExtAutoRefresh with WidgetsBindingObserver {
         if (!dueForRefresh(lastRunMs: last, nowMs: now)) continue;
         await sp.setInt('$_lastPrefix${item.id}', now);
         if (!context.mounted) break;
-        // 多条之间留出空档：每条隐藏 WebView 的创建 / 加载 / 释放分帧进行。
-        if (ranAny) await _wait(betweenItems);
-        if (!mountedLifecycle || !context.mounted) break;
         await _runOne(item, context);
-        ranAny = true;
       }
     } catch (e) {
       debugPrint('[ext] 自动刷新调度失败：$e');
@@ -226,10 +148,7 @@ class ExtAutoRefresh with WidgetsBindingObserver {
     }
   }
 
-  static Future<bool> isEligible(
-    ExtensionItem item, {
-    String appVersion = '',
-  }) async {
+  static bool isEligible(ExtensionItem item, {String appVersion = ''}) {
     if (!item.isCordis) return false;
     if (item.needsNewerApp(appVersion)) return false;
     if (!item.permissions.contains('background') ||
@@ -240,8 +159,7 @@ class ExtAutoRefresh with WidgetsBindingObserver {
   }
 
   /// 读拓展目录里的 ext.json，确认作者声明了 "autoRefresh": true。
-  /// 异步读文件：不再在 UI isolate 同步碰磁盘（冷启动调度路径会调用它）。
-  static Future<bool> manifestAutoRefresh(ExtensionItem item) async {
+  static bool manifestAutoRefresh(ExtensionItem item) {
     final url = item.url.trim();
     if (url.isEmpty || url.startsWith('asset:') || url.startsWith('demo://')) {
       return false;
@@ -250,8 +168,8 @@ class ExtAutoRefresh with WidgetsBindingObserver {
       final manifest = File(
         '${File(url).parent.path}${Platform.pathSeparator}ext.json',
       );
-      if (!await manifest.exists()) return false;
-      final raw = jsonDecode(await manifest.readAsString());
+      if (!manifest.existsSync()) return false;
+      final raw = jsonDecode(manifest.readAsStringSync());
       return raw is Map && raw['autoRefresh'] == true;
     } catch (_) {
       return false;

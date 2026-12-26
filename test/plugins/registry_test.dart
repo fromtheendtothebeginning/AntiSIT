@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:campus_core/campus_core.dart';
@@ -569,85 +568,6 @@ group('能力注册表（插件之间只按 id 取能力）', () {
     expect(r.problems, contains(contains('能力挂在不存在的插件 id 上：ai')));
   });
 });
-
-  group('启动初始化', () {
-    test('并发发起：前一个插件的 init 还没完成，后面的也已经开始了', () async {
-      final gates = {
-        'a': Completer<void>(),
-        'b': Completer<void>(),
-        'c': Completer<void>(),
-      };
-      final started = <String>[];
-      final calls = <String, int>{};
-      final r = PluginRegistry(
-        features: [
-          for (final id in gates.keys)
-            _InitFake(id, () {
-              started.add(id);
-              calls[id] = (calls[id] ?? 0) + 1;
-              return gates[id]!.future;
-            }),
-        ],
-      );
-
-      final run = r.initAll();
-      await Future<void>.delayed(Duration.zero);
-      expect(started.toSet(), {'a', 'b', 'c'}, reason: '不能等 a 完成后才启动 b / c');
-
-      for (final gate in gates.values) {
-        gate.complete();
-      }
-      await run;
-      expect(calls, {'a': 1, 'b': 1, 'c': 1}, reason: '每个启用插件恰好初始化一次');
-    });
-
-    test('单个插件抛错不影响其他插件完成，initAll 本身不抛', () async {
-      final done = <String>[];
-      final r = PluginRegistry(
-        features: [
-          _InitFake('bad', () async => throw StateError('boom')),
-          _InitFake('slow', () async {
-            await Future<void>.delayed(const Duration(milliseconds: 5));
-            done.add('slow');
-          }),
-          _InitFake('fast', () async => done.add('fast')),
-        ],
-      );
-
-      await r.initAll();
-      expect(done.toSet(), {'fast', 'slow'});
-    });
-
-    test('只初始化已启用的插件', () async {
-      final called = <String>[];
-      final r = PluginRegistry(
-        features: [
-          _InitFake('on', () async => called.add('on')),
-          _InitFake('off', () async => called.add('off')),
-        ],
-      );
-      await r.disable('off');
-      await r.initAll();
-      expect(called, ['on']);
-    });
-  });
-}
-
-/// 启动初始化测试用：init 行为由用例注入，不碰真实服务。
-class _InitFake extends FeaturePlugin {
-  _InitFake(this.id, this.onInit);
-
-  @override
-  final String id;
-  final Future<void> Function() onInit;
-
-  @override
-  String get name => '初始化-$id';
-  @override
-  String get description => '初始化测试插件 $id';
-
-  @override
-  Future<void> init() => onInit();
 }
 
 /// 测试用提供商：不碰任何真实包。

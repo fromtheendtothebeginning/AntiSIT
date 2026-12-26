@@ -366,8 +366,7 @@ class _ScorePageState extends State<ScorePage> {
                               // 隐藏的那页别跑动画（转圈、弹簧都不该在后台空转）
                               child: TickerMode(
                                 enabled: (k - pos).abs() < 0.999,
-                                // 整页一层：位移只改图层位置，不逐帧重画页面内容。
-                                child: RepaintBoundary(child: pages[k]),
+                                child: pages[k],
                               ),
                             ),
                           ),

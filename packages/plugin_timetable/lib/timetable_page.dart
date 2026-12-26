@@ -90,12 +90,6 @@ class _TimetablePageState extends State<TimetablePage> {
   bool _booting = true;
   Timer? _tick;
 
-  /// 页面上的「当前时间」：心跳与下课翻转只推它，只有真正依赖时刻的
-  /// 今日卡、近期提示、周/日网格局部重建；外壳、分页与底栏不跟着 setState。
-  final ValueNotifier<DateTime> _clock = ValueNotifier<DateTime>(
-    DateTime.now(),
-  );
-
   /// 待跳的周视图页码（null = 没有待办）：等 PageView 挂上后由 [_applyPendingWeek] 消费。
   int? _pendingWeekPage;
 
@@ -138,8 +132,7 @@ class _TimetablePageState extends State<TimetablePage> {
     TtBackground.I.load();
     // 60s 心跳：过点课程置灰（同网站）+ 兜住跨天/跨周这类粗粒度变化
     _tick = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (!mounted) return;
-      _clock.value = DateTime.now();
+      if (mounted) setState(() {});
       _scheduleFlip();
     });
     _scheduleFlip();
@@ -159,7 +152,7 @@ class _TimetablePageState extends State<TimetablePage> {
     if (next == null) return;
     _flip = Timer(next.difference(now) + const Duration(seconds: 1), () {
       if (!mounted) return;
-      _clock.value = DateTime.now();
+      setState(() {});
       _scheduleFlip();
     });
   }
@@ -174,7 +167,6 @@ class _TimetablePageState extends State<TimetablePage> {
   void dispose() {
     _tick?.cancel();
     _flip?.cancel();
-    _clock.dispose();
     AppState.I.removeListener(_onAppChange);
     PluginRegistry.I.removeListener(_onAppChange);
     _pc.dispose();
@@ -584,19 +576,15 @@ class _TimetablePageState extends State<TimetablePage> {
     controller: _pc,
     weekCount: _weekCount,
     onPageChanged: (i) => setState(() => _shownWeek = i + 1),
-    // 网格里「已上完」的淡化只跟当前时刻走：心跳只重绘网格，不动整页。
-    gridBuilder: (week) => ValueListenableBuilder<DateTime>(
-      valueListenable: _clock,
-      builder: (context, _, _) => buildWeekGrid(
-        tt: tt,
-        week: week,
-        todayWeek: _todayWeek,
-        allCourses: _allCourses,
-        loggedIn: AppState.I.loggedIn,
-        directMode: AppState.I.direct,
-        onCourseTap: _showCourseDetail,
-        onEventTap: _showEventDetail,
-      ),
+    gridBuilder: (week) => buildWeekGrid(
+      tt: tt,
+      week: week,
+      todayWeek: _todayWeek,
+      allCourses: _allCourses,
+      loggedIn: AppState.I.loggedIn,
+      directMode: AppState.I.direct,
+      onCourseTap: _showCourseDetail,
+      onEventTap: _showEventDetail,
     ),
   );
 
@@ -615,10 +603,7 @@ class _TimetablePageState extends State<TimetablePage> {
         _shownDay = idx % 7;
       });
     },
-    bodyBuilder: (week, day) => ValueListenableBuilder<DateTime>(
-      valueListenable: _clock,
-      builder: (context, _, _) => _dayBody(week, day),
-    ),
+    bodyBuilder: _dayBody,
   );
 
   /// 量出当周各天内容的最大高度 → 作为日视图分页高度（只在变化时重建，不会来回抖）。
@@ -644,23 +629,15 @@ class _TimetablePageState extends State<TimetablePage> {
     onEventTap: _showEventDetail,
   );
 
-  // 今日卡与近期提示内部按 DateTime.now() 判断「马上上课 / 已结束」，
-  // 由 _clock 驱动局部重建；这里每次 builder 调用取的已是最新时刻。
-  Widget _todayCard() => ValueListenableBuilder<DateTime>(
-    valueListenable: _clock,
-    builder: (context, _, _) => buildTodayCard(
-      tt: tt,
-      todayWeek: _todayWeek,
-      allCourses: _allCourses,
-      onOpenSemesterSettings: _semSettings,
-      onEventTap: _showEventDetail,
-    ),
+  Widget _todayCard() => buildTodayCard(
+    tt: tt,
+    todayWeek: _todayWeek,
+    allCourses: _allCourses,
+    onOpenSemesterSettings: _semSettings,
+    onEventTap: _showEventDetail,
   );
 
-  Widget _examStrip() => ValueListenableBuilder<DateTime>(
-    valueListenable: _clock,
-    builder: (context, _, _) => buildExamStrip(tt: tt),
-  );
+  Widget _examStrip() => buildExamStrip(tt: tt);
 
   Widget _weekNav() => buildWeekNav(
     shownWeek: _shownWeek,

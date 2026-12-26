@@ -56,9 +56,6 @@ class _GlassTabsState extends State<GlassTabs>
   )..value = widget.index.toDouble();
   int _target = -1;
 
-  /// 当前高亮的整档：只在跨过半格时通知文字样式，不跟每个弹簧 tick 重建整排。
-  final ValueNotifier<int> _visual = ValueNotifier<int>(0);
-
   /// 欠阻尼弹簧：轻微过冲的回弹手感。
   static final _spring = SpringDescription.withDampingRatio(
     mass: 1,
@@ -72,18 +69,7 @@ class _GlassTabsState extends State<GlassTabs>
     _ctrl.animateWith(SpringSimulation(_spring, _ctrl.value, target, velocity));
   }
 
-  void _publish() {
-    widget.position?.value = _ctrl.value;
-    final n = widget.labels.length;
-    if (n > 0) {
-      final pos = (widget.dragPosition?.value ?? _ctrl.value).clamp(
-        0.0,
-        (n - 1).toDouble(),
-      );
-      final visual = pos.round().clamp(0, n - 1);
-      if (_visual.value != visual) _visual.value = visual;
-    }
-  }
+  void _publish() => widget.position?.value = _ctrl.value;
 
   /// 调用方在页面区域拖动：非 null → 滑块跟手；置回 null（松手）→ 从当前位置弹到落点。
   void _onExternalDrag() {
@@ -98,7 +84,6 @@ class _GlassTabsState extends State<GlassTabs>
   @override
   void initState() {
     super.initState();
-    _visual.value = widget.index.clamp(0, widget.labels.length - 1);
     _ctrl.addListener(_publish); // 所有位移都经过 _ctrl：弹簧、跟手、外部驱动
     widget.dragPosition?.addListener(_onExternalDrag);
     _publish();
@@ -120,7 +105,6 @@ class _GlassTabsState extends State<GlassTabs>
     widget.dragPosition?.removeListener(_onExternalDrag);
     _ctrl.removeListener(_publish);
     _ctrl.dispose();
-    _visual.dispose();
     super.dispose();
   }
 
@@ -132,11 +116,7 @@ class _GlassTabsState extends State<GlassTabs>
     // header 实例，不会替它重建）。
     if (!widget.flat) return _buildTabs();
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        SemColors.palette,
-        AppState.I,
-        AppState.I.navOpacityVisual,
-      ]),
+      listenable: Listenable.merge([SemColors.palette, AppState.I]),
       builder: (context, _) => _buildTabs(),
     );
   }
@@ -161,19 +141,18 @@ class _GlassTabsState extends State<GlassTabs>
           final drag = widget.dragPosition;
           return SizedBox(
             height: widget.height,
-            child: Stack(
-              children: [
-                // 只有滑块跟位置走；标签行由 _visual 在跨过半格时更新。
-                AnimatedBuilder(
-                  animation: drag == null
-                      ? _ctrl
-                      : Listenable.merge([_ctrl, drag]),
-                  builder: (context, _) {
-                    final pos = (drag?.value ?? _ctrl.value).clamp(
-                      0.0,
-                      (n - 1).toDouble(),
-                    );
-                    return Positioned(
+            child: AnimatedBuilder(
+              animation: drag == null ? _ctrl : Listenable.merge([_ctrl, drag]),
+              builder: (context, _) {
+                // 页面区域拖动中滑块跟手（调用方给的位置）；否则用自身的弹簧位置。
+                final pos = (drag?.value ?? _ctrl.value).clamp(
+                  0.0,
+                  (n - 1).toDouble(),
+                );
+                final visual = pos.round().clamp(0, n - 1);
+                return Stack(
+                  children: [
+                    Positioned(
                       left: pos * segW,
                       width: segW,
                       top: 0,
@@ -209,70 +188,70 @@ class _GlassTabsState extends State<GlassTabs>
                           ],
                         ),
                       ),
-                    );
-                  },
-                ),
-                ValueListenableBuilder<int>(
-                  valueListenable: _visual,
-                  builder: (context, visual, _) => Row(
-                    children: [
-                      for (var i = 0; i < n; i++)
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              if (i != widget.index) {
-                                _springTo(i.toDouble());
-                                HapticFeedback.selectionClick();
-                                widget.onChanged(i);
-                              }
-                            },
-                            onHorizontalDragStart: (_) => _ctrl.stop(),
-                            onHorizontalDragUpdate: (d) => _ctrl.value =
-                                (_ctrl.value + d.primaryDelta! / segW).clamp(
-                                  0.0,
-                                  (n - 1).toDouble(),
-                                ),
-                            onHorizontalDragEnd: (d) {
-                              // 速度按「段/秒」，并先饱和，避免估计值爆炸。
-                              final v = (d.velocity.pixelsPerSecond.dx / segW)
-                                  .clamp(-8.0, 8.0);
-                              // 慢速拖拽就近落段；快速甩动（flick）借动量多滑 1 段。
-                              var target = _ctrl.value.round().clamp(0, n - 1);
-                              final next = target + (v > 0 ? 1 : -1);
-                              if (v.abs() >= 5.0 &&
-                                  next >= 0 &&
-                                  next <= n - 1) {
-                                target = next;
-                              }
-                              _springTo(target.toDouble(), v);
-                              if (target != widget.index) {
-                                HapticFeedback.selectionClick();
-                                widget.onChanged(target);
-                              }
-                            },
-                            child: Center(
-                              child: Text(
-                                widget.labels[i],
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: widget.fontSize,
-                                  fontWeight: i == visual
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: i == visual
-                                      ? SemColors.textPrimary
-                                      : SemColors.textMuted,
+                    ),
+                    Row(
+                      children: [
+                        for (var i = 0; i < n; i++)
+                          Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                if (i != widget.index) {
+                                  _springTo(i.toDouble());
+                                  HapticFeedback.selectionClick();
+                                  widget.onChanged(i);
+                                }
+                              },
+                              onHorizontalDragStart: (_) => _ctrl.stop(),
+                              onHorizontalDragUpdate: (d) => _ctrl.value =
+                                  (_ctrl.value + d.primaryDelta! / segW).clamp(
+                                    0.0,
+                                    (n - 1).toDouble(),
+                                  ),
+                              onHorizontalDragEnd: (d) {
+                                // 速度按「段/秒」，并先饱和，避免估计值爆炸。
+                                final v = (d.velocity.pixelsPerSecond.dx / segW)
+                                    .clamp(-8.0, 8.0);
+                                // 慢速拖拽就近落段；快速甩动（flick）借动量多滑 1 段。
+                                var target = _ctrl.value.round().clamp(
+                                  0,
+                                  n - 1,
+                                );
+                                final next = target + (v > 0 ? 1 : -1);
+                                if (v.abs() >= 5.0 &&
+                                    next >= 0 &&
+                                    next <= n - 1) {
+                                  target = next;
+                                }
+                                _springTo(target.toDouble(), v);
+                                if (target != widget.index) {
+                                  HapticFeedback.selectionClick();
+                                  widget.onChanged(target);
+                                }
+                              },
+                              child: Center(
+                                child: Text(
+                                  widget.labels[i],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: widget.fontSize,
+                                    fontWeight: i == visual
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: i == visual
+                                        ? SemColors.textPrimary
+                                        : SemColors.textMuted,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+                      ],
+                    ),
+                  ],
+                );
+              },
             ),
           );
         },

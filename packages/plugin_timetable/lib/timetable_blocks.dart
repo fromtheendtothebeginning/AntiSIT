@@ -7,7 +7,6 @@ import 'package:campus_core/campus_core.dart';
 import 'timetable_text.dart';
 
 import 'timetable_config.dart';
-import 'timetable_dim.dart';
 import 'timetable_geometry.dart';
 
 /// 周视图里的一节课块：按小节序号（0-10）定位，点击看详情。
@@ -39,27 +38,29 @@ Widget buildCourseBlock({
       key: ValueKey('tt-course-${course.id}'),
       borderRadius: BorderRadius.circular(8),
       onTap: onTap,
-      // 上完的课整体压暗（与日视图卡片同一淡化程度）：底色与文字已在下面
-      // 预先合成成不透明色，不再套 Opacity 离屏层。
-      child: Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: past ? ttDimBackground(SemColors.neutralSoft) : blockColor,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.15,
-            child: LayoutBuilder(
-              builder: (context, box) => _courseCardBody(
-                context,
-                box,
-                course,
-                past,
-                rowStart,
-                placePrefix,
-                placeCode,
+      child: Opacity(
+        // 上完的课整体压暗（与日视图卡片同一透明度）
+        opacity: past ? 0.55 : 1,
+        child: Container(
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            color: past ? SemColors.neutralSoft : blockColor,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.15,
+              child: LayoutBuilder(
+                builder: (context, box) => _courseCardBody(
+                  context,
+                  box,
+                  course,
+                  past,
+                  rowStart,
+                  placePrefix,
+                  placeCode,
+                ),
               ),
             ),
           ),
@@ -82,28 +83,22 @@ Widget _courseCardBody(
 ) {
   final w = box.maxWidth;
   final avail = box.maxHeight - 1; // 1px 余量，避免量高和实际排版差一点点就溢出
-  // 已上完：文字原先画在压暗后的中性底上，这里直接把颜色与那层底预合成。
-  final nameColor = past
-      ? ttDimColor(SemColors.textMuted, SemColors.neutralSoft)
-      : SemColors.textPrimary;
-  final timeColor = past
-      ? ttDimColor(SemColors.textMuted, SemColors.neutralSoft)
-      : SemColors.textSecondary;
-  final placeColor = past
-      ? ttDimColor(SemColors.textMuted, SemColors.neutralSoft)
-      : SemColors.textSecondary;
-  final teacherColor = past
-      ? ttDimColor(SemColors.textMuted, SemColors.neutralSoft)
-      : SemColors.textMuted;
   final nameStyle = TextStyle(
     fontSize: 11,
     fontWeight: FontWeight.w600,
     height: 1.2,
-    color: nameColor,
+    color: past ? SemColors.textMuted : SemColors.textPrimary,
   );
-  final timeStyle = TextStyle(fontSize: 9, color: timeColor);
-  final placeStyle = TextStyle(fontSize: 10, height: 1.15, color: placeColor);
-  final teacherStyle = TextStyle(fontSize: 9.5, color: teacherColor);
+  final timeStyle = TextStyle(
+    fontSize: 9,
+    color: past ? SemColors.textMuted : SemColors.textSecondary,
+  );
+  final placeStyle = TextStyle(
+    fontSize: 10,
+    height: 1.15,
+    color: past ? SemColors.textMuted : SemColors.textSecondary,
+  );
+  final teacherStyle = TextStyle(fontSize: 9.5, color: SemColors.textMuted);
 
   double nameAt(int lines) => measureTextHeight(
     context,
@@ -281,9 +276,6 @@ List<Widget> buildEventBlocks({
     if (em > bMin && sm < eMin && first < 0) first = s;
   }
   final isExam = event.kind == 'exam';
-  final past =
-      eventIsPastOn(event, colISO, start: startText, end: endText) &&
-      AppState.I.dimCompleted;
   if (first < 0) {
     // 16:30–18:00 没有节次：落在晚饭空档里的日程单独画在空档行，别让它保存了却看不见。
     final gapStart = hm(TimetableStore.slotEnds[7]);
@@ -299,24 +291,35 @@ List<Widget> buildEventBlocks({
         child: GestureDetector(
           key: ValueKey('tt-event-${event.id}'),
           onTap: onTap,
-          child: _eventFrame(
-            isExam: isExam,
-            solid: solid,
-            past: past,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.15,
-              child: LayoutBuilder(
-                builder: (context, box) => _eventCardBody(
-                  context,
-                  box,
-                  event,
-                  isExam,
-                  compact: true,
-                  solid: solid,
-                  past: past,
-                  startText: startText,
-                  endText: endText,
+          child: Opacity(
+            opacity:
+                eventIsPastOn(event, colISO, start: startText, end: endText) &&
+                    AppState.I.dimCompleted
+                ? 0.55
+                : 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: _eventBg(isExam, solid),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: (isExam ? SemColors.danger : SemColors.accent)
+                      .withValues(alpha: 0.4),
+                ),
+              ),
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.15,
+                child: LayoutBuilder(
+                  builder: (context, box) => _eventCardBody(
+                    context,
+                    box,
+                    event,
+                    isExam,
+                    compact: true,
+                    startText: startText,
+                    endText: endText,
+                  ),
                 ),
               ),
             ),
@@ -343,24 +346,35 @@ List<Widget> buildEventBlocks({
       child: GestureDetector(
         key: ValueKey('tt-event-${event.id}'),
         onTap: onTap,
-        // 时间过了的日程跟课一样压暗：在 _eventFrame 里预合成底色与文字色。
-        child: _eventFrame(
-          isExam: isExam,
-          solid: solid,
-          past: past,
-          padding: const EdgeInsets.all(3),
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.15,
-            child: LayoutBuilder(
-              builder: (context, box) => _eventCardBody(
-                context,
-                box,
-                event,
-                isExam,
-                solid: solid,
-                past: past,
-                startText: startText,
-                endText: endText,
+        child: Opacity(
+          // 时间过了的日程跟课一样压暗（0.55，与课程块 / 日视图卡片一致）
+          opacity:
+              eventIsPastOn(event, colISO, start: startText, end: endText) &&
+                  AppState.I.dimCompleted
+              ? 0.55
+              : 1,
+          child: Container(
+            padding: const EdgeInsets.all(3),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: _eventBg(isExam, solid),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: (isExam ? SemColors.danger : SemColors.accent)
+                    .withValues(alpha: 0.4),
+              ),
+            ),
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.15,
+              child: LayoutBuilder(
+                builder: (context, box) => _eventCardBody(
+                  context,
+                  box,
+                  event,
+                  isExam,
+                  startText: startText,
+                  endText: endText,
+                ),
               ),
             ),
           ),
@@ -389,32 +403,6 @@ double _yOfMinute(int minute) {
   return weekRowY(10) + kSlotH;
 }
 
-/// 日程块外壳：已结束时底色 / 描边预先淡淡合成成不透明色，不套整块 Opacity。
-Widget _eventFrame({
-  required bool isExam,
-  required bool solid,
-  required bool past,
-  required EdgeInsetsGeometry padding,
-  required Widget child,
-}) {
-  final rawBg = _eventBg(isExam, solid);
-  final rawBorder = (isExam ? SemColors.danger : SemColors.accent).withValues(
-    alpha: 0.4,
-  );
-  return Container(
-    padding: padding,
-    clipBehavior: Clip.antiAlias,
-    decoration: BoxDecoration(
-      color: past ? ttDimBackground(rawBg) : rawBg,
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(
-        color: past ? ttDimColor(rawBorder, rawBg) : rawBorder,
-      ),
-    ),
-    child: child,
-  );
-}
-
 /// 日程卡内容：课名优先，其次时间，再放地点 / 座位；每行按真实像素量过，放不下就不放。
 Widget _eventCardBody(
   BuildContext context,
@@ -422,13 +410,9 @@ Widget _eventCardBody(
   TtEvent e,
   bool isExam, {
   bool compact = false,
-  bool solid = false,
-  bool past = false,
   String? startText,
   String? endText,
 }) {
-  final rawBg = _eventBg(isExam, solid);
-  Color fg(Color c) => past ? ttDimColor(c, rawBg) : c;
   // 自定义重复的场次时刻来自命中的那一段，取不到就用日程自身时刻。
   final st = startText ?? e.start;
   final et = endText ?? e.end;
@@ -438,17 +422,17 @@ Widget _eventCardBody(
     fontSize: compact ? 9.5 : 10.5,
     fontWeight: FontWeight.w600,
     height: 1.2,
-    color: fg(isExam ? SemColors.danger : SemColors.textPrimary),
+    color: isExam ? SemColors.danger : SemColors.textPrimary,
   );
   final timeStyle = TextStyle(
     fontSize: compact ? 8 : 9,
-    color: fg(isExam ? SemColors.danger : SemColors.accent),
+    color: isExam ? SemColors.danger : SemColors.accent,
   );
   final placeStyle = TextStyle(
     fontSize: compact ? 9 : 9.5,
-    color: fg(SemColors.textSecondary),
+    color: SemColors.textSecondary,
   );
-  final seatStyle = TextStyle(fontSize: 9, color: fg(SemColors.textSecondary));
+  final seatStyle = TextStyle(fontSize: 9, color: SemColors.textSecondary);
   final (placePrefix, placeCode) = _splitPlace(e.place);
   final seatValue = e.seat.trim();
   // 带座位的卡先留出一行座位的高度，课名/时间只在这个预算内取舍；

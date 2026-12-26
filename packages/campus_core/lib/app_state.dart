@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -10,7 +9,6 @@ import 'course_select_cache.dart';
 import 'direct/school.dart';
 import 'plugin_i18n.dart';
 import 'secure_store.dart';
-import 'startup_trace.dart';
 import 'tool_cache.dart';
 import 'tool_page_cache.dart';
 
@@ -89,9 +87,6 @@ class AppState extends ChangeNotifier {
   double navOpacity = 1.0;
   bool _navOpacityDirty = false;
 
-  /// 底栏可见不透明度：滑块拖动只更新它，不触发全局 [AppState] 通知。
-  final ValueNotifier<double> navOpacityVisual = ValueNotifier<double>(1.0);
-
   /// 启动动画开关：默认关闭；关 = 直接进主页，不播开机那几秒的 logo 装配。
   ///
   /// 名字写全（boot / startup）而不是 `animation`：以后再加别的动画开关时
@@ -121,34 +116,13 @@ class AppState extends ChangeNotifier {
   Future<void> load() async {
     final sp = await SharedPreferences.getInstance();
     final secure = SecureStore.I;
-    // 敏感值走加密存储；早期版本留在明文 SharedPreferences 里的旧值一次性迁入。
-    // 每次安全存储读取都要跨平台通道并解密，几个 key 互相独立：先全部发起，
-    // 与下面的普通偏好读取重叠，最后再逐个收口。迁移仍按 key 各自完成。
-    Future<String?> readSecret(String key) => StartupTrace.spanAsync(
-      'state.secure.$key',
-      () => _migrate(secure, sp, key),
-    );
-    final rememberRead = sp.getBool('remember') ?? true;
-    final tokenRead = readSecret('token');
-    final credsRead = readSecret('direct_creds');
-    final usernameRead = rememberRead
-        ? readSecret('username')
-        : Future<String?>.value();
-    final passwordRead = rememberRead
-        ? readSecret('password')
-        : Future<String?>.value();
-    // 工具卡快照 / 契约层文案与登录态无关，也一起读。
-    final cacheRead = StartupTrace.spanAsync('state.toolCache', ToolCache.load);
-    final coreTextRead = StartupTrace.spanAsync(
-      'state.coreText',
-      () => PluginI18n.load(kCoreTextId),
-    );
-
     serverUrl = sp.getString('server_url') ?? '';
     demo = kDebugMode && (sp.getBool('demo') ?? false); // 演示模式仅 debug 构建可用
-    remember = rememberRead;
+    remember = sp.getBool('remember') ?? true;
     displayName = sp.getString('profile_display_name');
     avatarPath = sp.getString('profile_avatar_path');
+    // 敏感值走加密存储；早期版本留在明文 SharedPreferences 里的旧值一次性迁入
+    token = await _migrate(secure, sp, 'token');
     themeMode = switch (sp.getString('theme_mode')) {
       'light' => ThemeMode.light,
       'dark' => ThemeMode.dark,
@@ -165,7 +139,6 @@ class AppState extends ChangeNotifier {
     );
     glassTopBar = sp.getBool('glass_top_bar') ?? true;
     navOpacity = ((sp.getDouble('nav_opacity') ?? 1.0).clamp(0.30, 1.0));
-    navOpacityVisual.value = navOpacity;
     bootAnimation = sp.getBool('boot_animation') ?? false;
     autoRefreshTools = sp.getBool('tool_auto_refresh') ?? true;
     ecardRefreshSeconds = (sp.getInt('ecard_refresh_seconds') ?? 10).clamp(
@@ -182,18 +155,18 @@ class AppState extends ChangeNotifier {
       (s) => s.name == active,
       orElse: () => schools.first,
     );
-
-    token = await tokenRead;
-    creds = CampusCreds.fromJson(_decodeObj(await credsRead));
+    creds = CampusCreds.fromJson(
+      _decodeObj(await _migrate(secure, sp, 'direct_creds')),
+    );
     if (remember) {
-      username = await usernameRead;
-      password = await passwordRead;
+      username = await _migrate(secure, sp, 'username');
+      password = await _migrate(secure, sp, 'password');
     }
-    await cacheRead; // 工具卡副标题 / 子页首屏直接用上次的快照
+    await ToolCache.load(); // 工具卡副标题 / 子页首屏直接用上次的快照
     studentInfo ??= ToolCache.score?.student; // 二课达标线等默认年级用，不必等分数页先加载
     // 契约层自己的文案表在这里就装好：后台 isolate 只跑 AppState.load()（不跑
     // PluginRegistry.load），二课提醒的通知标题 / 渠道名也要能取到中文。
-    await coreTextRead;
+    await PluginI18n.load(kCoreTextId);
     loaded = true;
     // 主题等偏好可能在首帧后才异步加载完成，通知根组件按持久化偏好重建
     notifyListeners();
@@ -284,59 +257,6 @@ class AppState extends ChangeNotifier {
     }
     await sp.remove(key);
   }
-
-  /// 普通偏好的单键写队列：设置项先改内存并通知界面，再各自落盘。
-  /// 队列用显式待办列表串行执行：空闲时立即开工（不额外绕一圈 Future.then），
-  /// 单项失败只记日志，不阻断后续写入。
-  final List<({Future<void> Function() write, Completer<void> done})>
-  _prefWrites = [];
-  bool _prefWriting = false;
-
-  Future<void> _enqueuePrefWrite(Future<void> Function() write) {
-    final done = Completer<void>();
-    _prefWrites.add((write: write, done: done));
-    unawaited(_drainPrefWrites());
-    return done.future;
-  }
-
-  Future<void> _drainPrefWrites() async {
-    if (_prefWriting) return;
-    _prefWriting = true;
-    try {
-      while (_prefWrites.isNotEmpty) {
-        final item = _prefWrites.removeAt(0);
-        try {
-          await item.write();
-        } catch (e, s) {
-          debugPrint('[设置] 写入偏好失败（仅影响下次启动读回）：$e\n$s');
-        }
-        if (!item.done.isCompleted) item.done.complete();
-      }
-    } finally {
-      _prefWriting = false;
-    }
-  }
-
-  Future<void> _savePref(String key, Object? value) =>
-      _enqueuePrefWrite(() async {
-        final sp = await SharedPreferences.getInstance();
-        switch (value) {
-          case null:
-            await sp.remove(key);
-          case bool v:
-            await sp.setBool(key, v);
-          case int v:
-            await sp.setInt(key, v);
-          case double v:
-            await sp.setDouble(key, v);
-          case String v:
-            await sp.setString(key, v);
-          case List<String> v:
-            await sp.setStringList(key, v);
-          default:
-            throw ArgumentError.value(value, key, '不支持的偏好类型');
-        }
-      });
 
   /// 直连模式的学校 / 凭据改动落盘（不改登录 token）。
   Future<void> persistDirect() => _persist();
@@ -430,8 +350,8 @@ class AppState extends ChangeNotifier {
     final next = (n == null || n.isEmpty) ? null : n;
     if (next == displayName) return;
     displayName = next;
+    await _persist();
     notifyListeners();
-    await _savePref('profile_display_name', next);
   }
 
   /// 改自定义头像的本机文件路径；null / 空 = 恢复默认头像。
@@ -439,145 +359,137 @@ class AppState extends ChangeNotifier {
     final next = (path == null || path.isEmpty) ? null : path;
     if (next == avatarPath) return;
     avatarPath = next;
+    await _persist();
     notifyListeners();
-    await _savePref('profile_avatar_path', next);
   }
 
   Future<void> setThemeMode(ThemeMode m) async {
     themeMode = m;
+    await _persist();
     notifyListeners();
-    await _savePref('theme_mode', switch (m) {
-      ThemeMode.light => 'light',
-      ThemeMode.dark => 'dark',
-      _ => 'system',
-    });
   }
 
   /// 「外观」滑块拖动中的实时深浅（0 = 全浅色、1 = 全深色）；null = 没在拖。
-  /// **不持久化**，也不通知整个 AppState：只有根组件订阅它来插值主题。
-  final ValueNotifier<double?> appearancePreview = ValueNotifier<double?>(null);
+  /// **不持久化**：它只是拖动时的预览。
+  double? appearancePreviewDark;
 
-  double? get appearancePreviewDark => appearancePreview.value;
-
-  /// 兼容直接灌值（测试重置用）；正常拖动走 [setAppearancePreview] 的量化。
-  set appearancePreviewDark(double? v) => appearancePreview.value = v;
-
-  /// 拖动「外观」滑块时更新预览：量化到 5% 一步再通知根组件，避免每帧重建整站配色。
+  /// 拖动「外观」滑块时更新预览：量化到 5% 一步再通知，避免每帧重建整站配色。
   void setAppearancePreview(double? v) {
     if (v == null) {
-      if (appearancePreview.value == null) return;
-      appearancePreview.value = null;
+      if (appearancePreviewDark == null) return;
+      appearancePreviewDark = null;
+      notifyListeners();
       return;
     }
     final q = (v * 20).round() / 20; // 0.05 一步
-    if (appearancePreview.value == q) return;
-    appearancePreview.value = q;
+    if (appearancePreviewDark == q) return;
+    appearancePreviewDark = q;
+    notifyListeners();
   }
 
   /// 课表：是否淡化「已上完」的课。
   Future<void> setDimCompleted(bool v) async {
     dimCompleted = v;
+    await _persist();
     notifyListeners();
-    await _savePref('dim_completed', v);
   }
 
   /// 课程通知方式（`none` / `popup` / `cloud`）。
   Future<void> setCourseNotifyMode(String v) async {
     if (courseNotifyMode == v) return;
     courseNotifyMode = v;
+    await _persist();
     notifyListeners();
-    await _savePref('course_notify_mode', v);
   }
 
   /// 界面是否实时跟着滑块切换。
   Future<void> setFollowSlider(bool v) async {
     followSlider = v;
+    await _persist();
     notifyListeners();
-    await _savePref('follow_slider', v);
   }
 
   /// 预测式返回动画开关。
   Future<void> setPredictiveBack(bool v) async {
     predictiveBack = v;
+    await _persist();
     notifyListeners();
-    await _savePref('predictive_back', v);
   }
 
   /// 预测式返回样式。
   Future<void> setPredictiveBackStyle(PredictiveBackStyle v) async {
     if (predictiveBackStyle == v) return;
     predictiveBackStyle = v;
+    await _persist();
     notifyListeners();
-    await _savePref('predictive_back_style', v.name);
   }
 
   /// 顶栏是否用悬浮玻璃样式。
   Future<void> setGlassTopBar(bool v) async {
     if (glassTopBar == v) return;
     glassTopBar = v;
+    await _persist();
     notifyListeners();
-    await _savePref('glass_top_bar', v);
   }
 
   /// 底栏不透明度：限制在 0.30–1.00（再透字就压不住了）。
   ///
-  /// 滑块拖动过程用 [previewNavOpacity] 只改内存并刷新底栏可见值；松手时
-  /// [commitNavOpacity] 才落盘一次，并且只写这一个偏好键。
+  /// 滑块拖动过程用 [previewNavOpacity] 只改内存并通知重建；松手时 [commitNavOpacity]
+  /// 才落盘一次，避免每挪一格都把全部设置与安全存储写一遍。
   Future<void> setNavOpacity(double v) async {
     final q = _quantizeNavOpacity(v);
     if ((navOpacity - q).abs() < 0.0001) {
       if (!_navOpacityDirty) return;
       _navOpacityDirty = false;
+      await _persist();
       notifyListeners();
-      await _savePref('nav_opacity', q);
       return;
     }
     navOpacity = q;
     _navOpacityDirty = false;
-    navOpacityVisual.value = q;
+    await _persist();
     notifyListeners();
-    await _savePref('nav_opacity', q);
   }
 
   double _quantizeNavOpacity(double v) =>
       (v.clamp(0.30, 1.0) * 100).round() / 100; // 1% 一步
 
-  /// 滑块拖动中的预览：只刷新底栏可见值，不写盘、不通知整个 AppState。
+  /// 滑块拖动中的预览：即时通知界面，但不写盘。
   void previewNavOpacity(double v) {
     final q = _quantizeNavOpacity(v);
     if ((navOpacity - q).abs() < 0.0001) return;
     navOpacity = q;
     _navOpacityDirty = true;
-    navOpacityVisual.value = q;
+    notifyListeners();
   }
 
-  /// 滑块松手：若拖动改过值，只把最终值写盘一次。
+  /// 滑块松手：若拖动改过值，落盘一次。
   Future<void> commitNavOpacity() async {
     if (!_navOpacityDirty) return;
     _navOpacityDirty = false;
-    await _savePref('nav_opacity', navOpacity);
+    await _persist();
   }
 
   /// 启动动画开关。
   Future<void> setBootAnimation(bool v) async {
     if (bootAnimation == v) return;
     bootAnimation = v;
+    await _persist();
     notifyListeners();
-    await _savePref('boot_animation', v);
   }
 
   /// 工具页进入时是否自动刷新。
   Future<void> setAutoRefreshTools(bool v) async {
     autoRefreshTools = v;
+    await _persist();
     notifyListeners();
-    await _savePref('tool_auto_refresh', v);
   }
 
   /// 校园码换码间隔，限制在 5–30 秒。
   Future<void> setEcardRefreshSeconds(int v) async {
     ecardRefreshSeconds = v.clamp(5, 30);
+    await _persist();
     notifyListeners();
-    await _savePref('ecard_refresh_seconds', ecardRefreshSeconds);
   }
 
   /// 直连模式：切换当前学校（保留各校凭据不区分，切换即重新登录）。

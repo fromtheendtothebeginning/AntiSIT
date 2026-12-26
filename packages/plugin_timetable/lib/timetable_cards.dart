@@ -6,7 +6,6 @@ import 'package:campus_core/campus_core.dart';
 
 import 'timetable_text.dart';
 
-import 'timetable_dim.dart';
 import 'timetable_geometry.dart';
 
 /// 顶部「今天」卡：今天第几周、调休说明与最近一节课。
@@ -150,42 +149,42 @@ Widget _todayEventRow(
             builder: (context) {
               // 自定义重复当天命中的那一段决定这次几点到几点。
               final (st, et) = eventTimesOn(tt, e, now);
-              final past =
-                  eventIsPastOn(e, colISO, start: st, end: et) &&
-                  AppState.I.dimCompleted;
-              final isExam = e.kind == 'exam';
-              final accent = isExam ? SemColors.danger : SemColors.accent;
-              final rawBg = isExam
-                  ? SemColors.dangerSoft
-                  : SemColors.accentSoft;
-              // 胶囊压在今天卡的卡面上：已结束就把底色 / 文字 / 描边预合成成不透明色。
-              final under = ttRawCardSurface();
-              final rawBorder = accent.withValues(alpha: 0.3);
-              return GestureDetector(
-                onTap: onEventTap == null ? null : () => onEventTap(e),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: past ? ttDimBackground(rawBg, under) : rawBg,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: past
-                          ? ttDimColor(rawBorder, rawBg, under: under)
-                          : rawBorder,
+              return Opacity(
+                opacity:
+                    eventIsPastOn(e, colISO, start: st, end: et) &&
+                        AppState.I.dimCompleted
+                    ? 0.55
+                    : 1,
+                child: GestureDetector(
+                  onTap: onEventTap == null ? null : () => onEventTap(e),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
                     ),
-                  ),
-                  child: Text(
-                    st.isEmpty ? e.name : '$st ${e.name}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: past
-                          ? ttDimColor(accent, rawBg, under: under)
-                          : accent,
+                    decoration: BoxDecoration(
+                      color: e.kind == 'exam'
+                          ? SemColors.dangerSoft
+                          : SemColors.accentSoft,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color:
+                            (e.kind == 'exam'
+                                    ? SemColors.danger
+                                    : SemColors.accent)
+                                .withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Text(
+                      st.isEmpty ? e.name : '$st ${e.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: e.kind == 'exam'
+                            ? SemColors.danger
+                            : SemColors.accent,
+                      ),
                     ),
                   ),
                 ),
@@ -347,41 +346,32 @@ Widget buildExamStrip({required SemesterTt tt}) {
               itemBuilder: (context, i) {
                 final (e, diff) = upcoming[i];
                 final at = day0.add(Duration(days: diff));
-                // 今天已经结束的那条也压暗（列表本身只列今天及以后）：
-                // 胶囊底、文字与下方卡面同色系预合成，不用逐条 Opacity。
-                final past =
-                    eventIsPast(e, TimetableStore.iso(at)) &&
-                    AppState.I.dimCompleted;
-                final under = ttRawCardSurface();
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: past
-                        ? ttDimBackground(SemColors.dangerSoft, under)
-                        : SemColors.dangerSoft,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${e.name} ${TimetableStore.iso(at).substring(5)} '
-                    '${switch (diff) {
-                      0 => tts('upcoming.today'),
-                      1 => tts('upcoming.tomorrow'),
-                      _ => tts('upcoming.days', [diff]),
-                    }}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: past
-                          ? ttDimColor(
-                              SemColors.danger,
-                              SemColors.dangerSoft,
-                              under: under,
-                            )
-                          : SemColors.danger,
+                // 今天已经结束的那条也压暗（列表本身只列今天及以后）
+                return Opacity(
+                  opacity:
+                      eventIsPast(e, TimetableStore.iso(at)) &&
+                          AppState.I.dimCompleted
+                      ? 0.55
+                      : 1,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
                     ),
-                    overflow: TextOverflow.ellipsis,
+                    decoration: BoxDecoration(
+                      color: SemColors.dangerSoft,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${e.name} ${TimetableStore.iso(at).substring(5)} '
+                      '${switch (diff) {
+                        0 => tts('upcoming.today'),
+                        1 => tts('upcoming.tomorrow'),
+                        _ => tts('upcoming.days', [diff]),
+                      }}',
+                      style: TextStyle(fontSize: 12, color: SemColors.danger),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 );
               },
@@ -527,94 +517,89 @@ Widget _dayCourseCard(
   final past = courseIsPast(c, colISO) && AppState.I.dimCompleted;
   final rs = c.slotStart.clamp(0, 10);
   final re = c.slotEnd.clamp(0, 10);
-  // 已结束：卡面与文字颜色直接按 0.55 预合成成不透明色，不套整卡 Opacity。
-  final rawSurface = ttRawCardSurface();
-  Color fg(Color color, [Color? backdrop]) =>
-      past ? ttDimColor(color, backdrop ?? rawSurface) : color;
-  final badgeRaw = courseBlockColor(c.name);
   return Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: AppCard(
-      surface: past ? ttDimBackground(rawSurface) : null,
-      onTap: () => onCourseTap(c, week),
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: past ? ttDimBackground(badgeRaw) : badgeRaw,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  TimetableStore.slotStarts[rs],
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: fg(SemColors.textPrimary, badgeRaw),
-                  ),
-                ),
-                Text(
-                  TimetableStore.slotEnds[re],
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: fg(SemColors.textSecondary, badgeRaw),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  c.name,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: fg(SemColors.textPrimary),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  tts('course.slotLine', [
-                    c.slotStart + 1,
-                    c.slotEnd + 1,
-                    c.weekStart,
-                    c.weekEnd,
-                    weekTypeLabel(c.weekType),
-                  ]),
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: fg(SemColors.textMuted),
-                  ),
-                ),
-                if (c.place.isNotEmpty || c.teachers.isNotEmpty)
+    child: Opacity(
+      opacity: past ? 0.55 : 1,
+      child: AppCard(
+        onTap: () => onCourseTap(c, week),
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: courseBlockColor(c.name),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                children: [
                   Text(
-                    [
-                      if (c.place.isNotEmpty) c.place,
-                      if (c.teachers.isNotEmpty) c.teachers,
-                    ].join(' · '),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: fg(SemColors.textSecondary),
+                    TimetableStore.slotStarts[rs],
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-              ],
+                  Text(
+                    TimetableStore.slotEnds[re],
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: SemColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    c.name,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tts('course.slotLine', [
+                      c.slotStart + 1,
+                      c.slotEnd + 1,
+                      c.weekStart,
+                      c.weekEnd,
+                      weekTypeLabel(c.weekType),
+                    ]),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: SemColors.textMuted,
+                    ),
+                  ),
+                  if (c.place.isNotEmpty || c.teachers.isNotEmpty)
+                    Text(
+                      [
+                        if (c.place.isNotEmpty) c.place,
+                        if (c.teachers.isNotEmpty) c.teachers,
+                      ].join(' · '),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: SemColors.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
 }
 
-/// 日视图的一天里的日程 / 考试卡（结束后整体压暗）。
+/// 日视图的一天里的一个日程 / 考试卡（结束后整体压暗）。
 Widget _dayEventCard(
   TtEvent e,
   String colISO,
@@ -627,100 +612,87 @@ Widget _dayEventCard(
   final et = endText ?? e.end;
   final past =
       eventIsPastOn(e, colISO, start: st, end: et) && AppState.I.dimCompleted;
-  // 已结束不再套整卡 Opacity：卡面、徽章底与各层文字按原底色预合成成不透明色。
-  final rawSurface = ttRawCardSurface();
-  Color fg(Color color, [Color? backdrop]) =>
-      past ? ttDimColor(color, backdrop ?? rawSurface) : color;
-  final badgeRaw = isExam ? SemColors.dangerSoft : SemColors.accentSoft;
-  final accent = isExam ? SemColors.danger : SemColors.accent;
   return Padding(
     padding: const EdgeInsets.only(bottom: 8),
-    child: AppCard(
-      surface: past ? ttDimBackground(rawSurface) : null,
-      onTap: () => onEventTap(e),
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: past ? ttDimBackground(badgeRaw) : badgeRaw,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  st.isEmpty ? '—' : st,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: fg(accent, badgeRaw),
-                  ),
-                ),
-                if (et.isNotEmpty)
+    child: Opacity(
+      opacity: past ? 0.55 : 1,
+      child: AppCard(
+        onTap: () => onEventTap(e),
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: isExam ? SemColors.dangerSoft : SemColors.accentSoft,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                children: [
                   Text(
-                    et,
+                    st.isEmpty ? '—' : st,
                     style: TextStyle(
-                      fontSize: 10,
-                      color: fg(SemColors.textSecondary, badgeRaw),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: isExam ? SemColors.danger : SemColors.accent,
                     ),
                   ),
-              ],
+                  if (et.isNotEmpty)
+                    Text(
+                      et,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: SemColors.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        e.name,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: fg(
-                            isExam ? SemColors.danger : SemColors.textPrimary,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          e.name,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: isExam
+                                ? SemColors.danger
+                                : SemColors.textPrimary,
                           ),
                         ),
                       ),
-                    ),
-                    if (e.isRepeating)
-                      past
-                          ? Capsule(
-                              e.repeatLabel,
-                              color: fg(SemColors.info),
-                              soft: ttDimColor(
-                                SemColors.info.withValues(alpha: 0.12),
-                                rawSurface,
-                              ),
-                            )
-                          : Capsule(e.repeatLabel, color: SemColors.info),
-                  ],
-                ),
-                if (e.place.isNotEmpty)
-                  Text(
-                    e.place,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: fg(SemColors.textSecondary),
-                    ),
+                      if (e.isRepeating)
+                        Capsule(e.repeatLabel, color: SemColors.info),
+                    ],
                   ),
-                if (e.note.isNotEmpty)
-                  Text(
-                    e.note,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: fg(SemColors.textMuted),
+                  if (e.place.isNotEmpty)
+                    Text(
+                      e.place,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: SemColors.textSecondary,
+                      ),
                     ),
-                  ),
-              ],
+                  if (e.note.isNotEmpty)
+                    Text(
+                      e.note,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: SemColors.textMuted,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

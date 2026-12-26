@@ -29,10 +29,10 @@ void main() {
         runtime: ExtensionItem.runtimeCordis,
         permissions: const ['background', 'notification'],
       );
-      expect(await ExtAutoRefresh.manifestAutoRefresh(item), isTrue);
-      expect(await ExtAutoRefresh.isEligible(item), isTrue);
+      expect(ExtAutoRefresh.manifestAutoRefresh(item), isTrue);
+      expect(ExtAutoRefresh.isEligible(item), isTrue);
       expect(
-        await ExtAutoRefresh.isEligible(
+        ExtAutoRefresh.isEligible(
           item.copyWith(permissions: const ['notification']),
         ),
         isFalse,
@@ -41,44 +41,7 @@ void main() {
       await File(
         '${dir.path}/ext.json',
       ).writeAsString('{"id":"sit.demo","main":"main.js"}');
-      expect(await ExtAutoRefresh.manifestAutoRefresh(item), isFalse);
-    });
-
-    test('调度：冷启动 / 回前台先延后，退后台撤销等待，计时从恢复后重算', () async {
-      final s = ExtAutoRefresh.I;
-      s.debugResetScheduler();
-      addTearDown(s.debugResetScheduler);
-      var runs = 0;
-      s.debugRunOverride = () async => runs++;
-      // 只把测试里的延迟压到毫秒级，验证的仍是同一套 Timer 状态机。
-      s.coldStartDelay = const Duration(milliseconds: 120);
-      s.foregroundDelay = const Duration(milliseconds: 120);
-      s.start();
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-      expect(runs, 0, reason: '冷启动首帧后不立刻跑');
-      await Future<void>.delayed(const Duration(milliseconds: 140));
-      expect(runs, 1);
-
-      s.didChangeAppLifecycleState(AppLifecycleState.paused);
-      await Future<void>.delayed(const Duration(milliseconds: 180));
-      expect(runs, 1, reason: '后台不运行');
-
-      s.didChangeAppLifecycleState(AppLifecycleState.resumed);
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-      expect(runs, 1, reason: '回前台先让出转场，不立即跑');
-      await Future<void>.delayed(const Duration(milliseconds: 140));
-      expect(runs, 2);
-
-      // 正在延后等待时切后台：这轮必须被撤销；恢复后重新从 3s 档（测试里 120ms）计时。
-      s.didChangeAppLifecycleState(AppLifecycleState.paused);
-      s.didChangeAppLifecycleState(AppLifecycleState.resumed);
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-      s.didChangeAppLifecycleState(AppLifecycleState.paused);
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      expect(runs, 2, reason: '等待中被切到后台就撤销');
-      s.didChangeAppLifecycleState(AppLifecycleState.resumed);
-      await Future<void>.delayed(const Duration(milliseconds: 180));
-      expect(runs, 3);
+      expect(ExtAutoRefresh.manifestAutoRefresh(item), isFalse);
     });
 
     test('节流：同一拓展 10 分钟内不重复刷新', () {

@@ -103,22 +103,12 @@ class _TimetableBackgroundPageState extends State<TimetableBackgroundPage> {
                           child: SizedBox(
                             height: 120,
                             width: double.infinity,
-                            // 预览条只有 120 高：按实际像素解码，不读整张原图。
-                            child: LayoutBuilder(
-                              builder: (context, box) {
-                                final dpr = MediaQuery.devicePixelRatioOf(
-                                  context,
-                                );
-                                return Image.file(
-                                  File(bg.path!),
-                                  fit: BoxFit.cover,
-                                  gaplessPlayback: true,
-                                  cacheWidth: (box.maxWidth * dpr).round(),
-                                  cacheHeight: (120 * dpr).round(),
-                                  errorBuilder: (_, _, _) =>
-                                      const SizedBox.shrink(),
-                                );
-                              },
+                            child: Image.file(
+                              File(bg.path!),
+                              fit: BoxFit.cover,
+                              gaplessPlayback: true,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
                             ),
                           ),
                         ),
@@ -135,33 +125,22 @@ class _TimetableBackgroundPageState extends State<TimetableBackgroundPage> {
                             tts('display.bgOpacity'),
                             style: const TextStyle(fontSize: 13.5),
                           ),
-                          // 拖动只更新这一小段：背景可见值局部重建，不通知整个
-                          // TtBackground、不重建课表网格，松手才落盘一次。
                           Expanded(
-                            child: ValueListenableBuilder<double>(
-                              valueListenable: bg.opacityVisual,
-                              builder: (context, opacity, _) => Slider(
-                                value: opacity,
-                                min: TtBackground.minOpacity,
-                                max: TtBackground.maxOpacity,
-                                onChanged: bg.path == null
-                                    ? null
-                                    : bg.previewOpacity,
-                                onChangeEnd: bg.path == null
-                                    ? null
-                                    : (_) => bg.commitOpacity(),
-                              ),
+                            child: Slider(
+                              value: bg.opacity,
+                              min: TtBackground.minOpacity,
+                              max: TtBackground.maxOpacity,
+                              onChanged: bg.path == null
+                                  ? null
+                                  : (v) => bg.setOpacity(v),
                             ),
                           ),
                           SizedBox(
                             width: 44,
-                            child: ValueListenableBuilder<double>(
-                              valueListenable: bg.opacityVisual,
-                              builder: (context, opacity, _) => Text(
-                                '${(opacity * 100).round()}%',
-                                textAlign: TextAlign.end,
-                                style: const TextStyle(fontSize: 12),
-                              ),
+                            child: Text(
+                              '${(bg.opacity * 100).round()}%',
+                              textAlign: TextAlign.end,
+                              style: const TextStyle(fontSize: 12),
                             ),
                           ),
                         ],

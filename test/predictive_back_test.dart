@@ -431,9 +431,7 @@ void main() {
     );
   });
 
-  testWidgets('淡化样式：1:1 跟手 + 页内同色遮罩淡出，不套整页 Opacity / 圆角 / 缩放，松手提交才返回', (
-    tester,
-  ) async {
+  testWidgets('淡化样式：拖动时整页淡化 + 1:1 跟手 + 圆角，松手提交才返回', (tester) async {
     SharedPreferences.setMockInitialValues({});
     AppState.I.predictiveBackStyle = PredictiveBackStyle.fade;
     addTearDown(
@@ -454,30 +452,15 @@ void main() {
       closeTo(0.4 * width, 0.02 * width),
       reason: '淡化样式按手指位移 1:1 移动',
     );
-    for (final type in [Opacity, ClipRRect, Transform]) {
-      final ancestors = find.ancestor(
-        of: find.text('第二页'),
-        matching: find.byType(type),
-      );
-      if (type == Transform) {
-        // Transform 只允许位移，不允许缩放（旧淡出样式的 0.96~1.0 缩放已去掉）。
-        for (final t in tester.widgetList<Transform>(ancestors)) {
-          final m = t.transform.storage;
-          expect(m[0], closeTo(1, 1e-6), reason: '手势画面不做缩放');
-          expect(m[5], closeTo(1, 1e-6), reason: '手势画面不做缩放');
-          expect(m[10], closeTo(1, 1e-6));
-        }
-      } else {
-        expect(ancestors, findsNothing, reason: '手势期间整页不再套 $type');
-      }
-    }
-    // 淡化由页面里一层向背景色靠拢的纯色遮罩表达：40% 位移时遮罩不透明度约 0.4。
     expect(
-      tester
-          .widgetList<ColoredBox>(find.byType(ColoredBox))
-          .any((box) => box.color.a > 0.3 && box.color.a < 0.5),
-      isTrue,
-      reason: '拖动 40% 时页内应有稀释到背景色的半透明遮罩',
+      find.ancestor(of: find.text('第二页'), matching: find.byType(Opacity)),
+      findsWidgets,
+      reason: '淡化样式要给整页套 Opacity',
+    );
+    expect(
+      find.ancestor(of: find.text('第二页'), matching: find.byType(ClipRRect)),
+      findsWidgets,
+      reason: '淡化样式带圆角裁剪',
     );
 
     await backGesture(tester, 'commitBackGesture');

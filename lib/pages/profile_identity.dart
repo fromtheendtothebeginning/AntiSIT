@@ -104,8 +104,6 @@ class _Avatar extends StatelessWidget {
     final path = st.avatarPath;
     final hasFile = path != null && File(path).existsSync();
     final initial = _initial();
-    // 头像只画 56 逻辑像素：按屏幕像素密度解码，不把整张原图读进内存。
-    final avatarPx = (56 * MediaQuery.devicePixelRatioOf(context)).round();
     final fallback = initial != null
         ? Text(
             initial,
@@ -134,8 +132,6 @@ class _Avatar extends StatelessWidget {
                     File(path),
                     width: 56,
                     height: 56,
-                    cacheWidth: avatarPx,
-                    cacheHeight: avatarPx,
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Center(child: fallback),
                   )

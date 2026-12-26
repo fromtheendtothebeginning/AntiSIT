@@ -279,14 +279,11 @@ class _AppearanceSettingsPageState extends State<AppearanceSettingsPage> {
                             ),
                           ),
                           const Spacer(),
-                          ValueListenableBuilder<double>(
-                            valueListenable: st.navOpacityVisual,
-                            builder: (context, opacity, _) => Text(
-                              '${(opacity * 100).round()}%',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: SemColors.textSecondary,
-                              ),
+                          Text(
+                            '${(st.navOpacity * 100).round()}%',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: SemColors.textSecondary,
                             ),
                           ),
                         ],
@@ -296,29 +293,26 @@ class _AppearanceSettingsPageState extends State<AppearanceSettingsPage> {
                         at('navOpacity.hint'),
                         style: const TextStyle(fontSize: 12, height: 1.5),
                       ),
-                      ValueListenableBuilder<double>(
-                        valueListenable: st.navOpacityVisual,
-                        builder: (context, opacity, _) => Slider(
-                          value: opacity,
-                          min: PluginConfig.doubleOf(
-                            'plugin_appearance',
-                            'navOpacity.min',
-                            0.30,
-                          ),
-                          max: PluginConfig.doubleOf(
-                            'plugin_appearance',
-                            'navOpacity.max',
-                            1.00,
-                          ),
-                          divisions: PluginConfig.intOf(
-                            'plugin_appearance',
-                            'navOpacity.divisions',
-                            70,
-                          ),
-                          label: '${(opacity * 100).round()}%',
-                          onChanged: st.previewNavOpacity,
-                          onChangeEnd: (_) => st.commitNavOpacity(),
+                      Slider(
+                        value: st.navOpacity,
+                        min: PluginConfig.doubleOf(
+                          'plugin_appearance',
+                          'navOpacity.min',
+                          0.30,
                         ),
+                        max: PluginConfig.doubleOf(
+                          'plugin_appearance',
+                          'navOpacity.max',
+                          1.00,
+                        ),
+                        divisions: PluginConfig.intOf(
+                          'plugin_appearance',
+                          'navOpacity.divisions',
+                          70,
+                        ),
+                        label: '${(st.navOpacity * 100).round()}%',
+                        onChanged: st.previewNavOpacity,
+                        onChangeEnd: (_) => st.commitNavOpacity(),
                       ),
                     ],
                   ),

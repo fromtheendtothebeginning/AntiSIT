@@ -50,33 +50,6 @@ void main() {
     expect(TtBackground.I.opacity, TtBackground.minOpacity);
   });
 
-  test('预览淡显只通知背景可见值，不写盘、不惊动整表；commit 只写一次最终值', () async {
-    await TtBackground.I.load();
-    final sp = await SharedPreferences.getInstance();
-    var global = 0;
-    void onGlobal() => global++;
-    TtBackground.I.addListener(onGlobal);
-    addTearDown(() => TtBackground.I.removeListener(onGlobal));
-    var visual = 0;
-    void onVisual() => visual++;
-    TtBackground.I.opacityVisual.addListener(onVisual);
-    addTearDown(() => TtBackground.I.opacityVisual.removeListener(onVisual));
-
-    TtBackground.I.previewOpacity(0.42);
-    TtBackground.I.previewOpacity(0.30);
-    expect(TtBackground.I.opacity, closeTo(0.30, 1e-9));
-    expect(TtBackground.I.opacityVisual.value, closeTo(0.30, 1e-9));
-    expect(visual, 2);
-    expect(global, 0, reason: '拖动背景淡显不重建课表表格');
-    expect(sp.getDouble('tt_background_opacity'), isNull, reason: '松手前不写盘');
-
-    await TtBackground.I.commitOpacity();
-    expect(sp.getDouble('tt_background_opacity'), closeTo(0.30, 1e-9));
-    await TtBackground.I.commitOpacity();
-    expect(sp.getDouble('tt_background_opacity'), closeTo(0.30, 1e-9));
-    expect(TtBackground.I.opacityVisual.value, closeTo(0.30, 1e-9));
-  });
-
   test('copyIntoAppDir：拷贝到应用目录，失败返回 null', () async {
     // 路径不存在 → 拷贝失败 → null（不抛异常、不挡课表）
     final saved = await TtBackground.I.copyIntoAppDir(

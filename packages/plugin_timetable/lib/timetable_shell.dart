@@ -65,8 +65,7 @@ Widget buildTimetableBody({
   return GlassFadedBody(
     barHeight: topInset,
     child: ListenableBuilder(
-      // 背景淡显走 _TimetableBackground 自己的局部通知，这里不监听 TtBackground。
-      listenable: AppState.I,
+      listenable: Listenable.merge([AppState.I, TtBackground.I]),
       builder: (context, _) {
         if (dayView) {
           // 日视图分页高度取当周各天内容的最高值（每天课数不同）——量完再设，故排一帧
@@ -76,9 +75,22 @@ Widget buildTimetableBody({
         }
         return Stack(
           children: [
-            // 自定义背景图：整页淡显铺底，垫在所有内容之下（没设置就不占层）。
-            // 只有这一层随淡显值重绘，课表网格 / 顶栏 / 底栏不跟着重建。
-            const Positioned.fill(child: _TimetableBackground()),
+            // 自定义背景图：整页淡显铺底，垫在所有内容之下（没设置就不占层）
+            if (TtBackground.I.path case final bgPath?)
+              Positioned.fill(
+                child: Opacity(
+                  opacity: TtBackground.I.opacity.clamp(
+                    TtBackground.minOpacity,
+                    TtBackground.maxOpacity,
+                  ),
+                  child: Image.file(
+                    File(bgPath),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
             // 顶部两块与课表在同一条竖向滚动里，但在分页之外（切周 / 切天时不横移）；
             // 底部要让开玻璃浮层底栏，否则最后几节课与切换条会被压住。
             Positioned.fill(
@@ -114,47 +126,6 @@ Widget buildTimetableBody({
       },
     ),
   );
-}
-
-/// 自定义课表背景：按屏幕实际像素尺寸解码，拖动淡显只重建这层的不透明度。
-class _TimetableBackground extends StatelessWidget {
-  const _TimetableBackground();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: TtBackground.I,
-      builder: (context, _) {
-        final bgPath = TtBackground.I.path;
-        if (bgPath == null) return const SizedBox.shrink();
-        final dpr = MediaQuery.devicePixelRatioOf(context);
-        final size = MediaQuery.sizeOf(context);
-        final decoded = ResizeImage.resizeIfNeeded(
-          (size.width * dpr).round(),
-          (size.height * dpr).round(),
-          FileImage(File(bgPath)),
-        );
-        return RepaintBoundary(
-          child: ValueListenableBuilder<double>(
-            valueListenable: TtBackground.I.opacityVisual,
-            child: Image(
-              image: decoded,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-            ),
-            builder: (context, opacity, child) => Opacity(
-              opacity: opacity.clamp(
-                TtBackground.minOpacity,
-                TtBackground.maxOpacity,
-              ),
-              child: child,
-            ),
-          ),
-        );
-      },
-    );
-  }
 }
 
 /// 未登录 / 未填凭据时的顶部提示条。
