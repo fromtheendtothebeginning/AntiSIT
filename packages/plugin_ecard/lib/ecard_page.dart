@@ -48,7 +48,14 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
   Map<String, dynamic>? _data;
   String? _err;
   bool _loading = false;
-  int _countdown = 0;
+
+  /// 刷新倒计时只驱动那一行小字：每秒递减不 setState 整页，码区与按钮都不重建。
+  final ValueNotifier<int> _countdownVisual = ValueNotifier<int>(0);
+  int get _countdown => _countdownVisual.value;
+
+  /// 本次取码结果解码 / 构建一次后缓存：页面因 loading 等重建时沿用同一个
+  /// Widget（以及同一份 bytes / 文本），不重复 base64 解码也不让图片缓存失效。
+  Widget? _qrView;
   Timer? _ticker;
   bool _active = true;
 
@@ -93,11 +100,10 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
     if (!mounted || _data == null || _loading) return;
     final interval = AppState.I.ecardRefreshSeconds;
     if (_countdown > interval) {
-      setState(
-        () => _countdown = ecardCountdownSeconds(
-          asInt(_data?['refresh']),
-          interval: interval,
-        ),
+      // 只收敛倒计时显示；码和余额没变，不需要重建整页。
+      _countdownVisual.value = ecardCountdownSeconds(
+        asInt(_data?['refresh']),
+        interval: interval,
       );
     }
   }
@@ -121,7 +127,7 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
   void _tick() {
     if (_blocked || !_active || _loading) return;
     if (_countdown > 0) {
-      if (mounted) setState(() => _countdown--);
+      if (mounted) _countdownVisual.value = _countdown - 1;
       return;
     }
     _fetch();
@@ -134,9 +140,11 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
     if (mounted) setState(() {});
     try {
       final r = await ApiClient.I.ecard();
-      _data = r['data'] as Map<String, dynamic>?;
+      final fresh = r['data'] as Map<String, dynamic>?;
+      _data = fresh;
+      _qrView = _decodeQr(fresh);
       _err = null;
-      _countdown = ecardCountdownSeconds(
+      _countdownVisual.value = ecardCountdownSeconds(
         asInt(_data?['refresh']),
         interval: AppState.I.ecardRefreshSeconds,
       );
@@ -150,7 +158,7 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
       }
     } catch (e) {
       _err = e is ApiError ? e.message : e.toString();
-      _countdown = AppState.I.ecardRefreshSeconds;
+      _countdownVisual.value = AppState.I.ecardRefreshSeconds;
     } finally {
       _loading = false;
       if (mounted) setState(() {});
@@ -164,6 +172,7 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
     PluginRegistry.I.removeListener(_onRegistryChanged);
     AppState.I.removeListener(_onSettingsChanged);
     _ticker?.cancel();
+    _countdownVisual.dispose();
     WakelockPlus.disable();
     super.dispose();
   }
@@ -197,9 +206,9 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
     ),
   );
 
-  Widget _qr() {
-    final d = _data;
-    if (d == null) return const SizedBox.shrink();
+  /// 每次取到新码才调用：base64 只解码一次，并直接建好码区 Widget 供重建复用。
+  Widget? _decodeQr(Map<String, dynamic>? d) {
+    if (d == null) return null;
     final img = d['image'] as String?;
     final code = (d['code'] as String?) ?? '';
     if (img != null && img.isNotEmpty) {
@@ -224,12 +233,16 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
         backgroundColor: Colors.transparent,
       );
     }
-    return SizedBox(
-      width: 220,
-      height: 220,
-      child: Center(child: Text(ec('page.qrFailed'))),
-    );
+    return null;
   }
+
+  Widget _qr() =>
+      _qrView ??
+      SizedBox(
+        width: 220,
+        height: 220,
+        child: Center(child: Text(ec('page.qrFailed'))),
+      );
 
   /// 二维码底板：浅色不画白底，深色垫圆角白底（否则深色模块无法辨认）。
   Widget _qrPlate(Widget child) => QrPlate(child: child);
@@ -347,11 +360,15 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
                 ),
               ),
               const SizedBox(width: 14),
-              Text(
-                _loading
-                    ? ec('action.refreshing')
-                    : ec('page.secondsLeft', [_countdown]),
-                style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+              // 每秒只有这一小行数字重建；QR、余额、按钮与页面外壳保持不动。
+              ValueListenableBuilder<int>(
+                valueListenable: _countdownVisual,
+                builder: (context, left, _) => Text(
+                  _loading
+                      ? ec('action.refreshing')
+                      : ec('page.secondsLeft', [left]),
+                  style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+                ),
               ),
             ],
           ),

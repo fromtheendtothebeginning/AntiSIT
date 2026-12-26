@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -13,6 +14,13 @@ import 'workshop_models.dart';
 import 'workshop_templates.dart';
 import '../ext_text.dart';
 import 'package:campus_core/campus_core.dart';
+
+/// 纯 CPU 的 SHA-256（顶层函数，供后台 isolate 执行）。
+String sha256HexOfBytes(Uint8List bytes) => sha256.convert(bytes).toString();
+
+/// 大文件的整份哈希才值得起一个 isolate；小文本（草稿多为几 KB）直接算更快，
+/// 也避免测试 / 低配机为每次读文件付跨 isolate 调度成本。
+const int workshopHashIsolateThreshold = 32 * 1024;
 
 /// 「拓展工坊」的草稿工作区：`<文档目录>/ext-workshop/<id>/`，由内置工坊经
 /// `ExtBridge` 的 `workshop.*` 读写；覆盖已有文件必须带上读到的 sha256 版本。
@@ -215,11 +223,22 @@ class WorkshopStore {
         ]),
       );
     }
-    final bytes = file.readAsBytesSync();
-    return WorkshopFileContent(
-      content: utf8.decode(bytes),
-      version: sha256.convert(bytes).toString(),
-    );
+    // 大文件：异步读 + 后台 isolate 算整份 SHA-256，不卡输入与动画。
+    // 小文本：同步读就地算（草稿清单 / 自检常一次读多个小文件，微秒级完成，
+    // 也避免把高频小读变成跨 isolate 调度）。
+    final bytes = length >= workshopHashIsolateThreshold
+        ? await file.readAsBytes()
+        : file.readAsBytesSync();
+    final version = await _hashBytes(bytes);
+    return WorkshopFileContent(content: utf8.decode(bytes), version: version);
+  }
+
+  /// 整文件哈希：超过 [workshopHashIsolateThreshold] 的交给后台 isolate，小文件就地算。
+  Future<String> _hashBytes(Uint8List bytes) async {
+    if (bytes.length < workshopHashIsolateThreshold) {
+      return sha256HexOfBytes(bytes);
+    }
+    return Isolate.run(() => sha256HexOfBytes(bytes));
   }
 
   /// 写入前的版本门：已有文件必须带 [expectedVersion] 且内容没变。
@@ -235,7 +254,10 @@ class WorkshopStore {
           etx('ext.workshop.draft.readBeforeOverwrite', [path]),
         );
       }
-      final current = sha256.convert(file.readAsBytesSync()).toString();
+      final bytes = file.lengthSync() >= workshopHashIsolateThreshold
+          ? await file.readAsBytes()
+          : file.readAsBytesSync();
+      final current = await _hashBytes(bytes);
       if (current != expectedVersion) {
         throw FormatException(
           etx('ext.workshop.draft.changedSinceRead', [path]),
@@ -266,7 +288,7 @@ class WorkshopStore {
     }
     file.parent.createSync(recursive: true);
     file.writeAsBytesSync(bytes);
-    return sha256.convert(bytes).toString();
+    return _hashBytes(bytes);
   }
 
   Future<void> ensureDeletable(

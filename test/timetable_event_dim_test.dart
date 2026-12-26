@@ -51,27 +51,41 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
-  testWidgets('周视图里：已结束的日程压暗，还没到的正常', (tester) async {
+  Color nameColor(WidgetTester tester, String id, String name) {
+    final t = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(ValueKey('tt-event-$id')),
+        matching: find.text(name),
+      ),
+    );
+    return t.style!.color!;
+  }
+
+  testWidgets('周视图里：已结束的日程压暗，还没到的正常；不再用整块 Opacity', (tester) async {
     await pumpWeek(tester);
 
-    double opacitiyOf(String name) {
-      final fade = tester.widget<Opacity>(
-          find.ancestor(of: find.text(name), matching: find.byType(Opacity)).first);
-      return fade.opacity;
-    }
-
-    expect(find.text('已结束的日程'), findsWidgets);
-    expect(find.text('还没到的日程'), findsWidgets);
-    expect(opacitiyOf('已结束的日程'), lessThan(0.6), reason: '结束时间过了 → 和周视图的课一样压暗');
-    expect(opacitiyOf('还没到的日程'), 1.0, reason: '还没到 → 正常显示');
+    expect(find.byKey(const ValueKey('tt-event-e-past')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tt-event-e-future')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('tt-event-e-past')),
+        matching: find.byType(Opacity),
+      ),
+      findsNothing,
+      reason: '淡化已预合成进不透明底色与文字色，不挂离屏合成层',
+    );
+    final past = nameColor(tester, 'e-past', '已结束的日程');
+    final future = nameColor(tester, 'e-future', '还没到的日程');
+    expect(past.a, 1.0, reason: '预合成后的文字本身不透明');
+    expect(past, isNot(future), reason: '已结束的文字色已向背景淡化');
+    expect(future, SemColors.textPrimary);
   });
 
   testWidgets('关掉「上完的课淡化显示」后，日程也按正常显示', (tester) async {
     AppState.I.dimCompleted = false;
     await pumpWeek(tester);
-    final fade = tester.widget<Opacity>(find
-        .ancestor(of: find.text('已结束的日程'), matching: find.byType(Opacity))
-        .first);
-    expect(fade.opacity, 1.0);
+    final past = nameColor(tester, 'e-past', '已结束的日程');
+    expect(past, SemColors.textPrimary);
+    expect(past, nameColor(tester, 'e-future', '还没到的日程'));
   });
 }

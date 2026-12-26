@@ -43,7 +43,10 @@ void main() {
     test('中间值为两档的线性混合（含 alpha）', () {
       final mid = GlassPalette.lerp(light, dark, 0.5);
       expect(mid.bg, Color.lerp(light.bg, dark.bg, 0.5));
-      expect(mid.textPrimary, Color.lerp(light.textPrimary, dark.textPrimary, 0.5));
+      expect(
+        mid.textPrimary,
+        Color.lerp(light.textPrimary, dark.textPrimary, 0.5),
+      );
       expect(mid.card, Color.lerp(light.card, dark.card, 0.5));
       // 卡面是半透明白：混出来也该是半透明，且夹在两者之间
       final a = light.card.a;
@@ -59,21 +62,23 @@ void main() {
       final pos = ValueNotifier<double>(1);
       addTearDown(pos.dispose);
       var picked = -1;
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: 300,
-              child: GlassTabs(
-                labels: const ['跟随系统', '浅色', '深色'],
-                index: 1,
-                position: pos,
-                onChanged: (i) => picked = i,
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 300,
+                child: GlassTabs(
+                  labels: const ['跟随系统', '浅色', '深色'],
+                  index: 1,
+                  position: pos,
+                  onChanged: (i) => picked = i,
+                ),
               ),
             ),
           ),
         ),
-      ));
+      );
       await tester.pumpAndSettle();
       expect(pos.value, 1, reason: '初始位置 = 当前档');
 
@@ -91,19 +96,27 @@ void main() {
       await g.up();
       await tester.pumpAndSettle();
       // 落点由弹簧 + 甩动动量决定，这里钉的是「位置收敛到整档、提交的档位与落点一致」这条不变量。
-      expect(pos.value, closeTo(pos.value.roundToDouble(), 0.01), reason: '松手后落在整档');
+      expect(
+        pos.value,
+        closeTo(pos.value.roundToDouble(), 0.01),
+        reason: '松手后落在整档',
+      );
       expect(picked, pos.value.round(), reason: '提交的档位 = 落点');
     });
   });
 
-  group('预览值量化（整站重建要省着来）', () {
+  group('预览值量化（只通知主题预览，不惊动整个 AppState）', () {
     setUp(() => AppState.I.appearancePreviewDark = null);
 
-    test('5% 一步：小抖动不触发，跨档才更新', () {
+    test('5% 一步：小抖动不触发，跨档才更新；AppState 监听者不被惊动', () {
       var notified = 0;
       void onChanged() => notified++;
-      AppState.I.addListener(onChanged);
-      addTearDown(() => AppState.I.removeListener(onChanged));
+      AppState.I.appearancePreview.addListener(onChanged);
+      addTearDown(() => AppState.I.appearancePreview.removeListener(onChanged));
+      var global = 0;
+      void onGlobal() => global++;
+      AppState.I.addListener(onGlobal);
+      addTearDown(() => AppState.I.removeListener(onGlobal));
 
       AppState.I.setAppearancePreview(0.52);
       expect(AppState.I.appearancePreviewDark, 0.5);
@@ -121,6 +134,7 @@ void main() {
       expect(notified, 3);
       AppState.I.setAppearancePreview(null); // 已经是 null
       expect(notified, 3, reason: '没变化就不通知');
+      expect(global, 0, reason: '拖动预览不能触发全局 AppState 重建');
     });
   });
 }

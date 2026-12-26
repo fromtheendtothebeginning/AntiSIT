@@ -217,7 +217,8 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
               for (var k = 0; k < pages.length; k++)
                 KeyedSubtree(
                   key: ValueKey(pages[k].$1.id),
-                  child: pages[k].$2.build(k),
+                  // 每页独立成层：横滑只移动外层图层，不必每帧重画整页内容。
+                  child: RepaintBoundary(child: pages[k].$2.build(k)),
                 ),
             ];
             return Scaffold(

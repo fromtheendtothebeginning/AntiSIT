@@ -19,8 +19,16 @@ void main() {
     AppState.I.followSlider = true;
   });
 
-  test('预览多步只改内存并 clamp/量化，commit 写最终值', () async {
+  test('预览只通知底栏可见值并 clamp/量化，commit 写最终值；不惊动全局监听者', () async {
     final sp = await SharedPreferences.getInstance();
+    var global = 0;
+    void onGlobal() => global++;
+    AppState.I.addListener(onGlobal);
+    addTearDown(() => AppState.I.removeListener(onGlobal));
+    var visual = 0;
+    void onVisual() => visual++;
+    AppState.I.navOpacityVisual.addListener(onVisual);
+    addTearDown(() => AppState.I.navOpacityVisual.removeListener(onVisual));
     AppState.I.previewNavOpacity(0.1);
     expect(AppState.I.navOpacity, 0.30);
     AppState.I.previewNavOpacity(1.5);
@@ -28,8 +36,39 @@ void main() {
     AppState.I.previewNavOpacity(0.734);
     expect(AppState.I.navOpacity, 0.73);
     expect(sp.getDouble('nav_opacity'), 1.0, reason: '预览不落盘');
+    expect(global, 0, reason: '预览不应该让全站 AppState 监听者重建');
+    expect(visual, greaterThan(0));
     await AppState.I.commitNavOpacity();
     expect(sp.getDouble('nav_opacity'), 0.73);
+  });
+
+  test('普通设置先同步通知，再只写自己的偏好键；不触碰安全存储', () async {
+    final oldSecure = SecureStore.I;
+    final secure = _CountingSecureStore();
+    SecureStore.I = secure;
+    addTearDown(() => SecureStore.I = oldSecure);
+    SharedPreferences.setMockInitialValues({});
+    var notified = 0;
+    void onChanged() => notified++;
+    AppState.I.addListener(onChanged);
+    addTearDown(() => AppState.I.removeListener(onChanged));
+
+    final write = AppState.I.setFollowSlider(false);
+    expect(AppState.I.followSlider, isFalse, reason: '内存值先改，界面立即响应');
+    expect(notified, greaterThan(0), reason: '通知在写盘之前已经发出');
+    expect(secure.calls, 0, reason: '普通偏好不写安全存储');
+    await write;
+    final sp = await SharedPreferences.getInstance();
+    expect(sp.getBool('follow_slider'), isFalse);
+    expect(sp.getKeys(), {'follow_slider'}, reason: '只写对应的单个偏好键');
+    expect(secure.calls, 0);
+
+    await AppState.I.setEcardRefreshSeconds(15);
+    expect(sp.getInt('ecard_refresh_seconds'), 15);
+    expect(sp.getBool('follow_slider'), isFalse, reason: '串行落盘不能覆盖其它键');
+    expect(secure.calls, 0);
+    await AppState.I.setFollowSlider(true);
+    addTearDown(() => AppState.I.setFollowSlider(true));
   });
 
   testWidgets('拖动过程多次变化都不写盘，松手才写一次最终值', (tester) async {
@@ -81,4 +120,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(sp.getDouble('nav_opacity'), finalValue, reason: '松手落盘最终值');
   });
+}
+
+class _CountingSecureStore implements SecureStore {
+  int calls = 0;
+  @override
+  Future<String?> read(String key) async {
+    calls++;
+    return null;
+  }
+
+  @override
+  Future<void> write(String key, String value) async => calls++;
+  @override
+  Future<void> remove(String key) async => calls++;
 }

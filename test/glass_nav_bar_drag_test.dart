@@ -15,21 +15,23 @@ void main() {
     ValueNotifier<double>? position,
   }) async {
     final picked = <int>[];
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        bottomNavigationBar: GlassNavBar(
-          items: const [
-            GlassNavBarItem(Icons.home_outlined, Icons.home, '课程表'),
-            GlassNavBarItem(Icons.qr_code, Icons.qr_code, '校园码'),
-            GlassNavBarItem(Icons.build_outlined, Icons.build, '工具'),
-          ],
-          index: 0,
-          dragPosition: dragPos,
-          position: position,
-          onChanged: picked.add,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: GlassNavBar(
+            items: const [
+              GlassNavBarItem(Icons.home_outlined, Icons.home, '课程表'),
+              GlassNavBarItem(Icons.qr_code, Icons.qr_code, '校园码'),
+              GlassNavBarItem(Icons.build_outlined, Icons.build, '工具'),
+            ],
+            index: 0,
+            dragPosition: dragPos,
+            position: position,
+            onChanged: picked.add,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     return picked;
   }
@@ -92,16 +94,25 @@ void main() {
   testWidgets('滑块高度 = 底栏内区高度：下边框不会被 Stack 裁掉', (tester) async {
     await pumpBar(tester);
     final stack = find.descendant(
-        of: find.byType(GlassNavBar), matching: find.byType(Stack));
+      of: find.byType(GlassNavBar),
+      matching: find.byType(Stack),
+    );
     final thumb = find.descendant(
-        of: find.byType(GlassNavBar),
-        matching: find.byWidgetPredicate((w) =>
+      of: find.byType(GlassNavBar),
+      matching: find.byWidgetPredicate(
+        (w) =>
             w is Container &&
             w.decoration is BoxDecoration &&
-            (w.decoration as BoxDecoration).borderRadius == BorderRadius.circular(18)));
+            (w.decoration as BoxDecoration).borderRadius ==
+                BorderRadius.circular(18),
+      ),
+    );
     expect(thumb, findsOneWidget);
-    expect(tester.getSize(thumb).height, tester.getSize(stack).height,
-        reason: '滑块比 Stack 高就会被裁掉底部，高度要由容器内区决定');
+    expect(
+      tester.getSize(thumb).height,
+      tester.getSize(stack).height,
+      reason: '滑块比 Stack 高就会被裁掉底部，高度要由容器内区决定',
+    );
   });
 
   testWidgets('导航栏实时模糊：裁在胶囊内，强度跟着不透明度动态变化', (tester) async {
@@ -132,5 +143,36 @@ void main() {
     final low = tester.widget<BackdropFilter>(backdrop).filter;
     expect(lowSigma, greaterThan(fullSigma), reason: '越透越要糊');
     expect(low, equals(ImageFilter.blur(sigmaX: lowSigma, sigmaY: lowSigma)));
+  });
+
+  testWidgets('移动期间暂停实时模糊，停稳后恢复；标签颜色仍随最近格子切换', (tester) async {
+    await pumpBar(tester);
+    final bar = find.byType(GlassNavBar);
+    expect(
+      find.descendant(of: bar, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+      reason: '停稳时保留胶囊内实时模糊',
+    );
+
+    await tester.tap(find.text('校园码'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      find.descendant(of: bar, matching: find.byType(BackdropFilter)),
+      findsNothing,
+      reason: '弹簧移动期间改用同皮肤普通渐变面，不逐帧重采样背景',
+    );
+    expect(find.text('校园码'), findsOneWidget, reason: '标签仍正常显示');
+
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: bar, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+      reason: '停稳后恢复实时模糊',
+    );
+    expect(
+      tester.widget<Text>(find.text('校园码')).style?.color,
+      SemColors.nav.inkActive,
+    );
   });
 }

@@ -44,6 +44,7 @@ Future<void> reapplyFrameworkHandlesBack() async {
 }
 
 void main() {
+  StartupTrace.mark('main.enter');
   WidgetsFlutterBinding.ensureInitialized();
   // 敏感凭据走加密存储（Keystore）：默认内存实现不持久化，必须在这里装真机版
   SecureStore.I = FlutterSecureStore();
@@ -61,6 +62,7 @@ void main() {
   // 后台定时任务（二课新活动提醒）：注册在 Android WorkManager 上，每小时醒一次。
   // 不 await：注册要走平台通道，别挡着首帧。
   unawaited(startBackgroundTasks());
+  StartupTrace.mark('main.runApp');
   runApp(const CampusApp());
 }
 
@@ -236,7 +238,11 @@ class _CampusAppState extends State<CampusApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       // 主题插件也能换主题：色板来自注册表里当前生效的主题插件
-      listenable: Listenable.merge([AppState.I, PluginRegistry.I]),
+      listenable: Listenable.merge([
+        AppState.I,
+        PluginRegistry.I,
+        AppState.I.appearancePreview,
+      ]),
       builder: (context, _) {
         final mode = AppState.I.themeMode;
         final systemDark =

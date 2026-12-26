@@ -29,6 +29,23 @@ class BootPage extends StatefulWidget {
   State<BootPage> createState() => _BootPageState();
 }
 
+/// 失败汇总的固定顺序（也是启动准备各步骤的声明顺序）。
+const List<String> _bootStepOrder = [
+  'hostText',
+  'settings',
+  'registry',
+  'folder',
+  'timetable',
+  'init',
+];
+
+class _BootFailure {
+  const _BootFailure(this.error, this.stack);
+
+  final Object error;
+  final StackTrace stack;
+}
+
 class _BootPageState extends State<BootPage> {
   /// 动画上那行「正在做什么」：每一步开始前更新，让等待有反馈。
   ///
@@ -60,35 +77,51 @@ class _BootPageState extends State<BootPage> {
     setState(() => _stage = text);
   }
 
-  /// 依次加载设置、插件清单、课表与插件初始化，然后跳主页。
+  /// 启动准备：先同时发起互不依赖的读取，再按真正的前置关系等待。
+  ///
+  /// 文案 / 设置 / 插件注册表 / 插件目录互不依赖，一开始就同时发起。
+  /// 课表读完后会按「插件是否启用」重排提醒 / 桌面卡片，所以必须等注册表的
+  /// 启停状态读稳了再开始；课表与注册表都就绪后才初始化插件。
+  /// 插件目录可以和前面的读取、后面的初始化重叠。总耗时因此取决于最慢的
+  /// 依赖链，而不是各步耗时相加。
   ///
   /// 每一步都可能因为本机数据损坏 / 单个插件 init 抛错而失败。启动页是唯一入口，
-  /// **任何一步失败都不能把用户永久锁在转圈页**：记下第一个失败、继续往下走，
-  /// 保证「打开 App 至少能进主页」。
+  /// **任何一步失败都不能把用户永久锁在转圈页**：记下失败、继续往下走，
+  /// 保证「打开 App 至少能进主页」。汇总时按固定步骤顺序取第一个失败，
+  /// 不随并发完成顺序改变。
   Future<void> _boot() async {
-    Object? bootError;
-    StackTrace? bootStack;
-    Future<bool> step(String name, Future<void> Function() run) async {
-      _setStage(name);
+    StartupTrace.mark('boot.enter');
+    final failures = <String, _BootFailure>{};
+    Future<bool> guard(
+      String id,
+      String label,
+      Future<void> Function() run,
+    ) async {
+      if (label.isNotEmpty) _setStage(label);
       try {
-        await run();
+        await StartupTrace.spanAsync('boot.$id', run);
         return true;
       } catch (e, s) {
-        bootError ??= e;
-        bootStack ??= s;
-        debugPrint('[启动] $name 失败，继续启动：$e\n$s');
+        failures.putIfAbsent(id, () => _BootFailure(e, s));
+        debugPrint('[启动] ${label.isEmpty ? id : label} 失败，继续启动：$e\n$s');
         return false;
       }
     }
 
+    // 同时发起：文案、设置、注册表、插件目录互不依赖。
+    // 文案读完前阶段文案为空串，所以这几个的 label 先不写，等到 await 时再切换。
+    // 课表不在这里发起：它的 load 末尾会按注册表的启用状态重排提醒与桌面卡片，
+    // 必须等注册表读完停用记录，否则会按「还没读到停用记录」的错误状态去排期。
+    final hostText = guard('hostText', '', loadHostText);
+    final settings = guard('settings', '', () => AppState.I.load());
+    final registry = guard('registry', '', () => PluginRegistry.I.load());
+    final folder = guard('folder', '', () => PluginFolderCatalog.I.load());
+
     // 文案先行：宿主的启动早于任何插件，所以这张表由这里自己读（不靠插件的 init）。
-    // 读完之前启动页不显示任何阶段文案（_stage 初值是空串）。
-    await loadHostText();
+    await hostText;
     _setStage(ht('boot.initial'));
-    final settingsOk = await step(
-      ht('boot.readSettings'),
-      () => AppState.I.load(),
-    );
+    _setStage(ht('boot.readSettings'));
+    final settingsOk = await settings;
     // 设置读完才决定要不要动画；读失败也按关闭处理，不能把默认值当用户选择。
     final animationAllowed = settingsOk && AppState.I.bootAnimation;
     if (mounted) {
@@ -98,13 +131,19 @@ class _BootPageState extends State<BootPage> {
       });
     }
     // 插件清单：读启停状态与当前主题，此后底栏、工具宫格、设置项都按启用集合组装
-    await step(ht('boot.loadPlugins'), () => PluginRegistry.I.load());
-    // 插件文件夹清单（生成物）：文档 / 目录树按它展示「一个插件 = 一个文件夹」
-    await step(ht('boot.readPluginDir'), () => PluginFolderCatalog.I.load());
-
+    _setStage(ht('boot.loadPlugins'));
+    await registry;
     // 课表要在插件初始化前读出来：流体云 / 上课提醒 / 桌面卡片都靠它在启动时排期
-    await step(ht('boot.readTimetable'), () => TimetableStore.instance.load());
-    await step(ht('boot.initFeatures'), () => PluginRegistry.I.initAll());
+    _setStage(ht('boot.readTimetable'));
+    await guard('timetable', '', () => TimetableStore.instance.load());
+    // 初始化只依赖「注册表已读 + 课表已读」；目录与它重叠，最晚进主页前等到。
+    final init = guard(
+      'init',
+      ht('boot.initFeatures'),
+      () => PluginRegistry.I.initAll(),
+    );
+    await folder;
+    await init;
     // 上一次更新下载的安装包装完就没用了，启动时顺手清扫；不阻塞首屏
     unawaited(UpdateDownloader.I.sweepCache());
     // 动画至少播完一轮再进主页（剩下的初始化本来就已经异步跑完了）；
@@ -119,20 +158,30 @@ class _BootPageState extends State<BootPage> {
       await Future<void>.delayed(minShow - elapsed);
     }
     if (!mounted) return;
-    if (bootError != null) {
-      // 报给崩溃日志（release 下不进 UI），但不拦启动
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: bootError!,
-          stack: bootStack,
-          library: 'antisit boot',
-          context: ErrorDescription('启动初始化'),
-        ),
-      );
+    for (final id in _bootStepOrder) {
+      final failure = failures[id];
+      if (failure != null) {
+        // 报给崩溃日志（release 下不进 UI），但不拦启动
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: failure.error,
+            stack: failure.stack,
+            library: 'antisit boot',
+            context: ErrorDescription('启动初始化'),
+          ),
+        );
+        break;
+      }
     }
+    StartupTrace.mark('boot.toHome');
     Navigator.of(
       context,
     ).pushReplacement(MaterialPageRoute(builder: (_) => const HomePage()));
+    // 下一帧就是主页首帧：在这里打点并输出一次完整汇总（仅 STARTUP_TRACE 开启时）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      StartupTrace.mark('home.firstFrame');
+      StartupTrace.report('主页首帧');
+    });
   }
 
   @override

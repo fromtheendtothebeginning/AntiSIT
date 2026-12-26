@@ -171,25 +171,25 @@ class CordisBundleLoader {
     final mainFile = File(item.url);
     final dir = mainFile.parent;
     final manifestFile = File(p.join(dir.path, 'ext.json'));
-    if (!manifestFile.existsSync()) {
+    if (!await manifestFile.exists()) {
       throw FormatException(etx('ext.manifest.noManifest'));
     }
     final manifest = CordisManifest.parse(
-      jsonDecode(manifestFile.readAsStringSync()),
+      jsonDecode(await manifestFile.readAsString()),
     );
     final expectedMain = p.normalize(p.join(dir.path, manifest.main));
     if (p.normalize(mainFile.path) != expectedMain) {
       throw FormatException(etx('ext.manifest.entryMismatch'));
     }
-    final mainJs = _readBounded(mainFile, maxMainBytes, 'main.js');
+    final mainJs = await _readBounded(mainFile, maxMainBytes, 'main.js');
     var css = '';
     if (manifest.style.isNotEmpty) {
       final styleFile = File(p.normalize(p.join(dir.path, manifest.style)));
       if (!p.isWithin(dir.path, styleFile.path)) {
         throw FormatException(etx('ext.manifest.styleOutside'));
       }
-      if (styleFile.existsSync()) {
-        css = _readBounded(styleFile, maxStyleBytes, 'style.css');
+      if (await styleFile.exists()) {
+        css = await _readBounded(styleFile, maxStyleBytes, 'style.css');
       }
     }
     return CordisRuntime.buildPage(
@@ -239,8 +239,14 @@ class CordisBundleLoader {
     );
   }
 
-  static String _readBounded(File file, int maxBytes, String label) {
-    final length = file.lengthSync();
+  /// 异步有界读取：仍先检查体积上限（512KB / 128KB），但不把同步磁盘读
+  /// 塞进 UI isolate 的构建路径。
+  static Future<String> _readBounded(
+    File file,
+    int maxBytes,
+    String label,
+  ) async {
+    final length = await file.length();
     if (length > maxBytes) {
       throw FormatException(
         etx('ext.manifest.fileTooBig', [
@@ -250,6 +256,6 @@ class CordisBundleLoader {
         ]),
       );
     }
-    return file.readAsStringSync();
+    return file.readAsString();
   }
 }

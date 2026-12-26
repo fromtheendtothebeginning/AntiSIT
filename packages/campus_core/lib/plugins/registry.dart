@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../plugin_i18n_preload.dart';
+import '../startup_trace.dart';
 import '../widgets/flexible_grid.dart';
 import 'capability.dart';
 import 'json_theme.dart';
@@ -473,7 +474,7 @@ class PluginRegistry extends ChangeNotifier {
   /// init() 调用点的包），见 [loadAllPluginTexts]。
   Future<void> load() async {
     // 文案先行：插件管理页 / 外观页在读回启停状态后就会渲染插件的名称与介绍。
-    await loadAllPluginTexts();
+    await StartupTrace.spanAsync('registry.assets', loadAllPluginTexts);
     final sp = await SharedPreferences.getInstance();
     // 停用记录里混着功能插件与 AI 提供商的 id（同一个键 `plugin_disabled`）：
     // 只留还装着的，已删插件留下的记录直接忽略
@@ -538,14 +539,21 @@ class PluginRegistry extends ChangeNotifier {
   }
 
   /// 启动初始化：只跑已启用的插件，单个失败不拖垮启动。
+  ///
+  /// 各插件的 `init()` 彼此独立（跨插件只能经能力注册表交互），所以同时发起，
+  /// 启动耗时取决于最慢的那个插件而不是全部相加；每个插件仍各自兜底，
+  /// 失败只记录日志，不影响其他插件完成。
   Future<void> initAll() async {
-    for (final p in enabled) {
-      try {
-        await p.init();
-      } catch (e) {
-        debugPrint('[插件] ${p.id} 初始化失败：$e');
-      }
-    }
+    await Future.wait([
+      for (final p in enabled)
+        StartupTrace.spanAsync('init.${p.id}', () async {
+          try {
+            await p.init();
+          } catch (e) {
+            debugPrint('[插件] ${p.id} 初始化失败：$e');
+          }
+        }),
+    ]);
   }
 
   /// 预取工具卡面速览（电费余额、二课学分…），拿不到就保持默认副标题。

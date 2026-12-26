@@ -133,6 +133,7 @@ class _FloatingTabsHeaderState extends State<FloatingTabsHeader> {
                         listenable: Listenable.merge([
                           SemColors.palette,
                           AppState.I,
+                          AppState.I.navOpacityVisual,
                         ]),
                         builder: (context, _) {
                           final skin = SemColors.p.nav.withOpacity(

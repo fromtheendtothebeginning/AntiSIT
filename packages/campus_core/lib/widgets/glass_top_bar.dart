@@ -271,7 +271,11 @@ Widget glassBottomBar(
   }
   return ListenableBuilder(
     // 不透明度 / 深浅色 / 换主题都要即时生效（风险条款页等直接拿这个底条）。
-    listenable: Listenable.merge([SemColors.palette, AppState.I]),
+    listenable: Listenable.merge([
+      SemColors.palette,
+      AppState.I,
+      AppState.I.navOpacityVisual,
+    ]),
     builder: (context, _) {
       final (top, bottom, border) = glassBottomBarColors(AppState.I.navOpacity);
       return SafeArea(

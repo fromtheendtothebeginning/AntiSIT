@@ -259,55 +259,68 @@ class _ConnectPageState extends State<ConnectPage> {
   /// 另外两处细节：
   /// * 完全滑出屏幕的那套用 [Offstage] 彻底不画 —— 它的 AppCard 外投影会渗回可见区；
   /// * 高度由最贴近滑块的那套决定，另一套用 Positioned 按自身高度布局。
-  Widget _slidingSections(AppState st) => ValueListenableBuilder<double>(
-    valueListenable: _tabPos,
-    builder: (context, rawPos, _) {
-      // 开关关掉时两套设置不跟滑块连续滑，只按已落位的模式显示（松手才切）。
-      final pos = AppState.I.followSlider ? rawPos : _tabIndex.toDouble();
-      final w = MediaQuery.sizeOf(context).width;
-      final active = pos.round().clamp(0, 1);
-      final other = 1 - active;
-      // 两套各自补上水平内边距，页面本身铺满整屏（见下方说明）。
-      Widget panel(int i) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: _sidePad),
-        child: i == 0 ? _serverPanel(st) : _directPanel(st),
-      );
-      return AnimatedSize(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        // 顶部锚定：默认的居中会让内容在高度动画期间整体上下漂移。
-        alignment: Alignment.topCenter,
-        // 纵向不裁：默认 hardEdge 会沿这块的边界把 AppCard 的外投影切断。
-        clipBehavior: Clip.none,
-        child: Stack(
-          // 横向也不裁：滑到屏幕外的那半交给外层 ListView 的 viewport 按屏幕
-          // 边缘切。在这里再裁一次，裁剪线会落在这块的内边距内沿（离屏幕边
-          // 12px），拖动时卡片就被竖直切一刀——二课活动 / 二课分数页没有这个。
+  Widget _slidingSections(AppState st) {
+    // 两套表单只在页面状态变化时构建一次；跟手滑动只搬动这两个已建好的子树，
+    // 不再每个弹簧 tick 重跑 _serverPanel / _directPanel 的整棵表单。
+    final panels = [
+      RepaintBoundary(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _sidePad),
+          child: _serverPanel(st),
+        ),
+      ),
+      RepaintBoundary(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _sidePad),
+          child: _directPanel(st),
+        ),
+      ),
+    ];
+    return ValueListenableBuilder<double>(
+      valueListenable: _tabPos,
+      builder: (context, rawPos, _) {
+        // 开关关掉时两套设置不跟滑块连续滑，只按已落位的模式显示（松手才切）。
+        final pos = AppState.I.followSlider ? rawPos : _tabIndex.toDouble();
+        final w = MediaQuery.sizeOf(context).width;
+        final active = pos.round().clamp(0, 1);
+        final other = 1 - active;
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          // 顶部锚定：默认的居中会让内容在高度动画期间整体上下漂移。
+          alignment: Alignment.topCenter,
+          // 纵向不裁：默认 hardEdge 会沿这块的边界把 AppCard 的外投影切断。
           clipBehavior: Clip.none,
-          children: [
-            // 当前这套：既是滑动的一方，也决定这块的高度。
-            Transform.translate(
-              offset: Offset((active - pos) * w, 0),
-              child: panel(active),
-            ),
-            // 另一套按自身高度布局（不能 Positioned.fill：会被拉成当前那套的高度）。
-            Positioned(
-              left: (other - pos) * w,
-              top: 0,
-              width: w,
-              child: Offstage(
-                offstage: (other - pos).abs() >= 0.999,
-                child: TickerMode(
-                  enabled: (other - pos).abs() < 0.999,
-                  child: panel(other),
+          child: Stack(
+            // 横向也不裁：滑到屏幕外的那半交给外层 ListView 的 viewport 按屏幕
+            // 边缘切。在这里再裁一次，裁剪线会落在这块的内边距内沿（离屏幕边
+            // 12px），拖动时卡片就被竖直切一刀——二课活动 / 二课分数页没有这个。
+            clipBehavior: Clip.none,
+            children: [
+              // 当前这套：既是滑动的一方，也决定这块的高度。
+              Transform.translate(
+                offset: Offset((active - pos) * w, 0),
+                child: panels[active],
+              ),
+              // 另一套按自身高度布局（不能 Positioned.fill：会被拉成当前那套的高度）。
+              Positioned(
+                left: (other - pos) * w,
+                top: 0,
+                width: w,
+                child: Offstage(
+                  offstage: (other - pos).abs() >= 0.999,
+                  child: TickerMode(
+                    enabled: (other - pos).abs() < 0.999,
+                    child: panels[other],
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-      );
-    },
-  );
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   /// 服务器模式段。
   Widget _serverPanel(AppState st) => ConnectServerSection(

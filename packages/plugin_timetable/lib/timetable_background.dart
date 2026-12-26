@@ -22,11 +22,19 @@ class TtBackground extends ChangeNotifier {
   double opacity = defaultOpacity;
   bool loaded = false;
 
+  /// 当前可见淡显程度：拖动只更新它，不通知整个 [TtBackground]，课表主体不重建。
+  final ValueNotifier<double> opacityVisual = ValueNotifier<double>(
+    defaultOpacity,
+  );
+  bool _opacityDirty = false;
+
   /// 供测试写入状态；正常流程走 [load] / [set]。
   @visibleForTesting
   void debugFill({String? path, double opacity = defaultOpacity}) {
     this.path = path;
     this.opacity = opacity;
+    opacityVisual.value = opacity;
+    _opacityDirty = false;
   }
 
   /// 从本地设置读取背景路径与淡显程度。
@@ -34,6 +42,8 @@ class TtBackground extends ChangeNotifier {
     final sp = await SharedPreferences.getInstance();
     path = sp.getString(_kPath);
     opacity = sp.getDouble(_kOpacity) ?? defaultOpacity;
+    opacityVisual.value = opacity;
+    _opacityDirty = false;
     loaded = true;
     notifyListeners();
   }
@@ -63,11 +73,36 @@ class TtBackground extends ChangeNotifier {
     }
   }
 
-  /// 调淡显程度（只在有背景图时有意义，滑块按 path 是否为空决定可用）。
+  double _clampOpacity(double v) => v.clamp(minOpacity, maxOpacity);
+
+  /// 直接提交淡显程度（滑块快速拖动请用 [previewOpacity] + [commitOpacity]）。
   Future<void> setOpacity(double v) async {
-    opacity = v.clamp(minOpacity, maxOpacity);
-    await _persist();
+    opacity = _clampOpacity(v);
+    opacityVisual.value = opacity;
+    _opacityDirty = false;
+    await _persistOpacity();
     notifyListeners();
+  }
+
+  /// 只改内存里的可见淡显值：只通知背景那一层，不写盘、不重建课表网格。
+  void previewOpacity(double v) {
+    final next = _clampOpacity(v);
+    if ((opacity - next).abs() < 0.0001) return;
+    opacity = next;
+    _opacityDirty = true;
+    opacityVisual.value = next;
+  }
+
+  /// 松手：把最终淡显值写盘一次。
+  Future<void> commitOpacity() async {
+    if (!_opacityDirty) return;
+    _opacityDirty = false;
+    await _persistOpacity();
+  }
+
+  Future<void> _persistOpacity() async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setDouble(_kOpacity, opacity);
   }
 
   /// 把图库里选中的图拷进应用目录（picker 给的是临时文件，随时会被清掉）。
@@ -77,8 +112,9 @@ class TtBackground extends ChangeNotifier {
       final ext = pickedPath.contains('.')
           ? pickedPath.substring(pickedPath.lastIndexOf('.'))
           : '.jpg';
-      final target =
-          File('${dir.path}/tt_background_${DateTime.now().millisecondsSinceEpoch}$ext');
+      final target = File(
+        '${dir.path}/tt_background_${DateTime.now().millisecondsSinceEpoch}$ext',
+      );
       await File(pickedPath).copy(target.path);
       return target.path;
     } catch (_) {

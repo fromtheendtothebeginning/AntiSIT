@@ -67,6 +67,7 @@ export 'plugins/risk_capability.dart';
 export 'plugins/scan_capability.dart';
 export 'plugins/webview_capability.dart';
 export 'score_targets.dart';
+export 'startup_trace.dart';
 export 'timetable_ics.dart';
 export 'timetable_models.dart';
 export 'timetable_preview.dart';
