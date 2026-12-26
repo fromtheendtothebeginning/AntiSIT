@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.3-dev.3',
+    date: '2026-12-26',
+    notes: [
+      '优化启动时的设置读取：首屏只等待必需的偏好与当前模式的凭据，多项独立读取并行进行，减少进入主页前的等待',
+      '记住的服务器密码改为在自动重新登录或登录页回填时才读取；直连模式启动不再解密服务器账号信息，切回服务器前自动补读',
+      '成绩与电费速览缓存改为启动后在后台读取，打开工具页时先使用本机快照，再按设置决定是否联网更新',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.3-dev.2',
     date: '2026-12-26',
     notes: [
