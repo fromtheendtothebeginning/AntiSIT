@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -105,6 +106,19 @@ class AppState extends ChangeNotifier {
 
   /// 旧明文迁移的写入串行执行；普通读取不受影响。
   static Future<void> _migrationTail = Future<void>.value();
+
+  // ── 启动关键凭据会话包 ──
+  // token、账号与直连凭据本来要分别跨三次平台通道读取。把已读到的部分合并为
+  // 一个加密 JSON 包，正常启动只读这一项；旧版本的独立密文键继续同步写入，
+  // 既作兼容回退，也供旧版本降级后读取。包只是副本，字段可缺省，缺哪项才回退读旧键。
+  static const _sessionBundleKey = 'session_bundle_v1';
+  static const _sessionBundleReadyKey = 'session_bundle_v1_ready';
+  static Future<void> _bundleWriteTail = Future<void>.value();
+  String? _bundleSig;
+  bool _bundleTokenCached = false;
+  String? _bundleTokenValue;
+  bool _bundleUsernameCached = false;
+  String? _bundleUsernameValue;
 
   /// 启动动画开关：默认关闭；关 = 直接进主页，不播开机那几秒的 logo 装配。
   ///
@@ -241,6 +255,11 @@ class AppState extends ChangeNotifier {
     _credsKnown = false;
     _passwordLoading = null;
     _serverSessionLoading = null;
+    _bundleSig = null;
+    _bundleTokenCached = false;
+    _bundleTokenValue = null;
+    _bundleUsernameCached = false;
+    _bundleUsernameValue = null;
     token = null;
     username = null;
     password = null;
@@ -249,15 +268,41 @@ class AppState extends ChangeNotifier {
     final directMode = mode == AppMode.direct;
     final readToken = !directMode;
     final readUsername = !directMode && remember;
+    // 已建好会话包的安装只跨一次平台通道；包内缺少的字段才回退独立密文键。
+    // 旧安装（没有 ready 标记）仍先并发读三个旧键，读完在后台补建包，不给
+    // 首次升级的启动路径额外增加一次读或写。密码始终不在这里等待。
+    Map<String, dynamic>? bundle;
+    if (sp.getBool(_sessionBundleReadyKey) == true) {
+      try {
+        bundle = _decodeSessionBundle(await secure.read(_sessionBundleKey));
+      } catch (_) {
+        // 包不可用时按旧格式继续；盘上的独立密文键仍在同步更新。
+      }
+    }
+    if (bundle != null) {
+      _bundleSig = jsonEncode(bundle);
+      if (bundle.containsKey('token')) {
+        _bundleTokenCached = true;
+        _bundleTokenValue = bundle['token'] as String?;
+      }
+      if (bundle.containsKey('username')) {
+        _bundleUsernameCached = true;
+        _bundleUsernameValue = bundle['username'] as String?;
+      }
+    }
+    final bool hasBundleToken = bundle?.containsKey('token') ?? false;
+    final bool hasBundleUsername = bundle?.containsKey('username') ?? false;
+    final bool hasBundleCreds = bundle?.containsKey('direct_creds') ?? false;
     // 敏感值走加密存储；早期版本留在明文 SharedPreferences 里的旧值一次性迁入。
-    // 三个独立读取同时发起；密码不在这里等待。
-    final tokenF = readToken
+    final tokenF = readToken && !hasBundleToken
         ? _migrate(secure, sp, 'token')
-        : Future<String?>.value();
-    final usernameF = readUsername
+        : Future<String?>.value(bundle?['token'] as String?);
+    final usernameF = readUsername && !hasBundleUsername
         ? _migrate(secure, sp, 'username')
-        : Future<String?>.value();
-    final credsF = _migrate(secure, sp, 'direct_creds');
+        : Future<String?>.value(bundle?['username'] as String?);
+    final credsF = hasBundleCreds
+        ? Future<String?>.value(bundle!['direct_creds'] as String?)
+        : _migrate(secure, sp, 'direct_creds');
     final values = await Future.wait<String?>([tokenF, usernameF, credsF]);
     if (readToken && tokenGen == _tokenGen) {
       token = values[0];
@@ -273,6 +318,16 @@ class AppState extends ChangeNotifier {
     }
     // passwordGen 本次未加载，但递增可让上一轮的延后读取失效。
     assert(passwordGen == _passwordGen);
+    if (!directMode) {
+      // 服务器会话两个字段都已权威读回（包命中或旧的独立读取回退）。
+      _bundleTokenCached = true;
+      _bundleTokenValue = values[0];
+      if (readUsername) {
+        _bundleUsernameCached = true;
+        _bundleUsernameValue = values[1];
+      }
+      unawaited(_syncSessionBundle(secure, sp));
+    }
   }
 
   /// 直连启动时跳过的服务器会话字段，在切回服务器模式前补读。
@@ -289,23 +344,44 @@ class AppState extends ChangeNotifier {
         final secure = SecureStore.I;
         final tokenF = _tokenKnown
             ? Future<void>.value()
+            : _bundleTokenCached
+            ? () async {
+                final gen = ++_tokenGen;
+                final v = _bundleTokenValue;
+                if (gen != _tokenGen) return;
+                token = v;
+                _tokenKnown = true;
+              }()
             : () async {
                 final gen = ++_tokenGen;
                 final v = await _migrate(secure, sp, 'token');
                 if (gen != _tokenGen) return;
                 token = v;
                 _tokenKnown = true;
+                _bundleTokenCached = true;
+                _bundleTokenValue = v;
               }();
         final usernameF = (!remember || _usernameKnown)
             ? Future<void>.value()
+            : _bundleUsernameCached
+            ? () async {
+                final gen = ++_usernameGen;
+                final v = _bundleUsernameValue;
+                if (gen != _usernameGen) return;
+                username = v;
+                _usernameKnown = true;
+              }()
             : () async {
                 final gen = ++_usernameGen;
                 final v = await _migrate(secure, sp, 'username');
                 if (gen != _usernameGen) return;
                 username = v;
                 _usernameKnown = true;
+                _bundleUsernameCached = true;
+                _bundleUsernameValue = v;
               }();
         await Future.wait([tokenF, usernameF]);
+        unawaited(_syncSessionBundle(secure, sp));
       } catch (_) {
         // 读不到按未登录处理；切模式本身不能失败。
       } finally {
@@ -359,6 +435,77 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// 会话包只接受本版本结构；任一部分损坏就整包弃用，改走旧键，绝不把损坏值
+  /// 写成退出登录。字段值为 null 也是权威值（例如已换服务器 / 清空 token）。
+  static Map<String, dynamic>? _decodeSessionBundle(String? raw) {
+    final j = _decodeObj(raw);
+    if (j == null || j['v'] != 1) return null;
+    for (final key in ['token', 'username']) {
+      final v = j[key];
+      if (j.containsKey(key) && v != null && (v is! String || v.isEmpty)) {
+        return null;
+      }
+    }
+    if (j.containsKey('direct_creds')) {
+      final v = j['direct_creds'];
+      if (v is! String || v.isEmpty) return null;
+    }
+    return j;
+  }
+
+  /// 当前内存里已知（或启动时从包中缓存、随后未改动）的会话字段组成副本。
+  /// 不包含记住的密码；未加载的字段不写，避免覆盖盘上权威值。
+  Map<String, Object?>? _sessionBundlePayload() {
+    final out = <String, Object?>{'v': 1};
+    if (_tokenKnown) {
+      out['token'] = token;
+    } else if (_bundleTokenCached) {
+      out['token'] = _bundleTokenValue;
+    }
+    if (_usernameKnown) {
+      out['username'] = remember ? username : null;
+    } else if (!remember) {
+      out['username'] = null;
+    } else if (_bundleUsernameCached) {
+      out['username'] = _bundleUsernameValue;
+    }
+    if (_credsKnown) out['direct_creds'] = jsonEncode(creds.toJson());
+    return out.length > 1 ? out : null;
+  }
+
+  /// 串行更新加密会话包；普通设置不改凭据时签名相同，不产生额外写盘。
+  Future<void> _syncSessionBundle(SecureStore secure, SharedPreferences sp) {
+    // 权威内存值（含清空 / 关闭记住）立即成为包缓存，避免同一进程里先后
+    // 关闭再开启记住时从旧缓存复活已删除的账号。
+    if (_tokenKnown) {
+      _bundleTokenCached = true;
+      _bundleTokenValue = token;
+    }
+    if (!remember) {
+      _bundleUsernameCached = true;
+      _bundleUsernameValue = null;
+    } else if (_usernameKnown) {
+      _bundleUsernameCached = true;
+      _bundleUsernameValue = username;
+    }
+    final payload = _sessionBundlePayload();
+    if (payload == null) return Future<void>.value();
+    final encoded = jsonEncode(payload);
+    if (encoded == _bundleSig) return Future<void>.value();
+    _bundleSig = encoded;
+    final write = _bundleWriteTail.then((_) async {
+      try {
+        await secure.write(_sessionBundleKey, encoded);
+        await sp.setBool(_sessionBundleReadyKey, true);
+      } catch (_) {
+        // 包只是加速副本：写失败下次回退独立键；清掉签名让后续改动重试。
+        if (_bundleSig == encoded) _bundleSig = null;
+      }
+    });
+    _bundleWriteTail = write;
+    return write;
+  }
+
   Future<void> _persist() async {
     final sp = await SharedPreferences.getInstance();
     final secure = SecureStore.I;
@@ -405,6 +552,7 @@ class AppState extends ChangeNotifier {
       if (_usernameKnown) await _putSecure(secure, sp, 'username', username);
       if (_passwordKnown) await _putSecure(secure, sp, 'password', password);
     }
+    await _syncSessionBundle(secure, sp);
   }
 
   /// 敏感值写加密存储；顺带清掉早期版本可能留在明文里的同名 key。值为 null / 空表示删除。

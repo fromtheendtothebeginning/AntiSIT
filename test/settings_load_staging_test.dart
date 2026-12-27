@@ -30,7 +30,8 @@ class GatedSecureStore implements SecureStore {
   @override
   Future<String?> read(String key) async {
     reads.add(key);
-    started.putIfAbsent(key, Completer<void>.new).complete();
+    final begun = started.putIfAbsent(key, Completer<void>.new);
+    if (!begun.isCompleted) begun.complete();
     final g = gates[key];
     if (g != null) await g.future;
     return values[key];
@@ -340,5 +341,195 @@ void main() {
     expect(ToolCache.electricity, isNull);
     await ToolCache.ensureLoaded();
     expect(ToolCache.score, isNull);
+  });
+
+  const bundleKey = 'session_bundle_v1';
+  const bundleReadyKey = 'session_bundle_v1_ready';
+  Map<String, dynamic> bundleOf(Map<String, String> values) =>
+      (jsonDecode(values[bundleKey]!) as Map).cast<String, dynamic>();
+  Map<String, dynamic> credsOf(Map<String, dynamic> bundle) =>
+      (jsonDecode(bundle['direct_creds'] as String) as Map)
+          .cast<String, dynamic>();
+  String completeBundle({
+    String token = 'jwt-bundle',
+    String username = 'bob',
+  }) => jsonEncode({
+    'v': 1,
+    'token': token,
+    'username': username,
+    'direct_creds': credsJson,
+  });
+
+  test('会话包命中时服务器启动只解密一次，不逐个读旧键，也不提前读密码', () async {
+    final store = GatedSecureStore({
+      bundleKey: completeBundle(),
+      ...allSecrets(),
+    });
+    store.hold(bundleKey);
+    SecureStore.I = store;
+    SharedPreferences.setMockInitialValues({
+      'server_url': 'https://example.test',
+      'app_mode': 'server',
+      'remember': true,
+      bundleReadyKey: true,
+    });
+    final st = AppState.I;
+    final loading = st.loadForStartup();
+    await tick();
+    expect(store.reads, [bundleKey]);
+    expect(st.loaded, isFalse, reason: '包返回前仍应停留在读取设置阶段');
+
+    store.release(bundleKey);
+    await loading.timeout(const Duration(seconds: 5));
+    expect(store.reads, [bundleKey], reason: '旧 token / 账号 / 直连凭据键都不应再读');
+    expect(st.token, 'jwt-bundle');
+    expect(st.username, 'bob');
+    expect(st.creds.studentId, '25110001');
+    expect(st.loaded, isTrue);
+    expect(st.password, isNull);
+    expect(store.reads, isNot(contains('password')));
+  });
+
+  test('旧安装首次升级仍并发读三项，后台补建一次包，下一次只读包', () async {
+    final store = GatedSecureStore(allSecrets());
+    SecureStore.I = store;
+    SharedPreferences.setMockInitialValues({
+      'server_url': 'https://example.test',
+      'app_mode': 'server',
+      'remember': true,
+    });
+    final st = AppState.I;
+    await st.loadForStartup();
+    expect(store.reads, containsAll(['token', 'username', 'direct_creds']));
+    expect(st.token, 'jwt-old');
+    await tick(8);
+
+    expect(store.values.containsKey(bundleKey), isTrue);
+    final bundle = bundleOf(store.values);
+    expect(bundle['v'], 1);
+    expect(bundle['token'], 'jwt-old');
+    expect(bundle['username'], 'alice');
+    expect(credsOf(bundle)['studentId'], '25110001');
+    expect(credsOf(bundle)['grade'], '2024');
+    expect(bundle.containsKey('password'), isFalse, reason: '记住的密码不进关键包');
+    final sp = await SharedPreferences.getInstance();
+    expect(sp.getBool(bundleReadyKey), isTrue);
+    expect(store.reads, isNot(contains('password')));
+
+    store.reads.clear();
+    await st.loadForStartup();
+    expect(store.reads, [bundleKey], reason: '重启后走单次加密读取');
+    expect(st.token, 'jwt-old');
+    expect(st.username, 'alice');
+    expect(st.creds.password, 'campus-pass');
+  });
+
+  test('换服务器和退出后包内 null 生效，重启不复活旧会话', () async {
+    final store = GatedSecureStore(allSecrets());
+    SecureStore.I = store;
+    SharedPreferences.setMockInitialValues({
+      'server_url': 'https://old.example',
+      'app_mode': 'server',
+      'remember': true,
+    });
+    final st = AppState.I;
+    await st.loadForStartup();
+    await tick(8);
+
+    await st.setServer('https://new.example');
+    var bundle = bundleOf(store.values);
+    expect(bundle.containsKey('token'), isTrue);
+    expect(bundle['token'], isNull);
+    expect(bundle['username'], 'alice');
+    expect(store.values.containsKey('token'), isFalse);
+
+    store.reads.clear();
+    await st.loadForStartup();
+    expect(store.reads, [bundleKey]);
+    expect(st.token, isNull, reason: '包内显式 null 是权威退出值，不能回退旧键');
+    expect(st.username, 'alice');
+    expect(st.password, isNull);
+
+    await st.clearSession(manual: true);
+    bundle = bundleOf(store.values);
+    expect(bundle['token'], isNull);
+    expect(bundle['username'], isNull, reason: '关闭记住后账号也不能从旧缓存复活');
+    expect(st.remember, isFalse);
+
+    store.reads.clear();
+    await st.loadForStartup();
+    expect(store.reads, [bundleKey]);
+    expect(st.token, isNull);
+    expect(st.username, isNull);
+    expect(st.remember, isFalse);
+    expect(st.password, isNull);
+  });
+
+  test('会话包损坏或字段缺失时回退旧键并重建，不把损坏当登出', () async {
+    final store = GatedSecureStore({bundleKey: '{broken', ...allSecrets()});
+    SecureStore.I = store;
+    SharedPreferences.setMockInitialValues({
+      'server_url': 'https://example.test',
+      'app_mode': 'server',
+      'remember': true,
+      bundleReadyKey: true,
+    });
+    final st = AppState.I;
+    await st.loadForStartup();
+    expect(store.reads, containsAll(['token', 'username', 'direct_creds']));
+    expect(st.token, 'jwt-old');
+    expect(st.username, 'alice');
+    expect(st.creds.studentId, '25110001');
+    expect(st.password, isNull);
+    await tick(8);
+
+    final repaired = bundleOf(store.values);
+    expect(repaired['token'], 'jwt-old');
+    expect(repaired['username'], 'alice');
+    expect(credsOf(repaired)['studentId'], '25110001');
+    expect(credsOf(repaired)['grade'], '2024');
+
+    store.reads.clear();
+    await st.loadForStartup();
+    expect(store.reads, [bundleKey]);
+    expect(st.token, 'jwt-old');
+  });
+
+  test('直连命中会话包只读一次，普通设置保留缓存的服务器字段，切回服务器不再解密', () async {
+    final store = GatedSecureStore({
+      bundleKey: completeBundle(token: 'jwt-cached', username: 'carol'),
+      ...allSecrets(),
+    });
+    SecureStore.I = store;
+    SharedPreferences.setMockInitialValues({
+      'server_url': 'https://example.test',
+      'app_mode': 'direct',
+      'remember': true,
+      bundleReadyKey: true,
+    });
+    final st = AppState.I;
+    await st.loadForStartup();
+    expect(store.reads, [bundleKey]);
+    expect(st.token, isNull, reason: '直连启动不把服务器会话暴露为已加载');
+    expect(st.username, isNull);
+    expect(st.creds.studentId, '25110001');
+
+    await st.setAutoRefreshTools(false);
+    final kept = bundleOf(store.values);
+    expect(kept['token'], 'jwt-cached');
+    expect(kept['username'], 'carol');
+    expect(credsOf(kept)['studentId'], '25110001');
+    expect(credsOf(kept)['grade'], '2024');
+    expect(store.values['token'], 'jwt-old', reason: '普通设置不覆盖盘上独立密文键');
+    expect(store.values['username'], 'alice');
+
+    store.reads.clear();
+    await st.setMode(AppMode.server);
+    expect(st.token, 'jwt-cached');
+    expect(st.username, 'carol');
+    expect(store.reads, isEmpty, reason: '会话包已带服务器字段，切回不需要额外平台读取');
+    expect(store.values['token'], 'jwt-cached');
+    expect(store.values['username'], 'carol');
+    expect(store.reads, isNot(contains('password')));
   });
 }
