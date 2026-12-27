@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.3-dev.4',
+    date: '2026-12-27',
+    notes: [
+      '插件文案与参数不再在启动时全量预载：只读取当前启用的功能插件，停用插件、主题与 AI 提供商改为在相关页面首次使用时补齐',
+      '多个插件改为并行初始化，单个插件失败不再拖累其他插件；二课与电费提醒偏好、AI 配置和插件文件夹清单改为展示或使用前读取，加载完成前不把默认值当成真实设置',
+      '桌面卡片冷启动动作改为后台最多等待约 2 秒；拓展自动刷新改为回到前台约 5 秒后才执行，避免与首屏渲染争用',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.3-dev.3',
     date: '2026-12-26',
     notes: [
