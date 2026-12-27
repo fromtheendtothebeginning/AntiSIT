@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'activities_capability_impl.dart';
@@ -35,10 +37,8 @@ class ActivitiesPlugin extends FeaturePlugin {
     await Future.wait([
       PluginI18n.load(kActivitiesTextId),
       PluginConfig.load('plugin_activities'),
-      // 提醒规则是长期偏好：启动时就读回来，冷启动后配置页条目 / 活动页铃铛
-      // 才不会先显示成「未开启」，等手动点一次检查才恢复。
-      ActivityWatchService.I.load(),
     ]);
+    // 提醒偏好在真正展示铃铛 / 设置条目或检查前按需读回，不再阻塞插件启动。
   }
 
   /// 新活动提醒属于长期偏好，入口收在「我的 → 配置」页。
@@ -48,20 +48,36 @@ class ActivitiesPlugin extends FeaturePlugin {
   List<Widget> configTiles(BuildContext context, PluginRegistry registry) => [
     ListenableBuilder(
       listenable: ActivityWatchService.I,
-      builder: (context, _) => ListTile(
-        leading: const Icon(Icons.notifications_active_outlined),
-        title: Text(act('plugin.reminder')),
-        subtitle: Text(
-          ActivityWatchService.I.enabled
-              ? act('plugin.reminderOn')
-              : act('plugin.reminderDesc'),
-          style: const TextStyle(fontSize: 12),
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const ActivityWatchSettingsPage()),
-        ),
-      ),
+      builder: (context, _) {
+        final svc = ActivityWatchService.I;
+        if (!svc.loaded) unawaited(svc.ensureLoaded());
+        return ListTile(
+          leading: const Icon(Icons.notifications_active_outlined),
+          title: Text(act('plugin.reminder')),
+          subtitle: svc.loaded
+              ? Text(
+                  svc.enabled
+                      ? act('plugin.reminderOn')
+                      : act('plugin.reminderDesc'),
+                  style: const TextStyle(fontSize: 12),
+                )
+              : null,
+          trailing: svc.loaded
+              ? const Icon(Icons.chevron_right)
+              : const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+          onTap: svc.loaded
+              ? () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const ActivityWatchSettingsPage(),
+                  ),
+                )
+              : null,
+        );
+      },
     ),
   ];
 

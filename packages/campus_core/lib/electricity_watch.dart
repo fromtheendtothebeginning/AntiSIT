@@ -157,8 +157,13 @@ class ElectricityWatchService extends ChangeNotifier {
   bool? get lastLowBalance => _state.lowBalance;
   bool? get lastLowDays => _state.lowDays;
 
+  /// 偏好与上次检查状态是否已读回；未读完前页面不能拿默认阈值展示或评估。
+  bool get isLoaded => _loaded;
+
   /// 读取设置与上次检查状态（幂等，主 isolate 与后台 isolate 各一份）。
   /// 并发调用共用同一次读取，避免第二个调用者拿到还没读完的默认设置。
+  Future<void> ensureLoaded() => load();
+
   Future<void> load() {
     if (_loaded) return Future.value();
     return _loading ??= _load();

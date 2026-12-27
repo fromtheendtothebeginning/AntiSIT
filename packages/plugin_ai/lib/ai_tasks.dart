@@ -10,6 +10,7 @@ import 'ai_vision.dart';
 /// 验证码自动识别：成功返回文字，失败返回 null（调用方回退到手动输入框）。
 /// 提示词与 index 后端 `campus_service._ai_solve_captcha` 一致。
 Future<String?> solveCaptcha(Uint8List image) async {
+  await AiVision.I.ensureLoaded();
   if (!AiVision.I.available) return null;
   try {
     final text = await AiVision.I.describeImage(
@@ -52,6 +53,7 @@ Future<List<HolidayRule>> parseHolidayImage(
 
   final prompt = ait('prompt.holidayUser', [iso(start), weekCount, iso(end)]);
 
+  await AiVision.I.ensureLoaded();
   final text = await AiVision.I.describeImage(
     image,
     prompt: prompt,

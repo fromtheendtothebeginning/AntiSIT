@@ -29,6 +29,7 @@ class AiVision {
   AiConfig _config = AiConfig();
   final Map<String, List<String>> _modelsCache = {};
   bool _loaded = false;
+  Future<AiConfig>? _loading;
 
   static final http.Client _defaultClient = http.Client();
 
@@ -40,38 +41,50 @@ class AiVision {
 
   AiConfig get config => _config;
 
+  /// 首次使用前读回配置；幂等，同一时刻的并发调用共用同一趟读取。
+  Future<AiConfig> ensureLoaded() {
+    if (_loaded) return Future.value(_config);
+    return _loading ??= _load();
+  }
+
+  /// [ensureLoaded] 的兼容别名。API Key 迁移仍保持加密落盘、不留明文。
+  Future<AiConfig> load() => ensureLoaded();
+
   /// 读本机配置（含旧版本明文的一次性迁移）与模型列表缓存。
-  Future<AiConfig> load() async {
-    if (_loaded) return _config;
-    final sp = await SharedPreferences.getInstance();
-    final secure = SecureStore.I;
-    // API Key 可直接计费，走加密存储；旧版本留在 SharedPreferences 的明文一次性迁入并删除。
-    var raw = await secure.read(_spKey);
-    if (raw == null || raw.isEmpty) {
-      final legacy = sp.getString(_spKey);
-      if (legacy != null && legacy.isNotEmpty) {
-        await secure.write(_spKey, legacy);
-        raw = legacy;
-      }
-    }
-    await sp.remove(_spKey);
-    _config = AiConfig.decode(raw);
-    // 开发期临时 Key：只存本机安全存储、不进仓库，且仅 debug 构建读取。
-    if (kDebugMode) {
-      var debugKey = await secure.read(_debugKeyPref);
-      if (debugKey == null || debugKey.isEmpty) {
-        final legacy = sp.getString(_debugKeyPref);
+  Future<AiConfig> _load() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final secure = SecureStore.I;
+      // API Key 可直接计费，走加密存储；旧版本留在 SharedPreferences 的明文一次性迁入并删除。
+      var raw = await secure.read(_spKey);
+      if (raw == null || raw.isEmpty) {
+        final legacy = sp.getString(_spKey);
         if (legacy != null && legacy.isNotEmpty) {
-          await secure.write(_debugKeyPref, legacy);
-          debugKey = legacy;
+          await secure.write(_spKey, legacy);
+          raw = legacy;
         }
       }
-      await sp.remove(_debugKeyPref);
-      _config.debugApiKey = debugKey ?? '';
+      await sp.remove(_spKey);
+      _config = AiConfig.decode(raw);
+      // 开发期临时 Key：只存本机安全存储、不进仓库，且仅 debug 构建读取。
+      if (kDebugMode) {
+        var debugKey = await secure.read(_debugKeyPref);
+        if (debugKey == null || debugKey.isEmpty) {
+          final legacy = sp.getString(_debugKeyPref);
+          if (legacy != null && legacy.isNotEmpty) {
+            await secure.write(_debugKeyPref, legacy);
+            debugKey = legacy;
+          }
+        }
+        await sp.remove(_debugKeyPref);
+        _config.debugApiKey = debugKey ?? '';
+      }
+      _loadModelsCache(sp);
+      _loaded = true;
+      return _config;
+    } finally {
+      _loading = null;
     }
-    _loadModelsCache(sp);
-    _loaded = true;
-    return _config;
   }
 
   /// 保存配置。
@@ -101,7 +114,7 @@ class AiVision {
   /// 换模型（拓展工坊顶栏的切换器用）：只改 model 字段并落盘，下一次请求生效。
   /// 提供商与 Key 不动——换模型不等于换家。
   Future<void> setModel(String model) async {
-    await load();
+    await ensureLoaded();
     final next = _config.copy()..model = model.trim();
     await save(next);
   }

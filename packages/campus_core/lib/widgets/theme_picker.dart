@@ -7,7 +7,8 @@ import '../plugins/registry.dart';
 import 'common.dart';
 
 /// 主题选择列表（单选）：「我的 → 外观」弹层与插件管理页共用这一份实现。
-class ThemePickerList extends StatelessWidget {
+/// 主题包在首帧不再预载，展示列表前先补齐随包文案。
+class ThemePickerList extends StatefulWidget {
   const ThemePickerList({
     super.key,
     this.showHeader = false,
@@ -18,6 +19,43 @@ class ThemePickerList extends StatelessWidget {
   final bool showHeader;
 
   /// 是否显示每个主题的介绍（外观选择器里关掉，介绍看「插件管理」）。
+  final bool showDescriptions;
+
+  @override
+  State<ThemePickerList> createState() => _ThemePickerListState();
+}
+
+class _ThemePickerListState extends State<ThemePickerList> {
+  late final Future<void> _assets = PluginRegistry.I
+      .ensureAllPluginAssetsLoaded();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: _assets,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox(
+            height: 72,
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          );
+        }
+        return _ThemePickerBody(
+          showHeader: widget.showHeader,
+          showDescriptions: widget.showDescriptions,
+        );
+      },
+    );
+  }
+}
+
+class _ThemePickerBody extends StatelessWidget {
+  const _ThemePickerBody({
+    required this.showHeader,
+    required this.showDescriptions,
+  });
+
+  final bool showHeader;
   final bool showDescriptions;
 
   @override

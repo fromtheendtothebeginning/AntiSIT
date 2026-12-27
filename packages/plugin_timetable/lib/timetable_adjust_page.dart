@@ -35,8 +35,27 @@ class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
 
   /// 从校历图片识别的临时状态。
   bool _aiBusy = false;
+  bool _aiLoaded = false;
   String? _aiMsg;
   bool _aiOk = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepareAi();
+  }
+
+  /// AI 配置按需读取；未读完前不把按钮判成「未配置」。
+  Future<void> _prepareAi() async {
+    final ai = PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
+    if (ai == null) return;
+    try {
+      await ai.load();
+    } catch (e) {
+      debugPrint('[调休] 读取 AI 配置失败：$e');
+    }
+    if (mounted) setState(() => _aiLoaded = true);
+  }
 
   String _desc(TtAdjust a) => a.type == 'off'
       ? tts('semester.off')
@@ -108,6 +127,8 @@ class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
   Future<void> _pickHolidayImage() async {
     final ai = PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
     if (ai == null) return;
+    await ai.load();
+    if (!mounted) return;
     final tt = _tt;
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (picked == null) return;
@@ -179,7 +200,9 @@ class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
     final ai = PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
     final noStart = tt.startDate.isEmpty;
     // AI 按钮：没装 / 没配模型 / 没设学期起点都不点（旧弹层在 ai 缺失时会空指针）。
-    final aiReady = ai != null && ai.available && !noStart && !_aiBusy;
+    final aiLoading = ai != null && !_aiLoaded;
+    final aiReady =
+        ai != null && _aiLoaded && ai.available && !noStart && !_aiBusy;
     return ListView(
       // 顶部让出悬浮顶栏
       padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
@@ -348,7 +371,7 @@ class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
               const SizedBox(height: 10),
               OutlinedButton.icon(
                 onPressed: aiReady ? _pickHolidayImage : null,
-                icon: _aiBusy
+                icon: _aiBusy || aiLoading
                     ? const SizedBox(
                         width: 14,
                         height: 14,
@@ -356,10 +379,19 @@ class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
                       )
                     : const Icon(Icons.image_search_outlined, size: 18),
                 label: Text(
-                  _aiBusy ? tts('semester.aiBusy') : tts('adjust.aiPick'),
+                  _aiBusy || aiLoading
+                      ? tts('semester.aiBusy')
+                      : tts('adjust.aiPick'),
                 ),
               ),
-              if (ai == null || !ai.available) ...[
+              if (ai != null && !_aiLoaded) ...[
+                const SizedBox(height: 8),
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ] else if (ai == null || !ai.available) ...[
                 const SizedBox(height: 6),
                 Text(
                   tts('semester.aiNoConfig'),

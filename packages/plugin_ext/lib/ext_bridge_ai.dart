@@ -38,13 +38,13 @@ class ExtAiChannel {
     } else {
       throw ArgumentError(etx('ext.ai.maxTokensInvalid'));
     }
-    final ai = _requireAi();
+    final ai = await _requireAi();
     return ai.chat(prompt, system: system, maxTokens: maxTokens);
   }
 
   Future<Object?> chatTools(Object? args) async {
     final parsed = _parseAiRequest(args, methodName: 'ai.chatTools');
-    final ai = _requireAi();
+    final ai = await _requireAi();
     final reply = await ai.chatWithTools(
       parsed.messages,
       tools: parsed.tools,
@@ -62,7 +62,7 @@ class ExtAiChannel {
       throw ArgumentError(etx('ext.ai.streamArgs'));
     }
     final parsed = _parseAiRequest(args, methodName: 'ai.chatToolsStream');
-    final ai = _requireAi();
+    final ai = await _requireAi();
     // 模型是 token 级增量，每个 chunk 都 runJavaScript 会把 WebView 打满：
     // 攒 ~60ms 再推一次，最后在 finally 里把余量冲干净。
     final text = StringBuffer();
@@ -214,13 +214,13 @@ class ExtAiChannel {
 
   /// 当前可选的模型：内置清单 ∪ 上次从 `GET /models` 拉到的那份（去重排序）。
   Future<Object?> models(Object? args) async {
-    final ai = _requireAi();
+    final ai = await _requireAi();
     return {'current': ai.currentModel, 'models': ai.selectableModels};
   }
 
   /// 当前提供商与模型（工坊顶栏显示「哪家 · 哪个」）。
   Future<Object?> current(Object? args) async {
-    final ai = _requireAi();
+    final ai = await _requireAi();
     return {
       'provider': ai.providerLabel,
       'providerId': ai.providerId,
@@ -233,16 +233,16 @@ class ExtAiChannel {
     if (args is! Map) throw ArgumentError(etx('ext.ai.setModelArgs'));
     final model = '${args['model'] ?? ''}'.trim();
     if (model.isEmpty) throw ArgumentError(etx('ext.ai.modelEmpty'));
-    final ai = _requireAi();
+    final ai = await _requireAi();
     await ai.setModel(model);
     return {'model': ai.currentModel};
   }
 
-  static AiCapability _requireAi() {
+  static Future<AiCapability> _requireAi() async {
     final ai = PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
-    if (ai == null || !ai.available) {
-      throw ArgumentError(etx('ext.ai.notReady'));
-    }
+    if (ai == null) throw ArgumentError(etx('ext.ai.notReady'));
+    await ai.load();
+    if (!ai.available) throw ArgumentError(etx('ext.ai.notReady'));
     return ai;
   }
 

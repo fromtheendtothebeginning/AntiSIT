@@ -39,8 +39,14 @@ class _ElectricityPageState extends State<ElectricityPage> {
   @override
   void initState() {
     super.initState();
-    ElectricityWatchService.I.load();
-    _restore();
+    _start();
+  }
+
+  /// 先读回提醒阈值，再展示 / 评估，避免拿默认阈值错误标记低余额或误发提醒。
+  Future<void> _start() async {
+    await ElectricityWatchService.I.ensureLoaded();
+    if (!mounted) return;
+    await _restore();
   }
 
   /// 先读本机缓存立即展示，再按「工具页自动刷新」设置决定是否后台拉新。
@@ -80,6 +86,8 @@ class _ElectricityPageState extends State<ElectricityPage> {
   Future<void> _evaluateReminder() async {
     final data = _data;
     if (data == null) return;
+    await ElectricityWatchService.I.ensureLoaded();
+    if (!mounted) return;
     await ElectricityWatchService.I.evaluate(data: data, history: _history);
   }
 
@@ -305,6 +313,12 @@ class _ElectricityPageState extends State<ElectricityPage> {
       listenable: Listenable.merge([AppState.I, ElectricityWatchService.I]),
       builder: (context, _) {
         final svc = ElectricityWatchService.I;
+        if (!svc.isLoaded) {
+          return Scaffold(
+            appBar: glassAppBar(context, title: Text(el('page.title'))),
+            body: const Center(child: CircularProgressIndicator()),
+          );
+        }
         final balance = asDouble(_data?['balance']);
         final card = asDouble(_data?['card_balance']);
         final remain = asDouble(_data?['remain']);

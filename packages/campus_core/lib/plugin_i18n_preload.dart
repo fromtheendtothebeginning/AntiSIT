@@ -59,3 +59,24 @@ Future<void> loadAllPluginTexts() async {
   }
   await Future.wait(jobs);
 }
+
+/// 只加载指定插件包的文案与已有参数表（核心包由调用方显式放进 [packages]）。
+///
+/// 启动时用它代替全量预载；参数表只对真实存在的包发起请求，避免必然失败的资源读取。
+Future<void> loadPluginPackageAssets(
+  Iterable<String> packages, {
+  Set<String> configPackages = const {},
+}) async {
+  Future<void> one(String pkg) async {
+    try {
+      await PluginI18n.load(pkg, quiet: true);
+    } catch (_) {}
+    if (!configPackages.contains(pkg)) return;
+    try {
+      await PluginConfig.load(pkg, quiet: true);
+    } catch (_) {}
+  }
+
+  final names = packages.where((p) => p.trim().isNotEmpty).toSet();
+  await Future.wait([for (final pkg in names) one(pkg)]);
+}

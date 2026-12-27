@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,10 +38,14 @@ void main() {
   });
 
   testWidgets('开着提醒：铃铛变实心并高亮，返回后跟着变', (tester) async {
-    ActivityWatchService.I.rule = const ActivityWatchRule(
-      enabled: true,
-      dl: {'思想成长'},
-    );
+    // 新流程在铃铛展示前从本机读回规则：把「已开启」作为真实持久化偏好提供。
+    SharedPreferences.setMockInitialValues({
+      'activities.watch_rule': jsonEncode({
+        'enabled': true,
+        'dl': ['思想成长'],
+        'lb': <String>[],
+      }),
+    });
     await tester.pumpWidget(const MaterialApp(home: ActivitiesPage()));
     await tester.pump(const Duration(milliseconds: 600));
 

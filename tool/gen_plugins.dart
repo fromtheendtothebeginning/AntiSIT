@@ -35,8 +35,12 @@ void main() {
   final metas = <_PluginMeta>[
     ..._parseSource('（宿主）', File(_coreBundlesPath), pluginIds),
     for (final p in plugins)
-      ..._parseSource('`${p.name}`', _pluginClassFile(p.name), pluginIds,
-          uses: _capabilityUses(p.name, pluginIds)),
+      ..._parseSource(
+        '`${p.name}`',
+        _pluginClassFile(p.name),
+        pluginIds,
+        uses: _capabilityUses(p.name, pluginIds),
+      ),
   ];
 
   final problems = _validate(metas);
@@ -49,11 +53,17 @@ void main() {
   }
 
   var changed = false;
-  changed |= _writeIfChanged(File(_manifestPath), _render(plugins));
-  changed |= _writeIfChanged(File(_docPath), _renderDoc(File(_docPath).readAsStringSync(), metas));
+  changed |= _writeIfChanged(File(_manifestPath), _render(plugins, metas));
+  changed |= _writeIfChanged(
+    File(_docPath),
+    _renderDoc(File(_docPath).readAsStringSync(), metas),
+  );
 
   // 插件文件夹清单：每个 \`packages/plugin_*\` 文件夹 + 里面的部件，供运行期文档 / 目录树使用。
-  changed |= _writeIfChanged(File(_foldersPath), _renderFolders(plugins, metas));
+  changed |= _writeIfChanged(
+    File(_foldersPath),
+    _renderFolders(plugins, metas),
+  );
   stdout.writeln('${plugins.length} 个插件包${changed ? '：已更新生成物' : '：生成物无变化'}');
   _printEdges(metas);
   for (final w in _warnings(metas)) {
@@ -65,6 +75,7 @@ class _Plugin {
   const _Plugin(this.name, this.flag);
 
   final String name;
+
   /// 编译期剔除开关名（EXCLUDE_[flag]）。
   final String flag;
 }
@@ -80,7 +91,9 @@ List<_Plugin> _scanPluginDeps(String yaml) {
       continue;
     }
     // 缩进回到 0 列 = 这一段结束（dev_dependencies / flutter: 等）
-    if (line.isNotEmpty && !line.startsWith(' ') && !line.startsWith('#')) break;
+    if (line.isNotEmpty && !line.startsWith(' ') && !line.startsWith('#')) {
+      break;
+    }
     final m = RegExp(r'^  (plugin_[a-z0-9_]+):').firstMatch(line);
     if (m == null) continue;
     final name = m.group(1)!;
@@ -94,7 +107,8 @@ File _pluginClassFile(String pkg) {
   final dir = Directory('packages/$pkg/lib');
   final files = [
     for (final f in dir.listSync(recursive: true))
-      if (f is File && f.path.endsWith('.dart') && !f.path.endsWith('.g.dart')) f,
+      if (f is File && f.path.endsWith('.dart') && !f.path.endsWith('.g.dart'))
+        f,
   ]..sort((a, b) => a.path.compareTo(b.path)); // 稳定顺序：同一个包不会随机挑文件
   for (final f in files) {
     final src = f.readAsStringSync();
@@ -105,7 +119,17 @@ File _pluginClassFile(String pkg) {
   exit(1);
 }
 
-String _render(List<_Plugin> plugins) {
+String _render(List<_Plugin> plugins, List<_PluginMeta> metas) {
+  String pkgOf(String? pkg) =>
+      (pkg ?? '').replaceAll(String.fromCharCode(96), '').trim();
+  bool included(String pkg) => plugins.any((p) => p.name == pkg);
+  final flags = {for (final p in plugins) p.name: 'EXCLUDE_${p.flag}'};
+  String guarded(String expr, String pkg) =>
+      "if (!bool.fromEnvironment('${flags[pkg] ?? ''}')) $expr";
+  final mapped = [
+    for (final m in metas)
+      if (included(pkgOf(m.pkg))) (m.kind, m.id, pkgOf(m.pkg)),
+  ];
   final b = StringBuffer()
     ..writeln('// GENERATED FILE —— 不要手改。')
     ..writeln('//')
@@ -128,15 +152,66 @@ String _render(List<_Plugin> plugins) {
     ..writeln('List<PluginBundle> get pluginBundles => [');
   for (final p in plugins) {
     b.writeln(
-        "      if (!const bool.fromEnvironment('EXCLUDE_${p.flag}')) ${p.name}.pluginBundle,");
+      "      if (!const bool.fromEnvironment('EXCLUDE_${p.flag}')) ${p.name}.pluginBundle,",
+    );
   }
   b.writeln('    ];');
+  b
+    ..writeln()
+    ..writeln('/// 插件 id → 所属包名（只含本次构建实际包含的插件包）。')
+    ..writeln('/// 启动时只按需读取当前启用插件自己的文案与参数，不再全量预载。')
+    ..writeln('const Map<String, String> pluginFeaturePackages = {');
+  for (final (_, id, pkg) in mapped.where((m) => m.$1 == _Kind.feature)) {
+    b.writeln('  ${guarded("'$id': '$pkg',", pkg)}');
+  }
+  b
+    ..writeln('};')
+    ..writeln()
+    ..writeln('const Map<String, String> pluginProviderPackages = {');
+  for (final (_, id, pkg) in mapped.where((m) => m.$1 == _Kind.provider)) {
+    b.writeln('  ${guarded("'$id': '$pkg',", pkg)}');
+  }
+  b
+    ..writeln('};')
+    ..writeln()
+    ..writeln('const Map<String, String> pluginThemePackages = {');
+  for (final (_, id, pkg) in mapped.where((m) => m.$1 == _Kind.theme)) {
+    b.writeln('  ${guarded("'$id': '$pkg',", pkg)}');
+  }
+  b
+    ..writeln('};')
+    ..writeln()
+    ..writeln('/// 随包实际带有文案 / 参数表的插件包；未列出的包不浪费一次必然失败读取。')
+    ..writeln('const Set<String> bundledTextPackages = {');
+  for (final p in plugins) {
+    if (File('packages/${p.name}/assets/i18n/zh.json').existsSync()) {
+      b.writeln('  ${guarded("'${p.name}',", p.name)}');
+    }
+  }
+  b
+    ..writeln('};')
+    ..writeln()
+    ..writeln('const Set<String> bundledConfigPackages = {');
+  for (final p in plugins) {
+    if (File('packages/${p.name}/assets/config.json').existsSync()) {
+      b.writeln('  ${guarded("'${p.name}',", p.name)}');
+    }
+  }
+  b.writeln('};');
   return b.toString();
 }
 
 class _PluginMeta {
-  _PluginMeta(this.pkg, this.id, this.kind, this.hard, this.soft, this.removable,
-      this.contributions, this.uses);
+  _PluginMeta(
+    this.pkg,
+    this.id,
+    this.kind,
+    this.hard,
+    this.soft,
+    this.removable,
+    this.contributions,
+    this.uses,
+  );
 
   final String pkg; // 生成表格第一列（含反引号）
   final String id;
@@ -153,8 +228,9 @@ class _PluginMeta {
 enum _Kind { feature, theme, provider }
 
 final _classHeader = RegExp(
-    r'^class (\w+) extends (FeaturePlugin|ThemePlugin|AiProviderPlugin) \{',
-    multiLine: true);
+  r'^class (\w+) extends (FeaturePlugin|ThemePlugin|AiProviderPlugin) \{',
+  multiLine: true,
+);
 
 /// campus_core 里 `PluginIds` 的常量表：插件源码按 `PluginIds.network` 引用别的插件。
 Map<String, String> _scanPluginIds() {
@@ -164,7 +240,9 @@ Map<String, String> _scanPluginIds() {
     exit(1);
   }
   final out = <String, String>{};
-  for (final m in RegExp(r"static const (\w+) = '([^']*)';").allMatches(file.readAsStringSync())) {
+  for (final m in RegExp(
+    r"static const (\w+) = '([^']*)';",
+  ).allMatches(file.readAsStringSync())) {
     out[m.group(1)!] = m.group(2)!;
   }
   if (out.isEmpty) {
@@ -175,23 +253,37 @@ Map<String, String> _scanPluginIds() {
 }
 
 /// 解析一个库里所有插件类：id / 硬依赖 / 软依赖 / 可停用 / 贡献点。
-List<_PluginMeta> _parseSource(String pkg, File file, Map<String, String> pluginIds,
-    {List<String> uses = const []}) {
+List<_PluginMeta> _parseSource(
+  String pkg,
+  File file,
+  Map<String, String> pluginIds, {
+  List<String> uses = const [],
+}) {
   final source = file.readAsStringSync();
   final headers = _classHeader.allMatches(source).toList();
   final out = <_PluginMeta>[];
   for (var i = 0; i < headers.length; i++) {
     final h = headers[i];
     // 类体 = 到下一个顶层 class 为止（同文件里的私有 Widget 不算这个插件的一部分）
-    final rest = source.substring(h.end, i + 1 < headers.length ? headers[i + 1].start : source.length);
+    final rest = source.substring(
+      h.end,
+      i + 1 < headers.length ? headers[i + 1].start : source.length,
+    );
     final next = RegExp(r'^class ', multiLine: true).firstMatch(rest);
-    final body = source.substring(h.start, h.end + (next?.start ?? rest.length));
+    final body = source.substring(
+      h.start,
+      h.end + (next?.start ?? rest.length),
+    );
 
     final symbols = <String, String>{
       for (final m in RegExp(r'static const (\w+) = ([^;]+);').allMatches(body))
         m.group(1)!: m.group(2)!.trim(),
     };
-    final id = _resolve(RegExp(r'String get id => ([^;]+);').firstMatch(body)?.group(1), symbols, pluginIds);
+    final id = _resolve(
+      RegExp(r'String get id => ([^;]+);').firstMatch(body)?.group(1),
+      symbols,
+      pluginIds,
+    );
     if (id == null) {
       stderr.writeln('$pkg：${h.group(1)} 的 `String get id` 认不出来，生成器就没法记依赖关系');
       exit(1);
@@ -201,16 +293,18 @@ List<_PluginMeta> _parseSource(String pkg, File file, Map<String, String> plugin
       'AiProviderPlugin' => _Kind.provider,
       _ => _Kind.feature,
     };
-    out.add(_PluginMeta(
-      pkg,
-      id,
-      kind,
-      _depList(body, 'dependencies', symbols, pluginIds),
-      _depList(body, 'optionalDependencies', symbols, pluginIds),
-      !body.contains('get removable => false'),
-      _contributions(body, kind),
-      uses,
-    ));
+    out.add(
+      _PluginMeta(
+        pkg,
+        id,
+        kind,
+        _depList(body, 'dependencies', symbols, pluginIds),
+        _depList(body, 'optionalDependencies', symbols, pluginIds),
+        !body.contains('get removable => false'),
+        _contributions(body, kind),
+        uses,
+      ),
+    );
   }
   if (out.isEmpty) {
     stderr.writeln('$pkg：${file.path} 里没找到插件类');
@@ -237,7 +331,11 @@ List<String> _capabilityUses(String pkg, Map<String, String> pluginIds) {
 }
 
 /// `pluginId` / `themeId` / `PluginIds.xxx` / `'字面量'` 都还原成真正的 id。
-String? _resolve(String? token, Map<String, String> symbols, Map<String, String> pluginIds) {
+String? _resolve(
+  String? token,
+  Map<String, String> symbols,
+  Map<String, String> pluginIds,
+) {
   var t = token?.trim();
   for (var i = 0; i < 4 && t != null; i++) {
     final literal = RegExp(r"^'([^']*)'$").firstMatch(t);
@@ -250,7 +348,12 @@ String? _resolve(String? token, Map<String, String> symbols, Map<String, String>
 }
 
 /// 取 `List<String> get <getter> => const [...];` 里的 id 列表；没写这个 getter = 空。
-List<String> _depList(String body, String getter, Map<String, String> symbols, Map<String, String> pluginIds) {
+List<String> _depList(
+  String body,
+  String getter,
+  Map<String, String> symbols,
+  Map<String, String> pluginIds,
+) {
   // 注意 `get optionalDependencies` 不会匹配 `get dependencies`：中间隔着 optional
   final m = RegExp('get $getter =>').firstMatch(body);
   if (m == null) return const [];
@@ -299,7 +402,9 @@ String _renderDoc(String doc, List<_PluginMeta> metas) {
       _Kind.feature || _Kind.provider => m.removable ? '✓' : '✗ 核心',
     };
     final uses = m.uses.isEmpty ? '—' : m.uses.map((e) => '`$e`').join('、');
-    b.writeln('| ${m.pkg} | `${m.id}` | ${_cell(m.hard)} | ${_cell(m.soft)} | $uses | $removable | ${m.contributions} |');
+    b.writeln(
+      '| ${m.pkg} | `${m.id}` | ${_cell(m.hard)} | ${_cell(m.soft)} | $uses | $removable | ${m.contributions} |',
+    );
   }
   b.write(_endMarker);
 
@@ -312,7 +417,8 @@ String _renderDoc(String doc, List<_PluginMeta> metas) {
   return doc.replaceRange(begin, end + _endMarker.length, b.toString());
 }
 
-String _cell(List<String> ids) => ids.isEmpty ? '—' : ids.map((e) => '`$e`').join('、');
+String _cell(List<String> ids) =>
+    ids.isEmpty ? '—' : ids.map((e) => '`$e`').join('、');
 
 List<String> _validate(List<_PluginMeta> metas) {
   final out = <String>[];
@@ -328,8 +434,10 @@ List<String> _validate(List<_PluginMeta> metas) {
     // 代码里取用了别人的能力就得声明依赖，两者不一致说明图和代码对不上，生成阶段直接拦下。
     for (final u in m.uses) {
       if (!m.hard.contains(u) && !m.soft.contains(u)) {
-        out.add('${m.pkg} 用了 $u 的能力（capability<...>(PluginIds.$u)）但没声明依赖：'
-            '加到 dependencies 或 optionalDependencies 里');
+        out.add(
+          '${m.pkg} 用了 $u 的能力（capability<...>(PluginIds.$u)）但没声明依赖：'
+          '加到 dependencies 或 optionalDependencies 里',
+        );
       }
     }
   }
@@ -438,6 +546,8 @@ void _printEdges(List<_PluginMeta> metas) {
       if (m.hard.isNotEmpty) '硬 → ${m.hard.join('、')}',
       if (m.soft.isNotEmpty) '软 → ${m.soft.join('、')}',
     ];
-    stdout.writeln('  ${m.id.padRight(14)} ${deps.isEmpty ? '无依赖' : deps.join('   ')}');
+    stdout.writeln(
+      '  ${m.id.padRight(14)} ${deps.isEmpty ? '无依赖' : deps.join('   ')}',
+    );
   }
 }

@@ -11,7 +11,7 @@ class AiCapabilityImpl implements AiCapability {
   const AiCapabilityImpl();
 
   @override
-  Future<void> load() => AiVision.I.load();
+  Future<void> load() => AiVision.I.ensureLoaded();
 
   @override
   bool get available => AiVision.I.available;

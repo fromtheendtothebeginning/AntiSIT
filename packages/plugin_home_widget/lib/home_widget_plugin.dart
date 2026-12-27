@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:campus_core/campus_core.dart';
 
 import 'home_widget_capability_impl.dart';
@@ -32,10 +34,22 @@ class HomeWidgetPlugin extends FeaturePlugin {
       if (action.isNotEmpty) AppLaunch.I.post(action);
       return null;
     });
-    // 冷启动时动作可能比这里先到：主动取一次，取到就转出去。
-    final pending = await const HomeWidgetCapabilityImpl().takeLaunchAction();
-    if (pending != null && pending.trim().isNotEmpty) {
-      AppLaunch.I.post(pending.trim());
+    // 冷启动时动作可能比这里先到：后台取一次，不阻塞插件并发初始化；
+    // 原生通道卡住时最多等两秒，超时 / 异常静默放弃，正常使用时仍由上面的回调转发。
+    unawaited(_forwardPendingLaunchAction());
+  }
+
+  static const launchActionTimeout = Duration(seconds: 2);
+
+  static Future<void> _forwardPendingLaunchAction() async {
+    try {
+      final pending = await const HomeWidgetCapabilityImpl()
+          .takeLaunchAction()
+          .timeout(launchActionTimeout);
+      final action = pending?.trim() ?? '';
+      if (action.isNotEmpty) AppLaunch.I.post(action);
+    } catch (_) {
+      // 超时 / 通道异常不挡启动；已注册的 launchAction 回调仍可正常转发。
     }
   }
 }

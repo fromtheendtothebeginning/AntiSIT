@@ -55,7 +55,11 @@ void main() {
       for (final p in reg.providers.where((p) => !p.isCustom)) {
         expect(p.docs, isNotEmpty, reason: '${p.id} 缺 docs，按钮会整个消失');
         final uri = Uri.tryParse(p.docs);
-        expect(uri?.hasScheme, isTrue, reason: '${p.id} 的 docs 不是合法链接：${p.docs}');
+        expect(
+          uri?.hasScheme,
+          isTrue,
+          reason: '${p.id} 的 docs 不是合法链接：${p.docs}',
+        );
         expect(uri?.host, isNotEmpty);
       }
       expect(reg.providerById('custom')!.docs, isEmpty, reason: '自定义没有开放平台可跳');
@@ -64,8 +68,11 @@ void main() {
     test('每个提供商的说明与 logo 都在自己包里（删包即连图标一起消失）', () {
       for (final p in reg.providers) {
         expect(p.description, isNotEmpty, reason: '${p.id} 缺说明，管理页列表会空一行');
-        expect(p.logo, startsWith('packages/'),
-            reason: '${p.id} 的 logo 应指向自己包里的资产，而不是宿主 assets/');
+        expect(
+          p.logo,
+          startsWith('packages/'),
+          reason: '${p.id} 的 logo 应指向自己包里的资产，而不是宿主 assets/',
+        );
         expect(p.applyLabel, isNotEmpty, reason: '${p.id} 缺按钮文案');
       }
     });
@@ -77,21 +84,35 @@ void main() {
       if (mini == null || miniPlan == null || mimoPlan == null) {
         return; // 那家被删 / 被 EXCLUDE 掉了（删提供商包不用改测试）
       }
-      expect(mini.baseUrl, 'https://api.minimax.cn/v1', reason: '国内站 .cn（国际是 api.minimax.io）');
-      expect(mini.defaultModel, 'MiniMax-M3',
-          reason: '识图只有 M3 系列；M2.x 是纯文本，两个功能都用不了');
+      expect(
+        mini.baseUrl,
+        'https://api.minimax.cn/v1',
+        reason: '国内站 .cn（国际是 api.minimax.io）',
+      );
+      expect(
+        mini.defaultModel,
+        'MiniMax-M3',
+        reason: '识图只有 M3 系列；M2.x 是纯文本，两个功能都用不了',
+      );
       expect(mini.models, contains(mini.defaultModel));
 
       expect(miniPlan.baseUrl, mini.baseUrl, reason: '订阅与按量付费同一个域名，只靠 Key 区分');
-      expect(miniPlan.models, ['MiniMax-M3.1-Flash-Preview'],
-          reason: '订阅 Key 只能调套餐内模型（官方说明不可与按量 Key 互换）');
+      expect(miniPlan.models, [
+        'MiniMax-M3.1-Flash-Preview',
+      ], reason: '订阅 Key 只能调套餐内模型（官方说明不可与按量 Key 互换）');
       expect(miniPlan.docs, contains('platform.minimax.cn'));
 
-      expect(mimoPlan.baseUrl, 'https://token-plan-cn.xiaomimimo.com/v1',
-          reason: '套餐走独立域名（cn/sgp/ams 三处）');
+      expect(
+        mimoPlan.baseUrl,
+        'https://token-plan-cn.xiaomimimo.com/v1',
+        reason: '套餐走独立域名（cn/sgp/ams 三处）',
+      );
       expect(mimoPlan.defaultModel, 'mimo-v2.6-flash');
-      expect(mimoPlan.models, isNot(contains('mimo-v2.6-pro-ultraspeed')),
-          reason: 'ultraspeed 不含在套餐内');
+      expect(
+        mimoPlan.models,
+        isNot(contains('mimo-v2.6-pro-ultraspeed')),
+        reason: 'ultraspeed 不含在套餐内',
+      );
     });
 
     test('MiMo 按量付费：默认模型已换成 v2.5 下架后的 v2.6', () {
@@ -99,20 +120,31 @@ void main() {
       if (p == null) return;
       expect(p.baseUrl, 'https://api.xiaomimimo.com/v1');
       expect(p.models.any((m) => m.startsWith('mimo-v2.6')), isTrue);
-      expect(p.defaultModel, 'mimo-v2.6-flash', reason: 'v2.5 系列 2026-10-21 下线');
+      expect(
+        p.defaultModel,
+        'mimo-v2.6-flash',
+        reason: 'v2.5 系列 2026-10-21 下线',
+      );
     });
 
     test('每个提供商的 logo 都能被加载（资产搬迁漏文件就会红）', () async {
       for (final p in reg.providers) {
         expect(p.logo, isNotEmpty);
-        await expectLater(rootBundle.load(p.logo), completes, reason: '${p.id} 的 ${p.logo}');
+        await expectLater(
+          rootBundle.load(p.logo),
+          completes,
+          reason: '${p.id} 的 ${p.logo}',
+        );
       }
     });
 
     test('存档里的提供商被删掉（悬空 providerId）：判成未配置，不拿别家地址发这家 Key', () {
       // claude 已经不在清单里（历史上存过它的 Key）——正是「那个包被删掉」的情形
-      final c = AiConfig(enabled: true, providerId: 'claude', model: 'claude-sonnet-5')
-        ..setApiKey('sk-claude');
+      final c = AiConfig(
+        enabled: true,
+        providerId: 'claude',
+        model: 'claude-sonnet-5',
+      )..setApiKey('sk-claude');
       expect(c.providerUsable, isFalse, reason: '清单里没有 claude');
       expect(c.ready, isFalse, reason: '不能让 claude 的 Key 发到回退后的别家域名上');
       expect(c.apiKey, 'sk-claude', reason: 'Key 留着，等这家装回来还能用');
@@ -133,8 +165,11 @@ void main() {
       expect(c.providerUsable, isFalse, reason: '停用了就不能再用它发请求');
       expect(c.ready, isFalse, reason: '界面上表现为「未配置」');
       expect(c.apiKey, 'sk-kimi', reason: 'Key 留着，开回来就能继续用');
-      expect(AiVision.applyThinkingOff('kimi', 'kimi-k3'), isEmpty,
-          reason: '停用的提供商连关思考字段都不该参与');
+      expect(
+        AiVision.applyThinkingOff('kimi', 'kimi-k3'),
+        isEmpty,
+        reason: '停用的提供商连关思考字段都不该参与',
+      );
 
       await reg.setProviderEnabled('kimi', true);
       expect(c.ready, isTrue);
@@ -144,27 +179,51 @@ void main() {
   group('关闭思考要加的请求字段（照官网文档 / index 实测）', () {
     // (提供商 id, 模型, 该加的字段)：装着的必须完全一致，没装的跳过。
     const cases = <(String, String, Map<String, dynamic>)>[
-      ('deepseek', 'deepseek-flash', {
-        'thinking': {'type': 'disabled'}
-      }),
-      ('kimi', 'kimi-k3', {'reasoning_effort': 'none'}), // k3 用 reasoning_effort
-      ('kimi', 'kimi-k2.7-code', {
-        'thinking': {'type': 'disabled'}
-      }), // K2.x 用 thinking
+      (
+        'deepseek',
+        'deepseek-flash',
+        {
+          'thinking': {'type': 'disabled'},
+        },
+      ),
+      (
+        'kimi',
+        'kimi-k3',
+        {'reasoning_effort': 'none'},
+      ), // k3 用 reasoning_effort
+      (
+        'kimi',
+        'kimi-k2.7-code',
+        {
+          'thinking': {'type': 'disabled'},
+        },
+      ), // K2.x 用 thinking
       ('qwen', 'qwen-max', {'enable_thinking': false}),
       ('gpt', 'gpt-5-mini', {'reasoning_effort': 'none'}),
       ('gemini', 'gemini-2.5-flash', {'reasoning_effort': 'none'}),
       // MiMo 用 reasoning_effort：实测 thinking=disabled 会被接受却把结果弄错，套餐是同一套模型与协议。
       ('mimo', 'mimo-v2.6-flash', {'reasoning_effort': 'none'}),
       ('mimotokenplan', 'mimo-v2.6-flash', {'reasoning_effort': 'none'}),
-      ('minimax', 'MiniMax-M3', {
-        'thinking': {'type': 'disabled'}
-      }),
-      ('minimax', 'MiniMax-M2.7', {
-        'thinking': {'type': 'disabled'}
-      }), // M2.x 会被忽略，也是这个字段
+      (
+        'minimax',
+        'MiniMax-M3',
+        {
+          'thinking': {'type': 'disabled'},
+        },
+      ),
+      (
+        'minimax',
+        'MiniMax-M2.7',
+        {
+          'thinking': {'type': 'disabled'},
+        },
+      ), // M2.x 会被忽略，也是这个字段
       // M3.1 只支持 adaptive 思考：发 thinking=disabled 会直接 400，改用最浅的档位
-      ('minimaxtokenplan', 'MiniMax-M3.1-Flash-Preview', {'reasoning_effort': 'low'}),
+      (
+        'minimaxtokenplan',
+        'MiniMax-M3.1-Flash-Preview',
+        {'reasoning_effort': 'low'},
+      ),
       // 协议不确定 / 由用户自填的：什么都不加
       ('opencode-go', 'anything', {}),
       ('glm', 'anything', {}),
@@ -174,9 +233,16 @@ void main() {
     test('装着的每家：关思考字段与官网文档 / index 实测一致', () {
       for (final (pid, model, want) in cases) {
         if (reg.providerById(pid) == null) continue; // 这家被删 / 被 EXCLUDE 掉了
-        expect(AiVision.applyThinkingOff(pid, model), want, reason: '$pid / $model');
+        expect(
+          AiVision.applyThinkingOff(pid, model),
+          want,
+          reason: '$pid / $model',
+        );
         for (final key in want.keys) {
-          expect(AiVision.applyThinkingOff(pid, model).containsKey(key), isTrue);
+          expect(
+            AiVision.applyThinkingOff(pid, model).containsKey(key),
+            isTrue,
+          );
         }
       }
     });
@@ -184,7 +250,11 @@ void main() {
     test('没装的 id 一律不加字段（乱加会 400）', () {
       // 协议随包走：注册表里没有的 id 就是「不加字段」（老代码在这里兜了一堆别名）。
       for (final pid in ['nope', 'openai', 'google', 'dashscope']) {
-        expect(AiVision.applyThinkingOff(pid, 'anything'), isEmpty, reason: pid);
+        expect(
+          AiVision.applyThinkingOff(pid, 'anything'),
+          isEmpty,
+          reason: pid,
+        );
       }
     });
   });
@@ -205,11 +275,17 @@ void main() {
       await reg.setProviderEnabled('kimi', false);
       // 存档里选的就是这家（刚从插件管理页停用掉）
       await AiVision.I.save(
-          AiConfig(enabled: true, providerId: 'kimi', model: 'kimi-k3')..setApiKey('sk-k'));
+        AiConfig(enabled: true, providerId: 'kimi', model: 'kimi-k3')
+          ..setApiKey('sk-k'),
+      );
       await tester.pumpWidget(const MaterialApp(home: AiSettingsPage()));
-      await tester.pump();
+      await tester.pumpAndSettle();
 
-      expect(find.textContaining('已被停用'), findsOneWidget, reason: '要告诉用户为什么 AI 不工作');
+      expect(
+        find.textContaining('已被停用'),
+        findsOneWidget,
+        reason: '要告诉用户为什么 AI 不工作',
+      );
       expect(find.text('Kimi（月之暗面）（已停用）'), findsOneWidget);
 
       await tester.tap(find.text('Kimi（月之暗面）（已停用）'));
@@ -221,10 +297,21 @@ void main() {
     testWidgets('「申请 API Key」按钮：默认提供商就有，切到订阅套餐换成订阅文案', (tester) async {
       useTallScreen(tester);
       await tester.pumpWidget(const MaterialApp(home: AiSettingsPage()));
-      await tester.pump();
+      // 设置页会等配置与随包文案就绪；连续泵帧到内容出现（不让上一个弹窗的焦点光标动画影响 settle）。
+      for (
+        var i = 0;
+        i < 30 && find.text('申请 API Key').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
       expect(find.text('申请 API Key'), findsOneWidget);
-      expect(find.text('platform.deepseek.com'), findsOneWidget, reason: '旁边标出跳到哪');
+      expect(
+        find.text('platform.deepseek.com'),
+        findsOneWidget,
+        reason: '旁边标出跳到哪',
+      );
 
       // 换成 MiniMax Token Plan：同一套按钮，文案改成「订阅 M Plan」
       await tester.tap(find.text('DeepSeek'));
@@ -234,8 +321,11 @@ void main() {
 
       expect(find.text('订阅 M Plan'), findsOneWidget);
       expect(find.text('platform.minimax.cn'), findsOneWidget);
-      expect(find.text('MiniMax-M3.1-Flash-Preview'), findsOneWidget,
-          reason: '订阅的默认模型是套餐内那个');
+      expect(
+        find.text('MiniMax-M3.1-Flash-Preview'),
+        findsOneWidget,
+        reason: '订阅的默认模型是套餐内那个',
+      );
     });
   });
 
@@ -265,8 +355,11 @@ void main() {
 
     test('自定义 Base URL 覆盖提供商默认；ready 需四项齐备', () {
       final c = AiConfig(
-          enabled: true, providerId: 'custom', model: 'm',
-          customBaseUrl: 'https://my.host/v1')..setApiKey('k');
+        enabled: true,
+        providerId: 'custom',
+        model: 'm',
+        customBaseUrl: 'https://my.host/v1',
+      )..setApiKey('k');
       expect(c.baseUrl, 'https://my.host/v1');
       expect(c.ready, isTrue);
 
@@ -275,7 +368,8 @@ void main() {
       expect(noKey.ready, isFalse, reason: '没 Key 不算就绪');
       expect((c.copy()..model = '').ready, isFalse, reason: '没模型不算就绪');
 
-      final noBase = AiConfig(enabled: true, providerId: 'custom', model: 'm')..setApiKey('k');
+      final noBase = AiConfig(enabled: true, providerId: 'custom', model: 'm')
+        ..setApiKey('k');
       expect(noBase.ready, isFalse, reason: '自定义提供商没填地址不算就绪');
     });
   });
@@ -287,15 +381,23 @@ void main() {
       expect(c.effectiveApiKey, 'sk-debug');
       expect(c.ready, isFalse, reason: '没启用就不能算就绪');
 
-      final on = AiConfig(enabled: true, providerId: 'deepseek', model: 'deepseek-v4-flash')
-        ..debugApiKey = 'sk-debug';
+      final on = AiConfig(
+        enabled: true,
+        providerId: 'deepseek',
+        model: 'deepseek-v4-flash',
+      )..debugApiKey = 'sk-debug';
       expect(on.ready, isTrue, reason: '启用 + 模型 + 默认地址 + 调试 Key 就够了');
     });
 
     test('用户自己填的 Key 优先于调试 Key', () {
-      final c = AiConfig(enabled: true, providerId: 'deepseek', model: 'deepseek-v4-flash')
-        ..setApiKey('sk-mine')
-        ..debugApiKey = 'sk-debug';
+      final c =
+          AiConfig(
+              enabled: true,
+              providerId: 'deepseek',
+              model: 'deepseek-v4-flash',
+            )
+            ..setApiKey('sk-mine')
+            ..debugApiKey = 'sk-debug';
       expect(c.effectiveApiKey, 'sk-mine');
       // 调试 Key 不参与 JSON 持久化（避免随手被同步/导出）
       expect(AiConfig.encode(c), isNot(contains('sk-debug')));
@@ -303,20 +405,28 @@ void main() {
 
     test('保存表单不会冲掉已有调试 Key（曾致「测试连接」报请先填写 API Key）', () async {
       await AiVision.I.save(
-        AiConfig(enabled: true, providerId: 'deepseek', model: 'm')..debugApiKey = 'sk-keep',
+        AiConfig(enabled: true, providerId: 'deepseek', model: 'm')
+          ..debugApiKey = 'sk-keep',
         touchDebugKey: true,
       );
       expect(AiVision.I.config.effectiveApiKey, 'sk-keep');
 
       // 模拟设置页保存草稿：草稿里没有调试 Key
-      await AiVision.I.save(AiConfig(enabled: true, providerId: 'deepseek', model: 'm2'));
-      expect(AiVision.I.config.effectiveApiKey, 'sk-keep', reason: '应沿用内存里的调试 Key');
+      await AiVision.I.save(
+        AiConfig(enabled: true, providerId: 'deepseek', model: 'm2'),
+      );
+      expect(
+        AiVision.I.config.effectiveApiKey,
+        'sk-keep',
+        reason: '应沿用内存里的调试 Key',
+      );
       expect(AiVision.I.config.model, 'm2');
     });
 
     test('显式清空调试 Key 时不会又被填回来', () async {
       await AiVision.I.save(
-        AiConfig(enabled: true, providerId: 'deepseek', model: 'm')..debugApiKey = 'sk-keep',
+        AiConfig(enabled: true, providerId: 'deepseek', model: 'm')
+          ..debugApiKey = 'sk-keep',
         touchDebugKey: true,
       );
       await AiVision.I.save(
@@ -336,7 +446,13 @@ void main() {
       expect(AiVision.I.available, isFalse);
       await expectLater(
         () => AiVision.I.describeImage(Uint8List(0), prompt: 'x'),
-        throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('AI 设置'))),
+        throwsA(
+          isA<ApiError>().having(
+            (e) => e.message,
+            'message',
+            contains('AI 设置'),
+          ),
+        ),
       );
     });
 
@@ -354,7 +470,8 @@ void main() {
     });
 
     test('被 ```json 代码块包裹 / 前后带解释也能抠出来', () {
-      const wrapped = '好的，结果如下：\n```json\n[{"date":"2026-10-01","type":"off"}]\n```\n以上。';
+      const wrapped =
+          '好的，结果如下：\n```json\n[{"date":"2026-10-01","type":"off"}]\n```\n以上。';
       expect(extractJsonArray(wrapped).length, 1);
       expect(extractJsonArray('说明文字 [ ] 结尾').length, 0);
     });

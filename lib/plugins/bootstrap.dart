@@ -12,5 +12,10 @@ PluginRegistry buildAppRegistry() {
     themes: [for (final b in bundles) ...b.themes],
     providers: [for (final b in bundles) ...b.providers],
     capabilities: {for (final b in bundles) ...b.capabilities},
+    featurePackages: pluginFeaturePackages,
+    providerPackages: pluginProviderPackages,
+    themePackages: pluginThemePackages,
+    packagesWithTexts: bundledTextPackages,
+    packagesWithConfig: bundledConfigPackages,
   );
 }

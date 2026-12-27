@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../plugin_i18n_preload.dart';
+import '../core_text.dart';
 import '../widgets/flexible_grid.dart';
 import 'capability.dart';
 import 'json_theme.dart';
@@ -28,6 +29,11 @@ class PluginRegistry extends ChangeNotifier {
     Map<String, PluginCapability> capabilities = const {},
     this.defaultThemeId = PluginIds.themeGlass,
     String? themeId,
+    this.featurePackages = const {},
+    this.providerPackages = const {},
+    this.themePackages = const {},
+    this.packagesWithTexts = const {},
+    this.packagesWithConfig = const {},
   }) : features = List<FeaturePlugin>.unmodifiable(features),
        _themes = List<ThemePlugin>.unmodifiable(themes),
        providers = List<AiProviderPlugin>.unmodifiable(providers),
@@ -72,6 +78,37 @@ class PluginRegistry extends ChangeNotifier {
   /// 各插件对外提供的能力（key = 提供方的插件 id）。
   final Map<String, PluginCapability> capabilities;
   final String defaultThemeId;
+
+  /// 由宿主生成清单注入的「插件 id → 所属包名」与随包资源表。
+  /// 测试直接构造的小注册表不带这些映射，沿用旧的文案预载兜底。
+  final Map<String, String> featurePackages;
+  final Map<String, String> providerPackages;
+  final Map<String, String> themePackages;
+  final Set<String> packagesWithTexts;
+  final Set<String> packagesWithConfig;
+  Future<void>? _allAssetsLoading;
+  bool _allAssetsLoaded = false;
+
+  bool get _hasAssetMetadata => featurePackages.isNotEmpty;
+
+  Future<void> _loadAssets(Iterable<String> packages) =>
+      loadPluginPackageAssets(
+        packages,
+        // 核心参数表（导航模糊强度等）也是首屏样式依赖，必须随核心文案一起加载。
+        configPackages: {kCoreTextId, ...packagesWithConfig},
+      );
+
+  Future<void> _loadAllPluginAssets() async {
+    await _loadAssets(
+      _onlyWithTexts({
+        kCoreTextId,
+        ...featurePackages.values,
+        ...providerPackages.values,
+        ...themePackages.values,
+      }),
+    );
+    _allAssetsLoaded = true;
+  }
 
   final Set<String> _disabled = <String>{};
 
@@ -469,11 +506,9 @@ class PluginRegistry extends ChangeNotifier {
 
   /// 读回启停、主题、工具顺序 / 尺寸与导入的自定义主题，并修复悬空依赖。
   ///
-  /// 开头先预加载**全部插件包**的文案表（含被停用的、主题 / AI 提供商这类没有
-  /// init() 调用点的包），见 [loadAllPluginTexts]。
+  /// 读回状态后只加载当前启用的功能插件资源；其余包在对应管理 / 设置页面使用前
+  /// 通过 [ensureAllPluginAssetsLoaded] 补齐，不再阻塞进入主页。
   Future<void> load() async {
-    // 文案先行：插件管理页 / 外观页在读回启停状态后就会渲染插件的名称与介绍。
-    await loadAllPluginTexts();
     final sp = await SharedPreferences.getInstance();
     // 停用记录里混着功能插件与 AI 提供商的 id（同一个键 `plugin_disabled`）：
     // 只留还装着的，已删插件留下的记录直接忽略
@@ -533,19 +568,51 @@ class PluginRegistry extends ChangeNotifier {
       ...validateCapabilities(this),
     ];
     _repair();
+    if (_hasAssetMetadata) {
+      await _loadAssets(
+        _onlyWithTexts({
+          kCoreTextId,
+          for (final p in enabled)
+            if (featurePackages[p.id] case final pkg?) pkg,
+        }),
+      );
+    } else {
+      await loadAllPluginTexts();
+    }
     loaded = true;
     notifyListeners();
   }
 
-  /// 启动初始化：只跑已启用的插件，单个失败不拖垮启动。
+  Iterable<String> _onlyWithTexts(Iterable<String> packages) =>
+      packages.where((p) => p == kCoreTextId || packagesWithTexts.contains(p));
+
+  /// 使用前补齐全部插件资源（停用插件、主题、AI 提供商）；并发调用共用同一趟读取。
+  Future<void> ensureAllPluginAssetsLoaded() {
+    // 测试直接搭的小注册表没有生成清单；测试统一前置已安装好文案，无需再读资产。
+    if (!_hasAssetMetadata) return Future.value();
+    if (_allAssetsLoaded) return Future.value();
+    final running = _allAssetsLoading;
+    if (running != null) return running;
+    late final Future<void> task;
+    task = _loadAllPluginAssets().whenComplete(() {
+      if (identical(_allAssetsLoading, task)) _allAssetsLoading = null;
+    });
+    _allAssetsLoading = task;
+    return task;
+  }
+
+  /// 启动初始化：并发跑已启用的插件，单个失败不拖垮启动，也不取消其他插件。
   Future<void> initAll() async {
-    for (final p in enabled) {
-      try {
-        await p.init();
-      } catch (e) {
-        debugPrint('[插件] ${p.id} 初始化失败：$e');
-      }
-    }
+    await Future.wait([
+      for (final p in enabled)
+        () async {
+          try {
+            await p.init();
+          } catch (e) {
+            debugPrint('[插件] ${p.id} 初始化失败：$e');
+          }
+        }(),
+    ]);
   }
 
   /// 预取工具卡面速览（电费余额、二课学分…），拿不到就保持默认副标题。

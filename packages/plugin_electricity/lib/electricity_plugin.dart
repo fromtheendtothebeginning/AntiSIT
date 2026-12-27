@@ -28,8 +28,8 @@ class ElectricityPlugin extends FeaturePlugin {
     await Future.wait([
       PluginI18n.load(kElectricityTextId),
       PluginConfig.load('plugin_electricity'),
-      ElectricityWatchService.I.load(),
     ]);
+    // 电费提醒偏好由电费页 / 提醒设置 / 评估任务使用前显式读回。
   }
 
   @override

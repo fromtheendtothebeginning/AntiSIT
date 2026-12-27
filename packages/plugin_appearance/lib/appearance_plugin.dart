@@ -37,17 +37,63 @@ class AppearancePlugin extends FeaturePlugin {
       ThemeMode.dark => 'mode.dark',
       _ => 'mode.system',
     });
-    return [
-      ListTile(
-        leading: const Icon(Icons.brightness_6_outlined),
-        title: Text(at('plugin.tileTitle')),
-        subtitle: Text('${registry.theme.name} · $mode',
-            style: const TextStyle(fontSize: 12)),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const AppearanceSettingsPage())),
-      ),
-    ];
+    return [_AppearanceTile(registry: registry, mode: mode)];
+  }
+}
+
+/// 外观入口的摘要要显示当前主题名；主题文案按需读取，读完前不拿 key 或裸 ID 冒充名字。
+class _AppearanceTile extends StatefulWidget {
+  const _AppearanceTile({required this.registry, required this.mode});
+
+  final PluginRegistry registry;
+  final String mode;
+
+  @override
+  State<_AppearanceTile> createState() => _AppearanceTileState();
+}
+
+class _AppearanceTileState extends State<_AppearanceTile> {
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  Future<void> _prepare() async {
+    try {
+      await widget.registry.ensureAllPluginAssetsLoaded();
+    } catch (e) {
+      debugPrint('[外观] 读取主题资源失败：$e');
+    }
+    if (mounted) setState(() => _ready = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      leading: const Icon(Icons.brightness_6_outlined),
+      title: Text(at('plugin.tileTitle')),
+      subtitle: _ready
+          ? Text(
+              '${widget.registry.theme.name} · ${widget.mode}',
+              style: const TextStyle(fontSize: 12),
+            )
+          : null,
+      trailing: _ready
+          ? const Icon(Icons.chevron_right)
+          : const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+      onTap: _ready
+          ? () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AppearanceSettingsPage()),
+            )
+          : null,
+    );
   }
 }
 

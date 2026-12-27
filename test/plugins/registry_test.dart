@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:campus_core/campus_core.dart';
@@ -53,18 +54,20 @@ class _Fake extends FeaturePlugin {
   bool get removable => !core;
 
   @override
-  List<PluginNavItem> navItems(PluginRegistry registry, ValueListenable<int> tab) =>
-      navOrder == null
-          ? const []
-          : [
-              PluginNavItem(
-                icon: Icons.tab,
-                activeIcon: Icons.tab,
-                label: id,
-                order: navOrder!,
-                build: (_) => const SizedBox.shrink(),
-              ),
-            ];
+  List<PluginNavItem> navItems(
+    PluginRegistry registry,
+    ValueListenable<int> tab,
+  ) => navOrder == null
+      ? const []
+      : [
+          PluginNavItem(
+            icon: Icons.tab,
+            activeIcon: Icons.tab,
+            label: id,
+            order: navOrder!,
+            build: (_) => const SizedBox.shrink(),
+          ),
+        ];
 
   @override
   List<PluginTool> tools(PluginRegistry registry) => tool
@@ -80,12 +83,14 @@ class _Fake extends FeaturePlugin {
       : const [];
 
   @override
-  List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) =>
-      [for (final t in tiles) Text(t)];
+  List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) => [
+    for (final t in tiles) Text(t),
+  ];
 
   @override
-  List<Widget> updateTiles(BuildContext context, PluginRegistry registry) =>
-      [for (final t in migrationTiles) Text('迁移-$t')];
+  List<Widget> updateTiles(BuildContext context, PluginRegistry registry) => [
+    for (final t in migrationTiles) Text('迁移-$t'),
+  ];
 }
 
 void main() {
@@ -118,35 +123,56 @@ void main() {
       final registry = buildAppRegistry();
       expect(registry.isEnabled(PluginIds.camera), isTrue);
       expect(registry.isEnabled(PluginIds.scan), isTrue);
-      expect(registry.capability<CameraCapability>(PluginIds.camera), isNotNull);
+      expect(
+        registry.capability<CameraCapability>(PluginIds.camera),
+        isNotNull,
+      );
       expect(registry.capability<ScanCapability>(PluginIds.scan), isNotNull);
-      expect(registry.capability<ActivitiesCapability>(PluginIds.activities), isNotNull);
+      expect(
+        registry.capability<ActivitiesCapability>(PluginIds.activities),
+        isNotNull,
+      );
     });
 
     test('默认主题在主题清单里', () {
       final registry = buildAppRegistry();
-      expect(registry.themes.any((t) => t.id == registry.defaultThemeId), isTrue);
+      expect(
+        registry.themes.any((t) => t.id == registry.defaultThemeId),
+        isTrue,
+      );
       expect(registry.theme.id, GlassTheme.themeId);
     });
 
     test('能抓出重复 id', () {
-      expect(PluginRegistry.validate(const [_Fake('a'), _Fake('a')]),
-          contains('插件 id 重复：a'));
+      expect(
+        PluginRegistry.validate(const [_Fake('a'), _Fake('a')]),
+        contains('插件 id 重复：a'),
+      );
     });
 
     test('能抓出依赖不存在的插件', () {
-      final problems = PluginRegistry.validate(const [_Fake('a', deps: ['ghost'])]);
+      final problems = PluginRegistry.validate(const [
+        _Fake('a', deps: ['ghost']),
+      ]);
       expect(problems.single, contains('依赖了不存在的插件：ghost'));
     });
 
     test('能抓出硬依赖成环，并给出环路径', () {
-      const features = [_Fake('a', deps: ['b']), _Fake('b', deps: ['a'])];
+      const features = [
+        _Fake('a', deps: ['b']),
+        _Fake('b', deps: ['a']),
+      ];
       expect(PluginRegistry.validate(features).single, startsWith('硬依赖成环：'));
       expect(PluginRegistry.hardCycles(features).single.length, 3); // a → b → a
     });
 
     test('软依赖指向不存在的插件不报错（软依赖就该允许缺席）', () {
-      expect(PluginRegistry.validate(const [_Fake('a', opt: ['ghost'])]), isEmpty);
+      expect(
+        PluginRegistry.validate(const [
+          _Fake('a', opt: ['ghost']),
+        ]),
+        isEmpty,
+      );
     });
   });
 
@@ -181,7 +207,12 @@ void main() {
     });
 
     test('软依赖不参与启停联动', () async {
-      final r = PluginRegistry(features: const [_Fake('base'), _Fake('deco', opt: ['base'])]);
+      final r = PluginRegistry(
+        features: const [
+          _Fake('base'),
+          _Fake('deco', opt: ['base']),
+        ],
+      );
       expect(r.disableClosure('base'), isEmpty);
       await r.disable('base');
       expect(r.isEnabled('deco'), isTrue);
@@ -215,7 +246,11 @@ void main() {
     test('底栏页面按 order 排序，停用后消失', () async {
       final r = PluginRegistry(features: fakes);
       final tab = ValueNotifier<int>(0);
-      expect(r.navPages(tab).map((e) => e.$2.label), ['nav-a', 'nav-b', 'nav-c']);
+      expect(r.navPages(tab).map((e) => e.$2.label), [
+        'nav-a',
+        'nav-b',
+        'nav-c',
+      ]);
       await r.disable('nav-b');
       expect(r.navPages(tab).map((e) => e.$2.label), ['nav-a', 'nav-c']);
     });
@@ -230,12 +265,16 @@ void main() {
     testWidgets('设置条目按 settingsOrder 排序，停用后消失', (tester) async {
       final r = PluginRegistry(features: fakes);
       late BuildContext ctx;
-      await tester.pumpWidget(MaterialApp(
-        home: Builder(builder: (c) {
-          ctx = c;
-          return const SizedBox.shrink();
-        }),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (c) {
+              ctx = c;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
       expect(r.settingsTiles(ctx).map((w) => (w as Text).data), ['早', '晚']);
       expect(
         r.settingsTileGroups(ctx).map((g) => g.$1),
@@ -247,18 +286,24 @@ void main() {
     });
 
     testWidgets('迁移条目同样按 settingsOrder 排序，停用后消失', (tester) async {
-      final r = PluginRegistry(features: const [
-        _Fake('m-late', migrationTiles: ['晚'], settingsOrder: 60),
-        _Fake('m-early', migrationTiles: ['早'], settingsOrder: 40),
-        _Fake('m-none'),
-      ]);
+      final r = PluginRegistry(
+        features: const [
+          _Fake('m-late', migrationTiles: ['晚'], settingsOrder: 60),
+          _Fake('m-early', migrationTiles: ['早'], settingsOrder: 40),
+          _Fake('m-none'),
+        ],
+      );
       late BuildContext ctx;
-      await tester.pumpWidget(MaterialApp(
-        home: Builder(builder: (c) {
-          ctx = c;
-          return const SizedBox.shrink();
-        }),
-      ));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (c) {
+              ctx = c;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
       expect(r.updateTiles(ctx).map((w) => (w as Text).data), ['迁移-早', '迁移-晚']);
       await r.disable('m-early');
       expect(r.updateTiles(ctx).map((w) => (w as Text).data), ['迁移-晚']);
@@ -273,7 +318,8 @@ void main() {
     ];
 
     /// 主题相关行为要带上真实主题包（core 自己不认识任何主题）。
-    PluginRegistry make() => PluginRegistry(features: fakeFeatures, themes: themes);
+    PluginRegistry make() =>
+        PluginRegistry(features: fakeFeatures, themes: themes);
 
     test('启停与主题往返', () async {
       final a = make();
@@ -316,7 +362,11 @@ void main() {
   });
 
   group('工具排序', () {
-    const fakes = [_Fake('a', tool: true), _Fake('b', tool: true), _Fake('c', tool: true)];
+    const fakes = [
+      _Fake('a', tool: true),
+      _Fake('b', tool: true),
+      _Fake('c', tool: true),
+    ];
 
     test('默认按清单（pubspec 依赖）顺序', () {
       final r = PluginRegistry(features: fakes);
@@ -367,14 +417,19 @@ void main() {
       expect(r.hasCustomToolSizes, isTrue);
 
       final sp = await SharedPreferences.getInstance();
-      expect(jsonDecode(sp.getString('plugin_tool_sizes')!),
-          {'a': '1x3', 'b': '2x2'});
+      expect(jsonDecode(sp.getString('plugin_tool_sizes')!), {
+        'a': '1x3',
+        'b': '2x2',
+      });
       final r2 = PluginRegistry(features: fakes);
       await r2.load();
       expect(r2.toolSize('a'), GridCardSize.wide, reason: '重启后读回');
       expect(r2.toolSize('b'), GridCardSize.tall);
-      expect(r2.toolSize('ghost'), GridCardSize.standard,
-          reason: '没设过的插件用默认尺寸');
+      expect(
+        r2.toolSize('ghost'),
+        GridCardSize.standard,
+        reason: '没设过的插件用默认尺寸',
+      );
 
       // 改回默认 = 从表里删掉，不留一个和默认一样的条目
       await r2.setToolSize('a', GridCardSize.standard);
@@ -456,52 +511,76 @@ void main() {
     });
 
     test('id 重复会被自检报出来', () {
-      final dup =
-          PluginRegistry.validateProviders(const [_FakeProvider('x'), _FakeProvider('x')]);
+      final dup = PluginRegistry.validateProviders(const [
+        _FakeProvider('x'),
+        _FakeProvider('x'),
+      ]);
       expect(dup, hasLength(1));
       expect(dup.single, contains('id 重复'));
     });
 
     test('没装那家就回退：第一个非自定义 → 只剩下自定义 → 兜底', () {
       final r = PluginRegistry(
-          providers: const [_FakeProvider('a'), _FakeProvider('custom', custom: true)]);
+        providers: const [
+          _FakeProvider('a'),
+          _FakeProvider('custom', custom: true),
+        ],
+      );
       expect(r.resolveProvider('a').id, 'a');
       expect(r.resolveProvider('ghost').id, 'a', reason: '回退到第一个能真正用的');
       expect(r.providerById('ghost'), isNull);
 
-      final onlyCustom = PluginRegistry(providers: const [_FakeProvider('custom', custom: true)]);
+      final onlyCustom = PluginRegistry(
+        providers: const [_FakeProvider('custom', custom: true)],
+      );
       expect(onlyCustom.resolveProvider('ghost').id, 'custom');
 
-      expect(PluginRegistry().resolveProvider('ghost').baseUrl, isEmpty,
-          reason: '一个都没装 → 兜底提供商的空基址，ready 为假而不是崩');
+      expect(
+        PluginRegistry().resolveProvider('ghost').baseUrl,
+        isEmpty,
+        reason: '一个都没装 → 兜底提供商的空基址，ready 为假而不是崩',
+      );
     });
 
     test('挑选用列表把内置的「自定义」排在最后', () {
-      final r = PluginRegistry(providers: const [
-        _FakeProvider('custom', custom: true),
-        _FakeProvider('a'),
-        _FakeProvider('b'),
-      ]);
+      final r = PluginRegistry(
+        providers: const [
+          _FakeProvider('custom', custom: true),
+          _FakeProvider('a'),
+          _FakeProvider('b'),
+        ],
+      );
       expect(r.providerChoices.map((p) => p.id).toList(), ['a', 'b', 'custom']);
       expect(r.providerList.map((p) => p.id).toList(), ['a', 'b', 'custom']);
     });
 
     test('停用 / 启用一家：只影响它自己，AI 设置里不再列出', () async {
-      final r = PluginRegistry(providers: const [
-        _FakeProvider('a'),
-        _FakeProvider('b'),
-        _FakeProvider('custom', custom: true),
+      final r = PluginRegistry(
+        providers: const [
+          _FakeProvider('a'),
+          _FakeProvider('b'),
+          _FakeProvider('custom', custom: true),
+        ],
+      );
+      expect(r.enabledProviders.map((p) => p.id).toList(), [
+        'a',
+        'b',
+        'custom',
       ]);
-      expect(r.enabledProviders.map((p) => p.id).toList(), ['a', 'b', 'custom']);
 
       await r.setProviderEnabled('a', false);
       expect(r.isProviderEnabled('a'), isFalse);
       expect(r.providerById('a'), isNotNull, reason: '停用 ≠ 没装：管理页还要显示这一行');
       expect(r.enabledProviders.map((p) => p.id).toList(), ['b', 'custom']);
-      expect(r.providerChoices.map((p) => p.id).toList(), ['b', 'custom'],
-          reason: 'AI 设置的选择器里不该出现停用的那家');
-      expect(r.providerList.map((p) => p.id).toList(), ['a', 'b', 'custom'],
-          reason: '管理页连停用的一起列（那里要有开关）');
+      expect(r.providerChoices.map((p) => p.id).toList(), [
+        'b',
+        'custom',
+      ], reason: 'AI 设置的选择器里不该出现停用的那家');
+      expect(r.providerList.map((p) => p.id).toList(), [
+        'a',
+        'b',
+        'custom',
+      ], reason: '管理页连停用的一起列（那里要有开关）');
       expect(r.resolveProvider('a').id, 'b', reason: '停用的当没装：回退到启用中的');
 
       await r.setProviderEnabled('a', true);
@@ -513,7 +592,9 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'plugin_disabled': ['a', 'ghost'],
       });
-      final r = PluginRegistry(providers: const [_FakeProvider('a'), _FakeProvider('b')]);
+      final r = PluginRegistry(
+        providers: const [_FakeProvider('a'), _FakeProvider('b')],
+      );
       await r.load();
       expect(r.isProviderEnabled('a'), isFalse);
       expect(r.isProviderEnabled('b'), isTrue);
@@ -522,7 +603,11 @@ void main() {
 
     test('全部停用 → 兜底提供商（空基址 → AI 判未配置，不崩）', () async {
       final r = PluginRegistry(
-          providers: const [_FakeProvider('a'), _FakeProvider('custom', custom: true)]);
+        providers: const [
+          _FakeProvider('a'),
+          _FakeProvider('custom', custom: true),
+        ],
+      );
       await r.setProviderEnabled('a', false);
       await r.setProviderEnabled('custom', false);
       expect(r.enabledProviders, isEmpty);
@@ -531,43 +616,141 @@ void main() {
     });
 
     test('声明 removable=false 的提供商不给停用', () async {
-      final r = PluginRegistry(providers: const [_FakeProvider('a', removable: false)]);
+      final r = PluginRegistry(
+        providers: const [_FakeProvider('a', removable: false)],
+      );
       await r.setProviderEnabled('a', false);
       expect(r.isProviderEnabled('a'), isTrue);
     });
   });
 
-group('能力注册表（插件之间只按 id 取能力）', () {
-  test('真实清单：课表能取到 ai / reminder 的能力，且都来自对的那家', () {
-    final r = buildAppRegistry();
-    expect(r.capability<AiCapability>(PluginIds.ai), isA<AiCapability>());
-    expect(r.capability<ReminderCapability>(PluginIds.reminder), isA<ReminderCapability>());
-    expect(r.capability<AiCapability>(PluginIds.reminder), isNull, reason: '类型对不上也当没有');
-    expect(r.capability<AiCapability>('ghost'), isNull, reason: 'id 写错就当没有，不崩');
-    expect(r.problems, isEmpty);
+  group('启动调度与资源归属', () {
+    test('initAll 并发启动已启用插件，不被慢插件串行阻塞', () async {
+      final events = <String>[];
+      final gateA = Completer<void>();
+      final gateB = Completer<void>();
+      final a = _InitFake('a', events: events, gate: gateA);
+      final b = _InitFake('b', events: events, gate: gateB);
+      final r = PluginRegistry(features: [a, b]);
+      final all = r.initAll();
+      await Future<void>.delayed(Duration.zero);
+      expect(events, ['start:a', 'start:b'], reason: '不能等 a 完成才启动 b');
+      gateA.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(events, contains('done:a'));
+      expect(events, isNot(contains('done:b')), reason: 'b 仍在等自己的异步初始化');
+      gateB.complete();
+      await all;
+      expect(events, containsAll(['done:a', 'done:b']));
+    });
+
+    test('initAll 隔离单个插件异常，其他插件仍正常完成', () async {
+      final events = <String>[];
+      final broken = _InitFake('broken', events: events, fail: true);
+      final healthy = _InitFake('healthy', events: events);
+      final r = PluginRegistry(features: [broken, healthy]);
+      await r.initAll();
+      expect(
+        events,
+        containsAll(['start:broken', 'start:healthy', 'done:healthy']),
+      );
+      expect(events, isNot(contains('done:broken')));
+    });
+
+    test('生成清单：每个插件部件都能找到所属包，资源表只列真实存在的包', () {
+      final r = buildAppRegistry();
+      expect(r.featurePackages['activities'], 'plugin_activities');
+      expect(r.featurePackages['ai'], 'plugin_ai');
+      expect(r.providerPackages['custom'], 'plugin_ai');
+      expect(r.providerPackages['deepseek'], 'plugin_ai_deepseek');
+      expect(r.themePackages['theme.glass'], 'plugin_theme_glass');
+      for (final p in r.features) {
+        if (p.id == PluginIds.network || p.id == PluginIds.profile) continue;
+        expect(r.featurePackages[p.id], isNotNull, reason: '功能 ${p.id} 缺包归属');
+      }
+      for (final pkg in [
+        ...r.featurePackages.values,
+        ...r.providerPackages.values,
+        ...r.themePackages.values,
+      ]) {
+        expect(r.packagesWithTexts, contains(pkg), reason: '有部件却不装文案：$pkg');
+      }
+      expect(
+        r.packagesWithConfig,
+        isNot(contains('plugin_home_widget')),
+        reason: '没有 config.json 的包不应被请求',
+      );
+      expect(r.packagesWithTexts, contains('plugin_home_widget'));
+      expect(r.packagesWithConfig, contains('plugin_electricity'));
+    });
   });
 
-  test('提供方被停用 / 没装：查不到能力（调用方据此降级）', () async {
-    final r = buildAppRegistry();
-    final reminder = r.capability<ReminderCapability>(PluginIds.reminder);
-    expect(reminder, isNotNull);
+  group('能力注册表（插件之间只按 id 取能力）', () {
+    test('真实清单：课表能取到 ai / reminder 的能力，且都来自对的那家', () {
+      final r = buildAppRegistry();
+      expect(r.capability<AiCapability>(PluginIds.ai), isA<AiCapability>());
+      expect(
+        r.capability<ReminderCapability>(PluginIds.reminder),
+        isA<ReminderCapability>(),
+      );
+      expect(
+        r.capability<AiCapability>(PluginIds.reminder),
+        isNull,
+        reason: '类型对不上也当没有',
+      );
+      expect(
+        r.capability<AiCapability>('ghost'),
+        isNull,
+        reason: 'id 写错就当没有，不崩',
+      );
+      expect(r.problems, isEmpty);
+    });
 
-    await r.disable('reminder');
-    expect(r.capability<ReminderCapability>(PluginIds.reminder), isNull,
-        reason: '停用后取不到 → 课表页铃铛消失、课表存储不再排期');
+    test('提供方被停用 / 没装：查不到能力（调用方据此降级）', () async {
+      final r = buildAppRegistry();
+      final reminder = r.capability<ReminderCapability>(PluginIds.reminder);
+      expect(reminder, isNotNull);
 
-    await r.enable('reminder');
-    expect(r.capability<ReminderCapability>(PluginIds.reminder), isNotNull, reason: '开回来就有');
+      await r.disable('reminder');
+      expect(
+        r.capability<ReminderCapability>(PluginIds.reminder),
+        isNull,
+        reason: '停用后取不到 → 课表页铃铛消失、课表存储不再排期',
+      );
+
+      await r.enable('reminder');
+      expect(
+        r.capability<ReminderCapability>(PluginIds.reminder),
+        isNotNull,
+        reason: '开回来就有',
+      );
+    });
+
+    test('能力挂在不存在的插件 id 上：清单自检报出来', () {
+      final r = PluginRegistry(
+        features: const [_Fake('lib')],
+        capabilities: const {PluginIds.ai: _FakeCapability()},
+      );
+      expect(r.problems, contains(contains('能力挂在不存在的插件 id 上：ai')));
+    });
   });
+}
 
-  test('能力挂在不存在的插件 id 上：清单自检报出来', () {
-    final r = PluginRegistry(
-      features: const [_Fake('lib')],
-      capabilities: const {PluginIds.ai: _FakeCapability()},
-    );
-    expect(r.problems, contains(contains('能力挂在不存在的插件 id 上：ai')));
-  });
-});
+/// 可观测启动时序 / 抛异常的测试插件。
+class _InitFake extends _Fake {
+  _InitFake(super.id, {required this.events, this.gate, this.fail = false});
+
+  final List<String> events;
+  final Completer<void>? gate;
+  final bool fail;
+
+  @override
+  Future<void> init() async {
+    events.add('start:$id');
+    await gate?.future;
+    if (fail) throw StateError('broken $id');
+    events.add('done:$id');
+  }
 }
 
 /// 测试用提供商：不碰任何真实包。

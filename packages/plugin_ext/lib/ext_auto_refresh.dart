@@ -38,8 +38,13 @@ class ExtAutoRefresh with WidgetsBindingObserver {
   static const Duration runTimeout = Duration(seconds: 30);
 
   final Set<String> _open = <String>{};
+
+  /// 冷启动后先让首屏与导航稳定，再启动第一条隐藏 WebView。
+  static const Duration startupDelay = Duration(seconds: 5);
+
   bool _started = false;
   bool _running = false;
+  Timer? _startup;
   Timer? _periodic;
   Timer? _retry;
   int _retryCount = 0;
@@ -53,10 +58,14 @@ class ExtAutoRefresh with WidgetsBindingObserver {
   @visibleForTesting
   bool get isRunning => _running;
 
+  /// 自动调度真正尝试执行 `_run()` 的次数（测试延迟 / 取消 / 重计时用）。
+  @visibleForTesting
+  int runAttempts = 0;
+
   @visibleForTesting
   Set<String> get openExtIds => Set<String>.unmodifiable(_open);
 
-  /// 由 ExtPlugin.init 在首帧后调一次（幂等）。
+  /// 由 ExtPlugin.init 调用一次（幂等）：只挂生命周期与计时器，不在首帧跑隐藏页。
   void start() {
     if (_started) return;
     _started = true;
@@ -66,9 +75,24 @@ class ExtAutoRefresh with WidgetsBindingObserver {
       // 测试 / 没有 binding：不挂生命周期，仍可手动触发 runOnce。
     }
     _startPeriodic();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mountedLifecycle) _scheduleStartupRun();
+  }
+
+  /// 首次自动执行（以及每次回前台）都重新计 [startupDelay]；退到后台即取消。
+  void _scheduleStartupRun() {
+    _startup?.cancel();
+    _startup = Timer(startupDelay, () {
+      _startup = null;
       if (mountedLifecycle) unawaited(_run());
     });
+  }
+
+  void _cancelStartupRun() {
+    _startup?.cancel();
+    _startup = null;
+    _retry?.cancel();
+    _retry = null;
+    _retryCount = 0;
   }
 
   bool get mountedLifecycle {
@@ -84,9 +108,10 @@ class ExtAutoRefresh with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _startPeriodic();
-      unawaited(_run());
+      _scheduleStartupRun();
     } else {
       _stopPeriodic();
+      _cancelStartupRun();
     }
   }
 
@@ -102,7 +127,25 @@ class ExtAutoRefresh with WidgetsBindingObserver {
     _periodic = null;
   }
 
+  @visibleForTesting
+  void debugResetForTest() {
+    _startup?.cancel();
+    _startup = null;
+    _periodic?.cancel();
+    _periodic = null;
+    _retry?.cancel();
+    _retry = null;
+    _retryCount = 0;
+    _running = false;
+    _started = false;
+    runAttempts = 0;
+    try {
+      WidgetsBinding.instance.removeObserver(this);
+    } catch (_) {}
+  }
+
   Future<void> _run() async {
+    runAttempts++;
     if (_running) return;
     if (AppState.I.demo) return;
     if (defaultTargetPlatform != TargetPlatform.android &&

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
@@ -26,6 +28,7 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
   @override
   void initState() {
     super.initState();
+    unawaited(ActivityWatchService.I.ensureLoaded());
     _loadCategories();
   }
 
@@ -88,6 +91,12 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
       builder: (context, _) {
         final svc = ActivityWatchService.I;
         final rule = svc.rule;
+        if (!svc.loaded) {
+          return Scaffold(
+            appBar: glassAppBar(context, title: Text(act('watch.title'))),
+            body: const Center(child: CircularProgressIndicator()),
+          );
+        }
         return Scaffold(
           extendBodyBehindAppBar: glassTopBarEnabled,
           appBar: glassAppBar(
@@ -131,7 +140,10 @@ class _ActivityWatchSettingsPageState extends State<ActivityWatchSettingsPage> {
                     padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
                     child: Text(
                       act('watch.noCat'),
-                      style: TextStyle(fontSize: 11.5, color: SemColors.warning),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: SemColors.warning,
+                      ),
                     ),
                   ),
                 if (_loading)

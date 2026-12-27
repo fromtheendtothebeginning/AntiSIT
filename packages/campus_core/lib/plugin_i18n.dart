@@ -63,6 +63,7 @@ class PluginI18n {
     final path = assetFor(package, locale: locale, assetPath: assetPath);
     // 同一份表可能被两种写法加载（显式路径 / 默认路径），按「包名/语言」去重。
     final id = '$package/$locale';
+    if (_tables.containsKey(id)) return Future.value();
     final running = _loading[id];
     if (running != null) return running;
     return _loading[id] = _loadOnce(id, path, package, locale, quiet);

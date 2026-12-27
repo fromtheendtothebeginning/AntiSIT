@@ -118,7 +118,13 @@ class _CourseSelectPageState extends State<CourseSelectPage>
   /// 打开 AI 选课助手；它返回的方案在这里按最新已选状态再校验一遍才执行。
   Future<void> _openAi() async {
     final ai = PluginRegistry.I.capability<AiCapability>(PluginIds.ai);
-    if (ai == null || !ai.available) {
+    if (ai == null) {
+      _toast(crs('ai.notReady'));
+      return;
+    }
+    await ai.load();
+    if (!mounted) return;
+    if (!ai.available) {
       _toast(crs('ai.notReady'));
       return;
     }

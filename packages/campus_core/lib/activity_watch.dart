@@ -130,6 +130,7 @@ class ActivityWatchService extends ChangeNotifier {
 
   ActivityWatchRule rule = const ActivityWatchRule();
   bool loaded = false;
+  Future<void>? _loading;
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -143,17 +144,32 @@ class ActivityWatchService extends ChangeNotifier {
 
   bool get enabled => rule.enabled;
 
-  /// 读规则并确保通知渠道就绪。
-  Future<void> load() async {
-    if (loaded) return;
-    final sp = await SharedPreferences.getInstance();
-    rule = ActivityWatchRule.fromJson(_decode(sp.getString(_kRule)));
-    loaded = true;
+  /// 读回提醒规则；幂等，同一时刻的并发调用共用同一趟读取。
+  ///
+  /// 启动阶段不再阻塞等待它：活动页铃铛、配置条目与检查任务使用前显式 await，
+  /// 在加载完成前不把默认的关闭状态当作真实偏好显示或评估。
+  Future<void> ensureLoaded() {
+    if (loaded) return Future.value();
+    return _loading ??= _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      rule = ActivityWatchRule.fromJson(_decode(sp.getString(_kRule)));
+      loaded = true;
+    } finally {
+      _loading = null;
+    }
     notifyListeners();
   }
 
+  /// [ensureLoaded] 的兼容别名。
+  Future<void> load() => ensureLoaded();
+
   /// 保存规则（开关 / 分类变化后立刻生效，后台任务按它筛）。
   Future<void> setRule(ActivityWatchRule next) async {
+    await ensureLoaded();
     if (next == rule) return;
     rule = next;
     final sp = await SharedPreferences.getInstance();
@@ -208,7 +224,7 @@ class ActivityWatchService extends ChangeNotifier {
   /// * 第一次检查（没有任何基线）只记账不提醒：否则首次开启就被全部历史活动轰炸一遍；
   /// * 没开开关 / 没选分类时不联网，直接返回（省一次隧道请求）。
   Future<ActivityWatchResult> check({bool notify = true}) async {
-    await load();
+    await ensureLoaded();
     if (!enabled || rule.categoryCount == 0) {
       return const ActivityWatchResult();
     }

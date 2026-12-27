@@ -144,7 +144,7 @@ packages/plugin_timetable/
 |---|---|---|---|---|---|---|
 | （宿主） | `network` | — | — | — | ✗ 核心 | 无界面 + 启动初始化 |
 | （宿主） | `profile` | `network` | — | — | ✗ 核心 | 底栏页 |
-| `plugin_feedback` | `feedback` | — | — | — | ✓ | 设置条目 + 启动初始化 |
+| `plugin_feedback` | `feedback` | — | — | — | ✓ | 无界面 + 启动初始化 |
 | `plugin_electricity` | `electricity` | `network`、`tools` | `risk` | `risk` | ✓ | 工具卡片 + 卡面预取 + 启动初始化 |
 | `plugin_activities` | `activities` | `network`、`tools` | `scan` | `scan` | ✓ | 工具卡片 + 设置条目 + 启动初始化 |
 | `plugin_score` | `score` | `network`、`tools` | — | — | ✓ | 工具卡片 + 设置条目 + 卡面预取 + 启动初始化 |

@@ -23,7 +23,7 @@ class _ElectricityReminderPageState extends State<ElectricityReminderPage> {
   @override
   void initState() {
     super.initState();
-    unawaited(ElectricityWatchService.I.load());
+    unawaited(ElectricityWatchService.I.ensureLoaded());
   }
 
   Future<void> _toggle(bool v) async {
@@ -146,6 +146,12 @@ class _ElectricityReminderPageState extends State<ElectricityReminderPage> {
       listenable: ElectricityWatchService.I,
       builder: (context, _) {
         final svc = ElectricityWatchService.I;
+        if (!svc.isLoaded) {
+          return Scaffold(
+            appBar: glassAppBar(context, title: Text(el('reminder.title'))),
+            body: const Center(child: CircularProgressIndicator()),
+          );
+        }
         final settings = svc.settings;
         final lastDays = svc.lastDaysLeft;
         return Scaffold(

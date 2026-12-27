@@ -57,6 +57,31 @@ void main() {
     });
   });
 
+  group('启动排期', () {
+    testWidgets('start 不在首帧执行；5 秒后才尝试，暂停取消且回前台重新计时', (tester) async {
+      final svc = ExtAutoRefresh.I;
+      addTearDown(svc.debugResetForTest);
+      svc.debugResetForTest();
+      svc.start();
+      expect(svc.runAttempts, 0, reason: '只注册生命周期与计时器，不创建隐藏页');
+      await tester.pump(const Duration(seconds: 4));
+      expect(svc.runAttempts, 0, reason: '首屏稳定前不自动刷新');
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(svc.runAttempts, 1, reason: '约 5 秒后才执行首次自动刷新');
+
+      svc.didChangeAppLifecycleState(AppLifecycleState.paused);
+      await tester.pump(const Duration(seconds: 10));
+      expect(svc.runAttempts, 1, reason: '退到后台取消待执行的启动定时器');
+
+      svc.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 4));
+      expect(svc.runAttempts, 1, reason: '回到前台重新等 5 秒，不立刻跑');
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(svc.runAttempts, 2, reason: '重新计时到期后恢复自动刷新');
+      svc.debugResetForTest();
+    });
+  });
+
   group('headless 桥接', () {
     test('toast / 保活 / 外部调用不碰界面与系统服务', () async {
       final bridge = ExtBridge(

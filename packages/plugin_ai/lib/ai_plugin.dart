@@ -29,8 +29,7 @@ class AiPlugin extends FeaturePlugin {
       PluginI18n.load(kAiTextId),
       PluginConfig.load('plugin_ai'),
     ]);
-    // 启动就读一次配置，「我的 → 配置」里的摘要才准
-    await AiVision.I.load();
+    // 配置含加密存储读取，改为摘要瓦片 / AI 设置页 / 各能力使用前按需读回。
   }
 
   /// AI 设置属于长期偏好，入口收在「我的 → 配置」页里。
@@ -48,25 +47,55 @@ class _AiSettingsTile extends StatefulWidget {
 }
 
 class _AiSettingsTileState extends State<_AiSettingsTile> {
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _prepare();
+  }
+
+  Future<void> _prepare() async {
+    try {
+      await Future.wait([
+        AiVision.I.ensureLoaded(),
+        PluginRegistry.I.ensureAllPluginAssetsLoaded(),
+      ]);
+    } catch (e) {
+      debugPrint('[AI] 读取配置摘要失败：$e');
+    }
+    if (mounted) setState(() => _ready = true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final vision = AiVision.I;
     return ListTile(
       leading: const Icon(Icons.auto_awesome_outlined),
       title: Text(ait('page.title')),
-      subtitle: Text(
-        vision.available
-            ? ait('plugin.summaryOn', [vision.config.summary])
-            : ait('plugin.summaryOff'),
-        style: const TextStyle(fontSize: 12),
-      ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () async {
-        await Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => const AiSettingsPage()));
-        if (mounted) setState(() {});
-      },
+      subtitle: _ready
+          ? Text(
+              vision.available
+                  ? ait('plugin.summaryOn', [vision.config.summary])
+                  : ait('plugin.summaryOff'),
+              style: const TextStyle(fontSize: 12),
+            )
+          : null,
+      trailing: _ready
+          ? const Icon(Icons.chevron_right)
+          : const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+      onTap: _ready
+          ? () async {
+              await Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const AiSettingsPage()));
+              if (mounted) setState(() {});
+            }
+          : null,
     );
   }
 }

@@ -26,17 +26,34 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
 
   bool _busy = false;
   bool _fetching = false;
+  bool _ready = false;
   String? _msg;
   bool _ok = false;
 
   @override
   void initState() {
     super.initState();
-    _c = AiVision.I.config.copy();
-    _key.text = _c.apiKey;
-    // 还没选过模型时先填该提供商的默认值
-    _model.text = _c.model.isNotEmpty ? _c.model : _c.provider.defaultModel;
-    _base.text = _c.customBaseUrl;
+    _initialize();
+  }
+
+  /// 配置在加密存储里、提供商文案也在随包资源里：两者就位后再建表单控制器。
+  Future<void> _initialize() async {
+    try {
+      await Future.wait([
+        AiVision.I.ensureLoaded(),
+        PluginRegistry.I.ensureAllPluginAssetsLoaded(),
+      ]);
+      if (!mounted) return;
+      final c = AiVision.I.config.copy();
+      _c = c;
+      _key.text = c.apiKey;
+      // 还没选过模型时先填该提供商的默认值
+      _model.text = c.model.isNotEmpty ? c.model : c.provider.defaultModel;
+      _base.text = c.customBaseUrl;
+      setState(() => _ready = true);
+    } catch (e) {
+      debugPrint('[AI] 读取配置失败：$e');
+    }
   }
 
   @override
@@ -118,6 +135,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       _busy = true;
       _msg = null;
     });
+    await AiVision.I.ensureLoaded();
     final saved = AiVision.I.config;
     try {
       await AiVision.I.save(_draft);
@@ -278,6 +296,12 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_ready) {
+      return Scaffold(
+        appBar: glassAppBar(context, title: Text(ait('page.title'))),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
     final p = _shown;
     return ListenableBuilder(
       listenable: AppState.I,

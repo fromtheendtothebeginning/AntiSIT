@@ -62,6 +62,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
   @override
   void initState() {
     super.initState();
+    unawaited(ActivityWatchService.I.ensureLoaded());
     _restore();
     _signedRestore = _restoreSigned();
   }
@@ -312,21 +313,31 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
             context,
             title: Text(act('page.title')),
             actions: [
-              // 新活动提醒：开着就给实心铃铛，关着给描边铃铛（一眼看出当前状态）
-              IconButton(
-                tooltip: ActivityWatchService.I.enabled
-                    ? act('page.newWatchOn')
-                    : act('page.newWatch'),
-                onPressed: () => _openWatchSettings(context),
-                icon: Icon(
-                  ActivityWatchService.I.enabled
-                      ? Icons.notifications_active
-                      : Icons.notifications_none_outlined,
-                  color: ActivityWatchService.I.enabled
-                      ? SemColors.accent
-                      : null,
+              // 新活动提醒：偏好未读完前不显示成「关闭」，读完后实心 / 描边一眼可辨。
+              if (ActivityWatchService.I.loaded)
+                IconButton(
+                  tooltip: ActivityWatchService.I.enabled
+                      ? act('page.newWatchOn')
+                      : act('page.newWatch'),
+                  onPressed: () => _openWatchSettings(context),
+                  icon: Icon(
+                    ActivityWatchService.I.enabled
+                        ? Icons.notifications_active
+                        : Icons.notifications_none_outlined,
+                    color: ActivityWatchService.I.enabled
+                        ? SemColors.accent
+                        : null,
+                  ),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
                 ),
-              ),
               // 扫一扫：扫一扫插件在就显示（按能力取用，不 import 它的包）
               if (scan != null)
                 IconButton(

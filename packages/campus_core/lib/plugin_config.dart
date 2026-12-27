@@ -29,6 +29,7 @@ class PluginConfig {
   /// [quiet] = true 时读失败不打印（启动期批量预加载用：没带配置表的包本来就会
   /// 落到这条分支，逐个 print 只是噪声）。
   static Future<void> load(String package, {bool quiet = false}) {
+    if (_tables.containsKey(package)) return Future.value();
     final running = _loading[package];
     if (running != null) return running;
     return _loading[package] = _loadOnce(package, quiet);
