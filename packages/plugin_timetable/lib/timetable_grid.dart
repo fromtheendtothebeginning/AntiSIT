@@ -108,6 +108,48 @@ Widget buildWeekGrid({
                           ],
                         ),
                       ),
+                      // 先画网格底层：竖线、时段色带都在课程 / 日程卡下方。
+                      // 若把色带放在最后绘制，跨午休的长课或日程会被色带盖住文字。
+                      Positioned(
+                        left: kAxisW,
+                        right: 0,
+                        top: 0,
+                        height: weekGridHeight,
+                        child: Row(
+                          children: [
+                            for (var di = 0; di < 7; di++)
+                              Expanded(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      // 与卡片外框同色，别额外加透明度，否则浅色主题下像一条跳出来的分割线
+                                      left: BorderSide(
+                                        color: SemColors.border,
+                                        style: BorderStyle.solid,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      // 时段色带盖在天分隔竖线上方，但仍低于课程 / 日程卡。
+                      _band(0, tts('grid.morning')),
+                      _band(
+                        kBandH + 4 * kSlotH + kNoonH,
+                        tts('grid.afternoon'),
+                      ),
+                      _band(
+                        kBandH +
+                            4 * kSlotH +
+                            kNoonH +
+                            kBandH +
+                            4 * kSlotH +
+                            kGapH,
+                        tts('grid.evening'),
+                      ),
+
                       // 节次轴
                       Positioned(
                         left: 0,
@@ -220,118 +262,84 @@ Widget buildWeekGrid({
                                         ),
                                   );
                             return Expanded(
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    // 与卡片外框同色，别额外加透明度，否则浅色主题下像一条跳出来的分割线
-                                    left: BorderSide(
-                                      color: SemColors.border,
-                                      style: BorderStyle.solid,
-                                    ),
-                                  ),
-                                ),
-                                child: LayoutBuilder(
-                                  builder: (context, box) {
-                                    final columnW = box.maxWidth;
-                                    // 完全相同的重复课程条目只画一张卡（仅显示层去重，不改数据）。
-                                    final courses = <TtCourse>[];
-                                    final seen = <String>{};
-                                    for (final c in dayCourses) {
-                                      final key =
-                                          '${c.name}|${c.place}|${c.teachers}|'
-                                          '${c.day}|${c.slotStart}|${c.slotEnd}|'
-                                          '${c.weekType}|${c.weekStart}|${c.weekEnd}|'
-                                          '${c.code}|${c.clazz}';
-                                      if (seen.add(key)) courses.add(c);
-                                    }
-                                    // 同一列里时间真的重叠的课 / 日程并排分栏；
-                                    // 按分钟区间判断，首尾相接不算重叠。
-                                    final spans = <(int, int)>[
-                                      for (final c in courses)
-                                        (
-                                          ttCourseStartMin(c),
-                                          ttCourseEndMin(c),
+                              child: LayoutBuilder(
+                                builder: (context, box) {
+                                  final columnW = box.maxWidth;
+                                  // 完全相同的重复课程条目只画一张卡（仅显示层去重，不改数据）。
+                                  final courses = <TtCourse>[];
+                                  final seen = <String>{};
+                                  for (final c in dayCourses) {
+                                    final key =
+                                        '${c.name}|${c.place}|${c.teachers}|'
+                                        '${c.day}|${c.slotStart}|${c.slotEnd}|'
+                                        '${c.weekType}|${c.weekStart}|${c.weekEnd}|'
+                                        '${c.code}|${c.clazz}';
+                                    if (seen.add(key)) courses.add(c);
+                                  }
+                                  // 同一列里时间真的重叠的课 / 日程并排分栏；
+                                  // 按分钟区间判断，首尾相接不算重叠。
+                                  final spans = <(int, int)>[
+                                    for (final c in courses)
+                                      (ttCourseStartMin(c), ttCourseEndMin(c)),
+                                    for (final e in dayEvents)
+                                      (
+                                        hm(
+                                          eventTimesInColumn(
+                                            tt,
+                                            e,
+                                            week,
+                                            di,
+                                          ).$1,
                                         ),
-                                      for (final e in dayEvents)
-                                        (
-                                          hm(
-                                            eventTimesInColumn(
-                                              tt,
-                                              e,
-                                              week,
-                                              di,
-                                            ).$1,
-                                          ),
-                                          hm(
-                                            eventTimesInColumn(
-                                              tt,
-                                              e,
-                                              week,
-                                              di,
-                                            ).$2,
-                                          ),
+                                        hm(
+                                          eventTimesInColumn(
+                                            tt,
+                                            e,
+                                            week,
+                                            di,
+                                          ).$2,
                                         ),
-                                    ];
-                                    final lanes = assignTtLanes(spans);
-                                    final courseCount = courses.length;
-                                    return Stack(
-                                      children: [
-                                        for (var i = 0; i < courses.length; i++)
-                                          buildCourseBlock(
-                                            course: courses[i],
-                                            colISO: columnISO(tt, week, di),
-                                            onTap: () =>
-                                                onCourseTap(courses[i], week),
-                                            columnWidth: columnW,
-                                            lane: lanes[i].lane,
-                                            lanes: lanes[i].lanes,
+                                      ),
+                                  ];
+                                  final lanes = assignTtLanes(spans);
+                                  final courseCount = courses.length;
+                                  return Stack(
+                                    children: [
+                                      for (var i = 0; i < courses.length; i++)
+                                        buildCourseBlock(
+                                          course: courses[i],
+                                          colISO: columnISO(tt, week, di),
+                                          onTap: () =>
+                                              onCourseTap(courses[i], week),
+                                          columnWidth: columnW,
+                                          lane: lanes[i].lane,
+                                          lanes: lanes[i].lanes,
+                                        ),
+                                      for (var i = 0; i < dayEvents.length; i++)
+                                        ...buildEventBlocks(
+                                          tt: tt,
+                                          week: week,
+                                          day: di,
+                                          event: dayEvents[i],
+                                          colISO: columnISO(tt, week, di),
+                                          // 真重叠的日程改用不透明底色，避免文字互相透上来
+                                          solid: eventOverlaps(
+                                            dayEvents[i],
+                                            dayEvents,
+                                            dayCourses,
                                           ),
-                                        for (
-                                          var i = 0;
-                                          i < dayEvents.length;
-                                          i++
-                                        )
-                                          ...buildEventBlocks(
-                                            tt: tt,
-                                            week: week,
-                                            day: di,
-                                            event: dayEvents[i],
-                                            colISO: columnISO(tt, week, di),
-                                            // 真重叠的日程改用不透明底色，避免文字互相透上来
-                                            solid: eventOverlaps(
-                                              dayEvents[i],
-                                              dayEvents,
-                                              dayCourses,
-                                            ),
-                                            onTap: () =>
-                                                onEventTap(dayEvents[i]),
-                                            columnWidth: columnW,
-                                            lane: lanes[courseCount + i].lane,
-                                            lanes: lanes[courseCount + i].lanes,
-                                          ),
-                                      ],
-                                    );
-                                  },
-                                ),
+                                          onTap: () => onEventTap(dayEvents[i]),
+                                          columnWidth: columnW,
+                                          lane: lanes[courseCount + i].lane,
+                                          lanes: lanes[courseCount + i].lanes,
+                                        ),
+                                    ],
+                                  );
+                                },
                               ),
                             );
                           }),
                         ),
-                      ),
-                      // 时段色带最后绘制：盖在天分隔竖线上方，且不进入左侧时间列
-                      _band(0, tts('grid.morning')),
-                      _band(
-                        kBandH + 4 * kSlotH + kNoonH,
-                        tts('grid.afternoon'),
-                      ),
-                      _band(
-                        kBandH +
-                            4 * kSlotH +
-                            kNoonH +
-                            kBandH +
-                            4 * kSlotH +
-                            kGapH,
-                        tts('grid.evening'),
                       ),
                     ],
                   ),

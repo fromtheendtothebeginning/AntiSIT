@@ -23,7 +23,9 @@ Widget buildCourseBlock({
   final rowEnd = course.slotEnd.clamp(0, 10) + 1; // 半开区间
   final timed = course is TtLesson && course.adjusted;
   final top = timed ? _yOfMinute(ttCourseStartMin(course)) : weekRowY(rowStart);
-  final bottom = timed ? _yOfMinute(ttCourseEndMin(course)) : weekRowY(rowEnd);
+  final bottom = timed
+      ? _yOfMinute(ttCourseEndMin(course))
+      : weekRowEndY(rowEnd);
   final height = math.max(24.0, bottom - top - 4);
   final (placePrefix, placeCode) = _splitPlace(course.place);
   final (left, width) = _laneRect(columnWidth, lane, lanes);

@@ -66,6 +66,15 @@ double weekRowY(int row) {
       (row - 8) * kSlotH;
 }
 
+/// 第 [rowExclusive] 行结束处的 y（半开区间上界，1–11）。
+///
+/// 不能拿下一行的起点 [weekRowY] 当上一节的底：上午/下午结束时会多跨过
+/// 午休、晚饭空档和下一时段色带，课程卡的底部文字就会落进色带里。
+double weekRowEndY(int rowExclusive) {
+  final last = (rowExclusive - 1).clamp(0, 10);
+  return weekRowY(last) + kSlotH;
+}
+
 /// 11 节网格的总高度。
 double get weekGridHeight => weekRowY(10) + kSlotH;
 
