@@ -285,7 +285,7 @@ class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
       if (!mounted) return;
       if (plan.groups.isEmpty) {
         setState(() {
-          _excelMsg = '没有找到能对应的已有课程（只按教师或完整课名匹配，未自动采用有歧义的安排）';
+          _excelMsg = '没有找到与本人课表教学班序号相符的安排（课表须已从教务同步；有歧义的安排不会自动采用）';
           _excelOk = false;
           _excelBusy = false;
         });

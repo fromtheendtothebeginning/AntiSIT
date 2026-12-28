@@ -2,7 +2,7 @@ import 'package:campus_core/campus_core.dart';
 
 import 'timetable_excel.dart';
 
-/// 学校安排中与个人课表某门课、某一周对应的一组待确认改排。
+/// 学校安排中与个人课表某个真实教学班、某一周对应的一组待确认改排。
 class TtExcelPlanGroup {
   TtExcelPlanGroup({
     required this.key,
@@ -20,6 +20,8 @@ class TtExcelPlanGroup {
   final String key;
   final String courseName;
   final String courseTeachers;
+
+  /// 同一个真实教学班的多条上课记录；不使用其它教学班的记录。
   final List<TtCourse> variants;
   final String sheetName;
   final int sheetWeek;
@@ -29,6 +31,10 @@ class TtExcelPlanGroup {
   final List<String> warnings;
 
   TtCourse get primary => variants.first;
+
+  /// 本人教务课表里的官方课程代码／教学班标识，不是 Excel 表内序号。
+  String get officialCode => primary.code.trim();
+  String get officialClass => primary.clazz.trim();
 }
 
 class TtExcelPlan {
@@ -55,8 +61,65 @@ String _normName(String s) => s
     .replaceAll('）', ')')
     .trim();
 
-String _logicalKey(TtCourse c) =>
-    '${_normName(c.name)}|${_people(c.teachers).join(',')}';
+/// 识别表内序号或官方代码：去空白、全角转半角；纯数字再去前导零。
+String _normIdentifier(String raw) {
+  final b = StringBuffer();
+  for (final r in raw.runes) {
+    if (r == 0x3000) continue;
+    if (r >= 0xFF01 && r <= 0xFF5E) {
+      b.writeCharCode(r - 0xFEE0);
+    } else {
+      b.writeCharCode(r);
+    }
+  }
+  var s = b.toString().replaceAll(RegExp(r'\s+'), '');
+  if (RegExp(r'^\d+$').hasMatch(s)) {
+    s = s.replaceFirst(RegExp(r'^0+'), '');
+    if (s.isEmpty) s = '0';
+  }
+  return s;
+}
+
+String _peopleKey(String raw) => (_people(raw)..sort()).join('\u0001');
+
+String _legacyKey(TtCourse c) =>
+    '${_normName(c.name)}|${_peopleKey(c.teachers)}';
+
+/// 官方标识非空才算真实教学班；旧数据／手动课单独退回首变量匹配。
+String? _officialKey(TtCourse c) {
+  final code = _normIdentifier(c.code);
+  final clazz = _normIdentifier(c.clazz);
+  if (code.isEmpty && clazz.isEmpty) return null;
+  return 'official|${_normName(c.name)}|$code|$clazz';
+}
+
+class _ClassVariants {
+  _ClassVariants(this.key, this.variants, {required this.isLegacy});
+  final String key;
+  final List<TtCourse> variants;
+  final bool isLegacy;
+
+  TtCourse get first => variants.first;
+
+  bool matchesSerial(String serial) => variants.any(
+    (c) =>
+        _normIdentifier(c.code) == serial || _normIdentifier(c.clazz) == serial,
+  );
+
+  Set<String> get _teachers => {
+    for (final c in variants) ..._people(c.teachers),
+  };
+
+  /// 课名须一致；教师可为官方名单的子集，但不能为空或张冠李戴。
+  bool fits(TtExcelEntry e) {
+    final name = _normName(e.courseName);
+    if (name.isNotEmpty && _normName(first.name) != name) return false;
+    final people = _people(e.teachersRaw);
+    if (people.isEmpty) return false;
+    final official = _teachers;
+    return people.every(official.contains);
+  }
+}
 
 List<TtLesson> _bareLessons(SemesterTt tt) {
   final empty = SemesterTt(
@@ -71,7 +134,7 @@ List<TtLesson> _bareLessons(SemesterTt tt) {
   return ttProjectLessons(empty);
 }
 
-/// 只把教师或课名能完整、唯一对上的行变成候选；其余留在 ignored/ambiguous。
+/// 先按表内序号核对本人课表的真实教学班，再校验课名／教师；不跨班折叠。
 TtExcelPlan buildTtExcelPlan(SemesterTt tt, TtExcelWorkbook wb) {
   final ignored = <String>[];
   final ambiguous = <String>[];
@@ -83,43 +146,91 @@ TtExcelPlan buildTtExcelPlan(SemesterTt tt, TtExcelWorkbook wb) {
     );
   }
   final bare = _bareLessons(tt);
-  final logical = <String, List<TtCourse>>{};
+  final classes = <String, _ClassVariants>{};
   for (final c in <TtCourse>[
     ...TimetableStore.deriveImported(tt),
     ...tt.courses,
   ]) {
     if (c.name.trim().isEmpty) continue;
-    logical.putIfAbsent(_logicalKey(c), () => []).add(c);
+    final official = _officialKey(c);
+    final key = official ?? 'legacy|${_legacyKey(c)}';
+    final existing = classes[key];
+    if (existing == null) {
+      classes[key] = _ClassVariants(key, [c], isLegacy: official == null);
+    } else {
+      existing.variants.add(c);
+    }
   }
   final groups = <TtExcelPlanGroup>[];
   for (final sheet in wb.sheets) {
-    final byCourse = <String, List<TtExcelEntry>>{};
-    final variantByKey = <String, List<TtCourse>>{};
+    final byClass = <String, List<TtExcelEntry>>{};
     for (final e in sheet.entries) {
-      final people = e.teachers;
-      final name = _normName(e.courseName);
-      var candidates = logical.entries.where((it) {
-        final c = it.value.first;
-        final ct = _people(c.teachers);
-        if (people.isEmpty || !people.any(ct.contains)) return false;
-        if (name.isNotEmpty && _normName(c.name) != name) return false;
-        return true;
-      }).toList();
-      if (candidates.isEmpty) {
-        ignored.add('${sheet.name} ${e.cell}：未找到教师／课程相同的已有课程');
+      final serial = _normIdentifier(e.code);
+      _ClassVariants? chosen;
+      if (serial.isNotEmpty) {
+        final bySerial = classes.values.where((c) => c.matchesSerial(serial));
+        if (bySerial.isNotEmpty) {
+          final fitted = bySerial.where((c) => c.fits(e)).toList();
+          if (fitted.length == 1) {
+            chosen = fitted.single;
+          } else if (fitted.length > 1) {
+            ambiguous.add('${sheet.name} ${e.cell}：序号 $serial 对应多个教学班，未自动采用');
+            continue;
+          } else {
+            ambiguous.add(
+              '${sheet.name} ${e.cell}：序号 $serial 与表内课程／教师不一致，未自动采用',
+            );
+            continue;
+          }
+        } else {
+          // 带官方标识的课不能因教师相同就当成另一个序号的班。
+          final conflicts = classes.values.where(
+            (c) => !c.isLegacy && c.fits(e),
+          );
+          if (conflicts.isNotEmpty) {
+            ignored.add(
+              '${sheet.name} ${e.cell}：表内序号 ${e.code.trim()} 与本人课表的班级标识不一致',
+            );
+            continue;
+          }
+          final legacy = classes.values
+              .where((c) => c.isLegacy && c.fits(e))
+              .toList();
+          if (legacy.length == 1) {
+            chosen = legacy.single;
+          } else if (legacy.length > 1) {
+            ambiguous.add(
+              '${sheet.name} ${e.cell}：${e.teachersRaw} 对应多个旧式课程记录，未自动采用',
+            );
+            continue;
+          }
+        }
+      } else {
+        final matched = classes.values.where((c) => c.fits(e)).toList();
+        if (matched.length == 1) {
+          chosen = matched.single;
+        } else if (matched.length > 1) {
+          ambiguous.add(
+            '${sheet.name} ${e.cell}：${e.teachersRaw} 对应多个真实教学班，未自动采用',
+          );
+          continue;
+        }
+      }
+      if (chosen == null) {
+        ignored.add('${sheet.name} ${e.cell}：本人课表中没有对应教学班');
         continue;
       }
-      if (candidates.length > 1) {
-        ambiguous.add('${sheet.name} ${e.cell}：${e.teachersRaw} 对应多门课程，未自动采用');
-        continue;
-      }
-      final it = candidates.single;
-      byCourse.putIfAbsent(it.key, () => []).add(e);
-      variantByKey[it.key] = it.value;
+      byClass.putIfAbsent(chosen.key, () => []).add(e);
     }
-    for (final en in byCourse.entries) {
-      final rows = en.value..sort((a, b) => a.weekday.compareTo(b.weekday));
-      final variants = variantByKey[en.key]!;
+    for (final en in byClass.entries) {
+      final rows = en.value
+        ..sort(
+          (a, b) => a.weekday != b.weekday
+              ? a.weekday.compareTo(b.weekday)
+              : a.periodStart.compareTo(b.periodStart),
+        );
+      final realClass = classes[en.key]!;
+      final variants = realClass.variants;
       final warnings = <String>[];
       if (sheet.week > tt.weekCount) {
         ignored.add('${sheet.name}：超出当前学期周数 ${tt.weekCount}');
@@ -158,9 +269,9 @@ TtExcelPlan buildTtExcelPlan(SemesterTt tt, TtExcelWorkbook wb) {
       }
       groups.add(
         TtExcelPlanGroup(
-          key: '${variants.first.name}|${sheet.week}',
-          courseName: variants.first.name,
-          courseTeachers: variants.first.teachers,
+          key: '${realClass.key}|${sheet.name}|${sheet.week}',
+          courseName: realClass.first.name,
+          courseTeachers: realClass.first.teachers,
           variants: variants,
           sheetName: sheet.name,
           sheetWeek: sheet.week,
@@ -173,8 +284,10 @@ TtExcelPlan buildTtExcelPlan(SemesterTt tt, TtExcelWorkbook wb) {
     }
   }
   groups.sort((a, b) {
-    final byWeek = a.targetWeek.compareTo(b.targetWeek);
-    return byWeek != 0 ? byWeek : a.courseName.compareTo(b.courseName);
+    var cmp = a.targetWeek.compareTo(b.targetWeek);
+    if (cmp == 0) cmp = a.courseName.compareTo(b.courseName);
+    if (cmp == 0) cmp = a.courseTeachers.compareTo(b.courseTeachers);
+    return cmp == 0 ? a.key.compareTo(b.key) : cmp;
   });
   return TtExcelPlan(groups: groups, ignored: ignored, ambiguous: ambiguous);
 }

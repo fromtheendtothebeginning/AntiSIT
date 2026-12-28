@@ -216,6 +216,15 @@ class _TimetableExcelPreviewPageState extends State<TimetableExcelPreviewPage> {
     );
   }
 
+  /// 匹配到的本人教务教学班，而不是表内序号。
+  String _officialClassText(TtExcelPlanGroup g) {
+    final parts = <String>[
+      if (g.officialCode.isNotEmpty) '课程代码 ${g.officialCode}',
+      if (g.officialClass.isNotEmpty) '教学班 ${g.officialClass}',
+    ];
+    return parts.isEmpty ? '' : ' · 本人课表：${parts.join(' · ')}';
+  }
+
   Widget _groupCard(TtExcelPlanGroup g) {
     final start = DateTime.parse(_tt.startDate);
     final weekStart = start.add(Duration(days: (g.targetWeek - 1) * 7));
@@ -232,7 +241,7 @@ class _TimetableExcelPreviewPageState extends State<TimetableExcelPreviewPage> {
           ),
           const SizedBox(height: 3),
           Text(
-            '${g.courseTeachers} · 第 ${g.targetWeek} 周（${md(weekStart)}–${md(weekEnd)}） · 来自《${g.sheetName}》',
+            '${g.courseTeachers}${_officialClassText(g)} · 第 ${g.targetWeek} 周（${md(weekStart)}–${md(weekEnd)}） · 来自《${g.sheetName}》',
             style: TextStyle(fontSize: 12, color: SemColors.textSecondary),
           ),
           const SizedBox(height: 10),
@@ -256,7 +265,7 @@ class _TimetableExcelPreviewPageState extends State<TimetableExcelPreviewPage> {
               }),
               title: Text(_rowText(e, g.targetWeek)),
               subtitle: Text(
-                e.code.isEmpty ? e.place : '${e.place} · 序号 ${e.code}',
+                e.code.isEmpty ? e.place : '${e.place} · 表内序号 ${e.code}',
                 style: const TextStyle(fontSize: 11),
               ),
             ),
