@@ -392,12 +392,22 @@ class _TimetablePageState extends State<TimetablePage> {
 
   void _showCourseDetail(TtCourse c, int zs) {
     final imported = _isImported(c);
+    // 网格里点中的是投影课次：手动课的原始周次被写成单周，编辑/删除都要拿回原课程。
+    var target = c;
+    if (!imported && !(c is TtLesson && c.adjusted)) {
+      for (final base in tt.courses) {
+        if (base.id == c.id) {
+          target = base;
+          break;
+        }
+      }
+    }
     showCourseDetailSheet(
       context,
-      course: c,
+      course: target,
       imported: imported,
-      onEdit: () => _courseForm(existing: c, imported: imported),
-      onDelete: () => _deleteCourse(c, zs),
+      onEdit: () => _courseForm(existing: target, imported: imported),
+      onDelete: () => _deleteCourse(target, zs),
     );
   }
 

@@ -98,6 +98,95 @@ void showCourseDetailSheet(
   );
 }
 
+bool _hasCourseWeek(TtCourse base, int from, int to) {
+  for (var w = from; w <= to; w++) {
+    if (TimetableStore.coversWeek(base, w)) return true;
+  }
+  return false;
+}
+
+TtCourse _courseRange(TtCourse base, int from, int to) => TtCourse(
+  id: TimetableStore.genId(),
+  name: base.name,
+  place: base.place,
+  teachers: base.teachers,
+  day: base.day,
+  slotStart: base.slotStart,
+  slotEnd: base.slotEnd,
+  weekType: base.weekType,
+  weekStart: from,
+  weekEnd: to,
+  code: base.code,
+  clazz: base.clazz,
+);
+
+String _changeCourseName(TtCourseChange ch) =>
+    ch.name.trim().isEmpty ? (ch.source?.name ?? '').trim() : ch.name.trim();
+
+/// 把一次删除应用到内存中的课表；界面确认后由 [deleteCourse] 落盘。
+///
+/// 周/日视图点中的是投影后的 [TtLesson]：手动课的周次已被压成单周，
+/// 新增/替换的调课则根本不在 tt.courses 里，不能直接拿它去拆周或删课。
+void deleteCourseOccurrence(
+  SemesterTt tt, {
+  required TtCourse course,
+  required int week,
+  required bool imported,
+  required bool all,
+}) {
+  if (imported) {
+    TimetableStore.removeImportedOccurrence(tt, course, all: all, week: week);
+    return;
+  }
+  if (course is TtLesson && course.adjusted) {
+    if (all) {
+      final name = course.name.trim();
+      final ids = tt.courseChanges
+          .where((ch) => ch.hasTarget && _changeCourseName(ch) == name)
+          .map((ch) => ch.id)
+          .toSet();
+      tt.courseChanges.removeWhere((ch) => ids.contains(ch.id));
+    } else {
+      final index = tt.courseChanges.indexWhere(
+        (ch) => ch.id == course.adjustmentId,
+      );
+      if (index < 0) return;
+      final ch = tt.courseChanges[index];
+      if (ch.kind == 'replace' && ch.hasTarget) {
+        // 删除这次新安排本身，不把被它替换掉的原课重新放出来。
+        ch.kind = 'cancel';
+        ch.targetDate = '';
+        ch.startMin = 0;
+        ch.endMin = 0;
+        ch.excelCode = '';
+      } else if (ch.kind == 'add') {
+        tt.courseChanges.removeAt(index);
+      }
+    }
+    final groups = tt.courseChanges.map((ch) => ch.groupId).toSet();
+    tt.courseChangeGroups.removeWhere((g) => !groups.contains(g.id));
+    return;
+  }
+  if (all) {
+    tt.courses.removeWhere((x) => x.name == course.name);
+    return;
+  }
+  // 找到未被投影压成单周的原始手动课程，再按它自己的周次/单双周拆分。
+  final index = tt.courses.indexWhere((x) => x.id == course.id);
+  if (index < 0) return;
+  final base = tt.courses[index];
+  if (!TimetableStore.coversWeek(base, week)) return;
+  final parts = <TtCourse>[];
+  if (base.weekStart < week && _hasCourseWeek(base, base.weekStart, week - 1)) {
+    parts.add(_courseRange(base, base.weekStart, week - 1));
+  }
+  if (week < base.weekEnd && _hasCourseWeek(base, week + 1, base.weekEnd)) {
+    parts.add(_courseRange(base, week + 1, base.weekEnd));
+  }
+  tt.courses.removeAt(index);
+  tt.courses.addAll(parts);
+}
+
 /// 删除课程：选择「仅本周一次」还是「全部」；手动课程按周次拆分保留其余周。
 Future<void> deleteCourse(
   BuildContext context, {
@@ -106,6 +195,7 @@ Future<void> deleteCourse(
   required int week,
   required bool imported,
 }) async {
+  final adjusted = course is TtLesson && course.adjusted;
   final choice = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
@@ -122,7 +212,7 @@ Future<void> deleteCourse(
           ),
           ListTile(
             title: Text(tts('week.only', [week])),
-            subtitle: imported
+            subtitle: imported || adjusted
                 ? null
                 : Text(
                     tts('course.splitHint'),
@@ -130,70 +220,25 @@ Future<void> deleteCourse(
                   ),
             onTap: () => Navigator.pop(ctx, 'week'),
           ),
-          ListTile(
-            title: Text(
-              imported ? tts('course.thisWeek') : tts('course.allSessions'),
+          if (!adjusted)
+            ListTile(
+              title: Text(
+                imported ? tts('course.thisWeek') : tts('course.allSessions'),
+              ),
+              onTap: () => Navigator.pop(ctx, 'all'),
             ),
-            onTap: () => Navigator.pop(ctx, 'all'),
-          ),
         ],
       ),
     ),
   );
   if (choice == null) return;
-  if (choice == 'week') {
-    if (imported) {
-      TimetableStore.removeImportedOccurrence(
-        tt,
-        course,
-        all: false,
-        week: week,
-      );
-    } else {
-      // 拆分周次：原条目替换成前段 + 后段
-      final parts = <TtCourse>[];
-      if (course.weekStart < week) {
-        parts.add(
-          TtCourse(
-            id: TimetableStore.genId(),
-            name: course.name,
-            place: course.place,
-            teachers: course.teachers,
-            day: course.day,
-            slotStart: course.slotStart,
-            slotEnd: course.slotEnd,
-            weekType: course.weekType,
-            weekStart: course.weekStart,
-            weekEnd: week - 1,
-          ),
-        );
-      }
-      if (week < course.weekEnd) {
-        parts.add(
-          TtCourse(
-            id: TimetableStore.genId(),
-            name: course.name,
-            place: course.place,
-            teachers: course.teachers,
-            day: course.day,
-            slotStart: course.slotStart,
-            slotEnd: course.slotEnd,
-            weekType: course.weekType,
-            weekStart: week + 1,
-            weekEnd: course.weekEnd,
-          ),
-        );
-      }
-      tt.courses.removeWhere((x) => x.id == course.id);
-      tt.courses.addAll(parts);
-    }
-  } else {
-    if (imported) {
-      TimetableStore.removeImportedOccurrence(tt, course, all: true);
-    } else {
-      tt.courses.removeWhere((x) => x.name == course.name);
-    }
-  }
+  deleteCourseOccurrence(
+    tt,
+    course: course,
+    week: week,
+    imported: imported,
+    all: choice == 'all',
+  );
   await TimetableStore.instance.save();
 }
 
