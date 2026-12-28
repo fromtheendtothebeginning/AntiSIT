@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.3-dev.7',
+    date: '2026-12-28',
+    notes: [
+      '修复当天调休放假时周视图可能整块变灰的问题：放假列不再触发不可变空列表排序，本周其他日期的课程继续正常显示',
+      'Android 分享面板新增「AI调课」：从文件管理、相册或聊天应用分享单张校历图片或 .xlsx 课表，可直接打开课表调整',
+      '分享的校历图片交给当前配置的识图模型识别放假与调课；未配置模型、识别失败时保留文件并提示，配置后可重试且不写课表',
+      '分享的 Excel 只在本机读取并先确认预览，不上传也不调用 AI；不支持的文件、多个附件或超出大小限制会明确提示，不覆盖当前正在编辑的内容',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.3-dev.6',
     date: '2026-12-28',
     notes: [
