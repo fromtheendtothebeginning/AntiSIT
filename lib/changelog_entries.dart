@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.3-dev.8',
+    date: '2026-12-28',
+    notes: [
+      '本测试版新增独立的「教务换教学班」stdio MCP 工具包，供外部 MCP 宿主读取官方课程与教学班详情、名额和时间；App 本身尚未接入，也没有新增 App 内入口',
+      '工具包先做只读预检并展示名额与真实冲突，只有用户明确确认后才尝试退旧教学班、刷新核实再选新教学班；不是原子交换，不会自动重试或选回旧班，本次未做真实教务写验收',
+      'App 界面与原有功能与此前测试版一致',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.3-dev.7',
     date: '2026-12-28',
     notes: [
