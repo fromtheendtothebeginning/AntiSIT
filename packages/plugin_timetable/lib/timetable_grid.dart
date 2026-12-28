@@ -172,15 +172,24 @@ Widget buildWeekGrid({
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: List.generate(7, (di) {
                             final eff = columnEffectiveDay(tt, week, di);
-                            final dayCourses = eff == null
-                                ? const <TtCourse>[]
-                                : allCourses
-                                      .where(
-                                        (c) =>
-                                            c.day == eff &&
-                                            TimetableStore.coversWeek(c, week),
-                                      )
-                                      .toList();
+                            final dayCourses =
+                                eff == null
+                                      ? const <TtCourse>[]
+                                      : allCourses
+                                            .where(
+                                              (c) =>
+                                                  c.day == eff &&
+                                                  TimetableStore.coversWeek(
+                                                    c,
+                                                    week,
+                                                  ),
+                                            )
+                                            .toList()
+                                  ..sort(
+                                    (a, b) => ttCourseStartMin(
+                                      a,
+                                    ).compareTo(ttCourseStartMin(b)),
+                                  );
                             // 按开始时刻排序：后开始的后画，真重叠时压在上层。
                             // 日程按自己的重复规则判「这一天有没有」；不看调休
                             // （调休换的是上哪天的课），再套上页面级的筛选条件。
@@ -242,15 +251,8 @@ Widget buildWeekGrid({
                                     final spans = <(int, int)>[
                                       for (final c in courses)
                                         (
-                                          hm(
-                                            TimetableStore.slotStarts[c
-                                                .slotStart
-                                                .clamp(0, 10)],
-                                          ),
-                                          hm(
-                                            TimetableStore.slotEnds[c.slotEnd
-                                                .clamp(0, 10)],
-                                          ),
+                                          ttCourseStartMin(c),
+                                          ttCourseEndMin(c),
                                         ),
                                       for (final e in dayEvents)
                                         (

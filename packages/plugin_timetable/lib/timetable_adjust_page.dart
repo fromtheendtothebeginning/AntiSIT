@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_selector/file_selector.dart';
 
 import 'package:campus_core/campus_core.dart';
 
 import 'timetable_text.dart';
 
 import 'timetable_semester_page.dart';
+import 'timetable_excel.dart';
+import 'timetable_excel_plan.dart';
+import 'timetable_excel_preview_page.dart';
 
-/// 「调休设置」二级页：放假 / 调课规则清单 + 手动添加 + 从校历图片识别。
+/// 「课表调整」二级页：调休规则、AI识别校历截图、Excel 导入预览与撤销。
 ///
-/// 入口在课表页右上角「更多 → 调休设置」。规则一改就写盘（与以前的弹层一致，
+/// 入口在课表页右上角「更多 → 课表调整」。调休规则一改就写盘（与以前的弹层一致，
 /// 没有「保存」按钮），返回课表时由课表页重画。
 class TimetableAdjustPage extends StatefulWidget {
   const TimetableAdjustPage({super.key, this.semesterKey});
@@ -38,6 +42,10 @@ class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
   bool _aiLoaded = false;
   String? _aiMsg;
   bool _aiOk = false;
+
+  bool _excelBusy = false;
+  String? _excelMsg;
+  bool _excelOk = false;
 
   @override
   void initState() {
@@ -175,6 +183,124 @@ class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
       });
     } finally {
       if (mounted) setState(() => _aiBusy = false);
+    }
+  }
+
+  Future<void> _pickExcel() async {
+    if (_excelBusy || _aiBusy) return;
+    XFile? picked;
+    try {
+      picked = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(
+            label: 'Excel 课表',
+            extensions: ['xlsx'],
+            mimeTypes: [
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ],
+          ),
+        ],
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _excelMsg = '无法选择文件：$e';
+          _excelOk = false;
+        });
+      }
+      return;
+    }
+    if (picked == null || !mounted) return;
+    final chosen = picked;
+    if (!chosen.name.toLowerCase().endsWith('.xlsx')) {
+      setState(() {
+        _excelMsg = '只支持 .xlsx 文件';
+        _excelOk = false;
+      });
+      return;
+    }
+    final tt = _tt;
+    if (tt.startDate.isEmpty) {
+      setState(() {
+        _excelMsg = tts('semester.needStart');
+        _excelOk = false;
+      });
+      return;
+    }
+    setState(() {
+      _excelBusy = true;
+      _excelMsg = null;
+      _excelOk = false;
+    });
+    try {
+      final bytes = await picked.readAsBytes();
+      final wb = readTtXlsx(bytes);
+      final plan = buildTtExcelPlan(tt, wb);
+      if (!mounted) return;
+      if (plan.groups.isEmpty) {
+        setState(() {
+          _excelMsg = '没有找到能对应的已有课程（只按教师或完整课名匹配，未自动采用有歧义的安排）';
+          _excelOk = false;
+          _excelBusy = false;
+        });
+        return;
+      }
+      setState(() => _excelBusy = false);
+      final applied = await Navigator.of(context).push<int>(
+        MaterialPageRoute(
+          builder: (_) => TimetableExcelPreviewPage(
+            semesterKey: widget.semesterKey,
+            fileName: chosen.name,
+            fingerprint: ttExcelFingerprint(bytes),
+            workbook: wb,
+            plan: plan,
+          ),
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        if (applied != null) {
+          _excelMsg = '已应用 $applied 处调整，可在下方撤销';
+          _excelOk = true;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _excelMsg = e is TtXlsxException ? e.message : '$e';
+        _excelOk = false;
+        _excelBusy = false;
+      });
+    }
+  }
+
+  Future<void> _undoGroup(TtCourseChangeGroup g) async {
+    final groups = List<TtCourseChangeGroup>.of(_tt.courseChangeGroups);
+    final changes = List<TtCourseChange>.of(_tt.courseChanges);
+    final removed = _tt.courseChanges.where((c) => c.groupId == g.id).length;
+    _tt.courseChangeGroups.removeWhere((x) => x.id == g.id);
+    _tt.courseChanges.removeWhere((c) => c.groupId == g.id);
+    try {
+      await TimetableStore.instance.save();
+      if (mounted) {
+        setState(() {
+          _excelMsg = '已撤销「${g.name}」，恢复 $removed 处原课次';
+          _excelOk = true;
+        });
+      }
+    } catch (_) {
+      _tt.courseChangeGroups
+        ..clear()
+        ..addAll(groups);
+      _tt.courseChanges
+        ..clear()
+        ..addAll(changes);
+      if (mounted) {
+        setState(() {
+          _excelMsg = '撤销保存失败，课表未改动';
+          _excelOk = false;
+        });
+      }
     }
   }
 
@@ -384,6 +510,29 @@ class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
                       : tts('adjust.aiPick'),
                 ),
               ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: (!_excelBusy && !_aiBusy && !noStart)
+                    ? _pickExcel
+                    : null,
+                icon: _excelBusy
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.table_chart_outlined, size: 18),
+                label: Text(_excelBusy ? '正在读取表格…' : '导入 Excel 表格'),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Excel 只在本机解析并先预览；不调用 AI，也不上传文件。仅支持 .xlsx。',
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 1.5,
+                  color: SemColors.textMuted,
+                ),
+              ),
               if (ai != null && !_aiLoaded) ...[
                 const SizedBox(height: 8),
                 const SizedBox(
@@ -421,9 +570,65 @@ class _TimetableAdjustPageState extends State<TimetableAdjustPage> {
                   ),
                 ),
               ],
+              if (_excelMsg != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _excelOk
+                        ? SemColors.successSoft
+                        : SemColors.dangerSoft,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _excelMsg!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.5,
+                      color: _excelOk ? SemColors.success : SemColors.danger,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
+        if (_tt.courseChangeGroups.isNotEmpty)
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '课程调整',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+                const SizedBox(height: 4),
+                for (final g in _tt.courseChangeGroups)
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(g.name, style: const TextStyle(fontSize: 14)),
+                    subtitle: Text(
+                      '${_tt.courseChanges.where((c) => c.groupId == g.id).length} 条调整 · 撤销后恢复原课',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: SemColors.textMuted,
+                      ),
+                    ),
+                    trailing: IconButton(
+                      tooltip: '撤销这批调整',
+                      icon: Icon(
+                        Icons.undo,
+                        size: 20,
+                        color: SemColors.textMuted,
+                      ),
+                      onPressed: () => _undoGroup(g),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
           child: Text(

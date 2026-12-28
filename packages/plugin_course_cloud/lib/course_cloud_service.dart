@@ -152,26 +152,22 @@ class CourseCloudService with WidgetsBindingObserver {
     for (final tt in store.semesters.values) {
       final start = DateTime.tryParse(tt.startDate);
       if (start == null || tt.weekCount <= 0) continue;
-      final courses = TimetableStore.deriveImported(
-        tt,
-      ).followedBy(tt.courses).toList();
+      final courses = ttProjectLessons(tt);
       for (var w = 1; w <= tt.weekCount; w++) {
         for (var di = 0; di < 7; di++) {
           final eff = _effectiveDay(tt, w, di);
           if (eff == null) continue; // 调休放假
           for (final c in courses) {
-            if (c.name.trim().isEmpty || c.day != eff || !_meetsIn(c, w)) {
+            if (c.name.trim().isEmpty || c.week != w || c.columnDay != di) {
               continue;
             }
             final day = _dateOfWeekWeek(start, w, di);
-            final s = c.slotStart.clamp(0, starts.length - 1);
-            final e = c.slotEnd.clamp(s, ends.length - 1);
-            final startAt = day.add(Duration(minutes: starts[s]));
-            final endAt = day.add(Duration(minutes: ends[e]));
+            final startAt = day.add(Duration(minutes: c.startMin));
+            final endAt = day.add(Duration(minutes: c.endMin));
             if (!endAt.isAfter(now) || !startAt.isBefore(until)) continue;
             final key = '${c.name}|${c.place}|${startAt.toIso8601String()}';
             if (!seen.add(key)) continue;
-            final range = '${_hhmm(starts[s])}–${_hhmm(ends[e])}';
+            final range = '${_hhmm(c.startMin)}–${_hhmm(c.endMin)}';
             out.add(
               FluidCloudWindow(
                 id: '${c.name}|${c.day}|${c.slotStart}|${startAt.millisecondsSinceEpoch}',
@@ -190,16 +186,6 @@ class CourseCloudService with WidgetsBindingObserver {
     }
     out.sort((a, b) => a.startAt.compareTo(b.startAt));
     return out.length > maxWindowsM ? out.sublist(0, maxWindowsM) : out;
-  }
-
-  /// 该课在第 [week] 周是否开课（周次范围 + 单双周），与上课提醒一致。
-  static bool _meetsIn(TtCourse c, int week) {
-    if (week < c.weekStart || week > c.weekEnd) return false;
-    return switch (c.weekType) {
-      'odd' => week.isOdd,
-      'even' => week.isEven,
-      _ => true,
-    };
   }
 
   /// 第 [week] 周第 [dayIndex] 列实际按星期几上课；放假返回 null（与课表页同规则）。

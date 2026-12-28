@@ -117,10 +117,7 @@ class _TimetablePageState extends State<TimetablePage> {
   int? get _todayWeek => TimetableStore.locateToday(tt.startDate, tt.weekCount);
 
   /// 手动课程排在教务课程之后 → 渲染时在上层（同位置重叠时用户自己的课优先可见）。
-  List<TtCourse> get _allCourses => [
-    ...TimetableStore.deriveImported(tt),
-    ...tt.courses,
-  ];
+  List<TtCourse> get _allCourses => ttProjectLessons(tt);
 
   @override
   void initState() {

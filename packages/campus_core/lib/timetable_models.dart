@@ -1,6 +1,7 @@
 import 'core_text.dart';
 import 'json_num.dart';
 import 'timetable_segments.dart';
+import 'timetable_adjustments.dart';
 
 /// 一门课的学期内排课（JSON 字段名与网站 store 一致，便于云同步互通）。
 class TtCourse {
@@ -448,10 +449,14 @@ class SemesterTt {
     List<TtCourse>? courses,
     List<TtEvent>? events,
     List<TtAdjust>? adjustments,
+    List<TtCourseChangeGroup>? courseChangeGroups,
+    List<TtCourseChange>? courseChanges,
     Map<String, List<TtCourse>>? jwxtWeeks,
   }) : courses = courses ?? [],
        events = events ?? [],
        adjustments = adjustments ?? [],
+       courseChangeGroups = courseChangeGroups ?? [],
+       courseChanges = courseChanges ?? [],
        jwxtWeeks = jwxtWeeks ?? {};
 
   String name;
@@ -460,6 +465,8 @@ class SemesterTt {
   List<TtCourse> courses; // 手动课程
   List<TtEvent> events;
   List<TtAdjust> adjustments;
+  List<TtCourseChangeGroup> courseChangeGroups;
+  List<TtCourseChange> courseChanges;
   Map<String, List<TtCourse>> jwxtWeeks; // 教务原始周数据，键为字符串周号
 
   factory SemesterTt.fromJson(Map<String, dynamic> j) => SemesterTt(
@@ -477,6 +484,14 @@ class SemesterTt {
     adjustments: ((j['adjustments'] as List?) ?? const [])
         .whereType<Map<String, dynamic>>()
         .map(TtAdjust.fromJson)
+        .toList(),
+    courseChangeGroups: ((j['courseChangeGroups'] as List?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(TtCourseChangeGroup.fromJson)
+        .toList(),
+    courseChanges: ((j['courseChanges'] as List?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(TtCourseChange.fromJson)
         .toList(),
     jwxtWeeks:
         (((j['jwxt'] as Map<String, dynamic>?)?['weeks']
@@ -501,6 +516,10 @@ class SemesterTt {
     'courses': courses.map((c) => c.toJson()).toList(),
     'events': events.map((e) => e.toJson()).toList(),
     'adjustments': adjustments.map((a) => a.toJson()).toList(),
+    if (courseChangeGroups.isNotEmpty || courseChanges.isNotEmpty) ...{
+      'courseChangeGroups': courseChangeGroups.map((g) => g.toJson()).toList(),
+      'courseChanges': courseChanges.map((c) => c.toJson()).toList(),
+    },
     'jwxt': {
       'weeks': jwxtWeeks.map(
         (k, v) => MapEntry(k, v.map((c) => c.toJson()).toList()),

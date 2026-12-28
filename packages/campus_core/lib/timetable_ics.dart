@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'core_text.dart';
 import 'timetable_store.dart';
+import 'timetable_adjustments.dart';
 
 /// 课表 ↔ 日历文件（iCalendar，RFC 5545）。
 ///
@@ -187,6 +188,10 @@ class TimetableIcs {
   ) {
     final s = c.slotStart.clamp(0, slotStarts.length - 1);
     final e = c.slotEnd.clamp(s, slotEnds.length - 1);
+    final startMin = c is TtLesson ? c.startMin : _minutes(slotStarts[s]);
+    final endMin = c is TtLesson ? c.endMin : _minutes(slotEnds[e]);
+    final startHm =
+        '${(startMin ~/ 60).toString().padLeft(2, '0')}:${(startMin % 60).toString().padLeft(2, '0')}';
     final desc = <String>[
       if (c.teachers.isNotEmpty) coreT('ics.teachers', [c.teachers]),
       coreT('ics.weekLine', [
@@ -199,14 +204,13 @@ class TimetableIcs {
       if (c.clazz.isNotEmpty) coreT('ics.clazz', [c.clazz]),
     ];
     return TtOccurrence(
-      uid:
-          'antisit-course-${c.id}-${_dayStamp(date)}T${_hhmm(slotStarts[s])}@antisit',
+      uid: 'antisit-course-${c.id}-${_dayStamp(date)}T$startHm@antisit',
       title: c.name,
       place: c.place,
       description: desc.join('\n'),
       date: date,
-      startMin: _minutes(slotStarts[s]),
-      endMin: _minutes(slotEnds[e]),
+      startMin: startMin,
+      endMin: endMin,
       isEvent: false,
     );
   }
@@ -541,9 +545,6 @@ class TimetableIcs {
       '${d.year.toString().padLeft(4, '0')}${_pad2(d.month)}${_pad2(d.day)}';
 
   static String _pad2(int n) => n.toString().padLeft(2, '0');
-
-  static String _hhmm(String slotStart) =>
-      _minutes(slotStart).toString().padLeft(4, '0');
 
   /// 'HH:MM' → 当天分钟数；解析不出返回 -1。
   static int _minutes(String hhmm) {

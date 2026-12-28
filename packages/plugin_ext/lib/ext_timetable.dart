@@ -67,6 +67,19 @@ class ExtTimetable {
         'ends': TimetableStore.slotEnds,
       },
       'courses': [for (final c in courses) _courseJson(c)],
+      'effectiveCourses': [
+        for (final l in ttProjectLessons(tt))
+          {
+            ..._courseJson(l),
+            'lessonKey': l.lessonKey,
+            'week': l.week,
+            'columnDay': l.columnDay,
+            'date': l.dateISO,
+            'startMin': l.startMin,
+            'endMin': l.endMin,
+            'adjusted': l.adjusted,
+          },
+      ],
       'events': [for (final e in tt.events) _eventJson(e)],
       'today': TimetableStore.iso(now),
       'updatedAt': store.updatedAt,

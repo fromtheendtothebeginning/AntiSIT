@@ -122,6 +122,7 @@ class ClassReminderService extends ChangeNotifier {
 
   /// 该课的上课时刻（分钟）：读课表当前生效的作息，用户改过作息提醒就跟着变。
   static int classStartMinutes(TtCourse c) {
+    if (c is TtLesson) return c.startMin;
     final starts = TimetableStore.slotStarts;
     if (starts.isEmpty) return 0;
     return hhmm(starts[c.slotStart.clamp(0, starts.length - 1)]);
@@ -148,16 +149,14 @@ class ClassReminderService extends ChangeNotifier {
     for (final tt in store.semesters.values) {
       final start = DateTime.tryParse(tt.startDate);
       if (start == null || tt.weekCount <= 0) continue;
-      final courses = TimetableStore.deriveImported(
-        tt,
-      ).followedBy(tt.courses).toList();
+      final courses = ttProjectLessons(tt);
       for (var w = 1; w <= tt.weekCount; w++) {
         for (var di = 0; di < 7; di++) {
           // 这一天实际按星期几的课表上课；放假（off）返回 null。
           final eff = effectiveDay(tt, w, di);
           if (eff == null) continue;
           for (final c in courses) {
-            if (c.name.trim().isEmpty || c.day != eff || !meetsIn(c, w)) {
+            if (c.name.trim().isEmpty || c.week != w || c.columnDay != di) {
               continue;
             }
             final day = dateOfWeekWeek(start, w, di);

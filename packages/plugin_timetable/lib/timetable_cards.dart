@@ -32,20 +32,14 @@ Widget buildTodayCard({
         allCourses
             .where((c) => TimetableStore.coversWeek(c, tw) && c.day == effDay)
             .toList()
-          ..sort((a, b) => a.slotStart.compareTo(b.slotStart));
+          ..sort((a, b) => ttCourseStartMin(a).compareTo(ttCourseStartMin(b)));
   }
   // 判「上完没有」要用今天这一列的真实日期：调休补课时 effDay 是被借的星期，
   // 拿被借那天的日期去比会把今天的课全判成已上完，卡片就一片空白。
   final upcoming = (tw == null || effDay == null)
       ? courses
-      : TimetableStore.upcomingOn(
-          courses,
-          startDate: tt.startDate,
-          week: tw,
-          dayIndex: now.weekday - 1,
-          endTimes: TimetableStore.slotEnds,
-          now: now,
-        );
+      : (courses.where((c) => !courseIsPast(c, _todayISO(tt, tw))).toList()
+          ..sort((a, b) => ttCourseStartMin(a).compareTo(ttCourseStartMin(b))));
   final next = upcoming.isEmpty ? null : upcoming.first;
   // 今天还有没有日程（按重复规则 + 筛选条件判；调休与日程无关）
   // （const 空列表不能被 sort() 改动，所以分开写：先取空，再在可变列表上排序。）
@@ -200,8 +194,8 @@ Widget _todayEventRow(
 
 /// 今天最近一节还没上完的课（时间、节次、地点；正在上的标「正在上课」）。
 Widget _nextClassRow(TtCourse c, DateTime now, SemesterTt tt, int todayWeek) {
-  final from = TimetableStore.slotStarts[c.slotStart.clamp(0, 10)];
-  final to = TimetableStore.slotEnds[c.slotEnd.clamp(0, 10)];
+  final from = ttClockOf(ttCourseStartMin(c));
+  final to = ttClockOf(ttCourseEndMin(c));
   final colISO = _todayISO(tt, todayWeek);
   // 正在上课 = 已到上课时刻且还没下课（只看「没下课」会把还没开始的课也标成正在上）。
   final inClass =
@@ -404,7 +398,7 @@ Widget buildDayBody({
                     (c) => c.day == eff && TimetableStore.coversWeek(c, week),
                   )
                   .toList())
-        ..sort((a, b) => a.slotStart.compareTo(b.slotStart));
+        ..sort((a, b) => ttCourseStartMin(a).compareTo(ttCourseStartMin(b)));
   final dayEvents =
       tt.events.where((e) => eventOccursInColumn(tt, e, week, day)).toList()
         ..sort(
@@ -423,10 +417,7 @@ Widget buildDayBody({
 
   final items = <(int, Widget)>[
     for (final c in courses)
-      (
-        hm(TimetableStore.slotStarts[c.slotStart.clamp(0, 10)]),
-        _dayCourseCard(c, week, colISO, onCourseTap),
-      ),
+      (ttCourseStartMin(c), _dayCourseCard(c, week, colISO, onCourseTap)),
     for (final e in dayEvents)
       (
         hm(eventTimesInColumn(tt, e, week, day).$1) < 0
@@ -515,8 +506,6 @@ Widget _dayCourseCard(
   void Function(TtCourse course, int week) onCourseTap,
 ) {
   final past = courseIsPast(c, colISO) && AppState.I.dimCompleted;
-  final rs = c.slotStart.clamp(0, 10);
-  final re = c.slotEnd.clamp(0, 10);
   return Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: Opacity(
@@ -536,14 +525,14 @@ Widget _dayCourseCard(
               child: Column(
                 children: [
                   Text(
-                    TimetableStore.slotStarts[rs],
+                    ttClockOf(ttCourseStartMin(c)),
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   Text(
-                    TimetableStore.slotEnds[re],
+                    ttClockOf(ttCourseEndMin(c)),
                     style: TextStyle(
                       fontSize: 10,
                       color: SemColors.textSecondary,

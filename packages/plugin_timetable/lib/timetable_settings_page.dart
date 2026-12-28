@@ -10,7 +10,7 @@ import 'timetable_semester_page.dart';
 import 'timetable_slot_times_page.dart';
 
 /// 「课程表设置」二级页：学期 / 上课时间 / 背景，后面是各插件贡献的条目。
-/// 调休规则单独一页（课表页右上角「更多 → 调休设置」），这里不再重复入口。
+/// 调休与课程调整单独一页（课表页右上角「更多 → 课表调整」），这里不再重复入口。
 /// 插件停用或从清单删掉，对应条目自动消失。
 class TimetableSettingsPage extends StatefulWidget {
   const TimetableSettingsPage({super.key, this.semesterKey});

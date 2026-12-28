@@ -39,10 +39,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
   SemesterTt get tt => TimetableStore.instance.semester(widget.xnm, widget.xqm);
 
   /// 手动课程 + 教务课程（与课表页同一套）。
-  List<TtCourse> get _courses => [
-    ...TimetableStore.deriveImported(tt),
-    ...tt.courses,
-  ];
+  List<TtCourse> get _courses => [...ttProjectLessons(tt)];
 
   IcsScope _scope = IcsScope.week;
   final Set<String> _offCourses = {}; // 取消勾选的课程 id

@@ -6,7 +6,7 @@ import 'package:plugin_timetable/plugin_timetable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 上课提醒、淡化已上完的课、学期设置收进「课程表设置」二级页（两处入口进同一页）；
-/// 调休设置是课表页「更多」菜单里的独立二级页（不再在设置页里，也不再是底部弹层）。
+/// 课表调整是课表页「更多」菜单里的独立二级页（不再在设置页里，也不再是底部弹层）。
 void main() {
   /// 带提醒插件的注册表：验证两页各自的条目。
   PluginRegistry registry() => PluginRegistry(
@@ -69,7 +69,7 @@ void main() {
       expect(find.text('上课提醒'), findsOneWidget, reason: '提醒插件的条目投在这一页');
       expect(find.text('上完的课淡化显示'), findsOneWidget);
       expect(
-        find.text('调休设置'),
+        find.text('课表调整'),
         findsNothing,
         reason: '调休已搬去课表页「更多」菜单，设置页不再重复入口',
       );
@@ -155,18 +155,18 @@ void main() {
   });
 
   group('入口', () {
-    testWidgets('课表页菜单：调休设置直接进独立二级页，学期设置仍在「课程表设置」里', (tester) async {
+    testWidgets('课表页菜单：课表调整直接进独立二级页，学期设置仍在「课程表设置」里', (tester) async {
       PluginRegistry.I = PluginRegistry(features: const [TimetablePlugin()]);
       await pump(tester, const TimetablePage());
 
       await tester.tap(find.byIcon(Icons.more_vert));
       await tester.pumpAndSettle();
       expect(find.text('课程表设置'), findsOneWidget);
-      expect(find.text('调休设置'), findsOneWidget, reason: '调休入口直接挂在「更多」菜单上');
+      expect(find.text('课表调整'), findsOneWidget, reason: '调休入口直接挂在「更多」菜单上');
       expect(find.text('学期设置'), findsNothing, reason: '学期设置仍收在「课程表设置」里');
 
-      // 调休设置 → 独立二级页（不是底部弹层）
-      await tester.tap(find.text('调休设置'));
+      // 课表调整 → 独立二级页（不是底部弹层）
+      await tester.tap(find.text('课表调整'));
       await tester.pumpAndSettle();
       expect(find.byType(TimetableAdjustPage), findsOneWidget);
       expect(find.text('暂无调休规则'), findsOneWidget);
@@ -180,7 +180,7 @@ void main() {
       await tester.tap(find.text('课程表设置'));
       await tester.pumpAndSettle();
       expect(find.text('学期设置'), findsOneWidget);
-      expect(find.text('调休设置'), findsNothing);
+      expect(find.text('课表调整'), findsNothing);
     });
 
     testWidgets('「我的 → 设置」里不再有「课程表设置」：入口挪到了「配置」', (tester) async {

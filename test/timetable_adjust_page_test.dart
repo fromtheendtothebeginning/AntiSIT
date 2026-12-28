@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_timetable/plugin_timetable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 「调休设置」二级页：规则清单 / 删除 / 手动添加 / 校历识别入口的可用性；
+/// 「课表调整」二级页：规则清单 / 删除 / 手动添加 / 校历识别入口的可用性；
 /// 以及「不带学期进来时改的是课表最近显示过的那个学期」。
 void main() {
   setUp(() async {
@@ -37,11 +37,11 @@ void main() {
     seed();
     await open(tester);
 
-    expect(find.text('调休设置'), findsOneWidget, reason: '页面标题');
+    expect(find.text('课表调整'), findsOneWidget, reason: '页面标题');
     expect(find.text('调休规则'), findsOneWidget);
     expect(find.text('暂无调休规则'), findsOneWidget);
     expect(find.text('添加规则'), findsNWidgets(2), reason: '卡片标题 + 按钮');
-    expect(find.text('从校历图片识别'), findsOneWidget);
+    expect(find.text('AI识别'), findsOneWidget);
     expect(find.text('选择校历截图'), findsOneWidget);
     expect(find.text('未配置 AI：到「我的 → AI 设置」填识图模型后可用'), findsOneWidget);
 
@@ -53,6 +53,15 @@ void main() {
       ),
     );
     expect(aiButton.onPressed, isNull, reason: '没有 AI 能力时别让点了再空指针');
+    expect(find.text('导入 Excel 表格'), findsOneWidget);
+    final excelButton = tester.widget<OutlinedButton>(
+      find.ancestor(
+        of: find.text('导入 Excel 表格'),
+        matching: find.byWidgetPredicate((w) => w is OutlinedButton),
+      ),
+    );
+    expect(excelButton.onPressed, isNotNull, reason: 'Excel 在本机解析，不依赖 AI 配置');
+    expect(find.textContaining('仅支持 .xlsx'), findsOneWidget);
   });
 
   testWidgets('规则清单：放假 / 调课文案与日期，删除后同步到 store', (tester) async {

@@ -21,8 +21,10 @@ Widget buildCourseBlock({
   final past = courseIsPast(course, colISO) && AppState.I.dimCompleted;
   final rowStart = course.slotStart.clamp(0, 10);
   final rowEnd = course.slotEnd.clamp(0, 10) + 1; // 半开区间
-  final top = weekRowY(rowStart);
-  final height = (rowEnd - rowStart) * kSlotH - 4;
+  final timed = course is TtLesson && course.adjusted;
+  final top = timed ? _yOfMinute(ttCourseStartMin(course)) : weekRowY(rowStart);
+  final bottom = timed ? _yOfMinute(ttCourseEndMin(course)) : weekRowY(rowEnd);
+  final height = math.max(24.0, bottom - top - 4);
   final (placePrefix, placeCode) = _splitPlace(course.place);
   final (left, width) = _laneRect(columnWidth, lane, lanes);
   // 并排的卡片用不透明底色：隔着栏缝也不能透出下层网格或其他块的字。
@@ -159,7 +161,9 @@ Widget _courseCardBody(
       used += prefixH1;
     }
   }
-  final timeText = TimetableStore.slotStarts[rowStart];
+  final timeText = c is TtLesson && c.adjusted
+      ? '${ttClockOf(ttCourseStartMin(c))}–${ttClockOf(ttCourseEndMin(c))}'
+      : TimetableStore.slotStarts[rowStart];
   final timeH = measureTextHeight(
     context,
     timeText,

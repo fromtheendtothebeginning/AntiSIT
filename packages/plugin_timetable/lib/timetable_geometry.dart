@@ -16,6 +16,40 @@ double get kNoonH => TtConfig.value.noonHeight;
 double get kGapH => TtConfig.value.gapHeight;
 double get kHeaderH => TtConfig.value.headerHeight;
 
+/// 时表最上／最下各节。
+String ttClockOf(int minutes) =>
+    '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
+
+/// 一次课的实际开始／结束分钟：调休新增课按自己带的时刻，其余随当前作息。
+int ttCourseStartMin(TtCourse c) => c is TtLesson
+    ? c.startMin
+    : hm(TimetableStore.slotStarts[c.slotStart.clamp(0, 10)]);
+
+int ttCourseEndMin(TtCourse c) => c is TtLesson
+    ? c.endMin
+    : hm(TimetableStore.slotEnds[c.slotEnd.clamp(0, 10)]);
+
+/// 真实时刻到周视图纵向像素的分段映射：课内按行连续，午休／晚饭空档也按时间比例。
+double ttMinuteY(int minutes) {
+  final anchors = <(int, double)>[];
+  for (var r = 0; r <= 10; r++) {
+    anchors.add((hm(TimetableStore.slotStarts[r]), weekRowY(r)));
+    anchors.add((hm(TimetableStore.slotEnds[r]), weekRowY(r) + kSlotH));
+  }
+  anchors.sort((a, b) => a.$1.compareTo(b.$1));
+  if (minutes <= anchors.first.$1) return anchors.first.$2;
+  if (minutes >= anchors.last.$1) return anchors.last.$2;
+  for (var i = 1; i < anchors.length; i++) {
+    final a = anchors[i - 1], b = anchors[i];
+    if (minutes <= b.$1) {
+      final span = b.$1 - a.$1;
+      if (span <= 0) return b.$2;
+      return a.$2 + (b.$2 - a.$2) * (minutes - a.$1) / span;
+    }
+  }
+  return anchors.last.$2;
+}
+
 /// 第 [row] 节（0-10）在网格里的 y 坐标（含午休与晚饭空档）。
 double weekRowY(int row) {
   if (row <= 3) return kBandH + row * kSlotH;
@@ -140,10 +174,8 @@ Color courseBlockColor(String name) {
 }
 
 /// 这节课是否已上完：按该列当天日期 + 实际下课时刻判断，不能只看「今天」那一列。
-bool courseIsPast(TtCourse c, String colISO) => TimetableStore.lessonPassed(
-  colISO,
-  TimetableStore.slotEnds[c.slotEnd.clamp(0, 10)],
-);
+bool courseIsPast(TtCourse c, String colISO) =>
+    TimetableStore.lessonPassed(colISO, ttClockOf(ttCourseEndMin(c)));
 
 /// [eventIsPast] 的可指定时刻版本：自定义重复当天命中的是某一时段，
 /// 不能拿日程自身的 start/end 判（会有「9:00 那段其实已过、14:00 那段还没到」）。
@@ -182,8 +214,8 @@ bool eventOverlaps(TtEvent e, List<TtEvent> events, List<TtCourse> courses) {
     if (os >= 0 && oe >= 0 && hit(os, oe)) return true;
   }
   for (final c in courses) {
-    final cs = hm(TimetableStore.slotStarts[c.slotStart.clamp(0, 10)]);
-    final ce = hm(TimetableStore.slotEnds[c.slotEnd.clamp(0, 10)]);
+    final cs = ttCourseStartMin(c);
+    final ce = ttCourseEndMin(c);
     if (hit(cs, ce)) return true;
   }
   return false;
