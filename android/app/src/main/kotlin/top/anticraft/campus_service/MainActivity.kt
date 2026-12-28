@@ -47,6 +47,9 @@ class MainActivity : FlutterActivity() {
     /** 拓展拍照：系统相机的结果与相机权限都从这里转回 Dart。 */
     private var extCameraBridge: ExtCameraBridge? = null
 
+    /** 分享目标：实例由 Flutter engine 的通道持有，Activity 重建时重新绑定。 */
+    private var shareBridge: ShareIntakeBridge? = null
+
     /** 语音输入：麦克风运行时权限的回调要从这里转给桥。 */
     private var voiceBridge: VoiceInputBridge? = null
 
@@ -84,6 +87,11 @@ class MainActivity : FlutterActivity() {
         WebViewProxyBridge(this, flutterEngine.dartExecutor.binaryMessenger).register()
         // 网页里的应用 scheme（收银台拉起支付宝 / 微信）：WebView 不认，交给系统
         AppLaunchBridge(this, flutterEngine.dartExecutor.binaryMessenger).register()
+        // 外部分享：收件后立刻安全复制到私有缓存，等 Dart 就绪再投递一次。
+        shareBridge = ShareIntakeBridge.install(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+        )
         // 语音输入：系统 SpeechRecognizer → 拓展输入框（录音不落盘）
         voiceBridge = VoiceInputBridge(this, flutterEngine.dartExecutor.binaryMessenger)
             .also { it.register() }
@@ -137,6 +145,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ShareIntakeBridge.offer(this, intent)
         // 安装状态 PendingIntent 把 MainActivity 直接拉起来时（进程可能刚重建），
         // 也要把状态处理掉；否则确认页永远出不来。
         handleInstallStatus(intent)
@@ -164,6 +173,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        ShareIntakeBridge.offer(this, intent)
         handleInstallStatus(intent)
         HomeWidget.routeOf(intent)?.let { HomeWidget.setLaunch(this, it) }
     }

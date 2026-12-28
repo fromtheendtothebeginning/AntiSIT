@@ -9,6 +9,7 @@ import 'background_tasks.dart';
 import 'page_transitions.dart';
 import 'pages/boot_page.dart';
 import 'pages/home_page.dart';
+import 'share_intake.dart';
 import 'plugins/bootstrap.dart';
 
 /// 中文环境：日期 / 时间选择器、长按菜单等 Material 内置文案默认是英文，必须挂这些 delegates。
@@ -62,6 +63,7 @@ void main() {
   // 不 await：注册要走平台通道，别挡着首帧。
   unawaited(startBackgroundTasks());
   runApp(const CampusApp());
+  unawaited(ShareIntakeCoordinator.instance.start());
 }
 
 /// 由当前主题插件的色板构建全站 ThemeData。

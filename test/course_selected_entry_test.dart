@@ -22,6 +22,12 @@ class _RecordingTimetableCapability extends TimetableCapability {
   Future<TimetablePreviewData> Function()? refresh;
 
   @override
+  Future<void> openAdjustment(
+    BuildContext context, {
+    TimetableIntake? intake,
+  }) async {}
+
+  @override
   Future<void> openPreview(
     BuildContext context,
     TimetablePreviewData data, {

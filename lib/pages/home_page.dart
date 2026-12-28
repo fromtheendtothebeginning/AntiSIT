@@ -7,6 +7,7 @@ import 'package:campus_core/campus_core.dart';
 
 import '../changelog.dart';
 import '../host_text.dart';
+import '../share_intake.dart';
 import '../update_check.dart';
 import '../widgets/update_dialog.dart';
 
@@ -46,6 +47,8 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final pending = AppLaunch.I.takePending();
       if (pending != null) _openLaunch(pending);
+      // 冷/热分享都在主导航就绪后交付；原生已暂存，这里晚一点不会丢。
+      ShareIntakeCoordinator.instance.uiReady();
     });
   }
 

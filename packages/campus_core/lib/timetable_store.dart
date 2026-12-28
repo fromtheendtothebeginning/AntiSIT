@@ -24,6 +24,10 @@ class TimetableStore {
   TimetableStore._();
   static final TimetableStore instance = TimetableStore._();
 
+  /// 本机保存成功后递增：不经过课表页自己的入口（例如系统分享）改了数据，
+  /// 正露在下面的课表也要重画。只读观察，写入仍统一走 [save]。
+  static final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
   static const _spKey = 'campus_timetable';
 
   /// 上一份可用的课表快照（云端整体覆盖前留的底）。主键读不出来时（写盘中断 /
@@ -391,6 +395,7 @@ class TimetableStore {
   /// 本地写入 + 登录状态下回推云端（网站同款 PUT /api/timetable {data}）。
   Future<void> save() async {
     await persist();
+    revision.value++;
     _pushCloud();
   }
 

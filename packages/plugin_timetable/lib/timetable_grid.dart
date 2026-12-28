@@ -172,24 +172,22 @@ Widget buildWeekGrid({
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: List.generate(7, (di) {
                             final eff = columnEffectiveDay(tt, week, di);
-                            final dayCourses =
-                                eff == null
-                                      ? const <TtCourse>[]
-                                      : allCourses
-                                            .where(
-                                              (c) =>
-                                                  c.day == eff &&
-                                                  TimetableStore.coversWeek(
-                                                    c,
-                                                    week,
-                                                  ),
-                                            )
-                                            .toList()
-                                  ..sort(
-                                    (a, b) => ttCourseStartMin(
-                                      a,
-                                    ).compareTo(ttCourseStartMin(b)),
-                                  );
+                            // 放假列没有课，也不能对不可变的空列表排序：那会让
+                            // 整个分页构建抛错，发布版表现为整块课表变灰。
+                            final dayCourses = eff == null
+                                ? <TtCourse>[]
+                                : allCourses
+                                      .where(
+                                        (c) =>
+                                            c.day == eff &&
+                                            TimetableStore.coversWeek(c, week),
+                                      )
+                                      .toList();
+                            dayCourses.sort(
+                              (a, b) => ttCourseStartMin(
+                                a,
+                              ).compareTo(ttCourseStartMin(b)),
+                            );
                             // 按开始时刻排序：后开始的后画，真重叠时压在上层。
                             // 日程按自己的重复规则判「这一天有没有」；不看调休
                             // （调休换的是上哪天的课），再套上页面级的筛选条件。

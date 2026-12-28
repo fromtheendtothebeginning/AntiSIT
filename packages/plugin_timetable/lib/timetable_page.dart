@@ -464,7 +464,7 @@ class _TimetablePageState extends State<TimetablePage> {
     }
     // 整页监听 AppState：「悬浮玻璃顶栏」开关改完要连 Scaffold 一起重建
     return ListenableBuilder(
-      listenable: AppState.I,
+      listenable: Listenable.merge([AppState.I, TimetableStore.revision]),
       builder: (context, _) {
         // 顶栏留白要在建 Scaffold 之前算（body 里的 MediaQuery 已被扣掉状态栏）
         final topInset = glassTopInset(context);
