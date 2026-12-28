@@ -68,6 +68,8 @@ workspace:
   - packages/plugin_theme_glass
   - packages/plugin_theme_ink
   - packages/plugin_theme_bamboo
+  # 独立的教务换教学班 MCP 服务（纯 Dart stdio，不打包进 App）
+  - packages/campus_mcp
 
 dependencies:
   flutter:
@@ -199,6 +201,11 @@ dev_dependencies:
   archive: ^4.0.0
   # 插件市场测试要自己签一份目录、算拓展包哈希（见 test/market_test.dart）
   cryptography: ^2.9.0
+  # MCP 协议/纯 Dart 后端测试共用的独立包（不进入 App 运行依赖）
+  campus_mcp:
+    path: packages/campus_mcp
+  # 仅测试里启动真实 stdio MCP 客户端握手；生产依赖已由 campus_mcp 自持。
+  mcp_dart: ^2.4.5
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

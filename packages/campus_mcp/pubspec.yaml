@@ -1,0 +1,13 @@
+name: campus_mcp
+description: "AntiSIT 教务换教学班 MCP：只读课程与教学班细节、预览并执行同一课程的退旧选新。"
+publish_to: 'none'
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  mcp_dart: ^2.4.5
+  http: ^1.6.0
+  crypto: ^3.0.7
