@@ -27,60 +27,38 @@ EcardBillPage page(
 );
 
 void main() {
-  test('当前月 30 秒内新鲜、历史月 10 分钟内新鲜，过期后仍可读', () {
-    var now = DateTime(2026, 12, 30, 12);
-    final c = EcardBillsCache(clock: () => now);
-    final s = c.putFirst(
-      'me',
-      month: DateTime(2026, 12),
-      pageSize: 20,
-      page: page(1, ['a']),
-    );
-    expect(c.isFresh(s), isTrue);
-    now = now.add(const Duration(seconds: 30));
-    expect(c.isFresh(s), isTrue);
-    now = now.add(const Duration(seconds: 1));
-    expect(c.isFresh(s), isFalse);
-    expect(c.read('me', month: DateTime(2026, 12), pageSize: 20), isNotNull);
-    now = DateTime(2026, 12, 30, 12);
-    final old = c.putFirst(
-      'me',
-      month: DateTime(2026, 9),
-      pageSize: 20,
-      page: page(1, ['b']),
-    );
-    now = now.add(const Duration(minutes: 10));
-    expect(c.isFresh(old), isTrue);
-    now = now.add(const Duration(minutes: 1));
-    expect(c.isFresh(old), isFalse);
-  });
-
   test('分页合并保留合计；重取第一页替换整月、丢弃旧后续页', () {
-    var now = DateTime(2026, 12, 30);
-    final c = EcardBillsCache(clock: () => now);
+    final c = EcardBillsCache();
     c.putFirst(
       'me',
       month: DateTime(2026, 12),
       pageSize: 20,
       page: page(1, ['a'], more: true, total: 2),
     );
-    final merged = c.appendPage(
+    final merged = c.read('me', month: DateTime(2026, 12), pageSize: 20)!;
+    expect(merged.entries.map((e) => e.title), ['a']);
+    c.appendPage(
       'me',
       month: DateTime(2026, 12),
       pageSize: 20,
       page: page(2, ['b'], total: null),
-    )!;
-    expect(merged.entries.map((e) => e.title), ['a', 'b']);
-    expect(merged.expenseTotal, 2);
-    expect(merged.lastPage, 2);
+    );
+    final afterMerge = c.read('me', month: DateTime(2026, 12), pageSize: 20)!;
+    expect(afterMerge.entries.map((e) => e.title), ['a', 'b']);
+    expect(afterMerge.expenseTotal, 2);
+    expect(afterMerge.lastPage, 2);
+    c.appendPage(
+      'me',
+      month: DateTime(2026, 12),
+      pageSize: 20,
+      page: page(4, ['x']),
+    );
     expect(
-      c.appendPage(
-        'me',
-        month: DateTime(2026, 12),
-        pageSize: 20,
-        page: page(4, ['x']),
-      ),
-      isNull,
+      c
+          .read('me', month: DateTime(2026, 12), pageSize: 20)!
+          .entries
+          .map((e) => e.title),
+      ['a', 'b'],
     );
     c.putFirst(
       'me',
@@ -94,10 +72,7 @@ void main() {
   });
 
   test('最多保留指定月份数并按最近使用淘汰；身份变化立即清空', () {
-    final c = EcardBillsCache(
-      maxMonths: 2,
-      clock: () => DateTime(2026, 12, 30),
-    );
+    final c = EcardBillsCache(maxMonths: 2);
     c.putFirst(
       'me',
       month: DateTime(2026, 10),

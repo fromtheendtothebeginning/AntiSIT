@@ -201,6 +201,7 @@ void main() {
 
     tearDown(() {
       AppState.I.demo = false;
+      AppState.I.autoRefreshTools = true;
       EcardBillsCache.I.clear();
     });
 
@@ -276,8 +277,147 @@ void main() {
       );
       expect(snapshot, isNotNull);
       expect(snapshot!.entries, isNotEmpty);
-      expect(EcardBillsCache.I.isFresh(snapshot), isTrue);
       await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('缓存先展示；关自动刷新不请求，刷新按钮强制更新且同刻只发一次', (tester) async {
+      AppState.I.demo = true;
+      AppState.I.autoRefreshTools = false;
+      final cache = EcardBillsCache();
+      final now = DateTime.now();
+      final month = DateTime(now.year, now.month);
+      cache.putFirst(
+        'demo',
+        month: month,
+        pageSize: 20,
+        page: _page([_entry(title: '缓存商户')]),
+      );
+      var calls = 0;
+      final pending = <Completer<EcardBillPage>>[];
+      await pump(
+        tester,
+        EcardBillsPage(
+          initialMonth: month,
+          cache: cache,
+          loader: (map, page) {
+            calls++;
+            final c = Completer<EcardBillPage>();
+            pending.add(c);
+            return c.future;
+          },
+        ),
+      );
+      await tester.pump();
+      expect(calls, 0, reason: '开关关闭且已有缓存时不自动请求');
+      expect(find.text('缓存商户'), findsOneWidget);
+      var bar = tester.widget<ToolRefreshBar>(find.byType(ToolRefreshBar));
+      expect(bar.fromCache, isTrue);
+      expect(bar.refreshing, isFalse);
+      expect(bar.failed, isFalse);
+
+      final refreshIcon = find.descendant(
+        of: find.byType(ToolRefreshBar),
+        matching: find.byIcon(Icons.refresh_rounded),
+      );
+      expect(refreshIcon, findsOneWidget);
+      await tester.tap(refreshIcon);
+      await tester.pump();
+      expect(calls, 1, reason: '点刷新按钮即使关闭自动刷新也强制请求');
+      bar = tester.widget<ToolRefreshBar>(find.byType(ToolRefreshBar));
+      expect(bar.refreshing, isTrue);
+      final button = tester.widget<IconButton>(
+        find.ancestor(of: refreshIcon, matching: find.byType(IconButton)),
+      );
+      expect(button.onPressed, isNull, reason: '刷新中按钮禁用');
+      bar.onRefresh();
+      await tester.pump();
+      expect(calls, 1, reason: '刷新未完成时再次触发不叠加请求');
+
+      pending[0].completeError(ApiError('offline'));
+      await tester.pumpAndSettle();
+      expect(find.text('缓存商户'), findsOneWidget, reason: '失败保留缓存内容');
+      bar = tester.widget<ToolRefreshBar>(find.byType(ToolRefreshBar));
+      expect(bar.failed, isTrue);
+      expect(bar.fromCache, isTrue);
+      expect(bar.refreshing, isFalse);
+      expect(find.text('刷新失败，显示本地数据'), findsOneWidget);
+
+      bar.onRefresh();
+      await tester.pump();
+      expect(calls, 2, reason: '失败后按钮可再次重试');
+      pending[1].complete(_page([_entry(title: '刷新后的商户')], expense: 20));
+      await tester.pumpAndSettle();
+      expect(find.text('刷新后的商户'), findsOneWidget);
+      expect(find.text('缓存商户'), findsNothing);
+      expect(find.text('¥20.00'), findsOneWidget);
+      bar = tester.widget<ToolRefreshBar>(find.byType(ToolRefreshBar));
+      expect(bar.fromCache, isFalse);
+      expect(bar.failed, isFalse);
+      expect(bar.refreshing, isFalse);
+      expect(find.text('已是最新数据'), findsOneWidget);
+    });
+
+    testWidgets('自动刷新开着时已有缓存也后台请求，缓存先显示且成功后替换', (tester) async {
+      AppState.I.demo = true;
+      AppState.I.autoRefreshTools = true;
+      final cache = EcardBillsCache();
+      final now = DateTime.now();
+      final month = DateTime(now.year, now.month);
+      cache.putFirst(
+        'demo',
+        month: month,
+        pageSize: 20,
+        page: _page([_entry(title: '缓存商户')]),
+      );
+      var calls = 0;
+      final pending = <Completer<EcardBillPage>>[];
+      await pump(
+        tester,
+        EcardBillsPage(
+          initialMonth: month,
+          cache: cache,
+          loader: (map, page) {
+            calls++;
+            final c = Completer<EcardBillPage>();
+            pending.add(c);
+            return c.future;
+          },
+        ),
+      );
+      await tester.pump();
+      expect(calls, 1, reason: '缓存不设年龄门槛，自动刷新开启即后台拉新');
+      expect(find.text('缓存商户'), findsOneWidget);
+      var bar = tester.widget<ToolRefreshBar>(find.byType(ToolRefreshBar));
+      expect(bar.refreshing, isTrue);
+      expect(bar.fromCache, isTrue);
+      pending[0].complete(_page([_entry(title: '最新商户')]));
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(find.text('最新商户'), findsOneWidget);
+      bar = tester.widget<ToolRefreshBar>(find.byType(ToolRefreshBar));
+      expect(bar.refreshing, isFalse);
+      expect(bar.fromCache, isFalse);
+    });
+
+    testWidgets('自动刷新关闭且月份从未缓存时仍首次加载，避免只剩空页面', (tester) async {
+      AppState.I.demo = true;
+      AppState.I.autoRefreshTools = false;
+      final cache = EcardBillsCache();
+      var calls = 0;
+      await pump(
+        tester,
+        EcardBillsPage(
+          cache: cache,
+          loader: (month, page) async {
+            calls++;
+            return _page([_entry(title: '首次加载商户')]);
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(find.text('首次加载商户'), findsOneWidget);
+      expect(find.byType(ToolRefreshBar), findsOneWidget);
     });
 
     testWidgets('空月份显示空态；首次失败显示原因并可重试', (tester) async {
@@ -297,18 +437,22 @@ void main() {
       expect(find.text('本月暂无收支记录'), findsOneWidget);
       expect(find.text('可切换到其他月份查看'), findsOneWidget);
       expect(find.text('—'), findsNWidgets(2));
-      // 下拉刷新触发失败，保留空态并给出非阻断错误，再从原错误内重试。
+      // 下拉刷新触发失败，保留空态并由顶部刷新条提示，再点同款刷新按钮重试。
       final refresh = tester
           .state<RefreshIndicatorState>(find.byType(RefreshIndicator))
           .show();
       await tester.pump();
       await tester.pumpAndSettle();
       await refresh;
-      expect(find.text('查询服务暂时不可用'), findsOneWidget);
-      await tester.tap(find.text('重试'));
+      final bar = tester.widget<ToolRefreshBar>(find.byType(ToolRefreshBar));
+      expect(bar.failed, isTrue);
+      expect(bar.refreshing, isFalse);
+      expect(find.text('刷新失败，显示本地数据'), findsOneWidget);
+      bar.onRefresh();
       await tester.pumpAndSettle();
       expect(find.text('重试后的商户'), findsOneWidget);
-      expect(find.text('查询服务暂时不可用'), findsNothing);
+      expect(find.text('刷新失败，显示本地数据'), findsNothing);
+      expect(find.text('已是最新数据'), findsOneWidget);
       expect(calls, 3);
     });
 
