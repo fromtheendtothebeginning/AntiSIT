@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.3-dev.12',
+    date: '2026-12-29',
+    notes: [
+      '修复课表 Excel 调整误匹配到同教师其他教学班、导致同一时段叠出两门课的问题：现在会核对表内序号对应本人课表的官方课程代码与教学班，原课次来源也必须属于同一个班；对不上的安排不再套用',
+      '升级后首次载入课表会自动清理旧版本已经保存的错配调整，让被错误停掉或替换的原课恢复显示；匹配正确的 Excel 调整和手动调整继续保留',
+      '启动速度与原有功能保持此前测试版的表现',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.3-dev.11',
     date: '2026-12-29',
     notes: [
