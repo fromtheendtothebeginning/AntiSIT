@@ -36,20 +36,37 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
   /// 桌面入口动作的订阅（见 [AppLaunch]）。
   StreamSubscription<String>? _launchSub;
 
+  /// 已经实体化过的底栏页 id：首帧只建当前页和相邻页，其余等切到 / 滑近时再建；
+  /// 建过就留在树里（Offstage），保持原来的常驻状态与页面内计时器。
+  final Set<String> _materializedPageIds = <String>{};
+
   @override
   void initState() {
     super.initState();
+    StartupTrace.mark('home.initState');
     // 插件启停会改变底栏格数，当前下标可能越界
     PluginRegistry.I.addListener(_clampTab);
     _checkUpdateOnStart();
     // 桌面卡片 / 长按图标的快捷方式：切到对应底栏页
     _launchSub = AppLaunch.I.actions.listen(_openLaunch);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      StartupTrace.mark('home.firstFrame');
+      StartupTrace.printSummary();
+      // 工具卡速览以前靠「所有底栏页首建」顺手预热；现在工具页可能还没实体化，
+      // 在首帧之后由壳层补上这一步（注册表保证同一进程只真正预取一次）。
+      unawaited(_warmToolsAfterFirstFrame());
       final pending = AppLaunch.I.takePending();
       if (pending != null) _openLaunch(pending);
       // 冷/热分享都在主导航就绪后交付；原生已暂存，这里晚一点不会丢。
       ShareIntakeCoordinator.instance.uiReady();
     });
+  }
+
+  Future<void> _warmToolsAfterFirstFrame() async {
+    await AppState.I.ensureToolCacheLoaded();
+    if (mounted && AppState.I.loggedIn) {
+      await PluginRegistry.I.prefetchTools();
+    }
   }
 
   /// 入口动作 → 底栏页：`ecard` 校园码 / `timetable` 课程表。
@@ -214,15 +231,16 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
             final demo = AppState.I.demo;
             final pages = PluginRegistry.I.navPages(tab);
             final index = pages.isEmpty ? 0 : i.clamp(0, pages.length - 1);
-            // 页面做成静态子树：位置动画只动外面的 Transform，不每帧重建页面本身（否则滑动会卡）。
-            final pageWidgets = [
-              // key = 插件 id：增删插件时各页的 State 不会串位
-              for (var k = 0; k < pages.length; k++)
-                KeyedSubtree(
-                  key: ValueKey(pages[k].$1.id),
-                  child: pages[k].$2.build(k),
-                ),
-            ];
+            // 首帧只实体化当前页与左右邻页，其余页不建；底栏页 5 个全建会拖慢主页首帧。
+            void keepPage(int k) {
+              if (k >= 0 && k < pages.length) {
+                _materializedPageIds.add(pages[k].$1.id);
+              }
+            }
+
+            keepPage(index);
+            keepPage(index - 1);
+            keepPage(index + 1);
             return Scaffold(
               // 底栏是浮在页面上的玻璃条：页面铺满整屏从它底下穿过，玻璃才有内容可折射；
               // 各页自己的滚动底距要按 MediaQuery.paddingOf(context).bottom（= 底栏高度）加。
@@ -254,19 +272,30 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
                               ? rawPos
                               : tab.value.toDouble();
                           final w = MediaQuery.sizeOf(context).width;
+                          // 滑近哪一页就实体化哪一页；一旦建过就留在树里保持状态。
+                          for (var k = 0; k < pages.length; k++) {
+                            if ((k - pos).abs() < 0.999) keepPage(k);
+                          }
                           return Stack(
                             children: [
-                              for (var k = 0; k < pageWidgets.length; k++)
-                                Positioned.fill(
-                                  // 只画当前页和拖动时露出的邻页，更远的页不画（状态照旧保留）
-                                  child: Offstage(
-                                    offstage: (k - pos).abs() >= 0.999,
-                                    child: Transform.translate(
-                                      offset: Offset((k - pos) * w, 0),
-                                      child: pageWidgets[k],
+                              for (var k = 0; k < pages.length; k++)
+                                if (_materializedPageIds.contains(
+                                  pages[k].$1.id,
+                                ))
+                                  Positioned.fill(
+                                    // 只画当前页和拖动时露出的邻页，更远的页不画（状态照旧保留）
+                                    child: Offstage(
+                                      offstage: (k - pos).abs() >= 0.999,
+                                      child: Transform.translate(
+                                        offset: Offset((k - pos) * w, 0),
+                                        // key = 插件 id：增删插件时各页的 State 不会串位
+                                        child: KeyedSubtree(
+                                          key: ValueKey(pages[k].$1.id),
+                                          child: pages[k].$2.build(k),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
                             ],
                           );
                         },

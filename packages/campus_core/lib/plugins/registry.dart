@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../plugin_i18n_preload.dart';
 import '../core_text.dart';
+import '../startup_trace.dart';
 import '../widgets/flexible_grid.dart';
 import 'capability.dart';
 import 'json_theme.dart';
@@ -509,7 +510,9 @@ class PluginRegistry extends ChangeNotifier {
   /// 读回状态后只加载当前启用的功能插件资源；其余包在对应管理 / 设置页面使用前
   /// 通过 [ensureAllPluginAssetsLoaded] 补齐，不再阻塞进入主页。
   Future<void> load() async {
+    StartupTrace.mark('registry.load.begin');
     final sp = await SharedPreferences.getInstance();
+    StartupTrace.mark('registry.prefsReady');
     // 停用记录里混着功能插件与 AI 提供商的 id（同一个键 `plugin_disabled`）：
     // 只留还装着的，已删插件留下的记录直接忽略
     _disabled
@@ -569,18 +572,22 @@ class PluginRegistry extends ChangeNotifier {
     ];
     _repair();
     if (_hasAssetMetadata) {
-      await _loadAssets(
-        _onlyWithTexts({
-          kCoreTextId,
-          for (final p in enabled)
-            if (featurePackages[p.id] case final pkg?) pkg,
-        }),
+      await StartupTrace.measure(
+        'registry.assets',
+        () => _loadAssets(
+          _onlyWithTexts({
+            kCoreTextId,
+            for (final p in enabled)
+              if (featurePackages[p.id] case final pkg?) pkg,
+          }),
+        ),
       );
     } else {
-      await loadAllPluginTexts();
+      await StartupTrace.measure('registry.allTexts', loadAllPluginTexts);
     }
     loaded = true;
     notifyListeners();
+    StartupTrace.mark('registry.load.end');
   }
 
   Iterable<String> _onlyWithTexts(Iterable<String> packages) =>
@@ -603,20 +610,38 @@ class PluginRegistry extends ChangeNotifier {
 
   /// 启动初始化：并发跑已启用的插件，单个失败不拖垮启动，也不取消其他插件。
   Future<void> initAll() async {
+    StartupTrace.mark('registry.initAll.begin');
     await Future.wait([
       for (final p in enabled)
         () async {
+          final sw = StartupTrace.enabled ? (Stopwatch()..start()) : null;
           try {
             await p.init();
           } catch (e) {
             debugPrint('[插件] ${p.id} 初始化失败：$e');
+          } finally {
+            if (sw != null) {
+              StartupTrace.record(
+                'plugin.init',
+                sw.elapsedMicroseconds,
+                detail: p.id,
+              );
+            }
           }
         }(),
     ]);
+    StartupTrace.mark('registry.initAll.end');
   }
 
+  Future<void>? _toolsPrefetch;
+
   /// 预取工具卡面速览（电费余额、二课学分…），拿不到就保持默认副标题。
-  Future<void> prefetchTools() async {
+  ///
+  /// 同一进程只真正跑一次：壳层在主页首帧后预热、工具页首次实体化时都可能调用，
+  /// 不重复打同一批网络请求；失败也按预取结束，卡面保持默认/缓存值。
+  Future<void> prefetchTools() => _toolsPrefetch ??= _prefetchToolsOnce();
+
+  Future<void> _prefetchToolsOnce() async {
     for (final p in enabled) {
       try {
         await p.prefetch();

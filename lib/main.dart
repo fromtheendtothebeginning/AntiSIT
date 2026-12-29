@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -45,7 +46,11 @@ Future<void> reapplyFrameworkHandlesBack() async {
 }
 
 void main() {
+  // release 不记录；debug/profile 在日志与 Dart Timeline 留下启动各阶段相对耗时。
+  StartupTrace.enabled = !kReleaseMode;
+  StartupTrace.mark('main.enter');
   WidgetsFlutterBinding.ensureInitialized();
+  StartupTrace.mark('main.bindingReady');
   // 敏感凭据走加密存储（Keystore）：默认内存实现不持久化，必须在这里装真机版
   SecureStore.I = FlutterSecureStore();
   // 竖屏锁定：页面布局按竖屏设计
@@ -62,7 +67,9 @@ void main() {
   // 后台定时任务（二课新活动提醒）：注册在 Android WorkManager 上，每小时醒一次。
   // 不 await：注册要走平台通道，别挡着首帧。
   unawaited(startBackgroundTasks());
+  StartupTrace.mark('main.beforeRunApp');
   runApp(const CampusApp());
+  StartupTrace.mark('main.runAppReturned');
   unawaited(ShareIntakeCoordinator.instance.start());
 }
 

@@ -1,0 +1,132 @@
+import 'dart:async';
+
+import 'package:campus_core/campus_core.dart';
+import 'package:campus_service/pages/boot_page.dart';
+import 'package:campus_service/pages/boot_splash.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// 可控安全存储：会话包读取挂在 Completer 上，直到测试放行。
+class _GatedBundleStore implements SecureStore {
+  final Completer<void> gate = Completer<void>();
+  bool bundleReadStarted = false;
+
+  @override
+  Future<String?> read(String key) async {
+    if (key == 'session_bundle_v1') {
+      bundleReadStarted = true;
+      await gate.future;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> write(String key, String value) async {}
+
+  @override
+  Future<void> remove(String key) async {}
+}
+
+Future<void> tick([int rounds = 8]) async {
+  for (var i = 0; i < rounds; i++) {
+    await Future<void>.delayed(Duration.zero);
+  }
+}
+
+void main() {
+  late _GatedBundleStore store;
+
+  setUp(() {
+    StartupTrace.enabled = false;
+    store = _GatedBundleStore();
+    SecureStore.I = store;
+    SharedPreferences.setMockInitialValues({
+      'server_url': 'https://example.test',
+      'app_mode': 'server',
+      'remember': true,
+      'boot_animation': true,
+      'session_bundle_v1_ready': true,
+    });
+  });
+
+  tearDown(() {
+    SecureStore.I = MemorySecureStore();
+  });
+
+  test('偏好读完即可决定动画；安全存储没回来前 loaded 仍为假', () async {
+    final st = AppState.I;
+    await st.loadStartupPreferences().timeout(const Duration(seconds: 5));
+    expect(st.bootAnimation, isTrue);
+    expect(st.loaded, isFalse, reason: '半读状态不能当成登录态就绪');
+
+    final credentials = st.loadStartupCredentials();
+    await tick();
+    expect(store.bundleReadStarted, isTrue);
+    expect(store.gate.isCompleted, isFalse);
+    expect(st.loaded, isFalse, reason: '凭据补齐前仍停留在读取设置阶段');
+
+    store.gate.complete();
+    await credentials.timeout(const Duration(seconds: 5));
+    expect(st.loaded, isTrue);
+  });
+
+  test('装配与最短展示共用同一个时长常量', () {
+    expect(bootMinShow, bootAssembleDuration);
+    expect(bootAssembleDuration, const Duration(milliseconds: 1000));
+    expect(bootMinShowFor(false), bootMinShowWhenOff);
+  });
+
+  testWidgets('偏好一读完就挂启动动画，不等安全存储返回', (tester) async {
+    PluginRegistry.I = PluginRegistry();
+    await tester.pumpWidget(const MaterialApp(home: BootPage()));
+    var shown = false;
+    for (var i = 0; i < 100 && !shown; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 5));
+      shown = find.byType(BootSplash).evaluate().isNotEmpty;
+    }
+    expect(shown, isTrue, reason: '偏好读完就该出现 logo 动画');
+    expect(store.bundleReadStarted, isTrue, reason: '动画播放期间安全存储读取已发起');
+    expect(store.gate.isCompleted, isFalse, reason: '安全存储仍卡着，但动画已经开播');
+    expect(find.byType(BootSplash), findsOneWidget);
+    expect(find.byType(BootPage), findsOneWidget, reason: '凭据没回来前不能提前进主页');
+
+    store.gate.complete();
+    var navigated = false;
+    for (var i = 0; i < 120 && !navigated; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+      navigated = find.byType(BootSplash).evaluate().isEmpty;
+    }
+    expect(navigated, isTrue, reason: '凭据放行后应完成启动并离开启动页');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  test('启动计时器关闭时不记录，开启时记录阶段、耗时与插件明细', () async {
+    StartupTrace.resetForTest(enabled: false);
+    StartupTrace.mark('ignored');
+    expect(StartupTrace.marks, isEmpty);
+
+    StartupTrace.resetForTest(enabled: true);
+    StartupTrace.mark('boot.begin', detail: 'on');
+    await StartupTrace.measure('demo.work', () async {
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    });
+    StartupTrace.record('plugin.init', 2500, detail: 'timetable');
+    final marks = StartupTrace.marks;
+    expect(
+      marks.map((m) => m.name),
+      containsAll(['boot.begin', 'dur.demo.work', 'plugin.init']),
+    );
+    expect(marks.first.detail, 'on');
+    expect(marks.last.detail, 'timetable 2.5ms');
+    expect(marks[1].ms, greaterThanOrEqualTo(marks[0].ms));
+    StartupTrace.enabled = false;
+  });
+}

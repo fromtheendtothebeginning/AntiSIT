@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+/// 启动动画一轮装配的时长。启动页的最短展示与控制器共用这一个值，
+/// 避免「最短展示已经结束、装配还剩一截」被提前切走。
+const Duration bootAssembleDuration = Duration(milliseconds: 1000);
+
 /// 启动动画：把项目的 logo「画」出来。
 ///
 /// 素材是 [split] 出来的三层（同一张 512 画布，各留本层像素），叠回去就是原标：
@@ -21,7 +25,7 @@ class BootSplash extends StatefulWidget {
   const BootSplash({
     super.key,
     required this.stage,
-    this.minShow = const Duration(milliseconds: 1400),
+    this.minShow = bootAssembleDuration,
   });
 
   /// 当前阶段文案（「正在加载课表…」这类），由启动流程喂进来。
@@ -38,7 +42,7 @@ class _BootSplashState extends State<BootSplash> with TickerProviderStateMixin {
   /// 装配：一次性播放（底板 → 深蓝弧 → 浅蓝弧 → 绿点 → 字标）。
   late final AnimationController _assemble = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1300),
+    duration: bootAssembleDuration,
   )..forward();
 
   /// 装配完成后的循环：呼吸与光环。装配播完才开始，避免两段动画抢注意力。

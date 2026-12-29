@@ -13,6 +13,7 @@ import 'plugins/home_widget_capability.dart';
 import 'plugins/plugin.dart';
 import 'plugins/registry.dart';
 import 'plugins/reminder_capability.dart';
+import 'startup_trace.dart';
 import 'timetable_models.dart';
 import 'timetable_schedule.dart';
 
@@ -168,11 +169,14 @@ class TimetableStore {
   /// 本机数据坏了（写盘中断 / 旧版本格式变更）不能让启动卡死：主键解析失败就退回
   /// 上一次的快照，快照也没有才当空课表——**绝不把空课表当成真实数据写回**。
   Future<void> load() async {
+    StartupTrace.mark('timetable.load.begin');
     if (loaded) {
+      StartupTrace.mark('timetable.load.skip');
       debugPrint('[课表] 本机数据已读过，跳过重复载入');
       return;
     }
     final sp = await SharedPreferences.getInstance();
+    StartupTrace.mark('timetable.prefsReady');
     _loadSlotTimes(sp);
     final raw = sp.getString(_spKey);
     var ok = false;
@@ -189,6 +193,7 @@ class TimetableStore {
     } else {
       await _migrateLegacyCache(sp);
     }
+    StartupTrace.mark('timetable.parsed');
     // 用快照救回来以后立刻把主键写回正常内容，免得每次冷启动都走一遍回退。
     if (repaired) {
       await sp.setString(_spKey, jsonEncode(toJson()));
@@ -197,6 +202,7 @@ class TimetableStore {
     // 启动早期提醒服务会先跑一遍（那时 store 还是空的，会主动跳过），这里补一发。
     loaded = true;
     _rescheduleReminder();
+    StartupTrace.mark('timetable.load.end');
     debugPrint(
       '[课表] 载入完成 → 重排上课提醒${ok || raw == null ? '' : '（本机数据已损坏，本次为空课表）'}',
     );

@@ -10,6 +10,7 @@ import 'course_select_cache.dart';
 import 'direct/school.dart';
 import 'plugin_i18n.dart';
 import 'secure_store.dart';
+import 'startup_trace.dart';
 import 'tool_cache.dart';
 import 'tool_page_cache.dart';
 
@@ -145,16 +146,87 @@ class AppState extends ChangeNotifier {
 
   bool get direct => mode == AppMode.direct;
 
-  /// 启动关键路径：读回偏好与当前模式立即需要的凭据，不等待密码和工具缓存。
-  Future<void> loadForStartup() async {
-    await _loadCritical();
+  /// 偏好读取用到的实例：两步式启动里让凭据读取复用同一份，不再走一次平台通道。
+  SharedPreferences? _startupPrefs;
+
+  /// 启动第一步：只读 SharedPreferences 里的轻量偏好（含启动动画开关、主题、模式）。
+  ///
+  /// 读完即可决定是否挂启动动画，不用等安全存储解密。这里不置 [loaded]、不通知监听者：
+  /// 半读状态不能当成可用的登录态，必须等 [loadStartupCredentials] 把凭据补齐。
+  Future<void> loadStartupPreferences() async {
+    StartupTrace.mark('state.prefs.begin');
+    loaded = false;
+    final sp = await SharedPreferences.getInstance();
+    _startupPrefs = sp;
+    StartupTrace.mark('state.prefs.instance');
+    serverUrl = sp.getString('server_url') ?? '';
+    demo = kDebugMode && (sp.getBool('demo') ?? false); // 演示模式仅 debug 构建可用
+    remember = sp.getBool('remember') ?? true;
+    displayName = sp.getString('profile_display_name');
+    avatarPath = sp.getString('profile_avatar_path');
+    themeMode = switch (sp.getString('theme_mode')) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+    dimCompleted = sp.getBool('dim_completed') ?? true;
+    final cn = sp.getString('course_notify_mode');
+    courseNotifyMode = cn == 'none' || cn == 'cloud' ? cn! : 'popup';
+    followSlider = sp.getBool('follow_slider') ?? true;
+    predictiveBack = sp.getBool('predictive_back') ?? true;
+    predictiveBackStyle = PredictiveBackStyle.values.firstWhere(
+      (v) => v.name == sp.getString('predictive_back_style'),
+      orElse: () => PredictiveBackStyle.slide,
+    );
+    glassTopBar = sp.getBool('glass_top_bar') ?? true;
+    navOpacity = ((sp.getDouble('nav_opacity') ?? 1.0).clamp(0.30, 1.0));
+    bootAnimation = sp.getBool('boot_animation') ?? false;
+    autoRefreshTools = sp.getBool('tool_auto_refresh') ?? true;
+    ecardRefreshSeconds = (sp.getInt('ecard_refresh_seconds') ?? 10).clamp(
+      5,
+      30,
+    );
+    mode = sp.getString('app_mode') == 'direct'
+        ? AppMode.direct
+        : AppMode.server;
+    schools = SchoolProfile.decodeList(sp.getString('direct_schools'));
+    if (schools.isEmpty) schools = [SchoolProfile.sit()];
+    final active = sp.getString('direct_school') ?? '';
+    school = schools.firstWhere(
+      (s) => s.name == active,
+      orElse: () => schools.first,
+    );
+    StartupTrace.mark(
+      'state.prefs.end',
+      detail:
+          'animation=${bootAnimation ? 'on' : 'off'} mode=${direct ? 'direct' : 'server'}',
+    );
+  }
+
+  /// 启动第二步：读回当前模式立即需要的凭据（会话包/旧密文键），不等待密码与工具缓存。
+  ///
+  /// 完成后才置 [loaded] 并通知监听者；在此之前启动页可以放心播动画。
+  Future<void> loadStartupCredentials() async {
+    await _readStartupCredentials();
     loaded = true;
     notifyListeners();
+    StartupTrace.mark('state.credentials.loaded');
+  }
+
+  /// 启动关键路径：两步合并的兼容入口（备份恢复/测试沿用），不等待密码和工具缓存。
+  Future<void> loadForStartup() async {
+    StartupTrace.mark('state.loadForStartup.begin');
+    await loadStartupPreferences();
+    await _readStartupCredentials();
+    loaded = true;
+    notifyListeners();
+    StartupTrace.mark('state.loadForStartup.end');
   }
 
   /// 完整读取：后台任务、备份恢复与测试沿用；包含延后密码、工具缓存与契约层文案。
   Future<void> load() async {
-    await _loadCritical();
+    await loadStartupPreferences();
+    await _readStartupCredentials();
     await loadDeferred();
     await ensureToolCacheLoaded();
     // 契约层自己的文案表在这里就装好：后台 isolate 只跑 AppState.load()（不跑
@@ -202,47 +274,11 @@ class AppState extends ChangeNotifier {
     studentInfo ??= ToolCache.score?.student;
   }
 
-  Future<void> _loadCritical() async {
-    loaded = false;
-    final sp = await SharedPreferences.getInstance();
+  Future<void> _readStartupCredentials() async {
+    StartupTrace.mark('state.credentials.begin');
+    final sp = _startupPrefs ?? await SharedPreferences.getInstance();
+    _startupPrefs = sp;
     final secure = SecureStore.I;
-    serverUrl = sp.getString('server_url') ?? '';
-    demo = kDebugMode && (sp.getBool('demo') ?? false); // 演示模式仅 debug 构建可用
-    remember = sp.getBool('remember') ?? true;
-    displayName = sp.getString('profile_display_name');
-    avatarPath = sp.getString('profile_avatar_path');
-    themeMode = switch (sp.getString('theme_mode')) {
-      'light' => ThemeMode.light,
-      'dark' => ThemeMode.dark,
-      _ => ThemeMode.system,
-    };
-    dimCompleted = sp.getBool('dim_completed') ?? true;
-    final cn = sp.getString('course_notify_mode');
-    courseNotifyMode = cn == 'none' || cn == 'cloud' ? cn! : 'popup';
-    followSlider = sp.getBool('follow_slider') ?? true;
-    predictiveBack = sp.getBool('predictive_back') ?? true;
-    predictiveBackStyle = PredictiveBackStyle.values.firstWhere(
-      (v) => v.name == sp.getString('predictive_back_style'),
-      orElse: () => PredictiveBackStyle.slide,
-    );
-    glassTopBar = sp.getBool('glass_top_bar') ?? true;
-    navOpacity = ((sp.getDouble('nav_opacity') ?? 1.0).clamp(0.30, 1.0));
-    bootAnimation = sp.getBool('boot_animation') ?? false;
-    autoRefreshTools = sp.getBool('tool_auto_refresh') ?? true;
-    ecardRefreshSeconds = (sp.getInt('ecard_refresh_seconds') ?? 10).clamp(
-      5,
-      30,
-    );
-    mode = sp.getString('app_mode') == 'direct'
-        ? AppMode.direct
-        : AppMode.server;
-    schools = SchoolProfile.decodeList(sp.getString('direct_schools'));
-    if (schools.isEmpty) schools = [SchoolProfile.sit()];
-    final active = sp.getString('direct_school') ?? '';
-    school = schools.firstWhere(
-      (s) => s.name == active,
-      orElse: () => schools.first,
-    );
 
     // 作废上一次加载/在途读取，并进入“尚未读入”状态。
     final tokenGen = ++_tokenGen;
@@ -274,7 +310,16 @@ class AppState extends ChangeNotifier {
     Map<String, dynamic>? bundle;
     if (sp.getBool(_sessionBundleReadyKey) == true) {
       try {
-        bundle = _decodeSessionBundle(await secure.read(_sessionBundleKey));
+        final sw = StartupTrace.enabled ? (Stopwatch()..start()) : null;
+        final raw = await secure.read(_sessionBundleKey);
+        if (sw != null) {
+          StartupTrace.record(
+            'state.secureBundle',
+            sw.elapsedMicroseconds,
+            detail: 'session_bundle_v1',
+          );
+        }
+        bundle = _decodeSessionBundle(raw);
       } catch (_) {
         // 包不可用时按旧格式继续；盘上的独立密文键仍在同步更新。
       }
@@ -304,6 +349,7 @@ class AppState extends ChangeNotifier {
         ? Future<String?>.value(bundle!['direct_creds'] as String?)
         : _migrate(secure, sp, 'direct_creds');
     final values = await Future.wait<String?>([tokenF, usernameF, credsF]);
+    StartupTrace.mark('state.credentials.values');
     if (readToken && tokenGen == _tokenGen) {
       token = values[0];
       _tokenKnown = true;
@@ -328,6 +374,7 @@ class AppState extends ChangeNotifier {
       }
       unawaited(_syncSessionBundle(secure, sp));
     }
+    StartupTrace.mark('state.credentials.end');
   }
 
   /// 直连启动时跳过的服务器会话字段，在切回服务器模式前补读。
