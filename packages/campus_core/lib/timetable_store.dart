@@ -16,6 +16,7 @@ import 'plugins/reminder_capability.dart';
 import 'startup_trace.dart';
 import 'timetable_models.dart';
 import 'timetable_schedule.dart';
+import 'timetable_adjustments.dart';
 
 // 课表模型随本文件一并暴露，外部仍可用 `campus_core.dart` 里的 TtCourse 等类型。
 export 'timetable_models.dart';
@@ -130,6 +131,9 @@ class TimetableStore {
   /// 是否已经从本机读过一次课表（load 前不可信，插件别拿空课表去清原生排期）。
   bool loaded = false;
 
+  /// 采纳的数据里清掉了旧版错配 Excel 调整，载入后需把修复写回本机。
+  bool _needsCleanupPersist = false;
+
   /// 学期显示名：基于入学年换算「大一上~大四下」。
   String? semesterLabel(String key) {
     final nj = int.tryParse(_nj ?? '');
@@ -158,6 +162,7 @@ class TimetableStore {
     updatedAt = 0;
     _nj = null;
     loaded = false;
+    _needsCleanupPersist = false;
   }
 
   /// 从本机读课表（首次运行时顺带迁移旧版周缓存），完成后重排提醒。
@@ -195,9 +200,14 @@ class TimetableStore {
     }
     StartupTrace.mark('timetable.parsed');
     // 用快照救回来以后立刻把主键写回正常内容，免得每次冷启动都走一遍回退。
-    if (repaired) {
+    if (repaired || _needsCleanupPersist) {
+      final cleaned = _needsCleanupPersist;
       await sp.setString(_spKey, jsonEncode(toJson()));
-      debugPrint('[课表] 本机课表已损坏，已用上一次的快照恢复');
+      _needsCleanupPersist = false;
+      if (repaired) {
+        debugPrint('[课表] 本机课表已损坏，已用上一次的快照恢复');
+      }
+      if (cleaned) debugPrint('[课表] 已清理与本教学班标识不符的旧调整');
     }
     // 启动早期提醒服务会先跑一遍（那时 store 还是空的，会主动跳过），这里补一发。
     loaded = true;
@@ -232,10 +242,15 @@ class TimetableStore {
       final parsed = sems.map(
         (k, v) => MapEntry(k, SemesterTt.fromJson(v as Map<String, dynamic>)),
       );
+      var cleaned = 0;
+      for (final tt in parsed.values) {
+        cleaned += ttDropMismatchedExcelChanges(tt);
+      }
       _nj = nj;
       this.active = active;
       this.updatedAt = updatedAt;
       semesters = parsed;
+      _needsCleanupPersist = cleaned > 0;
       return true;
     } catch (e) {
       debugPrint('[课表] 课表数据格式不符，已忽略：$e');
@@ -308,6 +323,7 @@ class TimetableStore {
       } catch (_) {}
     }
     await sp.setString(_spKey, json);
+    _needsCleanupPersist = false;
     // 课表变了，上课提醒随之重排（排期是幂等覆盖，未开启时不做事）
     _rescheduleReminder();
   }

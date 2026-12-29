@@ -200,6 +200,85 @@ class TtCourseChange {
   };
 }
 
+/// 规范化匹配用的课名：去空白、全角括号转半角。
+String _ttMatchName(String s) => s
+    .replaceAll(RegExp(r'\s+'), '')
+    .replaceAll('（', '(')
+    .replaceAll('）', ')')
+    .trim();
+
+/// 规范化表内序号／官方代码／教学班标识，规则与 Excel 解析一致：
+/// 全角转半角、去空白，纯数字再去前导零。
+String ttMatchIdentifier(String raw) {
+  final b = StringBuffer();
+  for (final r in raw.runes) {
+    if (r == 0x3000) continue;
+    if (r >= 0xFF01 && r <= 0xFF5E) {
+      b.writeCharCode(r - 0xFEE0);
+    } else {
+      b.writeCharCode(r);
+    }
+  }
+  var s = b.toString().replaceAll(RegExp(r'\s+'), '');
+  if (RegExp(r'^\d+$').hasMatch(s)) {
+    s = s.replaceFirst(RegExp(r'^0+'), '');
+    if (s.isEmpty) s = '0';
+  }
+  return s;
+}
+
+bool _isExcelChange(SemesterTt tt, TtCourseChange ch) {
+  if (ch.excelCode.trim().isNotEmpty) return true;
+  return tt.courseChangeGroups.any(
+    (g) => g.id == ch.groupId && g.source == 'excel',
+  );
+}
+
+/// 一条 Excel 调整是否仍能证明它属于本人的真实教学班。
+///
+/// dev.9 以前按课名 + 教师折叠了多个真实班级，已经确认的错配调整还留在本机／云端。
+/// 新调整必须有表内序号可核对的官方 code/clazz，且来源快照与目标同一个教学班；
+/// 旧记录没有任何班级标识时不臆断，交给原逻辑处理。
+bool ttExcelChangeTrusted(SemesterTt tt, TtCourseChange ch) {
+  if (!_isExcelChange(tt, ch)) return true;
+  final code = ttMatchIdentifier(ch.code);
+  final clazz = ttMatchIdentifier(ch.clazz);
+  final hasIdentity = code.isNotEmpty || clazz.isNotEmpty;
+  if (!hasIdentity) return true;
+  final serial = ttMatchIdentifier(ch.excelCode);
+  if (serial.isNotEmpty && serial != code && serial != clazz) return false;
+  final source = ch.source;
+  if (source != null) {
+    if (ttMatchIdentifier(source.code) != code ||
+        ttMatchIdentifier(source.clazz) != clazz) {
+      return false;
+    }
+  }
+  final name = _ttMatchName(ch.name);
+  return <TtCourse>[...ttDeriveImported(tt), ...tt.courses].any((c) {
+    if (name.isNotEmpty && _ttMatchName(c.name) != name) return false;
+    return ttMatchIdentifier(c.code) == code &&
+        ttMatchIdentifier(c.clazz) == clazz;
+  });
+}
+
+/// 清掉已经不可能对应本人真实教学班的旧 Excel 调整，返回移除条数。
+/// 只删调整，不改基础课；仍有有效调整的分组保留，已空的组一起移除。
+int ttDropMismatchedExcelChanges(SemesterTt tt) {
+  if (tt.courseChanges.isEmpty) return 0;
+  final keep = tt.courseChanges
+      .where((ch) => ttExcelChangeTrusted(tt, ch))
+      .toList();
+  final removed = tt.courseChanges.length - keep.length;
+  if (removed == 0) return 0;
+  tt.courseChanges
+    ..clear()
+    ..addAll(keep);
+  final groups = keep.map((c) => c.groupId).toSet();
+  tt.courseChangeGroups.removeWhere((g) => !groups.contains(g.id));
+  return removed;
+}
+
 /// 投影后的一次具体课次。继承 [TtCourse] 让旧卡片仍能接收元数据，
 /// 但周次、显示列、日期和实际分钟都以这里为准。
 class TtLesson extends TtCourse {
@@ -283,7 +362,10 @@ List<TtLesson> ttProjectLessons(
     ...ttDeriveImported(tt),
     ...tt.courses,
   ].where((c) => c.name.trim().isNotEmpty).toList();
-  final changes = tt.courseChanges;
+  // 防御性过滤：即使调用方手里还是旧版错配调整，也不能把它投影成新卡盖住别的课。
+  final changes = tt.courseChanges
+      .where((ch) => ttExcelChangeTrusted(tt, ch))
+      .toList();
   final out = <TtLesson>[];
   final matched = <String>{};
   final weeks = tt.weekCount.clamp(0, 60);
