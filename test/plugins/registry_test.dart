@@ -657,6 +657,26 @@ void main() {
       expect(events, isNot(contains('done:broken')));
     });
 
+    test('单插件初始化幂等且一旦结束就可查询；失败也标记结束供页面降级', () async {
+      final events = <String>[];
+      final gate = Completer<void>();
+      final slow = _InitFake('slow', events: events, gate: gate);
+      final broken = _InitFake('broken', events: events, fail: true);
+      final r = PluginRegistry(features: [slow, broken]);
+      final a = r.ensureInitialized('slow');
+      final b = r.ensureInitialized('slow');
+      expect(identical(a, b), isTrue);
+      expect(events.where((e) => e == 'start:slow'), hasLength(1));
+      expect(r.isInitialized('slow'), isFalse);
+      gate.complete();
+      await a;
+      expect(r.isInitialized('slow'), isTrue);
+      await r.ensureInitialized('slow');
+      expect(events.where((e) => e == 'start:slow'), hasLength(1));
+      await r.ensureInitialized('broken');
+      expect(r.isInitialized('broken'), isTrue);
+    });
+
     test('生成清单：每个插件部件都能找到所属包，资源表只列真实存在的包', () {
       final r = buildAppRegistry();
       expect(r.featurePackages['activities'], 'plugin_activities');

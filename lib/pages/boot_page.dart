@@ -114,8 +114,14 @@ class _BootPageState extends State<BootPage> {
     // 课表要在插件初始化前读出来：流体云 / 上课提醒 / 桌面卡片都靠它在启动时排期
     await step(ht('boot.readTimetable'), () => TimetableStore.instance.load());
     StartupTrace.mark('boot.timetableLoaded');
-    await step(ht('boot.initFeatures'), () => PluginRegistry.I.initAll());
-    StartupTrace.mark('boot.featuresInitialized');
+    // 插件初始化按需等在各页入口，启动页只负责把它们并发发起：全局副作用照常跑，
+    // 但任何一个慢插件都不再挡住主界面。单个插件异常已在注册表内部隔离。
+    unawaited(
+      PluginRegistry.I.initAll().catchError((Object e, StackTrace s) {
+        debugPrint('[启动] 插件初始化调度失败：$e\n$s');
+      }),
+    );
+    StartupTrace.mark('boot.featuresStarted');
     // 动画从真正挂载起至少播完一轮；初始化比动画慢就等初始化，动画比初始化慢才补足剩余时长。
     // 两者是「取较长者」，不再把一轮固定等待加在设置读取/初始化之后。
     final minShow = bootMinShowFor(_bootAnimationOn);
@@ -158,17 +164,9 @@ class _BootPageState extends State<BootPage> {
   @override
   Widget build(BuildContext context) {
     if (_ready) return const HomePage();
-    // 关掉启动动画：只留一层纯色底（同一块背景色，不闪白），马上进主页。
+    // 关掉动效不等于关掉加载界面：首帧起就有静态品牌面，文案读完后再补上阶段。
     if (!_bootAnimationOn) {
-      return ColoredBox(
-        color: SemColors.bg,
-        child: Center(
-          child: Text(
-            _stage,
-            style: TextStyle(fontSize: 12, color: SemColors.textMuted),
-          ),
-        ),
-      );
+      return StartupLoadingView(stage: _stage);
     }
     return Scaffold(
       body: BootSplash(stage: _stage, minShow: bootMinShow),

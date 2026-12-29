@@ -45,6 +45,16 @@ class _ProbeRegistry extends PluginRegistry {
   }
 }
 
+class _HangingInitRegistry extends _ProbeRegistry {
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  Future<void> initAll() async {
+    initialized = true;
+    await gate.future;
+  }
+}
+
 Future<void> tick([int rounds = 8]) async {
   for (var i = 0; i < rounds; i++) {
     await Future<void>.delayed(Duration.zero);
@@ -148,6 +158,49 @@ void main() {
     final home = tester.element(find.byType(HomePage));
     expect(ModalRoute.of(home)!.isFirst, isTrue);
     expect(ModalRoute.of(home)!.animation!.isCompleted, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('关闭启动动画时首帧就有静态品牌加载面，之后直接进入主页', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'server_url': 'https://example.test',
+      'app_mode': 'server',
+      'remember': false,
+      'boot_animation': false,
+    });
+    PluginRegistry.I = _ProbeRegistry();
+    await tester.pumpWidget(const MaterialApp(home: BootPage()));
+    expect(find.byKey(const ValueKey('startup-loading')), findsOneWidget);
+    expect(find.byType(BootSplash), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byType(HomePage), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
+  testWidgets('插件全部初始化尚未完成时仍进入主页，不再被它挡住', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'server_url': 'https://example.test',
+      'app_mode': 'server',
+      'remember': false,
+      'boot_animation': false,
+    });
+    final registry = _HangingInitRegistry();
+    PluginRegistry.I = registry;
+    await tester.pumpWidget(const MaterialApp(home: BootPage()));
+    var ready = false;
+    for (var i = 0; i < 100 && !ready; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+      ready = find.byType(HomePage).evaluate().isNotEmpty;
+    }
+    expect(ready, isTrue, reason: '全局收尾任务未结束不应把用户锁在启动页');
+    expect(registry.initialized, isTrue, reason: '已并发发起初始化');
+    expect(registry.gate.isCompleted, isFalse);
+    registry.gate.complete();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });

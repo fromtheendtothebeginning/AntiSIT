@@ -7,6 +7,7 @@ import 'package:campus_core/campus_core.dart';
 
 import '../changelog.dart';
 import '../host_text.dart';
+import '../pages/boot_splash.dart';
 import '../share_intake.dart';
 import '../update_check.dart';
 import '../widgets/update_dialog.dart';
@@ -17,6 +18,43 @@ class HomePage extends StatefulWidget {
 
   @override
   State<HomePage> createState() => _HomePageState();
+}
+
+/// 单个底栏页的插件初始化门槛：幂等等待自己所属插件，结束（含失败降级）后才构建页面。
+/// 用有状态门槛只在“加载面 → 真实页面”切换一次，之后父壳重建仍复用同一页面 State。
+class _PluginReadyGate extends StatefulWidget {
+  const _PluginReadyGate({
+    super.key,
+    required this.pluginId,
+    required this.builder,
+  });
+
+  final String pluginId;
+  final Widget Function() builder;
+
+  @override
+  State<_PluginReadyGate> createState() => _PluginReadyGateState();
+}
+
+class _PluginReadyGateState extends State<_PluginReadyGate> {
+  bool _settled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final registry = PluginRegistry.I;
+    _settled = registry.isInitialized(widget.pluginId);
+    if (_settled) return;
+    registry.ensureInitialized(widget.pluginId).whenComplete(() {
+      if (mounted) setState(() => _settled = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_settled) return widget.builder();
+    return const StartupLoadingView();
+  }
 }
 
 class _HomePageState extends State<HomePage> implements NavSwipeHost {
@@ -237,8 +275,16 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
           _tabCount = pages.length;
           // 只在插件或应用设置变化时刷新页面配置。拖动和回弹期间复用同一棵子树。
           final children = List<Widget?>.filled(pages.length, null);
-          Widget pageAt(int k) =>
-              children[k] ??= RepaintBoundary(child: pages[k].$2.build(k));
+          // 页面只等自己所属的插件就绪；未就绪的页在原位显示静态品牌面，
+          // 不先渲染缺文案的页面，也不让别的慢插件挡住已经可用的页。
+          Widget pageAt(int k) => children[k] ??= _PluginReadyGate(
+            key: ValueKey('plugin-ready:${pages[k].$1.id}'),
+            pluginId: pages[k].$1.id,
+            builder: () => RepaintBoundary(
+              key: ValueKey('page:${pages[k].$1.id}'),
+              child: pages[k].$2.build(k),
+            ),
+          );
           return ListenableBuilder(
             listenable: Listenable.merge([tab, _warmNeighbors]),
             builder: (context, _) {

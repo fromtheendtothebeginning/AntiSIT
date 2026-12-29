@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:campus_core/campus_core.dart';
 import 'package:campus_service/pages/home_page.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -46,6 +48,20 @@ class _ProbePage extends StatefulWidget {
 
   @override
   State<_ProbePage> createState() => _ProbePageState();
+}
+
+class _SlowPlugin extends _ProbePlugin {
+  _SlowPlugin(super.id, super.label, super.order, super.events, this.gate);
+
+  final Completer<void> gate;
+  int initCalls = 0;
+
+  @override
+  Future<void> init() async {
+    initCalls++;
+    events.add('plugin-init:$id');
+    await gate.future;
+  }
 }
 
 class _ProbePageState extends State<_ProbePage> {
@@ -101,6 +117,7 @@ void main() {
       themes: const [GlassTheme()],
     );
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    await tester.pump();
     expect(events, contains('init:a'));
     expect(events, isNot(contains('init:b')));
     await tester.pumpAndSettle();
@@ -162,6 +179,7 @@ void main() {
     );
     AppLaunch.I.post('ecard');
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    await tester.pump();
     expect(find.text('内容ecard'), findsOneWidget);
     expect(events, isNot(contains('init:timetable')));
     await tester.pumpAndSettle();
@@ -170,6 +188,28 @@ void main() {
     expect(find.text('内容ecard'), findsOneWidget);
     expect(events.where((e) => e == 'init:ecard'), hasLength(1));
     expect(events, isNot(contains('dispose:ecard')));
+  });
+
+  testWidgets('慢插件只让自己的页先显示加载面，不挡主壳；就绪后只建一次', (tester) async {
+    final events = <String>[];
+    final gate = Completer<void>();
+    final slow = _SlowPlugin('a', '一', 10, events, gate);
+    PluginRegistry.I = PluginRegistry(
+      features: [slow],
+      themes: const [GlassTheme()],
+    );
+    await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('startup-loading')), findsOneWidget);
+    expect(find.text('内容a'), findsNothing);
+    expect(events, isNot(contains('init:a')));
+    expect(slow.initCalls, 1);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('内容a'), findsOneWidget);
+    expect(find.byKey(const ValueKey('startup-loading')), findsNothing);
+    expect(events.where((e) => e == 'init:a'), hasLength(1));
+    expect(slow.initCalls, 1);
   });
 
   test('工具速览预取并发或重复调用只真正跑一次', () async {

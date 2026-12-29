@@ -8,6 +8,51 @@ import 'package:campus_core/campus_core.dart';
 /// 避免「最短展示已经结束、装配还剩一截」被提前切走。
 const Duration bootAssembleDuration = Duration(milliseconds: 1000);
 
+/// 启动等待期的静态品牌面：从第一帧就可见，不依赖偏好、文案或图片解码完成。
+/// 关闭启动动画时用它替代整屏纯背景；某页自己的插件尚未就绪时也用它占位。
+class StartupLoadingView extends StatelessWidget {
+  const StartupLoadingView({super.key, this.stage});
+
+  final String? stage;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = stage ?? '';
+    return ColoredBox(
+      key: const ValueKey('startup-loading'),
+      color: SemColors.bg,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 112,
+              height: 112,
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: Image.asset(
+                'assets/sit-mark.png',
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+            if (text.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                text,
+                style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 启动动画：把项目的 logo「画」出来。
 ///
 /// 素材是 [split] 出来的三层（同一张 512 画布，各留本层像素），叠回去就是原标：

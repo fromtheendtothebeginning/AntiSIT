@@ -511,6 +511,8 @@ class PluginRegistry extends ChangeNotifier {
   /// 通过 [ensureAllPluginAssetsLoaded] 补齐，不再阻塞进入主页。
   Future<void> load() async {
     StartupTrace.mark('registry.load.begin');
+    _initTasks.clear();
+    _initSettled.clear();
     final sp = await SharedPreferences.getInstance();
     StartupTrace.mark('registry.prefsReady');
     // 停用记录里混着功能插件与 AI 提供商的 id（同一个键 `plugin_disabled`）：
@@ -608,28 +610,48 @@ class PluginRegistry extends ChangeNotifier {
     return task;
   }
 
-  /// 启动初始化：并发跑已启用的插件，单个失败不拖垮启动，也不取消其他插件。
+  final Map<String, Future<void>> _initTasks = {};
+  final Set<String> _initSettled = {};
+
+  /// 某个插件是否已经初始化结束（成功或用默认值降级都算结束）。
+  bool isInitialized(String id) => _initSettled.contains(id);
+
+  /// 按 id 幂等初始化单个插件。页面首次构建前只等自己的插件，不再让全部插件
+  /// 一起挡住主壳；失败也记作已结束，页面按原有降级语义继续显示默认值。
+  Future<void> ensureInitialized(String id) {
+    if (_initSettled.contains(id)) return Future<void>.value();
+    final running = _initTasks[id];
+    if (running != null) return running;
+    final p = byId(id);
+    if (p == null || !isEnabled(id)) return Future<void>.value();
+    late final Future<void> task;
+    task = () async {
+      final sw = StartupTrace.enabled ? (Stopwatch()..start()) : null;
+      try {
+        await p.init();
+      } catch (e) {
+        debugPrint('[插件] $id 初始化失败：$e');
+      } finally {
+        _initSettled.add(id);
+        if (sw != null) {
+          StartupTrace.record(
+            'plugin.init',
+            sw.elapsedMicroseconds,
+            detail: id,
+          );
+        }
+        if (identical(_initTasks[id], task)) _initTasks.remove(id);
+      }
+    }();
+    _initTasks[id] = task;
+    return task;
+  }
+
+  /// 启动全部已启用插件的初始化，供需要等待全部就绪的后台调用方使用；
+  /// 启动页只发起它，不再等它完成才显示主界面。
   Future<void> initAll() async {
     StartupTrace.mark('registry.initAll.begin');
-    await Future.wait([
-      for (final p in enabled)
-        () async {
-          final sw = StartupTrace.enabled ? (Stopwatch()..start()) : null;
-          try {
-            await p.init();
-          } catch (e) {
-            debugPrint('[插件] ${p.id} 初始化失败：$e');
-          } finally {
-            if (sw != null) {
-              StartupTrace.record(
-                'plugin.init',
-                sw.elapsedMicroseconds,
-                detail: p.id,
-              );
-            }
-          }
-        }(),
-    ]);
+    await Future.wait([for (final p in enabled) ensureInitialized(p.id)]);
     StartupTrace.mark('registry.initAll.end');
   }
 
