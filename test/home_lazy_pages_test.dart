@@ -30,7 +30,10 @@ class _ProbePlugin extends FeaturePlugin {
       activeIcon: Icons.home,
       label: label,
       order: order,
-      build: (_) => _ProbePage(id: id, events: events),
+      build: (_) {
+        events.add('build:$id');
+        return _ProbePage(id: id, events: events);
+      },
     ),
   ];
 }
@@ -86,7 +89,7 @@ void main() {
     AppState.I.demo = false;
   });
 
-  testWidgets('首帧只实体化当前页与相邻页，切到更远的页再建并保持状态', (tester) async {
+  testWidgets('首帧只建当前页，随后预热邻页，横滑复用页面且保留状态', (tester) async {
     final events = <String>[];
     PluginRegistry.I = PluginRegistry(
       features: [
@@ -98,6 +101,8 @@ void main() {
       themes: const [GlassTheme()],
     );
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    expect(events, contains('init:a'));
+    expect(events, isNot(contains('init:b')));
     await tester.pumpAndSettle();
 
     expect(events.where((e) => e == 'init:a'), hasLength(1));
@@ -111,6 +116,17 @@ void main() {
     expect(find.text('内容c', skipOffstage: false), findsNothing);
     expect(find.text('内容d', skipOffstage: false), findsNothing);
     expect(find.text('内容a'), findsOneWidget);
+
+    final drag = await tester.startGesture(const Offset(500, 300));
+    for (var i = 0; i < 6; i++) {
+      await drag.moveBy(const Offset(-32, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.text('内容b'), findsOneWidget);
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(events.where((e) => e == 'build:a'), hasLength(1));
+    expect(events.where((e) => e == 'build:b'), hasLength(1));
 
     await tester.tap(find.text('四'));
     await tester.pumpAndSettle();
@@ -133,6 +149,27 @@ void main() {
       findsOneWidget,
       reason: '离开的页仍留在树里 Offstage',
     );
+  });
+
+  testWidgets('已收到的校园码快捷方式首帧直达，停用前一页后保留当前页状态', (tester) async {
+    final events = <String>[];
+    PluginRegistry.I = PluginRegistry(
+      features: [
+        _ProbePlugin(PluginIds.timetable, '课表', 10, events),
+        _ProbePlugin(PluginIds.ecard, '校园码', 20, events),
+      ],
+      themes: const [GlassTheme()],
+    );
+    AppLaunch.I.post('ecard');
+    await tester.pumpWidget(const MaterialApp(home: HomePage()));
+    expect(find.text('内容ecard'), findsOneWidget);
+    expect(events, isNot(contains('init:timetable')));
+    await tester.pumpAndSettle();
+    await PluginRegistry.I.disable(PluginIds.timetable);
+    await tester.pumpAndSettle();
+    expect(find.text('内容ecard'), findsOneWidget);
+    expect(events.where((e) => e == 'init:ecard'), hasLength(1));
+    expect(events, isNot(contains('dispose:ecard')));
   });
 
   test('工具速览预取并发或重复调用只真正跑一次', () async {

@@ -186,112 +186,117 @@ class _GlassNavBarState extends State<GlassNavBar>
       builder: (context, cons) {
         final segW = cons.maxWidth / n;
         final drag = widget.dragPosition;
+        // 同一格内滑动时只平移滑块，图标和文字在高亮格变化时更新。
+        int? highlighted;
+        late Widget buttons;
         return AnimatedBuilder(
           animation: drag == null ? _ctrl : Listenable.merge([_ctrl, drag]),
-          builder: (context, _) {
+          builder: (context, thumb) {
             // 页面区域拖动中滑块跟手（外壳给的位置）；否则用自身的弹簧位置。
             final pos = (drag?.value ?? _ctrl.value).clamp(
               0.0,
               (n - 1).toDouble(),
             );
             final visual = pos.round().clamp(0, n - 1);
+            if (highlighted != visual) {
+              highlighted = visual;
+              buttons = _buttons(skin, n, segW, visual);
+            }
             return Stack(
               children: [
                 Positioned(
-                  left: pos * segW,
+                  left: 0,
                   width: segW,
-                  // 高度交给容器内区（66 − 边框 − 内边距），写死会超出被 Stack 裁掉。
                   top: 0,
                   bottom: 0,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(18),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [skin.thumbTop, skin.thumb],
-                      ),
-                      border: Border.all(color: skin.thumbBorder),
-                      boxShadow: [
-                        BoxShadow(
-                          color: SemColors.shadow,
-                          offset: const Offset(0, 2),
-                          blurRadius: 8,
-                        ),
-                      ],
-                    ),
+                  child: Transform.translate(
+                    offset: Offset(pos * segW, 0),
+                    child: thumb,
                   ),
                 ),
-                Row(
-                  children: [
-                    for (var i = 0; i < n; i++)
-                      Expanded(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () {
-                            if (i != widget.index) {
-                              _springTo(i.toDouble());
-                              HapticFeedback.selectionClick();
-                              widget.onChanged(i);
-                            }
-                          },
-                          onHorizontalDragStart: (_) => _ctrl.stop(),
-                          onHorizontalDragUpdate: (d) => _ctrl.value =
-                              (_ctrl.value + d.primaryDelta! / segW).clamp(
-                                0.0,
-                                (n - 1).toDouble(),
-                              ),
-                          onHorizontalDragEnd: (d) {
-                            // 速度按「段/秒」，并先饱和，避免估计值爆炸。
-                            final v = (d.velocity.pixelsPerSecond.dx / segW)
-                                .clamp(-8.0, 8.0);
-                            // 慢速拖拽就近落段；快速甩动（flick）借动量多滑 1 段。
-                            var target = _ctrl.value.round().clamp(0, n - 1);
-                            final next = target + (v > 0 ? 1 : -1);
-                            if (v.abs() >= 5.0 && next >= 0 && next <= n - 1) {
-                              target = next;
-                            }
-                            _springTo(target.toDouble(), v);
-                            if (target != widget.index) {
-                              HapticFeedback.selectionClick();
-                              widget.onChanged(target);
-                            }
-                          },
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                widget.items[i].icon,
-                                size: 22,
-                                color: i == visual
-                                    ? skin.inkActive
-                                    : skin.inkIdle,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                widget.items[i].label,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: i == visual
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: i == visual
-                                      ? skin.inkActive
-                                      : skin.inkIdle,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                buttons,
               ],
             );
           },
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [skin.thumbTop, skin.thumb],
+              ),
+              border: Border.all(color: skin.thumbBorder),
+              boxShadow: [
+                BoxShadow(
+                  color: SemColors.shadow,
+                  offset: const Offset(0, 2),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+          ),
         );
       },
     ),
+  );
+
+  Widget _buttons(NavSkin skin, int n, double segW, int visual) => Row(
+    children: [
+      for (var i = 0; i < n; i++)
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (i != widget.index) {
+                _springTo(i.toDouble());
+                HapticFeedback.selectionClick();
+                widget.onChanged(i);
+              }
+            },
+            onHorizontalDragStart: (_) => _ctrl.stop(),
+            onHorizontalDragUpdate: (d) =>
+                _ctrl.value = (_ctrl.value + d.primaryDelta! / segW).clamp(
+                  0.0,
+                  (n - 1).toDouble(),
+                ),
+            onHorizontalDragEnd: (d) {
+              // 速度按「段/秒」，并先饱和，避免估计值爆炸。
+              final v = (d.velocity.pixelsPerSecond.dx / segW).clamp(-8.0, 8.0);
+              // 慢速拖拽就近落段；快速甩动（flick）借动量多滑 1 段。
+              var target = _ctrl.value.round().clamp(0, n - 1);
+              final next = target + (v > 0 ? 1 : -1);
+              if (v.abs() >= 5.0 && next >= 0 && next <= n - 1) {
+                target = next;
+              }
+              _springTo(target.toDouble(), v);
+              if (target != widget.index) {
+                HapticFeedback.selectionClick();
+                widget.onChanged(target);
+              }
+            },
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  widget.items[i].icon,
+                  size: 22,
+                  color: i == visual ? skin.inkActive : skin.inkIdle,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  widget.items[i].label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: i == visual ? FontWeight.w600 : FontWeight.w500,
+                    color: i == visual ? skin.inkActive : skin.inkIdle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ],
   );
 }

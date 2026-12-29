@@ -64,11 +64,12 @@ void main() {
   hostShellBuilder = () => const HomePage();
   // 直连模式的学校系统验证码输入弹窗（服务器模式用不到）
   installDirectCaptchaPrompt();
-  // 后台定时任务（二课新活动提醒）：注册在 Android WorkManager 上，每小时醒一次。
-  // 不 await：注册要走平台通道，别挡着首帧。
-  unawaited(startBackgroundTasks());
   StartupTrace.mark('main.beforeRunApp');
   runApp(const CampusApp());
+  // 后台任务注册无需抢在首帧之前占用平台通道。
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(startBackgroundTasks());
+  });
   StartupTrace.mark('main.runAppReturned');
   unawaited(ShareIntakeCoordinator.instance.start());
 }
@@ -216,6 +217,11 @@ class CampusApp extends StatefulWidget {
 }
 
 class _CampusAppState extends State<CampusApp> with WidgetsBindingObserver {
+  final _routeObserver = TopRouteKindObserver();
+  // 登录态、插件启停等也会发通知。只有主题相关输入变化才重新生成两套配色。
+  (ThemePlugin, ThemeMode, Brightness, double?)? _appearance;
+  late MaterialApp _app;
+
   @override
   void initState() {
     super.initState();
@@ -257,6 +263,8 @@ class _CampusAppState extends State<CampusApp> with WidgetsBindingObserver {
         final brightness = dark ? Brightness.dark : Brightness.light;
         // 拖动「外观」滑块时，整站配色在浅色板与深色板之间插值（松手落到所选那档）
         final preview = AppState.I.appearancePreviewDark;
+        final appearance = (theme, mode, brightness, preview);
+        if (_appearance == appearance) return _app;
         final palette = preview == null
             ? theme.palette(brightness)
             : GlassPalette.lerp(
@@ -265,23 +273,24 @@ class _CampusAppState extends State<CampusApp> with WidgetsBindingObserver {
                 preview,
               );
         SemColors.p = palette; // 全站 SemColors 引用随主题取值
-        return MaterialApp(
+        final lightTheme = buildAppTheme(
+          preview == null ? theme.palette(Brightness.light) : palette,
+        );
+        _app = MaterialApp(
           title: 'AntiSIT',
           navigatorKey: navKey,
           // 预览中：Material 那套（对话框 / 开关 / 水波纹）也跟着用混合色板
-          theme: buildAppTheme(
-            preview == null ? theme.palette(Brightness.light) : palette,
-          ),
-          darkTheme: buildAppTheme(
-            preview == null ? theme.palette(Brightness.dark) : palette,
-          ),
+          theme: lightTheme,
+          darkTheme: preview == null
+              ? buildAppTheme(theme.palette(Brightness.dark))
+              : lightTheme,
           themeMode: preview == null ? mode : ThemeMode.light,
           locale: appLocale,
           supportedLocales: appSupportedLocales,
           localizationsDelegates: appLocalizationsDelegates,
           onNavigationNotification: onNavigationNotification,
           // 记录顶层路由是不是页面：只有页面盖页面才搬旧页
-          navigatorObservers: [TopRouteKindObserver()],
+          navigatorObservers: [_routeObserver],
           // 全局场景底：Scaffold 全透明，光斑（由主题插件给）透出玻璃「折射」感
           builder: (context, child) => GlassBackground(
             wells: theme.wells(
@@ -293,6 +302,8 @@ class _CampusAppState extends State<CampusApp> with WidgetsBindingObserver {
           ),
           home: const BootPage(),
         );
+        _appearance = appearance;
+        return _app;
       },
     );
   }

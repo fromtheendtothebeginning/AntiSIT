@@ -36,9 +36,11 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
   /// 桌面入口动作的订阅（见 [AppLaunch]）。
   StreamSubscription<String>? _launchSub;
 
-  /// 已经实体化过的底栏页 id：首帧只建当前页和相邻页，其余等切到 / 滑近时再建；
+  /// 已经实体化过的底栏页 id：首帧只建当前页，随后预热相邻页，其余等滑近时再建；
   /// 建过就留在树里（Offstage），保持原来的常驻状态与页面内计时器。
   final Set<String> _materializedPageIds = <String>{};
+  final _warmNeighbors = ValueNotifier(false);
+  int _tabCount = 0;
 
   @override
   void initState() {
@@ -46,17 +48,22 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
     StartupTrace.mark('home.initState');
     // 插件启停会改变底栏格数，当前下标可能越界
     PluginRegistry.I.addListener(_clampTab);
-    _checkUpdateOnStart();
-    // 桌面卡片 / 长按图标的快捷方式：切到对应底栏页
+    // 冷启动直接构建快捷方式指定的页，避免先创建课表再切到校园码。
+    final pending = AppLaunch.I.takePending();
+    if (pending != null) {
+      _openLaunch(pending);
+      _pos.value = tab.value.toDouble();
+    }
     _launchSub = AppLaunch.I.actions.listen(_openLaunch);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       StartupTrace.mark('home.firstFrame');
       StartupTrace.printSummary();
+      _warmNeighbors.value = true;
+      unawaited(_checkUpdateOnStart());
       // 工具卡速览以前靠「所有底栏页首建」顺手预热；现在工具页可能还没实体化，
       // 在首帧之后由壳层补上这一步（注册表保证同一进程只真正预取一次）。
       unawaited(_warmToolsAfterFirstFrame());
-      final pending = AppLaunch.I.takePending();
-      if (pending != null) _openLaunch(pending);
       // 冷/热分享都在主导航就绪后交付；原生已暂存，这里晚一点不会丢。
       ShareIntakeCoordinator.instance.uiReady();
     });
@@ -101,6 +108,7 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
   @override
   void dispose() {
     _launchSub?.cancel();
+    _warmNeighbors.dispose();
     PluginRegistry.I.removeListener(_clampTab);
     _dragPos.dispose();
     _pos.dispose();
@@ -118,8 +126,6 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
 
   // 页面区域左右滑动切页：只在页面内部没接住这次横滑时生效（课表周视图等会先抢走手势，
   // 所以在那儿横滑是滚内容，不会误切底栏）；判据是滑块位置就近落格。
-
-  int get _tabCount => PluginRegistry.I.navPages(tab).length;
 
   double get _screenW {
     final w = MediaQuery.sizeOf(context).width;
@@ -223,145 +229,155 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
     // 把主界面横滑桥挂到树上，内页滑到自身边界后经它把拖动转过来（见 [NavSwipeHost]）。
     return NavSwipeScope(
       host: this,
-      child: ValueListenableBuilder<int>(
-        valueListenable: tab,
-        builder: (context, i, _) => ListenableBuilder(
-          listenable: Listenable.merge([AppState.I, PluginRegistry.I]),
-          builder: (context, _) {
-            final demo = AppState.I.demo;
-            final pages = PluginRegistry.I.navPages(tab);
-            final index = pages.isEmpty ? 0 : i.clamp(0, pages.length - 1);
-            // 首帧只实体化当前页与左右邻页，其余页不建；底栏页 5 个全建会拖慢主页首帧。
-            void keepPage(int k) {
-              if (k >= 0 && k < pages.length) {
-                _materializedPageIds.add(pages[k].$1.id);
+      child: ListenableBuilder(
+        listenable: Listenable.merge([AppState.I, PluginRegistry.I]),
+        builder: (context, _) {
+          final demo = AppState.I.demo;
+          final pages = PluginRegistry.I.navPages(tab);
+          _tabCount = pages.length;
+          // 只在插件或应用设置变化时刷新页面配置。拖动和回弹期间复用同一棵子树。
+          final children = List<Widget?>.filled(pages.length, null);
+          Widget pageAt(int k) =>
+              children[k] ??= RepaintBoundary(child: pages[k].$2.build(k));
+          return ListenableBuilder(
+            listenable: Listenable.merge([tab, _warmNeighbors]),
+            builder: (context, _) {
+              final i = tab.value;
+              final index = pages.isEmpty ? 0 : i.clamp(0, pages.length - 1);
+              void keepPage(int k) {
+                if (k >= 0 && k < pages.length) {
+                  _materializedPageIds.add(pages[k].$1.id);
+                }
               }
-            }
 
-            keepPage(index);
-            keepPage(index - 1);
-            keepPage(index + 1);
-            return Scaffold(
-              // 底栏是浮在页面上的玻璃条：页面铺满整屏从它底下穿过，玻璃才有内容可折射；
-              // 各页自己的滚动底距要按 MediaQuery.paddingOf(context).bottom（= 底栏高度）加。
-              extendBody: true,
-              body: pages.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Text(
-                          ht('home.noPlugins'),
-                          textAlign: TextAlign.center,
+              keepPage(index);
+              if (_warmNeighbors.value) {
+                keepPage(index - 1);
+                keepPage(index + 1);
+              }
+              return Scaffold(
+                // 底栏是浮在页面上的玻璃条：页面铺满整屏从它底下穿过，玻璃才有内容可折射；
+                // 各页自己的滚动底距要按 MediaQuery.paddingOf(context).bottom（= 底栏高度）加。
+                extendBody: true,
+                body: pages.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Text(
+                            ht('home.noPlugins'),
+                            textAlign: TextAlign.center,
+                          ),
                         ),
-                      ),
-                    )
-                  : GestureDetector(
-                      // translucent：页面空白处也要能起手势；内部真接住横滑时内层识别器先赢。
-                      behavior: HitTestBehavior.translucent,
-                      onHorizontalDragStart: _onDragStart,
-                      onHorizontalDragUpdate: _onDragUpdate,
-                      onHorizontalDragEnd: _onDragEnd,
-                      onHorizontalDragCancel: () => _dragPos.value = null,
-                      // 页面跟着底栏滑块的位置一起位移（同一套弹簧）。没用 PageView：
-                      // 那样没去过的 tab 不会建，启动时的并发预取、校园码计时器这些「常驻」前提就没了。
-                      child: ValueListenableBuilder<double>(
-                        valueListenable: _pos,
-                        builder: (context, rawPos, _) {
-                          // 开关关掉时界面不跟滑块连续滑，只按「已落位的那一格」显示（松手才换）
-                          final pos = AppState.I.followSlider
-                              ? rawPos
-                              : tab.value.toDouble();
-                          final w = MediaQuery.sizeOf(context).width;
-                          // 滑近哪一页就实体化哪一页；一旦建过就留在树里保持状态。
-                          for (var k = 0; k < pages.length; k++) {
-                            if ((k - pos).abs() < 0.999) keepPage(k);
-                          }
-                          return Stack(
-                            children: [
-                              for (var k = 0; k < pages.length; k++)
-                                if (_materializedPageIds.contains(
-                                  pages[k].$1.id,
-                                ))
-                                  Positioned.fill(
-                                    // 只画当前页和拖动时露出的邻页，更远的页不画（状态照旧保留）
-                                    child: Offstage(
-                                      offstage: (k - pos).abs() >= 0.999,
-                                      child: Transform.translate(
-                                        offset: Offset((k - pos) * w, 0),
-                                        // key = 插件 id：增删插件时各页的 State 不会串位
-                                        child: KeyedSubtree(
-                                          key: ValueKey(pages[k].$1.id),
-                                          child: pages[k].$2.build(k),
+                      )
+                    : GestureDetector(
+                        // translucent：页面空白处也要能起手势；内部真接住横滑时内层识别器先赢。
+                        behavior: HitTestBehavior.translucent,
+                        onHorizontalDragStart: _onDragStart,
+                        onHorizontalDragUpdate: _onDragUpdate,
+                        onHorizontalDragEnd: _onDragEnd,
+                        onHorizontalDragCancel: () => _dragPos.value = null,
+                        // 页面跟着底栏滑块的位置一起位移（同一套弹簧）。没用 PageView：
+                        // 那样没去过的 tab 不会建，启动时的并发预取、校园码计时器这些「常驻」前提就没了。
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _pos,
+                          builder: (context, rawPos, _) {
+                            // 开关关掉时界面不跟滑块连续滑，只按「已落位的那一格」显示（松手才换）
+                            final pos = AppState.I.followSlider
+                                ? rawPos
+                                : tab.value.toDouble();
+                            final w = MediaQuery.sizeOf(context).width;
+                            // 滑近哪一页就实体化哪一页；一旦建过就留在树里保持状态。
+                            for (var k = 0; k < pages.length; k++) {
+                              if ((k - pos).abs() < 0.999) keepPage(k);
+                            }
+                            return Stack(
+                              children: [
+                                for (var k = 0; k < pages.length; k++)
+                                  if (_materializedPageIds.contains(
+                                    pages[k].$1.id,
+                                  ))
+                                    Positioned.fill(
+                                      key: ValueKey(pages[k].$1.id),
+                                      // 只画当前页和拖动时露出的邻页，更远的页不画（状态照旧保留）
+                                      child: Offstage(
+                                        offstage: (k - pos).abs() >= 0.999,
+                                        child: Transform.translate(
+                                          offset: Offset((k - pos) * w, 0),
+                                          child: TickerMode(
+                                            enabled: (k - pos).abs() < 0.999,
+                                            child: pageAt(k),
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                            ],
-                          );
-                        },
+                              ],
+                            );
+                          },
+                        ),
                       ),
-                    ),
-              bottomNavigationBar: pages.isEmpty
-                  ? null
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (demo)
-                          Material(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.tertiaryContainer,
-                            child: SafeArea(
-                              top: false,
-                              child: SizedBox(
-                                height: 34,
-                                child: InkWell(
-                                  onTap: _exitDemo,
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.science_outlined,
-                                        size: 15,
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onTertiaryContainer,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        ht('home.demoBanner'),
-                                        style: TextStyle(
-                                          fontSize: 12,
+                bottomNavigationBar: pages.isEmpty
+                    ? null
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (demo)
+                            Material(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.tertiaryContainer,
+                              child: SafeArea(
+                                top: false,
+                                child: SizedBox(
+                                  height: 34,
+                                  child: InkWell(
+                                    onTap: _exitDemo,
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.science_outlined,
+                                          size: 15,
                                           color: Theme.of(
                                             context,
                                           ).colorScheme.onTertiaryContainer,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          ht('home.demoBanner'),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.onTertiaryContainer,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
+                          GlassNavBar(
+                            index: index,
+                            onChanged: (v) => tab.value = v,
+                            dragPosition: _dragPos,
+                            position: _pos,
+                            items: [
+                              for (final (_, item) in pages)
+                                GlassNavBarItem(
+                                  item.icon,
+                                  item.activeIcon,
+                                  item.label,
+                                ),
+                            ],
                           ),
-                        GlassNavBar(
-                          index: index,
-                          onChanged: (v) => tab.value = v,
-                          dragPosition: _dragPos,
-                          position: _pos,
-                          items: [
-                            for (final (_, item) in pages)
-                              GlassNavBarItem(
-                                item.icon,
-                                item.activeIcon,
-                                item.label,
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-            );
-          },
-        ),
+                        ],
+                      ),
+              );
+            },
+          );
+        },
       ),
     );
   }

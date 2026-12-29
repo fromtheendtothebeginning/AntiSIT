@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:campus_core/campus_core.dart';
+import 'package:campus_service/main.dart' show CampusApp;
 import 'package:campus_service/pages/boot_page.dart';
 import 'package:campus_service/pages/boot_splash.dart';
+import 'package:campus_service/pages/home_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,6 +28,21 @@ class _GatedBundleStore implements SecureStore {
 
   @override
   Future<void> remove(String key) async {}
+}
+
+class _ProbeRegistry extends PluginRegistry {
+  bool loading = false;
+  bool initialized = false;
+
+  @override
+  Future<void> load() async {
+    loading = true;
+  }
+
+  @override
+  Future<void> initAll() async {
+    initialized = true;
+  }
 }
 
 Future<void> tick([int rounds = 8]) async {
@@ -77,8 +94,29 @@ void main() {
     expect(bootMinShowFor(false), bootMinShowWhenOff);
   });
 
+  testWidgets('非外观设置不重建应用，切换深浅色仍更新主题', (tester) async {
+    PluginRegistry.I = _ProbeRegistry();
+    SharedPreferences.setMockInitialValues({'theme_mode': 'light'});
+    await tester.pumpWidget(const CampusApp());
+    await tester.pumpAndSettle();
+    expect(find.byType(HomePage), findsOneWidget);
+    MaterialApp app() => tester.widget<MaterialApp>(find.byType(MaterialApp));
+    final original = app();
+    expect(original.themeMode, ThemeMode.light);
+    await AppState.I.setBootAnimation(true);
+    await tester.pump();
+    expect(app(), same(original));
+    await AppState.I.setThemeMode(ThemeMode.dark);
+    await tester.pumpAndSettle();
+    expect(app().themeMode, ThemeMode.dark);
+    expect(SemColors.isDark, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 20));
+  });
+
   testWidgets('偏好一读完就挂启动动画，不等安全存储返回', (tester) async {
-    PluginRegistry.I = PluginRegistry();
+    final registry = _ProbeRegistry();
+    PluginRegistry.I = registry;
     await tester.pumpWidget(const MaterialApp(home: BootPage()));
     var shown = false;
     for (var i = 0; i < 100 && !shown; i++) {
@@ -91,6 +129,8 @@ void main() {
     expect(shown, isTrue, reason: '偏好读完就该出现 logo 动画');
     expect(store.bundleReadStarted, isTrue, reason: '动画播放期间安全存储读取已发起');
     expect(store.gate.isCompleted, isFalse, reason: '安全存储仍卡着，但动画已经开播');
+    expect(registry.loading, isTrue, reason: '插件资源读取与凭据读取重叠');
+    expect(registry.initialized, isFalse, reason: '插件初始化必须等凭据和课表就绪');
     expect(find.byType(BootSplash), findsOneWidget);
     expect(find.byType(BootPage), findsOneWidget, reason: '凭据没回来前不能提前进主页');
 
@@ -104,6 +144,10 @@ void main() {
       navigated = find.byType(BootSplash).evaluate().isEmpty;
     }
     expect(navigated, isTrue, reason: '凭据放行后应完成启动并离开启动页');
+    expect(registry.initialized, isTrue);
+    final home = tester.element(find.byType(HomePage));
+    expect(ModalRoute.of(home)!.isFirst, isTrue);
+    expect(ModalRoute.of(home)!.animation!.isCompleted, isTrue);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 20));
   });

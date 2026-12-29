@@ -12,10 +12,10 @@ import 'home_page.dart';
 /// 动画从偏好读完即挂载，与凭据/插件/课表初始化并行，不再等全部初始化完才起播。
 const Duration bootMinShow = bootAssembleDuration;
 
-/// 关掉启动动画时不久等：初始化本来就跑完大半，等下去只是对着纯色底发呆。
-const Duration bootMinShowWhenOff = Duration(milliseconds: 120);
+/// 关闭启动动画后，初始化完成即可展示主页。
+const Duration bootMinShowWhenOff = Duration.zero;
 
-/// 启动页至少停留多久：开动画就等装配播完，关了只留一帧过渡。
+/// 仅在开启动画时等待装配完成。
 @visibleForTesting
 Duration bootMinShowFor(bool animationOn) =>
     animationOn ? bootMinShow : bootMinShowWhenOff;
@@ -37,9 +37,7 @@ class _BootPageState extends State<BootPage> {
   /// 首帧会闪出一句写死的中文（还绕过了文案表）。
   String _stage = '';
 
-  /// 进主页的最早时刻：动画至少播这么久，避免一闪而过。
-  final DateTime _startedAt = DateTime.now();
-  static const Duration _minShow = bootMinShow;
+  bool _ready = false;
 
   /// 只有读完偏好并确认开启后才挂 [BootSplash]；安全存储、插件与课表初始化不等它。
   ///
@@ -47,8 +45,7 @@ class _BootPageState extends State<BootPage> {
   /// 不代表用户选择，过去关闭后仍会先闪出动画正是这个原因。
   bool _bootAnimationOn = false;
 
-  /// 动画真正开播的时刻；关闭后仍按 [_startedAt] 计算短暂过渡。
-  DateTime? _animationStartedAt;
+  final Stopwatch _animationTime = Stopwatch();
 
   @override
   void initState() {
@@ -61,7 +58,7 @@ class _BootPageState extends State<BootPage> {
     setState(() => _stage = text);
   }
 
-  /// 依次加载设置、插件清单、课表与插件初始化，然后跳主页。
+  /// 加载本机设置和插件资源，等课表就绪后初始化插件。
   ///
   /// 每一步都可能因为本机数据损坏 / 单个插件 init 抛错而失败。启动页是唯一入口，
   /// **任何一步失败都不能把用户永久锁在转圈页**：记下第一个失败、继续往下走，
@@ -98,48 +95,32 @@ class _BootPageState extends State<BootPage> {
       final animationAllowed = prefsOk && AppState.I.bootAnimation;
       setState(() {
         _bootAnimationOn = animationAllowed;
-        _animationStartedAt = animationAllowed ? DateTime.now() : null;
+        if (animationAllowed) _animationTime.start();
       });
     }
     StartupTrace.mark('boot.animationArmed', detail: 'on=$_bootAnimationOn');
+    // 资源读取不依赖登录态。各自立即挂上错误处理，避免并发任务提前失败时漏报。
+    final credentials = prefsOk
+        ? guard('读取登录凭据', AppState.I.loadStartupCredentials())
+        : Future.value(false);
+    final plugins = guard('加载插件', PluginRegistry.I.load());
     await textDone;
-    _setStage(ht('boot.initial'));
-
-    // 设置分两步读：偏好读完只是决定外观；凭据补齐后设置才算就绪。
-    bool credsOk = false;
-    if (prefsOk) {
-      _setStage(ht('boot.readSettings'));
-      credsOk = await guard(
-        ht('boot.readSettings'),
-        AppState.I.loadStartupCredentials(),
-      );
-    }
-    final settingsOk = prefsOk && credsOk;
+    _setStage(ht('boot.readSettings'));
+    final settingsOk = await credentials;
     StartupTrace.mark('boot.settingsSettled', detail: 'ok=$settingsOk');
-    if (settingsOk) {
-      // 记住的密码与工具卡速览不挡首屏；各自使用前仍会显式等待，后台预热只是提速。
-      unawaited(AppState.I.loadDeferred());
-      unawaited(AppState.I.ensureToolCacheLoaded());
-    }
-    // 插件清单：读启停状态与当前主题，此后底栏、工具宫格、设置项都按启用集合组装
-    await step(ht('boot.loadPlugins'), () => PluginRegistry.I.load());
+    _setStage(ht('boot.loadPlugins'));
+    await plugins;
     StartupTrace.mark('boot.pluginsLoaded');
     // 课表要在插件初始化前读出来：流体云 / 上课提醒 / 桌面卡片都靠它在启动时排期
     await step(ht('boot.readTimetable'), () => TimetableStore.instance.load());
     StartupTrace.mark('boot.timetableLoaded');
     await step(ht('boot.initFeatures'), () => PluginRegistry.I.initAll());
     StartupTrace.mark('boot.featuresInitialized');
-    // 上一次更新下载的安装包装完就没用了，启动时顺手清扫；不阻塞首屏
-    unawaited(UpdateDownloader.I.sweepCache());
     // 动画从真正挂载起至少播完一轮；初始化比动画慢就等初始化，动画比初始化慢才补足剩余时长。
     // 两者是「取较长者」，不再把一轮固定等待加在设置读取/初始化之后。
-    // 用户关掉了启动动画就只留一帧过渡，别让人对着空白等。
-    final animationOn = _bootAnimationOn;
-    final minShow = bootMinShowFor(animationOn);
-    final startedAt = animationOn
-        ? (_animationStartedAt ?? _startedAt)
-        : _startedAt;
-    final elapsed = DateTime.now().difference(startedAt);
+    final minShow = bootMinShowFor(_bootAnimationOn);
+    _animationTime.stop();
+    final elapsed = _animationTime.elapsed;
     StartupTrace.mark(
       'boot.gate',
       detail:
@@ -165,15 +146,18 @@ class _BootPageState extends State<BootPage> {
         ),
       );
     }
-    StartupTrace.mark('boot.routePush.begin');
-    Navigator.of(
-      context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => const HomePage()));
-    StartupTrace.mark('boot.routePush.called');
+    // 原地换成主页，保留根路由的正常返回行为，省去一次整屏滑入。
+    StartupTrace.mark('boot.ready');
+    setState(() => _ready = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (settingsOk) unawaited(AppState.I.loadDeferred());
+      unawaited(UpdateDownloader.I.sweepCache());
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_ready) return const HomePage();
     // 关掉启动动画：只留一层纯色底（同一块背景色，不闪白），马上进主页。
     if (!_bootAnimationOn) {
       return ColoredBox(
@@ -187,7 +171,7 @@ class _BootPageState extends State<BootPage> {
       );
     }
     return Scaffold(
-      body: BootSplash(stage: _stage, minShow: _minShow),
+      body: BootSplash(stage: _stage, minShow: bootMinShow),
     );
   }
 }
