@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.4-dev.3',
+    date: '2026-12-30',
+    notes: [
+      '消费明细的缓存刷新与工具页对齐：顶部常驻刷新按钮，刷新时按钮显示进度并暂时禁用。开启「工具页自动刷新」时，已有缓存先显示再后台更新；关闭时已有缓存不自动查询，点刷新按钮或下拉仍可强制更新。',
+      '消费明细刷新成功后替换当月缓存和后续页；刷新失败保留当前显示并提示重试，没有缓存时仍显示整页错误。',
+      '「关于AntiSIT」新增「Gitee 仓库」入口，点击用浏览器打开仓库；打不开时自动复制链接并提示。',
+      '未真机验收。发布时没有可用的 Android 设备，刷新条交互与浏览器打开 Gitee 链接的实际体验待真机确认。',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.4-dev.2',
     date: '2026-12-29',
     notes: [
