@@ -154,6 +154,7 @@ class BackupService {
     // 工具页缓存是「上一个账号 / 上一次筛选」的数据，恢复后必须丢掉。
     await ToolPageCache.clearAll();
     await ToolCache.clear();
+    EcardBillsCache.I.clear();
     AppState.I.studentInfo = null;
     AppState.I.statusInfo = null;
     AppState.I.username = null;

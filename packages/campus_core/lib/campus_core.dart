@@ -22,6 +22,7 @@ export 'demo_data.dart';
 export 'direct/activities_util.dart';
 export 'direct/academic.dart';
 export 'ecard_bill.dart';
+export 'ecard_bills_cache.dart';
 export 'direct/campus_direct.dart';
 export 'direct/cas.dart';
 export 'direct/class_timetable.dart';

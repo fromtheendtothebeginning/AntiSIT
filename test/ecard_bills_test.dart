@@ -196,9 +196,13 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await AppState.I.load();
       await PluginI18n.load(kEcardTextId);
+      EcardBillsCache.I.clear();
     });
 
-    tearDown(() => AppState.I.demo = false);
+    tearDown(() {
+      AppState.I.demo = false;
+      EcardBillsCache.I.clear();
+    });
 
     Future<void> pump(
       WidgetTester tester,
@@ -258,6 +262,22 @@ void main() {
       expect(find.text('消费'), findsOneWidget);
       expect(find.text('充值'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('默认路径把成功结果写成当前月快照，重开可直接读取', (tester) async {
+      AppState.I.demo = true;
+      await pump(tester, const EcardBillsPage());
+      await tester.pumpAndSettle();
+      final now = DateTime.now();
+      final snapshot = EcardBillsCache.I.read(
+        'demo',
+        month: DateTime(now.year, now.month),
+        pageSize: 20,
+      );
+      expect(snapshot, isNotNull);
+      expect(snapshot!.entries, isNotEmpty);
+      expect(EcardBillsCache.I.isFresh(snapshot), isTrue);
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('空月份显示空态；首次失败显示原因并可重试', (tester) async {

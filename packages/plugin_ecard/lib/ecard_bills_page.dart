@@ -46,8 +46,35 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
   String? _refreshError;
   String? _moreError;
 
+  /// 展示中的数据最近一次成功取得的时刻；来自缓存时是缓存写入时间。
+  DateTime? _fetchedAt;
+
+  /// 当前是否有一份可保留的成功结果（包括空月份与缓存）；失败时据此决定
+  /// 是整页报错还是保留内容只做非阻断提示。
+  bool _hasSnapshot = false;
+
+  /// 当前展示的是否为缓存内容，尚未被本次网络响应替换。
+  bool _fromCache = false;
+
   /// 每次重新加载／换月递增；迟到响应代次不同即丢弃。
   int _generation = 0;
+
+  bool get _useCache => widget.loader == null;
+
+  EcardBillsCache get _cache => EcardBillsCache.I;
+
+  /// 哪个账号能看这份缓存：演示、模式、学校接口与校园卡持有人不同即隔离。
+  /// 只留在内存里作键，不写日志也不落盘。
+  String get _billsIdentity {
+    final s = AppState.I;
+    if (s.demo) return 'demo';
+    return [
+      s.mode.name,
+      s.school.ecardBase,
+      s.creds.studentId.trim(),
+      s.creds.realName.trim(),
+    ].join('\u0000');
+  }
 
   @override
   void initState() {
@@ -74,25 +101,62 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
   String _errorText(Object error) =>
       error is ApiError ? error.message : error.toString();
 
-  /// 首次进入、换月或首次失败后的重试：先清空旧月份，避免旧数据挂在新月份下。
+  void _applySnapshot(EcardBillsSnapshot snapshot, {required bool fromCache}) {
+    _entries = snapshot.entries;
+    _expenseTotal = snapshot.expenseTotal;
+    _rechargeTotal = snapshot.rechargeTotal;
+    _page = snapshot.lastPage;
+    _hasMore = snapshot.hasMore && snapshot.entries.isNotEmpty;
+    _fetchedAt = snapshot.fetchedAt;
+    _hasSnapshot = true;
+    _fromCache = fromCache;
+  }
+
+  /// 首次进入、换月或首次失败后的重试。默认路径先铺出该月缓存（如果有），
+  /// 新鲜快照直接停在这里；过期快照仍先展示，再由 [_refresh] 静默换成新数据。
   Future<void> _loadFirst() async {
     final gen = ++_generation;
+    final month = _month;
+    final identity = _billsIdentity;
+    final cached = _useCache
+        ? _cache.read(identity, month: month, pageSize: pageSize)
+        : null;
     setState(() {
       _entries = const [];
       _expenseTotal = null;
       _rechargeTotal = null;
       _page = 0;
       _hasMore = false;
-      _loading = true;
+      _loading = cached == null;
       _refreshing = false;
       _loadingMore = false;
       _error = null;
       _refreshError = null;
       _moreError = null;
+      _fetchedAt = null;
+      _hasSnapshot = false;
+      _fromCache = false;
+      if (cached != null) _applySnapshot(cached, fromCache: true);
     });
+    if (cached != null) {
+      if (!_cache.isFresh(cached)) await _refresh();
+      return;
+    }
     try {
-      final result = await _request(_month, 1);
-      if (!mounted || gen != _generation) return;
+      final result = await _request(month, 1);
+      if (!mounted ||
+          gen != _generation ||
+          (_useCache && identity != _billsIdentity)) {
+        return;
+      }
+      final saved = _useCache
+          ? _cache.putFirst(
+              identity,
+              month: month,
+              pageSize: pageSize,
+              page: result,
+            )
+          : null;
       setState(() {
         _entries = result.entries;
         _expenseTotal = result.expenseTotal;
@@ -100,6 +164,11 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
         _page = 1;
         _hasMore = result.hasMore && result.entries.isNotEmpty;
         _loading = false;
+        _hasSnapshot = true;
+        _fromCache = false;
+        _fetchedAt = saved?.fetchedAt ?? DateTime.now();
+        _error = null;
+        _refreshError = null;
       });
     } catch (e) {
       if (!mounted || gen != _generation) return;
@@ -110,9 +179,12 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
     }
   }
 
-  /// 下拉刷新：保留现有内容，失败也只显示非阻断提示，不把已看到的数据清空。
+  /// 下拉刷新、手动重试与缓存过期后的更新都走这里：绕过新鲜度直接取网络，
+  /// 成功才替换；失败保留已有快照（包括缓存的空月份），只给非阻断提示。
   Future<void> _refresh() async {
     final gen = ++_generation;
+    final month = _month;
+    final identity = _billsIdentity;
     setState(() {
       _refreshing = true;
       _loadingMore = false;
@@ -120,8 +192,20 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
       _moreError = null;
     });
     try {
-      final result = await _request(_month, 1);
-      if (!mounted || gen != _generation) return;
+      final result = await _request(month, 1);
+      if (!mounted ||
+          gen != _generation ||
+          (_useCache && identity != _billsIdentity)) {
+        return;
+      }
+      final saved = _useCache
+          ? _cache.putFirst(
+              identity,
+              month: month,
+              pageSize: pageSize,
+              page: result,
+            )
+          : null;
       setState(() {
         _entries = result.entries;
         _expenseTotal = result.expenseTotal;
@@ -129,14 +213,18 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
         _page = 1;
         _hasMore = result.hasMore && result.entries.isNotEmpty;
         _error = null;
+        _refreshError = null;
         _refreshing = false;
+        _hasSnapshot = true;
+        _fromCache = false;
+        _fetchedAt = saved?.fetchedAt ?? DateTime.now();
       });
     } catch (e) {
       if (!mounted || gen != _generation) return;
       setState(() {
         _refreshing = false;
         final message = _errorText(e);
-        if (_entries.isEmpty) {
+        if (!_hasSnapshot) {
           _error = message;
           _refreshError = null;
         } else {
@@ -150,13 +238,30 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
     if (_loading || _refreshing || _loadingMore || !_hasMore) return;
     final gen = _generation;
     final next = _page + 1;
+    final month = _month;
+    final identity = _billsIdentity;
     setState(() {
       _loadingMore = true;
       _moreError = null;
     });
     try {
-      final result = await _request(_month, next);
-      if (!mounted || gen != _generation) return;
+      final result = await _request(month, next);
+      if (!mounted ||
+          gen != _generation ||
+          (_useCache && identity != _billsIdentity)) {
+        if (mounted && gen == _generation && _loadingMore) {
+          setState(() => _loadingMore = false);
+        }
+        return;
+      }
+      final saved = _useCache
+          ? _cache.appendPage(
+              identity,
+              month: month,
+              pageSize: pageSize,
+              page: result,
+            )
+          : null;
       setState(() {
         if (result.entries.isNotEmpty) {
           _entries = [..._entries, ...result.entries];
@@ -166,6 +271,9 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
         _expenseTotal = result.expenseTotal ?? _expenseTotal;
         _rechargeTotal = result.rechargeTotal ?? _rechargeTotal;
         _loadingMore = false;
+        _hasSnapshot = true;
+        _fromCache = false;
+        _fetchedAt = saved?.fetchedAt ?? DateTime.now();
       });
     } catch (e) {
       if (!mounted || gen != _generation) return;
@@ -242,6 +350,24 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
       ],
     ),
   );
+
+  /// 让用户分清「刚更新」与「正在展示上次结果」，不把取得时间伪装成交易时间。
+  Widget _freshnessLine() {
+    final at = _fetchedAt;
+    if (at == null) return const SizedBox.shrink();
+    final time = formatEcardBillTime(at);
+    final base = _fromCache
+        ? ec('bills.cachedAt', [time])
+        : ec('bills.updatedAt', [time]);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        _refreshing ? '$base · ${ec('bills.refreshing')}' : base,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 11, color: SemColors.textMuted),
+      ),
+    );
+  }
 
   Widget _summaryValue(String label, String value, Color color) => Column(
     children: [
@@ -518,7 +644,8 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
                 children: [
                   _monthCard(),
                   _summaryCard(),
-                  if (_refreshError != null && _entries.isNotEmpty)
+                  _freshnessLine(),
+                  if (_refreshError != null && _hasSnapshot)
                     _inlineError(_refreshError!, _refresh),
                   if (_loading)
                     Padding(

@@ -16,6 +16,14 @@ import 'ecard_text.dart';
 /// 校园码刷新间隔上限（秒）；服务端 `refresh` 标的是码的有效期，客户端按配置间隔更频繁地重取。
 const int ecardMaxRefreshSeconds = 30;
 
+/// 付款码的最长可信年龄：无论配置的换码间隔与倒计时还剩多少，从其他页切回时
+/// 只要离上次成功取码已超过这么久，就必须立即换一张新码。
+const Duration ecardMaxCodeAge = Duration(seconds: 30);
+
+/// 以本机时钟判断一张码是否已超过可信年龄；没有取得时间也算过期。
+bool ecardCodeExpired(DateTime? obtainedAt, DateTime now) =>
+    obtainedAt == null || now.difference(obtainedAt) > ecardMaxCodeAge;
+
 /// 倒计时下限（秒）与「服务端有效期更短时提前多少秒换码」：都在
 /// `assets/config.json`（[PluginConfig] 按 key 取），读不到走这里的默认值。
 int ecardMinCountdownSeconds() =>
@@ -34,11 +42,21 @@ int ecardCountdownSeconds(int? fromServer, {int interval = 10}) {
 
 /// 校园码：复刻网站「校园卡动态码」排版，亮码期间屏幕常亮。
 class EcardPage extends StatefulWidget {
-  const EcardPage({super.key, this.activeTab, this.myTab = 1});
+  const EcardPage({
+    super.key,
+    this.activeTab,
+    this.myTab = 1,
+    this.clock,
+    this.fetcher,
+  });
 
   /// 主页当前 Tab（IndexStack 常驻，仅在本页可见时才自动刷新）。
   final ValueListenable<int>? activeTab;
   final int myTab;
+
+  /// 测试可注入时钟与取码函数；正常运行时分别用系统时间和 [ApiClient.ecard]。
+  final DateTime Function()? clock;
+  final Future<Map<String, dynamic>> Function()? fetcher;
 
   @override
   State<EcardPage> createState() => _EcardPageState();
@@ -51,6 +69,16 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
   int _countdown = 0;
   Timer? _ticker;
   bool _active = true;
+
+  /// 最近一次成功收到校园码的本机时间；失败、仅刷新余额都不更新。
+  DateTime? _codeObtainedAt;
+
+  /// 本次处于前台页期间是否已经为“码过期”强制取过一次，避免失败后逐秒重试。
+  bool _forcedForActivation = false;
+
+  DateTime get _now => (widget.clock ?? DateTime.now)();
+
+  bool get _codeExpired => ecardCodeExpired(_codeObtainedAt, _now);
 
   /// 风险提醒（默认开启）拦在付款码前：开着就不请求、不显示码，原位给引导。
   RiskNoticeCapability? get _risk =>
@@ -113,13 +141,38 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
 
   void _onTabChanged() {
     final v = widget.activeTab?.value ?? widget.myTab;
+    final wasActive = _active;
     _active = v == widget.myTab;
-    if (_active && !_blocked && _countdown <= 0 && !_loading) _fetch();
+    final becameActive = _active && !wasActive;
+    if (becameActive) _forcedForActivation = false;
+    if (_active && !_blocked) {
+      if ((becameActive || _data == null) && _codeExpired) {
+        _forceRefreshOnce();
+      } else if (becameActive && _countdown <= 0 && !_loading) {
+        _fetch();
+      }
+    }
     if (mounted) setState(() {});
   }
 
+  /// 过期后的强制刷新：绕过倒计时，但同一段激活期与同一在途请求都只触发一次。
+  void _forceRefreshOnce() {
+    if (_loading || !_active || _blocked || _forcedForActivation) return;
+    _forcedForActivation = true;
+    _fetch();
+  }
+
   void _tick() {
-    if (_blocked || !_active || _loading) return;
+    if (_blocked || !_active) return;
+    if (_loading) {
+      // 请求可能挂在慢网络上；码一到 30 秒就要撤下，不等着请求返回才重建。
+      if (_codeExpired && mounted) setState(() {});
+      return;
+    }
+    if (_codeExpired && !_forcedForActivation) {
+      _forceRefreshOnce();
+      return;
+    }
     if (_countdown > 0) {
       if (mounted) setState(() => _countdown--);
       return;
@@ -133,20 +186,24 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
     await WakelockPlus.enable();
     if (mounted) setState(() {});
     try {
-      final r = await ApiClient.I.ecard();
+      final r = await (widget.fetcher?.call() ?? ApiClient.I.ecard());
       _data = r['data'] as Map<String, dynamic>?;
+      if (_data != null) {
+        _codeObtainedAt = _now;
+        _forcedForActivation = false;
+      }
       _err = null;
       _countdown = ecardCountdownSeconds(
         asInt(_data?['refresh']),
         interval: AppState.I.ecardRefreshSeconds,
       );
       // 桌面卡片只同步余额，动态码不进桌面。
-      final widget = PluginRegistry.I.capability<HomeWidgetCapability>(
+      final homeWidget = PluginRegistry.I.capability<HomeWidgetCapability>(
         PluginIds.homeWidget,
       );
       final balance = asDouble(_data?['card_balance']);
-      if (widget != null && balance != null) {
-        unawaited(widget.syncEcard(balance: balance.toStringAsFixed(2)));
+      if (homeWidget != null && balance != null) {
+        unawaited(homeWidget.syncEcard(balance: balance.toStringAsFixed(2)));
       }
     } catch (e) {
       _err = e is ApiError ? e.message : e.toString();
@@ -327,6 +384,38 @@ class _EcardPageState extends State<EcardPage> with WidgetsBindingObserver {
               width: 220,
               height: 220,
               child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_codeExpired)
+            SizedBox(
+              key: const ValueKey('ecard-code-expired'),
+              width: 220,
+              height: 220,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_loading)
+                      const CircularProgressIndicator()
+                    else
+                      Icon(
+                        Icons.timer_off_outlined,
+                        size: 38,
+                        color: SemColors.textMuted,
+                      ),
+                    const SizedBox(height: 12),
+                    Text(
+                      _loading
+                          ? ec('action.refreshing')
+                          : (_err ?? ec('page.codeExpired')),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: SemColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             )
           else
             _qrPlate(_qr()),

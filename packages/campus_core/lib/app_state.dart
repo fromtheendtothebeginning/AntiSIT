@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core_text.dart';
 import 'course_select_cache.dart';
 import 'direct/school.dart';
+import 'ecard_bills_cache.dart';
 import 'plugin_i18n.dart';
 import 'secure_store.dart';
 import 'startup_trace.dart';
@@ -662,6 +663,7 @@ class AppState extends ChangeNotifier {
     if (switchedAccount) {
       await ToolPageCache.clearAll();
       await ToolCache.clear();
+      EcardBillsCache.I.clear();
       CourseSelectCache.I.clear();
     }
     await _persist();
@@ -677,6 +679,7 @@ class AppState extends ChangeNotifier {
       token = null;
       _tokenKnown = true;
     }
+    EcardBillsCache.I.clear();
     CourseSelectCache.I.clear();
     await _persist();
     notifyListeners();
@@ -712,6 +715,7 @@ class AppState extends ChangeNotifier {
     studentInfo = null;
     await ToolPageCache.clearAll();
     await ToolCache.clear();
+    EcardBillsCache.I.clear();
     CourseSelectCache.I.clear();
     await _persist();
     notifyListeners();
@@ -930,6 +934,7 @@ class AppState extends ChangeNotifier {
     }
     await ToolPageCache.clearAll();
     await ToolCache.clear();
+    EcardBillsCache.I.clear();
     CourseSelectCache.I.clear();
     await _persist();
     notifyListeners();
@@ -948,6 +953,7 @@ class AppState extends ChangeNotifier {
     studentInfo = null;
     await ToolPageCache.clearAll();
     await ToolCache.clear();
+    EcardBillsCache.I.clear();
     CourseSelectCache.I.clear();
     await _persist();
     notifyListeners();
