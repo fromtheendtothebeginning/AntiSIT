@@ -31,6 +31,9 @@ const String updateRepo = 'fromtheendtothebeginning/AntiSIT';
 /// Gitee 镜像仓库：国内直连更快，更新检查与下载都优先走它。
 const String giteeUpdateRepo = 'ender123/AntiSIT';
 
+/// Gitee 仓库主页：关于页的开源入口与更新检查共用同一仓库地址。
+const String giteeRepoUrl = 'https://gitee.com/$giteeUpdateRepo';
+
 /// 更新源，按优先级排列：Gitee（国内快、APK 也从这里下）、GitHub、自建镜像
 /// （`anticraft.top/apk/latest.json` 放同结构的 Release JSON）。
 final List<Uri> latestReleaseApis = [

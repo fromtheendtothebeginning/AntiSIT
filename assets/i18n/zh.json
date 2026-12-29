@@ -209,7 +209,9 @@
     "title": "关于AntiSIT",
     "icp": "备案号",
     "license": "GPL-3.0 开源协议",
+    "gitee": "Gitee 仓库",
     "copyBeianLink": "已复制备案查询链接",
+    "copyGiteeLink": "已复制 Gitee 链接",
     "licenseLoadFailed": "协议文本加载失败"
   },
   "core": {

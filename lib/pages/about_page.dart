@@ -47,27 +47,34 @@ class _AboutPageState extends State<AboutPage> {
     }
   }
 
-  /// 打开工信部备案查询页；失败则复制链接兜底。
-  Future<void> _openBeian() async {
+  /// 用外部浏览器打开链接；没浏览器或启动失败时复制到剪贴板兜底。
+  Future<void> _openLink(String url, String copiedMessage) async {
     var launched = false;
     try {
       launched = await launchUrl(
-        Uri.parse(kIcpBeianUrl),
+        Uri.parse(url),
         mode: LaunchMode.externalApplication,
       );
     } catch (_) {
       launched = false;
     }
     if (launched) return;
-    await Clipboard.setData(const ClipboardData(text: kIcpBeianUrl));
+    await Clipboard.setData(ClipboardData(text: url));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(ht('about.copyBeianLink')),
+        content: Text(copiedMessage),
         behavior: SnackBarBehavior.floating,
       ),
     );
   }
+
+  /// 打开工信部备案查询页；失败则复制链接兜底。
+  Future<void> _openBeian() =>
+      _openLink(kIcpBeianUrl, ht('about.copyBeianLink'));
+
+  Future<void> _openGitee() =>
+      _openLink(giteeRepoUrl, ht('about.copyGiteeLink'));
 
   /// 「更新与迁移」条目：平时显示当前版本，查到新版本就地标出来。
   Widget _updateTile() => ListenableBuilder(
@@ -188,6 +195,17 @@ class _AboutPageState extends State<AboutPage> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const GplLicensePage()),
                     ),
+                  ),
+                  ListTile(
+                    key: const ValueKey('about-gitee'),
+                    leading: const Icon(Icons.public),
+                    title: Text(ht('about.gitee')),
+                    subtitle: Text(
+                      '${Uri.parse(giteeRepoUrl).host}${Uri.parse(giteeRepoUrl).path}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.open_in_new, size: 16),
+                    onTap: _openGitee,
                   ),
                   ...pluginTiles,
                 ],
