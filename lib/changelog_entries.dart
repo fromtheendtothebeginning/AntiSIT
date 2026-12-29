@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.4-dev.1',
+    date: '2026-12-29',
+    notes: [
+      '缩短启动等待。关闭启动动画后，准备好就直接进入主页。开启时，动画仍会完整播放。',
+      '主页先显示当前页，再加载相邻页面。启动时已收到校园码快捷方式指令的，可直接打开校园码。',
+      '减少横滑切页和底栏回弹时的重复绘制，切回来时保留原来的页面状态。',
+      '未真机验收。发布时没有可用的 Android 设备，启动耗时和滑动帧率待实测。',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.3',
     date: '2026-12-29',
     notes: [
