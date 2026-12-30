@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:campus_core/campus_core.dart';
 import 'ext_keys.dart';
+import 'ext_permissions.dart';
 import 'ext_text.dart';
 
 class ExtConsentService {
@@ -231,6 +232,9 @@ class ExtConsentService {
 
   /// 弹窗标题（App 文案，拓展不能改）。
   static String title(String capability) {
+    if (campusConsents[capability] case final label?) {
+      return etx('ext.consent.campusTitle', [label]);
+    }
     if (capability == 'clipboard.read') {
       return etx('ext.consent.clipboardTitle');
     }
@@ -260,6 +264,9 @@ class ExtConsentService {
 
   /// 弹窗正文（App 文案，拓展不能改）。
   static String body(String extName, String capability) {
+    if (campusConsents[capability] case final label?) {
+      return etx('ext.consent.campusText', [extName, label]);
+    }
     if (capability == 'clipboard.read') {
       return etx('ext.consent.clipText', [extName]);
     }
@@ -286,6 +293,7 @@ class ExtConsentService {
 
   /// 授权管理页展示用。
   static String describe(String capability) {
+    if (campusConsents.containsKey(capability)) return title(capability);
     if (capability == 'clipboard.read') {
       return etx('ext.consent.clipboardTitle');
     }

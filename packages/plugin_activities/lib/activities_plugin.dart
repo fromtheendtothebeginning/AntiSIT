@@ -16,6 +16,12 @@ class ActivitiesPlugin extends FeaturePlugin {
   static const pluginId = 'activities';
 
   @override
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => const {
+    CampusQuery.activities: CampusToolReads.activities,
+    CampusQuery.signed: CampusToolReads.signed,
+  };
+
+  @override
   String get id => pluginId;
   @override
   String get name => '二课活动'; // 插件清单里的稳定名，不做 i18n

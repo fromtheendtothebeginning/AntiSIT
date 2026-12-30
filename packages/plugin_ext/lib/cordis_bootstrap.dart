@@ -405,6 +405,15 @@ String buildCordisBootstrap({
         /** 只读课表快照：课程 / 日程 / 作息 / 当前周。 */
         get(options) { return call('timetable.get', options || {}); }
       }
+      class Ecard extends Service {
+        constructor(c) { super(c, 'ecard'); }
+        bills(options) { return call('ecard.bills', options || {}); }
+      }
+      class Campus extends Service {
+        constructor(c) { super(c, 'campus'); }
+        list() { return call('campus.list', {}); }
+        call(name, args = {}) { return call('campus.call', { name, arguments: args }); }
+      }
       class Couple extends Service {
         constructor(c) { super(c, 'couple'); }
         status() { return call('couple.status', {}); }
@@ -503,6 +512,8 @@ String buildCordisBootstrap({
       await ctx.plugin(Scan);
       await ctx.plugin(Camera);
       await ctx.plugin(Timetable);
+      await ctx.plugin(Ecard);
+      await ctx.plugin(Campus);
       await ctx.plugin(Couple);
       await ctx.plugin(Workshop);
 

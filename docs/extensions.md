@@ -225,7 +225,9 @@ export default {
 | | `scan({maxSide?, quality?, guide?, stream?})` | 原生**实时取景**拍照页（镜头跟手机方向转、点按对焦）：取景框四角可拖动/框内平移、双击复位 A4；返回字段同上，另加 `quad: [[x,y]×4]`（TL/TR/BR/BL，归一化 0..1，四角先验）与 `frame: {x, y, w, h}`（四角外接矩形，旧版兼容）；`stream: true` 或 `{maxSide?, intervalMs?}` 时取景期间经 `antiSIT.on('camera.frame', fn)` 推送**摆正后的灰度 JPEG 预览帧** `{width, height, mime, base64, seq}`（默认最长边 320、约 180ms 一帧），供拓展自己实时检测并调 `camera.setGuide` 把切边框画回预览（自动模式下即当前取景框；拖动四角转手动并保留绿线参考，双击恢复自动）；不传 `stream` 则只返回照片，不建 YUV 串流；相机内核用不起来时回落系统相机（两者都没有） |
 | | `setGuide({quad})` | 把拓展检测到的四边形（`[[x,y]×4]`，屏幕/照片摆正方向归一化，TL/TR/BR/BL）实时画到当前打开的取景页；`quad: null` 清空检测框；没有打开的取景页返回 `false` |
 | | `available()` | 这台设备有没有可用的相机入口（没有就隐藏「拍照」按钮） |
-| `ctx.timetable` | `get({semester?})` | 只读课表快照：当前学期课程 / 日程 / 作息 / 当前周；需 `timetable` 权限 |
+| `ctx.timetable` | `get({semester?, date?})` | 本机课表快照或指定日期的实际课次与日程，需 `timetable` |
+| `ctx.ecard` | `bills({month?, page?})` | 按月分页读取消费与充值记录，需 `ecard_bills` 和运行时授权 |
+| `ctx.campus` | `list()` / `call(name, args?)` | 列出和调用当前拓展可用的[校园查询](#校园查询)，按查询类型授权 |
 | `ctx.couple` | `status()` / `invite()` / `join(code)` / `sync(data?)` / `leave()` | 情侣课表配对：同一 Wi-Fi / 热点下设备直连，只传课表快照；需 `couple` 权限 |
 | `ctx.workshop` | `list` / `create` / `deleteDraft` / `files` / `read` / `write` / `remove` / `validate` / `install` / `preview` / `publish` | **只给内置「拓展工坊」**，其他拓展调用会被拒。`read` 返回 `{content, version}`；`write` / `remove` 要带 `expectedVersion`（读后写）；`publish` 打开原生发布页 |
 | | `listConversations` / `createConversation` / `deleteConversation` / `loadSession` / `saveSession` | 一个草稿多段对话；`saveSession` 带 `conversationId` |
@@ -456,14 +458,15 @@ const full = await ctx.ai.chatToolsStream({
 | `background` | 在后台保持运行（前台服务 + 常驻通知）；开启前会再弹一次确认 |
 | `voice` | 语音输入（`ctx.voice.*`）：用户点麦克风时申请录音权限，识别结果只回填输入框，录音不落盘 |
 | `camera` | 调用摄像头：扫码（`ctx.scan.open`，识到的码值交给拓展）或拍照（`ctx.camera.capture`，压缩后的照片交给拓展） |
-| `timetable` | 读取你的课表（`ctx.timetable.get`）：当前学期课程名 / 时间 / 地点 / 老师，不含成绩与学籍 |
+| `timetable` | 本机课表与日程（含地点、教师和备注） |
+| `ecard_bills` | 校园卡消费和充值明细，首次使用另行确认 |
+| `campus_electricity`、`campus_activities`、`campus_score`、`campus_exams`、`campus_grades`、`campus_academic`、`campus_courses`、`campus_evaluation` | 各自独立声明、独立授权，详见[查询清单](phone-mcp.md#查询清单) |
 | `couple` | 情侣课表配对（`ctx.couple.*`）：在同一 Wi-Fi / 热点下把你的课表直接传给对方，不经过服务器 |
 | `open` | 跳转到外部应用 / 微信小程序 / 浏览器（`ctx.app.openExternal` / `openMiniProgram`） |
 
-用户自己填网址 / 自己导入的压缩包不受这条限制——来源是他自己选的。
-权限门是**防误用**，不是沙箱；学号、成绩、校园凭据仍然不在接口里。课表只有声明 `timetable`
-后才只读放开；`couple` 只上传**课表快照**（课程名 / 时间 / 地点 / 老师），不碰成绩、学籍、凭据，
-也不返回学号。
+市场包和受权限门管理的导入包按清单校验。手动添加的网址保留原有接口规则。
+新增的账单及工具查询对所有来源均要求声明权限并经原生授权。课表权限不含成绩，
+成绩需要单独声明 `campus_grades`。查询不提供学号字段、校园凭据或支付码。
 
 没声明的调用不会「少一半功能」而是**整次 reject**：网页侧收到的是
 `Invalid argument(s): 这条拓展没有声明「在后台保持运行…」权限（background），接口已拒`，
@@ -724,6 +727,28 @@ await ctx.app.openMiniProgram({
   `ftp:` 仍拦下不打开。内联 html 拓展页不受影响——那里的应用 scheme 一律拦下，要跳请显式调
   `ctx.app.openExternal`。
 
+## 校园查询
+
+拓展和手机端 MCP 使用同一套[工具名、参数与返回字段](phone-mcp.md#查询清单)。拓展在 App 内直接调用，无需开启电脑连接。例子所需的清单片段为 `"permissions": ["timetable", "ecard_bills", "campus_exams"]`。
+
+```js
+const tools = await ctx.campus.list()
+// 每项包含 name、description、permission 和 inputSchema。这里只列出已声明且插件启用的查询。
+if (tools.some(t => t.name === 'get_exams')) {
+  const { exams } = await ctx.campus.call('get_exams')
+}
+const { effectiveCourses, events } = await ctx.timetable.get({ date: '2026-09-07' })
+const { entries, expenseTotal, hasMore } = await ctx.ecard.bills({ page: 1 })
+// 同一权限和结果
+const bills = await ctx.campus.call('get_ecard_bills', { page: 1 })
+```
+
+原生桥接对应 `campus.list`、`campus.call({name, arguments})`、`ecard.bills` 和 `timetable.get`。
+工具名不会映射到任意宿主方法。课表沿用原有授权规则，其余范围在首次读取时弹出原生确认框，
+决定按拓展和范围保存，可在拓展菜单的「权限」里调整。后台自动刷新不能读取新增范围。
+停用对应插件、拒绝授权、参数无效或取数失败会 reject。工坊自检能识别直接写在
+`ctx.campus.call` 中的字面量工具名，动态工具名在运行时校验。
+
 ## 课表接口与情侣课表
 
 声明 `timetable` 权限后，`ctx.timetable.get()` 返回当前学期的一份**只读快照**（不含成绩、
@@ -737,6 +762,7 @@ const tt = await ctx.timetable.get();
 //   slots: { starts: ['08:20', …], ends: ['09:05', …] },   // 11 节
 //   courses: [{ name, place, teachers, day, slotStart, slotEnd,
 //               weekType, weekStart, weekEnd }],            // day 0 = 周一
+//   effectiveCourses: [{ name, date, startMin, endMin, adjusted, ... }],
 //   events: [{ name, date, day, start, end, place, repeat, … }],
 //   today: 'YYYY-MM-DD',
 //   updatedAt: 1700000000000,
@@ -744,7 +770,8 @@ const tt = await ctx.timetable.get();
 ```
 
 课程已经按单双周展开成 `weekStart` / `weekEnd` 段（与课表页、桌面卡片同一算法），拓展不用
-理解教务原始周数据；`slotStart` / `slotEnd` 是 11 节里的下标（0 起，含两端）。
+理解教务原始周数据。`slotStart` / `slotEnd` 是 11 节里的下标（0 起，含两端）。
+传 `date` 时省去全学期的 `courses`，仅返回当天实际课次和日程。起止分钟数从本地零点算起。
 
 情侣课表的配对接口（`couple` 权限，**同一 Wi-Fi / 热点下设备直连**）：
 
@@ -912,6 +939,8 @@ Agent 用 `set_goal` / `update_plan` 把「这条对话要做什么」「走到�
 两者都是会话级状态：刷新 / 重开对话时从事件流重建，不进上下文历史（每次提示词只带当前那一条）。
 
 ### MCP 服务器
+
+[手机与电脑连接指南](phone-mcp.md)包含 USB、无线调试和电脑服务反向转发的配置步骤。
 
 「⋯」→「MCP 服务器」里可以填地址（可选带 `Authorization` 头的值）、**粘贴配置**
 （常见的 `mcpServers` JSON，stdio / command 那类自动跳过）、删掉即断开。只支持远程

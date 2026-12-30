@@ -24,13 +24,15 @@ class McpServer {
   final Map<String, String> headers;
   bool enabled;
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'url': url,
-        'headers': headers,
-        'enabled': enabled,
-      };
+  /// 给工坊展示的连接信息不含鉴权头。
+  Map<String, dynamic> summary() => {
+    'id': id,
+    'name': name,
+    'url': url,
+    'enabled': enabled,
+  };
+
+  Map<String, dynamic> toJson() => {...summary(), 'headers': headers};
 
   static McpServer? fromJson(Object? raw) {
     if (raw is! Map) return null;
@@ -78,10 +80,7 @@ class McpStore {
 
   Future<void> save(List<McpServer> servers) async {
     final sp = await SharedPreferences.getInstance();
-    await sp.setString(
-      _key,
-      jsonEncode([for (final s in servers) s.toJson()]),
-    );
+    await sp.setString(_key, jsonEncode([for (final s in servers) s.toJson()]));
   }
 
   /// 加一条（同 url 已存在就覆盖名字 / 请求头，不重复堆）。

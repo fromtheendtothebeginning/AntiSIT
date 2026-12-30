@@ -19,7 +19,8 @@ void main() {
 
   testWidgets('有节假日放假列时整周网格仍能渲染其他日期的课程', (tester) async {
     final now = DateTime.now();
-    final start = now.subtract(const Duration(days: 3));
+    // day 从周一算起。固定倒推三天会让周三的放假列和测试课程都落在第 4 列。
+    final start = now.subtract(Duration(days: now.weekday - DateTime.monday));
     final (xnm, xqm) = AppState.inferSemester(now);
     final key = '$xnm-$xqm';
     final otherDay = now.weekday % 7; // 周一=0；取另一列，保证不是今天

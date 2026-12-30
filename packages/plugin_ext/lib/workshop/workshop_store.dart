@@ -365,6 +365,21 @@ class WorkshopStore {
           etx('ext.workshop.draft.needPermission', [entry.key, entry.value]),
         );
       }
+      // 动态工具名在运行时校验；对字面量还可提前提示缺少的权限。
+      for (final query in CampusQuery.values) {
+        final permission = query.scope.permission;
+        if (draft.manifest.permissions.contains(permission)) continue;
+        if (RegExp(
+          '''\\bctx\\.campus\\.call\\(\\s*["']${query.tool}["']''',
+        ).hasMatch(code)) {
+          out.add(
+            etx('ext.workshop.draft.needPermission', [
+              'campus.call',
+              permission,
+            ]),
+          );
+        }
+      }
       // ctx.app 本身是基础信息（id / name / version），只有跳外部应用才要 open 权限。
       if (!draft.manifest.permissions.contains('open') &&
           RegExp(

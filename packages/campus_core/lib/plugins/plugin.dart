@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../widgets/common.dart';
+import '../campus_queries.dart';
 import 'capability.dart';
 import 'registry.dart';
 
@@ -77,6 +78,9 @@ abstract class FeaturePlugin {
 
   /// 「工具」宫格卡片。
   List<PluginTool> tools(PluginRegistry registry) => const [];
+
+  /// 独立于页面的只读查询。仅启用的插件参与分发，外部调用必须经 CampusReadApi。
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => const {};
 
   /// 设置卡片里的条目（开关 / 跳转 / 分组由插件自己定）。
   List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) =>

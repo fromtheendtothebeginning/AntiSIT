@@ -70,10 +70,7 @@ class WorkshopChannel {
       case 'mcp.list':
         final servers = await _mcp.load();
         return {
-          'servers': [
-            for (final s in servers)
-              {'id': s.id, 'name': s.name, 'url': s.url, 'enabled': s.enabled},
-          ],
+          'servers': [for (final s in servers) s.summary()],
         };
       case 'mcp.add':
         final url = extArgString(a, 'url');
@@ -98,14 +95,14 @@ class WorkshopChannel {
         );
         final servers = await _mcp.upsert(server);
         return {
-          'servers': [for (final s in servers) s.toJson()],
+          'servers': [for (final s in servers) s.summary()],
         };
       case 'mcp.remove':
         final id = extArgString(a, 'id');
         _clients.remove(id)?.close();
         final servers = await _mcp.remove(id);
         return {
-          'servers': [for (final s in servers) s.toJson()],
+          'servers': [for (final s in servers) s.summary()],
         };
       case 'mcp.tools':
         // 列工具：连上（必要时握手）然后列一遍；失败就如实报这一台的错误
@@ -142,7 +139,7 @@ class WorkshopChannel {
         final tool = extArgString(a, 'tool');
         final servers = await _mcp.load();
         final server = servers.where((s) => s.id == serverId).firstOrNull;
-        if (server == null) {
+        if (server == null || !server.enabled) {
           throw ArgumentError(etx('ext.workshop.mcpMissing', [serverId]));
         }
         final rawArgs = a['arguments'];

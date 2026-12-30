@@ -1,5 +1,7 @@
 # 教务换教学班 MCP（stdio）
 
+要让电脑 Agent 查询手机上的实际课表、校园码消费明细或工具数据，请使用 [手机端只读 MCP](phone-mcp.md)。两套服务独立运行，手机端只需要手机上的登录状态和当次授权。
+
 纯 Dart 包 [campus_mcp](../packages/campus_mcp/pubspec.yaml) 提供一个 **stdio MCP server**：让支持 MCP 的宿主读取当前教务课程、真实教学班与官方名额，并在用户明确确认后尝试把同一门课的已选教学班换到另一个可选教学班。
 
 它不提供人类 CLI、HTTP 服务、App 内 AI 接入或 App 发版改动。后端只调用已有 AntiSIT 服务器模式的校园开放接口；本方不实现教务 CAS、验证码识别或代理隧道。

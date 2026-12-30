@@ -151,9 +151,7 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
       if (_signed.isEmpty) _signedErr = null;
     });
     try {
-      final r = await ApiClient.I.signedActivities();
-      final list = ((r['activities'] as List?) ?? const [])
-          .cast<Map<String, dynamic>>();
+      final list = await CampusToolData.signed();
       _signed = list;
       _signedLoaded = true;
       _signedFromCache = false;
@@ -198,9 +196,8 @@ class _ActivitiesPageState extends State<ActivitiesPage> {
       if (_list.isEmpty) _err = null;
     });
     try {
-      final r = await ApiClient.I.activities();
-      final data = r['data'] as Map?;
-      _list = ((data?['activities'] as List?) ?? const [])
+      final data = await CampusToolData.activities();
+      _list = ((data['activities'] as List?) ?? const [])
           .cast<Map<String, dynamic>>();
       _fromCache = false;
       await ToolPageCache.write(_cacheKey, {'data': data});

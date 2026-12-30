@@ -13,6 +13,12 @@ class ScorePlugin extends FeaturePlugin {
   static const pluginId = 'score';
 
   @override
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => const {
+    CampusQuery.score: CampusToolReads.score,
+    CampusQuery.credits: CampusToolReads.credits,
+  };
+
+  @override
   String get id => pluginId;
   @override
   String get name => '二课分数'; // 插件清单里的稳定名，不做 i18n
@@ -63,10 +69,10 @@ class ScorePlugin extends FeaturePlugin {
   /// 预取分数：同时写 AppState（达标线默认年级读这份）与工具页缓存（二级页先显示缓存）。
   @override
   Future<void> prefetch() async {
-    final r = await ApiClient.I.score();
-    ToolCache.score = ToolCache.scoreOf(r['data']);
+    final data = await CampusToolData.score();
+    ToolCache.score = ToolCache.scoreOf(data);
     AppState.I.studentInfo = ToolCache.score?.student;
-    await ToolPageCache.write('score', {'data': r['data']});
+    await ToolPageCache.write('score', {'data': data});
   }
 }
 

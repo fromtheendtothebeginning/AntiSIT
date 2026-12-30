@@ -79,8 +79,7 @@ class _GpaCalculatorPageState extends State<GpaCalculatorPage> {
     });
     try {
       // 不带 xnm / xqm = 全部学期；直连与服务端都会按页取全，不再只有当前筛选的学期。
-      final r = await ApiClient.I.grades();
-      final data = (r['data'] as Map?)?.cast<String, dynamic>() ?? {};
+      final data = await CampusToolData.grades();
       if (!mounted) return;
       setState(() {
         _applyGrades(_gradesOf(data));

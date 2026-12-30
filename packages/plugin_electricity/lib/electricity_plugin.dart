@@ -11,6 +11,12 @@ class ElectricityPlugin extends FeaturePlugin {
   static const pluginId = 'electricity';
 
   @override
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => const {
+    CampusQuery.electricity: CampusToolReads.electricity,
+    CampusQuery.history: CampusToolReads.history,
+  };
+
+  @override
   String get id => pluginId;
   @override
   String get name => '宿舍电费'; // 插件清单里的稳定名，不做 i18n
@@ -53,9 +59,9 @@ class ElectricityPlugin extends FeaturePlugin {
   /// 卡面速览与二级页共用同一份数据：落盘后进页面先显示上次余额。
   @override
   Future<void> prefetch() async {
-    final r = await ApiClient.I.electricityQuery();
-    ToolCache.electricity = ToolCache.electricityOf(r['data']);
-    await ToolPageCache.write('electricity', {'data': r['data']});
+    final data = await CampusToolData.electricity();
+    ToolCache.electricity = ToolCache.electricityOf(data);
+    await ToolPageCache.write('electricity', {'data': data});
   }
 }
 

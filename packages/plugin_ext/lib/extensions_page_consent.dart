@@ -20,6 +20,9 @@ Future<void> manageExtensionConsent(
     if (e.permissions.contains('notification')) 'notification.popup',
     if (e.permissions.contains('clipboard')) 'clipboard.read',
     if (e.permissions.contains('background')) 'background.keepalive',
+    for (final permission in e.permissions)
+      if (campusConsents.containsKey('campus.$permission'))
+        'campus.$permission',
     ...grants.keys,
   }.toList()..sort();
   final state = <String, bool?>{for (final cap in caps) cap: grants[cap]};

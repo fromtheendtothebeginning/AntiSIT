@@ -4,6 +4,7 @@ import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_ext/plugin_ext.dart';
+import 'package:plugin_timetable/plugin_timetable.dart' show TimetablePlugin;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 新增拓展接口（外部应用 / 微信小程序 / 二维码 / 扫码 / 课表）的回归。
@@ -251,6 +252,9 @@ void main() {
   });
 
   testWidgets('timetable.get 读当前学期：课程 / 作息 / 当前周', (tester) async {
+    final oldRegistry = PluginRegistry.I;
+    addTearDown(() => PluginRegistry.I = oldRegistry);
+    PluginRegistry.I = PluginRegistry(features: const [TimetablePlugin()]);
     SharedPreferences.setMockInitialValues({
       'campus_timetable': jsonEncode({
         'version': 1,
@@ -359,7 +363,9 @@ void main() {
 
     testWidgets('停用摄像头插件后拓展的 ctx.camera.* 全部不可用', (tester) async {
       final previous = PluginRegistry.I;
-      addTearDown(() { PluginRegistry.I = previous; });
+      addTearDown(() {
+        PluginRegistry.I = previous;
+      });
       PluginRegistry.I = PluginRegistry(
         features: const [_FakeCameraPlugin()],
         capabilities: const {PluginIds.camera: _FakeCameraCapability()},

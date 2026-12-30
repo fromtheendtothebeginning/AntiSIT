@@ -34,7 +34,7 @@ class EcardBillsPage extends StatefulWidget {
 }
 
 class _EcardBillsPageState extends State<EcardBillsPage> {
-  static const int pageSize = 20;
+  static const int pageSize = CampusToolData.billPageSize;
 
   late DateTime _month;
   List<EcardBillEntry> _entries = const [];
@@ -95,7 +95,7 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
     final loader = widget.loader;
     return loader != null
         ? loader(month, page)
-        : ApiClient.I.ecardBills(month: month, page: page, pageSize: pageSize);
+        : CampusToolData.bills(month, page);
   }
 
   String _errorText(Object error) =>

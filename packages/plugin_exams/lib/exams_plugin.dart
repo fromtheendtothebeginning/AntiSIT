@@ -11,6 +11,11 @@ class ExamsPlugin extends FeaturePlugin {
   static const pluginId = 'exams';
 
   @override
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => const {
+    CampusQuery.exams: CampusToolReads.exams,
+  };
+
+  @override
   String get id => pluginId;
   @override
   String get name => '考试安排'; // 插件清单里的稳定名，不做 i18n

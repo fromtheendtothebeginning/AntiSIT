@@ -169,9 +169,7 @@ class _ScorePageState extends State<ScorePage> {
       if (_credits.isEmpty) _creditsErr = null;
     });
     try {
-      final r = await ApiClient.I.creditRecords();
-      final list = ((r['records'] as List?) ?? const [])
-          .cast<Map<String, dynamic>>();
+      final list = await CampusToolData.credits();
       _credits = _sortCreditsNewestFirst(list);
       _creditsLoaded = true;
       _creditsFromCache = false;
@@ -234,9 +232,9 @@ class _ScorePageState extends State<ScorePage> {
     try {
       // 达标线配置和分数并发拉：配置走公网、分数走校园链路，互不拖慢。
       final targetsFuture = ScoreTargets.load();
-      final r = await ApiClient.I.score();
+      final data = await CampusToolData.score();
       final targets = await targetsFuture;
-      _data = r['data'] as Map<String, dynamic>?;
+      _data = data;
       _applyCohort(targets, _data);
       _fromCache = false;
       ToolCache.score = ToolCache.scoreOf(_data);

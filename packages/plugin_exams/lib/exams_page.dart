@@ -57,8 +57,7 @@ class _ExamsPageState extends State<ExamsPage> {
     });
     try {
       final (xnm, xqm) = AppState.inferSemester(DateTime.now());
-      final r = await ApiClient.I.exams(xnm, xqm);
-      _exams = ((r['exams'] as List?) ?? const []).cast<Map<String, dynamic>>();
+      _exams = await CampusToolData.exams(xnm, xqm);
       _fromCache = false;
       await ToolPageCache.write(_cacheKey(xnm, xqm), {'exams': _exams});
     } catch (e) {

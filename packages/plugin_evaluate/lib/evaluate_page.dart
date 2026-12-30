@@ -14,6 +14,8 @@ import 'evaluate_session.dart';
 import 'evaluate_text.dart';
 import 'evaluate_views.dart';
 
+const demoEvaluationSummary = EvalSummary(pending: 5, saved: 1);
+
 /// 学生评教列表页：复用 App 已登录的教务会话（不自己登录、不单独配代理）。
 /// 提交不可撤销，必须二次确认；「全部提交」交的是**已保存的那套分**（见 [canSubmitAll]）。
 class EvaluatePage extends StatefulWidget {
@@ -122,7 +124,7 @@ class _EvaluatePageState extends State<EvaluatePage> {
       ];
       setState(() {
         _targets = demoTargets;
-        _summary = EvalSummary(pending: 5, saved: 1, submitted: 0);
+        _summary = demoEvaluationSummary;
         _booting = false;
         _refreshing = false;
         _fromCache = false;

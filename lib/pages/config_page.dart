@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 
 import '../host_text.dart';
+import 'phone_mcp_page.dart';
 
 /// 「配置」页：刷新行为与需要长期调整的偏好（插件贡献的条目也挂在这里）。
 class ConfigPage extends StatefulWidget {
@@ -99,6 +100,16 @@ class _ConfigPageState extends State<ConfigPage> {
                         ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _pickInterval(context),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.devices_outlined),
+                        title: Text(ht('phoneMcp.title')),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const PhoneMcpPage(),
+                          ),
+                        ),
                       ),
                       // 课表设置 / AI 设置 / 二课达标线等长期偏好由各插件贡献（停用插件则自动消失）
                       ...PluginRegistry.I.configTiles(context),

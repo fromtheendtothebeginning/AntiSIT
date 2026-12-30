@@ -31,10 +31,41 @@ void main() {
       );
       return ExtBridge(
         extId: extId,
+        item: kBuiltinExtensions.where((item) => item.id == extId).firstOrNull,
         context: tester.element(find.byType(SizedBox)),
         workshop: workshop,
       );
     }
+
+    testWidgets('只有工坊能管理 MCP，增删和列表均不回传请求头', (tester) async {
+      final other = await bridge(tester, 'other');
+      await expectLater(other.call('mcp.list', {}), throwsArgumentError);
+      final imitation = ExtBridge(
+        extId: ExtBridge.workshopExtId,
+        context: other.context,
+        item: const ExtensionItem(
+          id: ExtBridge.workshopExtId,
+          name: 'test',
+          url: '',
+        ),
+      );
+      await expectLater(imitation.call('mcp.list', {}), throwsArgumentError);
+      final ws = await bridge(tester, ExtBridge.workshopExtId);
+      final added =
+          await ws.call('mcp.add', {
+                'name': 'local',
+                'url': 'http://127.0.0.1:17654/mcp',
+                'headers': {'Authorization': 'Bearer example'},
+              })
+              as Map;
+      final listed = await ws.call('mcp.list', {}) as Map;
+      expect(listed, added);
+      expect(jsonEncode(added), isNot(contains('headers')));
+      final id = (added['servers'] as List).single['id'];
+      final unchanged = await ws.call('mcp.remove', {'id': 'other'});
+      expect(unchanged, listed);
+      expect(await ws.call('mcp.remove', {'id': id}), {'servers': []});
+    });
 
     testWidgets('别的拓展调 workshop.* 直接拒；工坊能建草稿、读文件、自检', (tester) async {
       final draft = await workshop.create(name: '喝水记录');
@@ -80,11 +111,15 @@ void main() {
       final ws = await bridge(tester, ExtBridge.workshopExtId);
       // 直接走 store 写盘：workshop.write 每次都要弹原生确认，这里测的是自检本身
       final main = await workshop.readFileVersioned(draft.id, 'main.js');
-      await workshop.writeFile(draft.id, 'main.js',
-          'export default { apply(ctx) { ctx.background.keepAlive({ enabled: true }); } }',
-          expectedVersion: main.version);
+      await workshop.writeFile(
+        draft.id,
+        'main.js',
+        'export default { apply(ctx) { ctx.background.keepAlive({ enabled: true }); } }',
+        expectedVersion: main.version,
+      );
 
-      var check = await ws.call('workshop.validate', {'draftId': draft.id}) as Map;
+      var check =
+          await ws.call('workshop.validate', {'draftId': draft.id}) as Map;
       expect(check['ok'], isFalse);
       expect((check['problems'] as List).join('\n'), contains('background'));
 
@@ -92,9 +127,12 @@ void main() {
       final manifest = await workshop.readFileVersioned(draft.id, 'ext.json');
       final raw = jsonDecode(manifest.content) as Map<String, Object?>;
       raw['permissions'] = ['background'];
-      await workshop.writeFile(draft.id, 'ext.json',
-          '${const JsonEncoder.withIndent('  ').convert(raw)}\n',
-          expectedVersion: manifest.version);
+      await workshop.writeFile(
+        draft.id,
+        'ext.json',
+        '${const JsonEncoder.withIndent('  ').convert(raw)}\n',
+        expectedVersion: manifest.version,
+      );
       check = await ws.call('workshop.validate', {'draftId': draft.id}) as Map;
       expect(check['ok'], isTrue, reason: '${check['problems']}');
     });
@@ -438,4 +476,3 @@ void main() {
     });
   });
 }
-

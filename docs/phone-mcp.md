@@ -1,0 +1,71 @@
+# 手机校园查询与电脑 Agent
+
+| 要做的事 | 手机端入口 | 电脑端角色 |
+| --- | --- | --- |
+| 让电脑 Agent 查手机课表、消费明细和工具数据 | 我的 → 配置 → 电脑连接（MCP） | 支持 Streamable HTTP 和自定义鉴权头的 MCP 客户端 |
+| 让手机里的工坊使用电脑工具 | 拓展工坊 → ⋯ → MCP 服务器 | 提供 HTTP MCP 服务的工具或 Agent |
+| 在拓展里查校园数据 | [Cordis 校园查询](extensions.md#校园查询) | 不需要电脑，也不用启动 MCP |
+| 单独从电脑查看教务教学班或预览换班 | 无需手机 | [独立的 stdio 服务](campus-mcp.md)，使用 AntiSIT 服务端 |
+
+## 电脑读取手机
+
+建议首次用自己的 Android 手机和可信电脑，通过 USB 连接。电脑安装 Android SDK Platform-Tools，在手机上开启 USB 调试并核对电脑授权。先用 `adb devices` 确认设备已连接，再开始手机上的授权，避免切出页面时中断连接。[Android ADB 文档](https://developer.android.com/tools/adb)
+
+1. 在手机 App 里打开「我的 → 配置 → 电脑连接（MCP）」。先只选课表，点「开启只读连接」。保持页面在前台。
+2. 在电脑终端执行下面的命令。手机端仅监听 IPv4 回环地址，电脑端也使用回环地址。多台设备连接时在 `adb` 后加 `-s <设备序列号>`。
+
+```sh
+adb forward tcp:17653 tcp:17653
+```
+
+3. 在电脑 Agent 中添加 Streamable HTTP MCP 服务。URL 填 `http://127.0.0.1:17653/mcp`，请求头填 `Authorization: Bearer <手机显示的临时令牌>`。点击手机页面的眼睛图标可查看令牌。使用客户端的凭据输入框或会话环境变量，避免把令牌写进项目、聊天记录或命令历史。只支持启动 stdio 子进程的客户端需要单独的 HTTP 转接器。
+4. 重新连接后调用 `tools/list`。试问“用 get_timetable 查询指定日期的课，按实际开始时间列出教室”。查账单时需重新选择校园卡范围并换新令牌。工具描述和参数以当前授权返回的清单为准。
+5. 用完点「停止连接」，在电脑上运行 `adb forward --remove tcp:17653`，清掉客户端的临时凭据。若电脑端端口冲突，可只更换命令中的第一个端口和客户端 URL 端口。
+
+支持无线调试的设备也可在可信 Wi-Fi 下，按 [ADB 无线配对说明](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi)完成配对，再运行相同的转发命令。无需将手机服务绑定到局域网或公网。
+
+### 授权与排查
+
+- 默认关闭，默认不勾选任何数据。每次开启生成新令牌，有效期 15 分钟。退出页面、应用失去前台或切换会话时停止。停用插件后需重新连接并发现工具。
+- 令牌持有者在有效期内可反复读取已勾选范围。模型提供方可能接收结果，包括日程备注、消费地点和成绩。仅向信任的客户端开放必要范围，避免公开端口。校园认证由手机处理，电脑无需校园密码。协议参考 [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)。
+- HTTP 401 时核对当前令牌和 Bearer 前缀。403 表示网页 Origin 或非回环 Host 被拒绝。GET 返回 405 属于预期，客户端应通过 POST 初始化并发起查询。未登录、需要验证码或校内网络不可达时，在手机完成连接再手动查询。
+- 手机 MCP 服务没有付款码、原始接口代理、充值、签到、报名、评教写入、选退课或任意命令执行工具。独立 stdio 服务的写入配置对手机无效。
+
+## 手机使用电脑工具
+
+电脑上的 Agent 必须提供 MCP 服务端接口。如果它只会调用工具，可单独运行所需的受限 MCP 工具服务。假设电脑服务监听 `127.0.0.1:17654/mcp`，使用另一方向的端口转发。[Android 反向端口转发文档](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server)
+
+```sh
+adb reverse tcp:17654 tcp:17654
+```
+
+在手机「拓展工坊 → ⋯ → MCP 服务器」填 `http://127.0.0.1:17654/mcp` 和电脑服务要求的鉴权头。先测试只读工具，保持完全访问关闭。用完移除服务器并运行 `adb reverse --remove tcp:17654`。工坊会将连接配置及请求头保存到本机偏好设置，建议使用易撤销的专用短期凭据。普通拓展不能调用工坊的 `mcp.*` 管理接口。
+
+## 查询清单
+
+每一行对应一个独立可选范围。拓展的 `ext.json` 按需声明左列权限。所有参数都可省略。分页从 1 开始，每页 20 条，用 `hasMore` 判断是否继续。学年 `xnm` 和学期 `xqm` 须同时给出，均为字符串，例如 `"2025"` 和 `"3"`（第一学期）或 `"12"`（第二学期）。
+
+| 拓展权限 | 工具与参数 | 返回内容 |
+| --- | --- | --- |
+| `timetable` | `get_timetable(semester, date)` | 本机课表。按 `YYYY-MM-DD` 查当天的 `effectiveCourses`、`events`，已考虑调课。省略日期读整学期，含基础课程、学期列表、作息与当前周 |
+| `ecard_bills` | `get_ecard_bills(month, page)` | 默认当月，`YYYY-MM`。消费与充值流水 `entries`、全月 `expenseTotal` 和 `rechargeTotal`，金额单位为元，合计可能为空，不要跨页累加合计 |
+| `campus_electricity` | `get_electricity()`、`get_electricity_history(days)` | 余额、剩余电量和历史 `records`，默认近 90 天，接受 1–365 天，不返回寝室号和校园卡余额 |
+| `campus_activities` | `get_activities(page)`、`get_signed_activities(page)` | 活动和我的报名，分页 `items`，不含联系方式和报名参数 |
+| `campus_score` | `get_score()`、`get_credit_records(page)` | 二课学分、分类和分页加分明细 `items` |
+| `campus_exams` | `get_exams(xnm, xqm)` | 默认当前学期，返回 `exams`，含时间、地点、座位 |
+| `campus_grades` | `get_grades(xnm, xqm, page)` | 默认全部学期，返回绩点和分页 `items`，含课程名 `kcmc`、成绩 `cj`、学分 `xf` |
+| `campus_academic` | `get_academic_progress()` | `categories` 培养方案分类、已获和缺少学分、课程修读状态，不包含分数 |
+| `campus_courses` | `get_selected_courses()` | 按轮次 `scopes` 列出已选课程和状态，不返回内部控制参数或退课令牌 |
+| `campus_evaluation` | `get_evaluation_status()` | 待评、已保存、已提交数量。不会确认已读须知或提交评教 |
+
+课表取本机数据，消费明细由手机查询校付宝，其他工具沿用 App 的直连或服务器模式和已有快照策略。MCP 成功结果提供 `structuredContent` 和 JSON 文本。业务错误使用 `isError`，常见错误码有 `invalid_arguments`、`unavailable`、`login_required`、`query_failed`。无权限或插件停用时，工具也可能直接不在清单中。
+
+## 开发与验证
+
+核心契约见 [campus_queries.dart](../packages/campus_core/lib/campus_queries.dart)。功能插件通过 `FeaturePlugin.campusQueries` 贡献只读处理函数，`CampusReadApi` 按启用状态和范围过滤并校验参数。页面共享 [取数层](../packages/campus_core/lib/campus_tool_data.dart)，外部只接收逐层选取的字段。新增查询需同时更新工具描述、权限说明、正反例测试和上表。
+
+```sh
+flutter test --no-pub test/campus_queries_test.dart test/phone_mcp_test.dart test/extensions/bridge_workshop_test.dart
+```
+
+这些测试使用本机回环和演示数据。真机还需验证 USB 转发、切后台断连、令牌轮换，以及两种模式的只读查询。

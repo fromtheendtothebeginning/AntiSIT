@@ -11,6 +11,11 @@ class GradesPlugin extends FeaturePlugin {
   static const pluginId = 'grades';
 
   @override
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => const {
+    CampusQuery.grades: CampusToolReads.grades,
+  };
+
+  @override
   String get id => pluginId;
   @override
   String get name => '成绩单'; // 插件清单里的稳定名，不做 i18n

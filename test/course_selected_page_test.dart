@@ -653,6 +653,8 @@ void main() {
     rejectedFailStatus = null;
     await tester.tap(find.widgetWithText(TextButton, '重试'));
     await waitFor(tester, () => find.text('大学体育').evaluate().isNotEmpty);
+    // 重试同时重读被筛和已选，两者先后顺序不固定。
+    await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
     expect(find.text('被筛'), findsOneWidget);
     expect(find.text('选上'), findsNWidgets(2));
     expect(find.textContaining('被筛课程读取失败'), findsNothing);

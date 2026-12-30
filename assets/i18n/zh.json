@@ -11,6 +11,25 @@
     "cancel": "取消",
     "save": "保存"
   },
+  "phoneMcp": {
+    "title": "电脑连接（MCP）",
+    "scopes": "允许读取的数据",
+    "idle": "未开启",
+    "starting": "正在开启…",
+    "running": "已开启 · {0} 自动关闭",
+    "start": "开启只读连接",
+    "stop": "停止连接",
+    "failed": "无法开启连接，请检查端口后重试。",
+    "note": "仅向可信电脑提供令牌。持有令牌的客户端可以读取勾选的数据，内容可能发送给模型提供商。",
+    "expiry": "连接有效期为 15 分钟。离开此页或将应用切到后台时，连接和令牌立即失效。",
+    "adb": "电脑端 ADB 命令",
+    "endpoint": "Streamable HTTP 地址",
+    "token": "临时 Bearer 令牌",
+    "show": "显示令牌",
+    "hide": "隐藏令牌",
+    "empty": "没有可用的查询",
+    "demo": "当前为演示模式"
+  },
   "config": {
     "title": "配置",
     "intervalSheetTitle": "校园码刷新间隔",

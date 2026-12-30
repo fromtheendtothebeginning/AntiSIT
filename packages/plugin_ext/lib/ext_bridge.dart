@@ -22,7 +22,6 @@ import 'ext_net.dart';
 import 'ext_permissions.dart';
 import 'ext_qr.dart';
 import 'ext_secrets.dart';
-import 'ext_timetable.dart';
 import 'ext_voice.dart';
 import 'extension_item.dart';
 import 'extension_store.dart';
@@ -32,8 +31,7 @@ import 'ext_text.dart';
 /// 拓展网页能用的接口（方法表见 `docs/extensions.md`，网页侧统一 `antiSIT.call(...)`）。
 ///
 /// 每个拓展一个实例：绑定自己的 [extId]（数据互相隔离）与打开网页那个 [context]。
-/// 未知方法一律报错回网页；学号 / 成绩 / 校园凭据**不在**这套接口里；课表只有
-/// 声明 `timetable` 权限后才以只读快照暴露（`timetable.get`）。
+/// 校园查询按数据类型授权，只返回选定字段。学号、校园凭据和支付码不开放。
 class ExtBridge extends WebBridge {
   ExtBridge({
     required this.extId,
@@ -96,7 +94,8 @@ class ExtBridge extends WebBridge {
   /// 工坊草稿工作区（只有 [workshopExtId] 能碰）。
   final WorkshopStore workshop;
 
-  bool get _isWorkshop => extId == workshopExtId;
+  bool get _isWorkshop =>
+      extId == workshopExtId && item?.id == extId && item?.builtin == true;
 
   /// 内核 → 网页的下行通道（流式 AI 增量、主题切换用）；页面关掉后为 null。
   WebBridgeEventSink? _events;
@@ -177,15 +176,13 @@ class ExtBridge extends WebBridge {
     if (headless && _headlessBlocked.contains(method)) {
       throw ArgumentError('headless 模式不能调用 $method');
     }
-    if (method.startsWith('workshop.')) {
+    if (method.startsWith('workshop.') || method.startsWith('mcp.')) {
       if (headless) throw ArgumentError('headless 模式不能调用 $method');
       if (!_isWorkshop) {
         throw ArgumentError(etx('ext.bridge.workshopOnly'));
       }
       // 预览要用本桥接再开一个页面，留在桥内（避免反向依赖）。
       if (method == 'workshop.preview') return _workshopPreview(args);
-      // MCP 的凭据（请求头）只在这台设备上，不经过拓展页
-      if (method.startsWith('mcp.')) return _workshop.call(method, args);
       return _workshop.call(method, args);
     }
     switch (method) {
@@ -240,9 +237,19 @@ class ExtBridge extends WebBridge {
       case 'camera.available':
         if (!_cameraEnabled()) return false;
         return ExtCameraService.I.available();
-      // 课表接口：只读当前学期课程 / 日程 / 作息
       case 'timetable.get':
-        return ExtTimetable.snapshot(args);
+        return _campusCall(CampusQuery.timetable.tool, args);
+      case 'ecard.bills':
+        return _campusCall(CampusQuery.bills.tool, args);
+      case 'campus.list':
+        return [for (final q in _campus.queries) q.describe()];
+      case 'campus.call':
+        if (args is! Map ||
+            args['name'] is! String ||
+            args.keys.any((k) => k != 'name' && k != 'arguments')) {
+          throw const CampusReadError('invalid_arguments');
+        }
+        return _campusCall(args['name'] as String, args['arguments']);
       // 情侣课表配对：同一 Wi-Fi / 热点下设备直连，只传课表快照
       case 'couple.status':
       case 'couple.invite':
@@ -376,6 +383,29 @@ class ExtBridge extends WebBridge {
         throw ArgumentError(etx('ext.bridge.unknownMethod', [method]));
     }
   }
+
+  // 新增的校园权限连本地书签也必须显式声明。保留原课表接口的权限规则。
+  CampusReadApi get _campus => CampusReadApi(
+    PluginRegistry.I,
+    allowed: CampusScope.values.where((scope) {
+      final declared = item?.permissions.contains(scope.permission) == true;
+      if (scope == CampusScope.timetable) {
+        return item?.gated != true || declared;
+      }
+      return !headless && declared;
+    }).toSet(),
+  );
+
+  Future<Object?> _campusCall(String name, Object? args) => _campus.call(
+    name,
+    args,
+    authorize: (scope) async {
+      if (scope == CampusScope.timetable) return;
+      if (!context.mounted) throw const CampusReadError('unavailable');
+      await _ensureConsent('campus.${scope.permission}');
+      if (!context.mounted) throw const CampusReadError('unavailable');
+    },
+  );
 
   /// 权限门：**别人写的包**按清单里声明的权限放行，没声明就报错回网页。
   ///

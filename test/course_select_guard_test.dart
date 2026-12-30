@@ -200,7 +200,8 @@ void main() {
   });
 
   tearDownAll(() async {
-    await server.close(force: true);
+    // 页面首屏还可能有只读请求在传输，让已经接受的请求正常结束。
+    await server.close();
   });
 
   Future<void> waitFor(WidgetTester tester, bool Function() done) async {
@@ -505,6 +506,7 @@ void main() {
     };
     await tester.pumpWidget(const MaterialApp(home: CourseSelectPage()));
     await waitFor(tester, () => find.text('高等数学').evaluate().isNotEmpty);
+    await waitFor(tester, () => selectedCalls > 0);
     await tester.pumpAndSettle();
     pageBuilds = 0;
     ping.ping();

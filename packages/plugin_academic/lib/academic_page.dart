@@ -56,12 +56,11 @@ class _AcademicPageState extends State<AcademicPage> {
       if (_data == null) _err = null;
     });
     try {
-      final r = await ApiClient.I.academicStatus();
-      final data = _objOf(r['data']);
+      final data = await CampusToolData.academic();
       // 解析层已把学校 alert-danger 抬成 ApiError；这里再兜 data.error 里塞错误的情况。
-      final msg = _strOf(data?['error']);
+      final msg = _strOf(data['error']);
       if (msg.isNotEmpty) throw ApiError(ac('page.queryFailed', [msg]));
-      _data = data ?? const <String, dynamic>{};
+      _data = data;
       _fromCache = false;
       await ToolPageCache.write(_cacheKey, {'data': _data});
     } catch (e) {

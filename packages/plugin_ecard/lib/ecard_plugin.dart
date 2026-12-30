@@ -11,6 +11,11 @@ class EcardPlugin extends FeaturePlugin {
   static const pluginId = 'ecard';
 
   @override
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => const {
+    CampusQuery.bills: CampusToolReads.bills,
+  };
+
+  @override
   String get id => pluginId;
   @override
   String get name => '校园码'; // 插件清单里的稳定名，不做 i18n

@@ -13,6 +13,11 @@ class AcademicPlugin extends FeaturePlugin {
   static const pluginId = 'academic';
 
   @override
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => const {
+    CampusQuery.academic: CampusToolReads.academic,
+  };
+
+  @override
   String get id => pluginId;
   @override
   String get name => '学业情况'; // 插件清单里的稳定名，不做 i18n

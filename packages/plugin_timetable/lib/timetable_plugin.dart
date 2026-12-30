@@ -15,6 +15,11 @@ class TimetablePlugin extends FeaturePlugin {
   static const pluginId = 'timetable';
 
   @override
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => const {
+    CampusQuery.timetable: TimetableSnapshot.snapshot,
+  };
+
+  @override
   String get id => pluginId;
   @override
   /// 插件清单里的稳定名：**不做 i18n**。改名会让「插件管理」页与依赖提示里

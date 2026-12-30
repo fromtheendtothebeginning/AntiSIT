@@ -107,8 +107,7 @@ class _ElectricityPageState extends State<ElectricityPage> {
       if (_data == null) _err = null;
     });
     try {
-      final r = await ApiClient.I.electricityQuery();
-      final data = r['data'] as Map<String, dynamic>?;
+      final data = await CampusToolData.electricity();
       _data = data;
       ToolCache.electricity = ToolCache.electricityOf(data);
       _fromCache = false;
@@ -134,9 +133,7 @@ class _ElectricityPageState extends State<ElectricityPage> {
       _refreshFailed = false;
     });
     try {
-      final r = await ApiClient.I.electricityHistory(days: 90);
-      _history = ((r['records'] as List?) ?? const [])
-          .cast<Map<String, dynamic>>();
+      _history = await CampusToolData.history();
       await ToolPageCache.write(_historyKey, {'records': _history});
     } catch (_) {
       // 历史拉取失败保留已有曲线（查余额本身不受影响）。

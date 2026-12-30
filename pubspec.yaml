@@ -87,6 +87,8 @@ dependencies:
   url_launcher: ^6.3.2
   # 更新检查：读 GitHub Release 接口（见 lib/update_check.dart）
   http: ^1.6.0
+  # 手机端只读 MCP 服务与 stdio 传输测试共用。
+  mcp_dart: ^2.4.5
   # 更新检查：记住点过「稍后」的版本，同一个版本不再重复弹
   shared_preferences: ^2.5.5
   # 应用内更新下载：APK 存到本机缓存目录（见 lib/update_download.dart）
@@ -204,8 +206,6 @@ dev_dependencies:
   # MCP 协议/纯 Dart 后端测试共用的独立包（不进入 App 运行依赖）
   campus_mcp:
     path: packages/campus_mcp
-  # 仅测试里启动真实 stdio MCP 客户端握手；生产依赖已由 campus_mcp 自持。
-  mcp_dart: ^2.4.5
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

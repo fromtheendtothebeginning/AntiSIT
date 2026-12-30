@@ -114,14 +114,13 @@ class _GradesPageState extends State<GradesPage> {
     });
     try {
       // 选中学期时带 xnm/xqm 由服务端过滤（与网站一致）；不带则返回全部 + terms 列表。
-      final loader = widget.loadGrades ?? ApiClient.I.grades;
-      final r = await loader(
+      final data = await CampusToolData.grades(
+        loader: widget.loadGrades,
         xnm: xnm.isEmpty ? null : xnm,
         xqm: xqm.isEmpty ? null : xqm,
         force: force,
       );
       if (_xnm != xnm || _xqm != xqm) return; // 期间切了筛选，别把旧结果盖上去。
-      final data = r['data'] as Map<String, dynamic>? ?? {};
       _applyData(data);
       _fromCache = false;
       await ToolPageCache.write(_cacheKey(xnm, xqm), {'data': data});

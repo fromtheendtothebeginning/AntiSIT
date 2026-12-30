@@ -1,14 +1,15 @@
 /// 拓展权限：哪些接口要在 `ext.json` 里声明、怎么跟用户说明。
 ///
 /// 基础接口（配色 / 提示 / 关页 / 改自己的卡片）永远放行；敏感接口市场装的拓展
-/// 必须声明，没声明就调用直接拒。这是**防误用**，不是沙箱——真正的隔离在
-/// 「App 的用户数据不进这套接口」那一步。
+/// 必须声明。校园查询另有运行时授权和输出字段白名单。
 library;
+
+import 'package:campus_core/campus_core.dart';
 
 import 'ext_text.dart';
 
 /// 敏感权限：市场清单里必须声明才会被放行。
-const Set<String> kSensitivePermissions = {
+final Set<String> kSensitivePermissions = Set.unmodifiable({
   'storage',
   'network',
   'campus_net',
@@ -23,15 +24,21 @@ const Set<String> kSensitivePermissions = {
   'voice',
   // 相机：扫码（取景 / 相册识码）与拍照（拍一张压缩后交给拓展）
   'camera',
-  // 课表：只读当前学期课程名 / 时间 / 地点 / 老师，不含成绩与学籍
-  'timetable',
+  for (final scope in CampusScope.values) scope.permission,
   // 情侣课表配对：同一 Wi-Fi / 热点下把课表快照直传给对方，不经过服务器
   'couple',
   // 跳转到外部应用 / 微信小程序 / 系统浏览器
   'open',
+});
+
+/// 拓展运行时授权名。原有 timetable 仍按静态声明处理。
+Map<String, String> get campusConsents => {
+  for (final scope in CampusScope.values)
+    if (scope != CampusScope.timetable)
+      'campus.${scope.permission}': scope.label,
 };
 
-/// 权限的中文说明（与市场仓库 `market_manifest.dart` 的文案保持一致）。
+/// 权限的中文说明。校园查询与电脑连接页共用范围名称。
 ///
 /// getter 而不是 const：文案在 `PluginI18n.load` 之后才读得到，const 里不能调 `etx()`。
 Map<String, String> get kPermissionLabels => {
@@ -48,6 +55,9 @@ Map<String, String> get kPermissionLabels => {
   'voice': etx('ext.perm.voice'),
   'camera': etx('ext.perm.camera'),
   'timetable': etx('ext.perm.timetable'),
+  for (final scope in CampusScope.values)
+    if (scope != CampusScope.timetable)
+      scope.permission: etx('ext.perm.campusRead', [scope.label]),
   'couple': etx('ext.perm.couple'),
   'open': etx('ext.perm.open'),
   'theme': etx('ext.perm.theme'),
@@ -56,7 +66,7 @@ Map<String, String> get kPermissionLabels => {
   'card': etx('ext.perm.card'),
 };
 
-/// 接口 → 需要的敏感权限。不在这张表里的方法属于基础接口，永远放行。
+/// 接口 → 需要的静态权限。campus.call 依据具体查询在桥内另行校验。
 /// （`network` 不在这张表里：它管的是页面能不能联网，由内核注入的 CSP 落实。）
 const Map<String, String> kMethodPermissions = {
   'storage.get': 'storage',
@@ -95,6 +105,7 @@ const Map<String, String> kMethodPermissions = {
   'camera.setGuide': 'camera',
   'camera.available': 'camera',
   'timetable.get': 'timetable',
+  'ecard.bills': 'ecard_bills',
   'couple.status': 'couple',
   'couple.invite': 'couple',
   'couple.join': 'couple',
@@ -119,6 +130,7 @@ const Map<String, String> kServicePermissions = {
   'scan': 'camera',
   'camera': 'camera',
   'timetable': 'timetable',
+  'ecard': 'ecard_bills',
   'couple': 'couple',
 };
 

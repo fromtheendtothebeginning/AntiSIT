@@ -1,0 +1,262 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:campus_core/campus_core.dart';
+import 'package:campus_service/pages/phone_mcp_page.dart';
+import 'package:campus_service/plugins/bootstrap.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_ext/plugin_ext.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Probe extends FeaturePlugin {
+  _Probe(this.handler);
+  final CampusQueryHandler handler;
+  @override
+  String get id => 'probe';
+  @override
+  String get name => id;
+  @override
+  String get description => id;
+  @override
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => {
+    CampusQuery.bills: handler,
+  };
+}
+
+void main() {
+  final old = PluginRegistry.I;
+  final denied = throwsA(isA<CampusReadError>());
+  late CampusReadApi api;
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    TimetableStore.instance.resetForImport();
+    AppState.I.demo = true;
+    PluginRegistry.I = buildAppRegistry();
+    api = CampusReadApi(PluginRegistry.I, allowed: CampusScope.values.toSet());
+  });
+  tearDown(() {
+    PluginRegistry.I = old;
+    AppState.I.demo = false;
+    TimetableStore.instance.resetForImport();
+  });
+
+  test('真实清单贡献全部只读查询，演示数据不暴露用户标识、原始控制字段和付款码', () async {
+    expect(api.queries, unorderedEquals(CampusQuery.values));
+    expect(api.queries, hasLength(13));
+    for (final query in api.queries) {
+      expect(query.description, isNot(startsWith('reads.')));
+      expect(query.scope.label, isNot(startsWith('reads.')));
+      expect(kSensitivePermissions, contains(query.scope.permission));
+      final result = await api.call(query.tool, {});
+      expect(result, isNotEmpty, reason: query.tool);
+      expect(
+        jsonEncode(result),
+        isNot(
+          matches(
+            RegExp(
+              r'"(?:student|student_id|sid|xh|xh_id|raw|token|password|code|dorm|card_balance|routeinfo|jxb_id|do_jxb_id|signup|hdms|params|jgh_id)"\s*:',
+            ),
+          ),
+        ),
+        reason: query.tool,
+      );
+      if (query == CampusQuery.bills) {
+        expect(result['entries'], hasLength(20));
+        expect(result['hasMore'], true);
+        expect(result['expenseTotal'], isPositive);
+      }
+      if (query == CampusQuery.grades) expect(result['items'], isNotEmpty);
+      if (query == CampusQuery.courses) expect(result['scopes'], isNotEmpty);
+      if (query == CampusQuery.academic) {
+        expect(result['categories'], isNotEmpty);
+      }
+      if (query == CampusQuery.evaluation) expect(result['pending'], 5);
+    }
+  });
+
+  test('按日只返回实际课次和当天日程，校验日历日期', () async {
+    SharedPreferences.setMockInitialValues({
+      'campus_timetable': jsonEncode({
+        'version': 1,
+        'active': '2025-3',
+        'semesters': {
+          '2025-3': {
+            'startDate': '2025-09-01',
+            'weekCount': 2,
+            'courses': [
+              {
+                'id': 'a',
+                'name': '数学',
+                'day': 0,
+                'slotStart': 0,
+                'slotEnd': 1,
+                'weekStart': 1,
+                'weekEnd': 2,
+              },
+              {'id': 'b', 'name': '英语', 'day': 1, 'weekStart': 1, 'weekEnd': 2},
+            ],
+            'events': [
+              {'id': 'e1', 'name': '例会', 'date': '2025-09-01'},
+              {
+                'id': 'e2',
+                'name': '明天',
+                'date': '2025-09-02',
+                'note': 'other-day',
+              },
+            ],
+          },
+        },
+      }),
+    });
+    await TimetableStore.instance.load();
+    final day = await api.call('get_timetable', {'date': '2025-09-01'});
+    expect((day['effectiveCourses'] as List).single['name'], '数学');
+    expect((day['events'] as List).single['name'], '例会');
+    expect(jsonEncode(day), isNot(contains('other-day')));
+    expect(day, isNot(contains('courses')));
+    await expectLater(
+      api.call('get_timetable', {'date': '2025-02-29'}),
+      denied,
+    );
+  });
+
+  test('非法参数、未授权、写操作和已停用插件都不会取数', () async {
+    final restricted = CampusReadApi(
+      PluginRegistry.I,
+      allowed: {CampusScope.bills},
+    );
+    expect(restricted.queries, [CampusQuery.bills]);
+    await expectLater(restricted.call('get_grades', {}), denied);
+    await expectLater(api.call('ecardRecharge', {}), denied);
+    await expectLater(api.call('get_grades', {'xnm': '2025'}), denied);
+    await expectLater(
+      api.call('get_electricity_history', {'days': 366}),
+      denied,
+    );
+    for (final args in [
+      {'page': 0},
+      {'page': '1'},
+      {'page': 1.5},
+      {'month': '2099-12'},
+      {'month': '2024-13'},
+      {'month': '2024-2'},
+      {'token': 'unexpected'},
+      [],
+    ]) {
+      await expectLater(
+        restricted.call(
+          'get_ecard_bills',
+          args,
+          authorize: (_) async => fail('非法参数不能触发授权'),
+        ),
+        denied,
+      );
+    }
+    await PluginRegistry.I.disable(PluginIds.ecard);
+    expect(restricted.queries, isEmpty);
+    await expectLater(restricted.call('get_ecard_bills', {}), denied);
+  });
+
+  test('授权前后和在途切换账号丢弃结果，异常不回传原文', () async {
+    final pending = Completer<CampusJson>();
+    final probe = _Probe((_) => pending.future);
+    final guarded = CampusReadApi(
+      PluginRegistry(features: [probe]),
+      allowed: {CampusScope.bills},
+    );
+    await expectLater(
+      guarded.call(
+        'get_ecard_bills',
+        {},
+        authorize: (_) async {
+          AppState.I.sessionEpoch++;
+        },
+      ),
+      denied,
+    );
+    final result = guarded.call('get_ecard_bills', {});
+    AppState.I.sessionEpoch++;
+    pending.complete({'private': 'discard'});
+    await expectLater(result, denied);
+    final broken = CampusReadApi(
+      PluginRegistry(
+        features: [
+          _Probe((_) async => throw StateError('sensitive upstream error')),
+        ],
+      ),
+      allowed: {CampusScope.bills},
+    );
+    await expectLater(
+      broken.call('get_ecard_bills', {}),
+      throwsA(predicate((e) => e.toString() == 'query_failed')),
+    );
+  });
+
+  testWidgets('拓展按声明列工具，通用调用与账单快捷方式共享授权、撤销和后台限制', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final context = tester.element(find.byType(Scaffold));
+    ExtBridge bridge({
+      bool headless = false,
+      List<String> permissions = const ['ecard_bills'],
+    }) => ExtBridge(
+      extId: 'test',
+      context: context,
+      headless: headless,
+      item: ExtensionItem(
+        id: 'test',
+        name: '测试',
+        url: '',
+        permissions: permissions,
+        permissionsEnforced: true,
+      ),
+    );
+    final ext = bridge();
+    final queries = await ext.call('campus.list', {}) as List;
+    expect(queries.single['name'], 'get_ecard_bills');
+    final args = {
+      'name': 'get_ecard_bills',
+      'arguments': {'month': '2025-02'},
+    };
+    await expectLater(
+      bridge(permissions: []).call('campus.call', args),
+      denied,
+    );
+    await expectLater(ext.call('campus.call', {'name': 'get_grades'}), denied);
+    final first = ext.call('campus.call', args);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('校园卡消费明细'), findsWidgets);
+    await tester.tap(find.text('允许'));
+    await tester.pumpAndSettle();
+    expect((await first as Map)['month'], '2025-02');
+    final direct = await ext.call('ecard.bills', args['arguments']) as Map;
+    expect(direct['month'], '2025-02');
+    await expectLater(bridge(headless: true).call('campus.call', args), denied);
+    await ExtConsentService.I.deny('test', 'campus.ecard_bills');
+    await expectLater(ext.call('ecard.bills', {}), throwsArgumentError);
+    await expectLater(ext.call('campus.call', args), throwsArgumentError);
+  });
+
+  testWidgets('电脑连接默认关闭，选择范围才能开启，切后台立即撤销', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: PhoneMcpPage(port: 0)));
+    final start = find.widgetWithText(FilledButton, '开启只读连接');
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    expect(find.text('显示令牌'), findsNothing);
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pump();
+    expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+    final run =
+        tester.widget<FilledButton>(start).onPressed!
+            as Future<void> Function();
+    await tester.runAsync(run);
+    await tester.pumpAndSettle();
+    expect(find.text('停止连接'), findsOneWidget);
+    expect(find.byTooltip('显示令牌'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.text('停止连接'), findsNothing);
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+}

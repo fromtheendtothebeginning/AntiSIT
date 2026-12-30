@@ -566,7 +566,7 @@ packages:
     source: hosted
     version: "0.11.1"
   mcp_dart:
-    dependency: "direct dev"
+    dependency: "direct main"
     description:
       name: mcp_dart
       sha256: f47de75b61061cb44c74f16ea20577b84f34981903a837091031744a69edc776

@@ -13,6 +13,11 @@ class CourseSelectPlugin extends FeaturePlugin {
   static const pluginId = 'course_select';
 
   @override
+  Map<CampusQuery, CampusQueryHandler> get campusQueries => const {
+    CampusQuery.courses: CampusToolReads.courses,
+  };
+
+  @override
   String get id => pluginId;
   @override
   String get name => '抢课'; // 插件清单里的稳定名，不做 i18n
