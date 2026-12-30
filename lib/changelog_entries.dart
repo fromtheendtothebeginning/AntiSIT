@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.4-dev.5',
+    date: '2026-12-30',
+    notes: [
+      '成绩单的单科绩点与学分绩改为直接采用学校下发的数值，不再按成绩换算，修复与学校标记绩点不一致的问题。',
+      '加权绩点只使用学校下发的单科绩点计算：缺数字绩点或学分的课程不参与，不再补成 0；没有可用绩点时显示「—」。绩点计算器也同步使用学校绩点。',
+      '直连模式已通过真实校园环境只读验收；服务器模式需等服务端同步更新后生效。',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.4-dev.4',
     date: '2026-12-30',
     notes: [
