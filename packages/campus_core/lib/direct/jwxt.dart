@@ -365,7 +365,7 @@ class JwxtClient {
       }
     }
     final grades = parseJwxtGradeRows(raw);
-    final result = computeJwxtGpa(grades);
+    final result = summarizeJwxtGrades(grades);
     if (xnm.isEmpty && xqm.isEmpty) {
       result['terms'] = parseJwxtTerms(raw);
     }

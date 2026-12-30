@@ -339,6 +339,7 @@ void main() {
       Map<String, dynamic>? gradesResult;
       String latestXnm = '';
       String latestXqm = '';
+      final gradesSummary = <String, Object?>{};
       await record('grades', () async {
         final value = await CampusDirect.I.grades();
         // CampusDirect 在外面包了一层 {ok, data}，学期与成绩行在 data 里。
@@ -346,6 +347,50 @@ void main() {
             ? (value['data'] as Map).cast<String, dynamic>()
             : value;
         gradesResult = payload;
+        var eligible = 0, missingPoints = 0, differsFromOldFormula = 0;
+        var sumPoints = 0.0, sumCredit = 0.0;
+        final rows = (payload['grades'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => e.cast<String, dynamic>());
+        for (final g in rows) {
+          final jd = asNum(g['jd'])?.toDouble();
+          final xf = asNum(g['xf'])?.toDouble();
+          if (jd != null && xf != null && xf > 0) {
+            eligible++;
+            sumPoints += jd * xf;
+            sumCredit += xf;
+          } else {
+            missingPoints++;
+          }
+          final cj = asNum(g['cj'])?.toDouble();
+          if (cj != null) {
+            // 旧版本会按这个公式改写单科绩点；真实数据里不应再被它覆盖。
+            final oldFormula = double.parse(
+              (cj / 10.0 - 5.0).toStringAsFixed(4),
+            );
+            if (jd == null || (jd - oldFormula).abs() > 1e-9) {
+              differsFromOldFormula++;
+            }
+          }
+        }
+        final expected = sumCredit == 0
+            ? null
+            : double.parse((sumPoints / sumCredit).toStringAsFixed(4));
+        final actual = asNum(payload['gpa'])?.toDouble();
+        final gpaMatches = expected == null
+            ? actual == null
+            : actual != null && (actual - expected).abs() <= 0.00005;
+        gradesSummary.addAll({
+          'rows': rows.length,
+          'eligibleForWeightedGpa': eligible,
+          'missingSchoolPoints': missingPoints,
+          'pointsDifferFromOldFormula': differsFromOldFormula,
+          'weightedGpaMatches': gpaMatches,
+          'countMatches': payload['count'] == rows.length,
+        });
+        if (!gpaMatches) {
+          throw StateError('成绩单加权绩点与学校下发的单科绩点不一致');
+        }
         var bestRank = -1;
         for (final term in (payload['terms'] as List? ?? const [])) {
           if (term is! Map) continue;
@@ -361,7 +406,7 @@ void main() {
           }
         }
         return value;
-      });
+      }, extra: gradesSummary);
       await record('academicStatus', () => CampusDirect.I.academicStatus());
       await record('jwxtWebSession', () async {
         final cookies = await CampusDirect.I.jwxtCookies();

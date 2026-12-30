@@ -86,13 +86,13 @@ List<Map<String, dynamic>> nextRows() => [
 
 Map<String, dynamic> dataOf(
   List<Map<String, dynamic>> rows, {
-  double gpa = 4.0,
+  double? gpa = 4.0,
   List<Map<String, dynamic>> termList = terms,
 }) => {'grades': rows, 'gpa': gpa, 'count': rows.length, 'terms': termList};
 
 Map<String, dynamic> apiOf(
   List<Map<String, dynamic>> rows, {
-  double gpa = 4.0,
+  double? gpa = 4.0,
 }) => {'data': dataOf(rows, gpa: gpa)};
 
 Future<void> pumpGrades(
@@ -311,5 +311,15 @@ void main() {
     expect(find.text('程序设计基础'), findsOneWidget);
     expect(find.text('大学英语(一)'), findsNothing);
     expect(find.text('显示 1 / 共 2 门'), findsOneWidget);
+  });
+
+  testWidgets('汇总绩点不可用时显示占位，不伪装成 0.0', (tester) async {
+    await pumpGrades(
+      tester,
+      loader: ({String? xnm, String? xqm, required bool force}) async =>
+          apiOf(initialRows(), gpa: null),
+    );
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('0.0'), findsNothing);
   });
 }

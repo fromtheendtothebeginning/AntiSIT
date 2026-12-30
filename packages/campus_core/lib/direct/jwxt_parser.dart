@@ -1,6 +1,8 @@
 /// 正方教务响应解析：成绩、周课表、考试安排（纯解析，不碰网络与登录态）。
 library;
 
+import '../json_num.dart';
+
 /// 32 位十六进制 GUID：部分课程的 kcb_id 是内部 ID（如毛概），不能当课程代码展示。
 final RegExp _guidRe = RegExp(r'^[0-9A-Fa-f]{32}$');
 
@@ -46,29 +48,26 @@ List<Map<String, dynamic>> parseJwxtGradeRows(Iterable<Object?> raw) {
   return grades;
 }
 
-/// 绩点 = 成绩/10 - 5（满绩点 5.0）；总绩点 = Σ(绩点×学分)/Σ学分。
-Map<String, dynamic> computeJwxtGpa(List<Map<String, dynamic>> grades) {
+/// 整理成绩单并汇总，不改写学校下发的单科绩点与学分绩。
+///
+/// 单科 `jd`、`xfjd` 原样保留；仅汇总时按加权绩点公式
+/// Σ(绩点 × 学分) / Σ学分 计算。缺数字绩点或缺学分的课程不参与，
+/// 没有可参与的课程时汇总为 null。
+Map<String, dynamic> summarizeJwxtGrades(List<Map<String, dynamic>> grades) {
   var totalXfjd = 0.0;
   var totalXf = 0.0;
   for (final g in grades) {
-    double jd;
-    final cj = g['cj'];
-    final cjF = cj == null ? null : double.tryParse(cj.toString());
-    if (cjF == null) {
-      jd = double.tryParse((g['jd'] ?? '0').toString()) ?? 0;
-    } else {
-      jd = double.parse((cjF / 10.0 - 5.0).toStringAsFixed(4));
-    }
-    final xfF = double.tryParse((g['xf'] ?? '').toString()) ?? 0.0;
-    final xfjd = double.parse((jd * xfF).toStringAsFixed(4));
-    g['jd'] = jd;
-    g['xfjd'] = xfjd;
-    totalXfjd += xfjd;
-    totalXf += xfF;
+    final jd = asNum(g['jd']);
+    final xf = asNum(g['xf']);
+    if (jd == null || xf == null || xf <= 0) continue;
+    totalXfjd += jd * xf;
+    totalXf += xf;
   }
   return {
     'grades': grades,
-    'gpa': totalXf == 0 ? 0 : double.parse((totalXfjd / totalXf).toStringAsFixed(4)),
+    'gpa': totalXf == 0
+        ? null
+        : double.parse((totalXfjd / totalXf).toStringAsFixed(4)),
     'count': grades.length,
   };
 }

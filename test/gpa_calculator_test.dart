@@ -62,6 +62,18 @@ void main() {
       expect(r.count, 0);
     });
 
+    test('计算器只用学校下发的单科绩点，数值成绩缺绩点也不按分数兜底', () {
+      final r = computeWeightedGpa([
+        {'kcmc': '缺绩点', 'cj': '92', 'xf': '3.0', 'jd': null},
+        {'kcmc': '学校绩点', 'cj': '85', 'xf': '2.0', 'jd': '3.25'},
+        {'kcmc': '同分不同绩点', 'cj': '85', 'xf': '1.0', 'jd': '3.75'},
+      ]);
+      expect(r.count, 2);
+      expect(r.skipped, 1);
+      expect(r.credit, 3.0);
+      expect(r.gpa, closeTo((3.25 * 2 + 3.75) / 3, 1e-9));
+    });
+
     test('通识课判定：认「通识课」「通识教育」这类写法', () {
       expect(isGeneralCourse({'kclbmc': '通识课'}), isTrue);
       expect(isGeneralCourse({'kclbmc': '通识教育'}), isTrue);

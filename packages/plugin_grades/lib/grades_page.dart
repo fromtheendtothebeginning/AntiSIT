@@ -41,7 +41,7 @@ class _GradesPageState extends State<GradesPage> {
   String? _err;
   List<Map<String, dynamic>> _all = [];
   List<Map<String, dynamic>> _terms = [];
-  num _gpa = 0;
+  num? _gpa;
   String _xnm = ''; // '' = 全部学期
   String _xqm = '';
   final TextEditingController _searchController = TextEditingController();
@@ -90,7 +90,7 @@ class _GradesPageState extends State<GradesPage> {
     final terms = ((data['terms'] as List?) ?? const [])
         .cast<Map<String, dynamic>>();
     if (terms.isNotEmpty) _terms = terms;
-    _gpa = asNum(data['gpa']) ?? 0;
+    _gpa = asNum(data['gpa']);
     _err = null;
     // 新数据里已不存在的本地选项自动回落，避免刷新后卡在空结果。
     if (_typeFilter.isNotEmpty &&
@@ -407,7 +407,7 @@ class _GradesPageState extends State<GradesPage> {
                         children: [
                           BigStat(
                             label: gr('page.gpa'),
-                            value: _gpa.toStringAsFixed(1),
+                            value: _gpa?.toStringAsFixed(1) ?? '—',
                             color: SemColors.accent,
                           ),
                           const Spacer(),

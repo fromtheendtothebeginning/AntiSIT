@@ -56,9 +56,11 @@ Map<String, Object?> _grade(String kcmc, String cj, String xf, String lb, String
         {String xnm = '2026',
         String xqm = '3',
         String xnmmc = '2026-2027学年',
-        String xqmmc = '第一学期'}) =>
+        String xqmmc = '第一学期',
+        String jd = '',
+        String xfjd = ''}) =>
     {
-      'kcmc': kcmc, 'cj': cj, 'xf': xf, 'jd': '', 'xfjd': '',
+      'kcmc': kcmc, 'cj': cj, 'xf': xf, 'jd': jd, 'xfjd': xfjd,
       'kclbmc': lb, 'kcxzmc': '主修', 'khfsmc': fs,
       'xqmmc': xqmmc, 'xnmmc': xnmmc, 'sfxwkc': '否', 'xnm': xnm, 'xqm': xqm,
       // 真实正方列表接口也带这两个内部 ID：成绩详情页（平时/期中/期末）要拿它们查。
@@ -74,13 +76,14 @@ Map<String, Object?> _grade(String kcmc, String cj, String xf, String lb, String
 
 /// 两个学期的成绩：xnm/xqm 传空时返回全部，客户端据此生成学期列表。
 final List<Map<String, Object?>> _grades = [
-  _grade('高等数学(上)', '92', '4.0', '必修', '考试'),
-  _grade('大学英语(一)', '88', '3.0', '必修', '考试'),
-  _grade('程序设计基础', '95', '4.0', '必修', '考试'),
-  _grade('思想道德与法治', '90', '2.5', '必修', '考查'),
-  _grade('线性代数', '85', '2.0', '必修', '考试',
+  // 学校改绩点算法后，同分课程也可能有不同绩点：这里刻意不用按分数推算的值。
+  _grade('高等数学(上)', '92', '4.0', '必修', '考试', jd: '4.25', xfjd: '17.000'),
+  _grade('大学英语(一)', '88', '3.0', '必修', '考试', jd: '3.30', xfjd: '9.900'),
+  _grade('程序设计基础', '95', '4.0', '必修', '考试', jd: '4.55', xfjd: '18.2'),
+  _grade('思想道德与法治', '90', '2.5', '必修', '考查', jd: '3.75', xfjd: '9.375'),
+  _grade('线性代数', '85', '2.0', '必修', '考试', jd: '3.10', xfjd: '6.6',
       xnm: '2025', xqm: '3', xnmmc: '2025-2026学年'),
-  _grade('中国近现代史纲要', '92', '2.0', '必修', '考查',
+  _grade('中国近现代史纲要', '92', '2.0', '必修', '考查', jd: '4.00', xfjd: '8.000',
       xnm: '2025', xqm: '3', xnmmc: '2025-2026学年'),
 ];
 
