@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 
+import '../background_tasks.dart';
 import '../host_text.dart';
 import '../update_download.dart';
 import 'boot_splash.dart';
@@ -156,6 +157,7 @@ class _BootPageState extends State<BootPage> {
     StartupTrace.mark('boot.ready');
     setState(() => _ready = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(startBackgroundTasks());
       if (settingsOk) unawaited(AppState.I.loadDeferred());
       unawaited(UpdateDownloader.I.sweepCache());
     });

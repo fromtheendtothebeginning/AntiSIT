@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:campus_core/campus_core.dart';
-import 'background_tasks.dart';
 import 'page_transitions.dart';
 import 'pages/boot_page.dart';
 import 'pages/home_page.dart';
@@ -66,10 +65,6 @@ void main() {
   installDirectCaptchaPrompt();
   StartupTrace.mark('main.beforeRunApp');
   runApp(const CampusApp());
-  // 后台任务注册无需抢在首帧之前占用平台通道。
-  WidgetsBinding.instance.addPostFrameCallback((_) {
-    unawaited(startBackgroundTasks());
-  });
   StartupTrace.mark('main.runAppReturned');
   unawaited(ShareIntakeCoordinator.instance.start());
 }

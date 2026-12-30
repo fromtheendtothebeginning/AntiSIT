@@ -5,7 +5,7 @@ import 'package:workmanager/workmanager.dart';
 
 import 'package:campus_core/campus_core.dart';
 
-/// 后台定时任务的唯一入口：由 main() 注册成一个常驻的 WorkManager 任务。
+/// 两种提醒共用一个 WorkManager 周期任务，在主页首帧后按开关排期。
 /// 目前承担两件事：二课新活动检查与宿舍电费低余额提醒。
 ///
 /// 只在 Android 上真正跑（iOS 的周期任务由系统按使用习惯调度，本项目没发 iOS 包）；
@@ -24,52 +24,103 @@ bool get backgroundTasksSupported => !kIsWeb && Platform.isAndroid;
 @pragma('vm:entry-point')
 void backgroundCallbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
-    if (task != activityWatchTaskName) return true;
-    try {
-      final summary = await runActivityWatchInBackground();
-      debugPrint('[后台] 二课活动检查：$summary');
-    } catch (e, s) {
-      // 返回 true：这是业务失败（网络 / 未登录），不该让系统无限重试同一轮。
-      debugPrint('[后台] 二课活动检查失败：$e\n$s');
-    }
-    try {
-      final summary = await runElectricityWatchInBackground();
-      debugPrint('[后台] 电费提醒检查：$summary');
-    } catch (e, s) {
-      debugPrint('[后台] 电费提醒检查失败：$e\n$s');
-    }
-    // 返回 true：业务失败（网络 / 未登录）不该让系统无限重试同一轮。
+    if (task == activityWatchTaskName) await runReminderChecks();
+    // 业务失败不让系统无限重试同一轮。
     return true;
   });
 }
 
-/// 启动时注册（幂等）：开关关着也注册，这样用户什么时候打开开关都有人执行；
-/// 真正的「要不要联网」由 ActivityWatchService.check 自己判断（省电、省隧道）。
-Future<void> startBackgroundTasks() async {
-  if (!backgroundTasksSupported) return;
+bool get _watchActivities {
+  final rule = ActivityWatchService.I.rule;
+  return rule.enabled && rule.categoryCount > 0;
+}
+
+/// 旧版本的排期可能在冷启动时已到期。先检查本机开关，避免无事可做的
+/// 后台 isolate 和前台同时初始化安全存储、解密会话、读取缓存。
+Future<void> runReminderChecks() async {
   try {
-    await Workmanager().initialize(backgroundCallbackDispatcher);
-    await Workmanager().registerPeriodicTask(
-      activityWatchUniqueName,
-      activityWatchTaskName,
-      frequency: activityWatchInterval,
-      initialDelay: const Duration(minutes: 3),
-      constraints: Constraints(requiresBatteryNotLow: true),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-    );
-    final minutes = activityWatchInterval.inMinutes.toString();
-    debugPrint('[后台] 定时检查（二课活动 / 电费提醒）已注册：每 $minutes 分钟一次');
-  } catch (e) {
-    debugPrint('[后台] 注册定时任务失败：$e');
+    await ActivityWatchService.I.ensureLoaded();
+    if (_watchActivities) {
+      final summary = await runActivityWatchInBackground();
+      debugPrint('[后台] 二课活动检查：$summary');
+    }
+  } catch (e, s) {
+    debugPrint('[后台] 二课活动检查失败：$e\n$s');
+  }
+  try {
+    await ElectricityWatchService.I.ensureLoaded();
+    if (ElectricityWatchService.I.enabled) {
+      final summary = await runElectricityWatchInBackground();
+      debugPrint('[后台] 电费提醒检查：$summary');
+    }
+  } catch (e, s) {
+    debugPrint('[后台] 电费提醒检查失败：$e\n$s');
   }
 }
 
-/// 用户关掉提醒时可以直接撤掉排期（保留着也无所谓：检查逻辑自己会短路）。
-Future<void> stopBackgroundTasks() async {
+/// 进程内只监听一次。两种提醒都关掉时也要撤销旧版本留下的排期。
+class ReminderSchedule {
+  ReminderSchedule(this._apply);
+
+  final Future<void> Function(bool enabled) _apply;
+  bool? _scheduled;
+  Future<void> _pending = Future.value();
+  Future<void> get settled => _pending;
+
+  Future<void> start() async {
+    await Future.wait([
+      ActivityWatchService.I.ensureLoaded(),
+      ElectricityWatchService.I.ensureLoaded(),
+    ]);
+    ActivityWatchService.I.addListener(_sync);
+    ElectricityWatchService.I.addListener(_sync);
+    _sync();
+    await _pending;
+  }
+
+  void _sync() {
+    final needed = _watchActivities || ElectricityWatchService.I.enabled;
+    if (_scheduled == needed) return;
+    _scheduled = needed;
+    // 用户快速切换时，上一轮注册必须在下一轮撤销之前结束。
+    _pending = _pending.then((_) => _apply(needed)).catchError((Object e) {
+      if (_scheduled == needed) _scheduled = null;
+      debugPrint('[后台] 更新定时任务失败：$e');
+    });
+  }
+
+  void dispose() {
+    ActivityWatchService.I.removeListener(_sync);
+    ElectricityWatchService.I.removeListener(_sync);
+  }
+}
+
+final _schedule = ReminderSchedule(_applySchedule);
+Future<void>? _starting;
+
+Future<void> startBackgroundTasks() async {
   if (!backgroundTasksSupported) return;
   try {
-    await Workmanager().cancelByUniqueName(activityWatchUniqueName);
+    await (_starting ??= _schedule.start());
   } catch (e) {
-    debugPrint('[后台] 撤销定时任务失败：$e');
+    _starting = null;
+    debugPrint('[后台] 读取提醒开关失败：$e');
   }
+}
+
+Future<void> _applySchedule(bool enabled) async {
+  if (!enabled) {
+    await Workmanager().cancelByUniqueName(activityWatchUniqueName);
+    return;
+  }
+  await Workmanager().initialize(backgroundCallbackDispatcher);
+  await Workmanager().registerPeriodicTask(
+    activityWatchUniqueName,
+    activityWatchTaskName,
+    frequency: activityWatchInterval,
+    initialDelay: const Duration(minutes: 3),
+    constraints: Constraints(requiresBatteryNotLow: true),
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+  );
+  debugPrint('[后台] 已注册每 ${activityWatchInterval.inMinutes} 分钟一次的提醒检查');
 }
