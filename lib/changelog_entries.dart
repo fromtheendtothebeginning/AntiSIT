@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.4-dev.6',
+    date: '2026-12-30',
+    notes: [
+      '后台提醒改为在主页就绪后再启动，并且只在开启了二课新活动提醒或电费低余额提醒时才注册系统定时任务；两个提醒都关闭时会撤销旧版本留下的排期。',
+      '旧版本遗留的后台任务到点后会先检查本机开关，没有开启的提醒不再初始化账号安全存储或读取登录会话，减少无效的电量和流量消耗。',
+      '未真机验收。发布时没有可用的 Android 设备，后台定时唤醒、切换提醒开关后的排期变化与实际耗电待真机确认。',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.4-dev.5',
     date: '2026-12-30',
     notes: [
