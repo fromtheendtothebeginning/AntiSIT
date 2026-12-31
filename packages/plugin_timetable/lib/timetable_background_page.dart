@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -103,13 +101,7 @@ class _TimetableBackgroundPageState extends State<TimetableBackgroundPage> {
                           child: SizedBox(
                             height: 120,
                             width: double.infinity,
-                            child: Image.file(
-                              File(bg.path!),
-                              fit: BoxFit.cover,
-                              gaplessPlayback: true,
-                              errorBuilder: (_, _, _) =>
-                                  const SizedBox.shrink(),
-                            ),
+                            child: TtBackgroundImage(bg.path!),
                           ),
                         ),
                       ],

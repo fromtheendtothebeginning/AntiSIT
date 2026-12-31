@@ -78,13 +78,17 @@ class ClassReminderService extends ChangeNotifier {
   final _plugin = FlutterLocalNotificationsPlugin();
   bool _enabled = false;
   bool _ready = false;
+  bool _timeZonesReady = false;
 
   bool get enabled => _enabled;
 
   /// 读记在 SharedPreferences 里的开关（只有通知一件事要存，不动 AppState 的结构）。
   Future<void> loadEnabled() async {
     final sp = await SharedPreferences.getInstance();
-    _enabled = sp.getBool(_spKey) ?? false;
+    final enabled = sp.getBool(_spKey) ?? false;
+    if (enabled == _enabled) return;
+    _enabled = enabled;
+    notifyListeners();
   }
 
   Future<void> _setEnabled(bool v) async {
@@ -279,8 +283,6 @@ class ClassReminderService extends ChangeNotifier {
   Future<void> init() async {
     if (_ready) return;
     try {
-      tzdata.initializeTimeZones();
-      tz.setLocalLocation(_localLocation());
       await _plugin.initialize(
         const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -328,13 +330,17 @@ class ClassReminderService extends ChangeNotifier {
     await init();
     if (!_ready) return;
     try {
-      final planned = plan(TimetableStore.instance, DateTime.now());
+      // 关闭时只清旧排期，跳过未来一个月的课程计算。
+      final pluginEnabled = PluginRegistry.I.isEnabled(reminderPluginId);
+      final planned = _enabled && pluginEnabled
+          ? plan(TimetableStore.instance, DateTime.now())
+          : const <ClassReminder>[];
       // 「不通知 / 流体云通知」模式下课程提醒由别人接管：这里只留日程与考试，避免重复弹。
       // 模式存在 AppState 里，本包不依赖那个插件包，直接比字符串。
       final reminders = forMode(planned, AppState.I.courseNotifyMode);
       final action = actionFor(
         enabled: _enabled,
-        pluginEnabled: PluginRegistry.I.isEnabled(reminderPluginId),
+        pluginEnabled: pluginEnabled,
         storeHasSemesters: TimetableStore.instance.semesters.isNotEmpty,
         planned: reminders.length,
       );
@@ -342,8 +348,14 @@ class ClassReminderService extends ChangeNotifier {
         debugPrint('[上课提醒] 课表尚未读出来，保留现有排期不动');
         return;
       }
+      // 只有真正创建定时通知才用得到完整时区库。在撤销旧闹钟前完成初始化。
+      if (reminders.isNotEmpty && !_timeZonesReady) {
+        tzdata.initializeTimeZones();
+        tz.setLocalLocation(_localLocation());
+        _timeZonesReady = true;
+      }
       await _plugin.cancelAll();
-      if (action == ReminderAction.clearOnly) return;
+      if (action == ReminderAction.clearOnly || reminders.isEmpty) return;
       // 精确闹钟（setExactAndAllowWhileIdle）在未授权机型上会直接抛异常、导致一条都排不上，
       // 所以先探一次权限，不允许就降级成不精确闹钟——差几分钟，但提醒能到。
       final mode = await _scheduleMode();

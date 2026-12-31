@@ -1,8 +1,40 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// 课表首屏和设置预览共用。旧版本保存的是相册原图，绘制时的 BoxFit
+/// 不会限制解码内存，所以在解码前按显示区域长边缩小，保留原始宽高比。
+class TtBackgroundImage extends StatelessWidget {
+  const TtBackgroundImage(this.path, {super.key});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 2048² 的 RGBA 位图最多约 16 MiB，避免冷启动时展开整张高像素照片。
+        final edge = (constraints.biggest.longestSide * ratio)
+            .clamp(1, 2048)
+            .ceil();
+        return Image(
+          image: ResizeImage(
+            FileImage(File(path)),
+            width: edge,
+            height: edge,
+            policy: ResizeImagePolicy.fit,
+          ),
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        );
+      },
+    );
+  }
+}
 
 /// 课表自定义背景：本机图片路径 + 淡显程度（存 SharedPreferences 独立键，
 /// 不进云端课表——本地文件路径同步出去没有意义）。
@@ -77,8 +109,9 @@ class TtBackground extends ChangeNotifier {
       final ext = pickedPath.contains('.')
           ? pickedPath.substring(pickedPath.lastIndexOf('.'))
           : '.jpg';
-      final target =
-          File('${dir.path}/tt_background_${DateTime.now().millisecondsSinceEpoch}$ext');
+      final target = File(
+        '${dir.path}/tt_background_${DateTime.now().millisecondsSinceEpoch}$ext',
+      );
       await File(pickedPath).copy(target.path);
       return target.path;
     } catch (_) {

@@ -78,6 +78,7 @@ class _TimetablePageState extends State<TimetablePage> {
   /// ⚠️ `onAttach` 是在**布局阶段**回调的（ScrollPosition 正在 attach）：那里不能
   /// `setState`、也不该当时就 `jumpToPage`，一律排到帧末。
   late final PageController _pc = PageController(
+    initialPage: _shownWeek - 1,
     onAttach: (_) => _schedulePendingWeek(),
   );
   late final PageController _dayPc = PageController(
@@ -88,6 +89,7 @@ class _TimetablePageState extends State<TimetablePage> {
   DateTime? _lastNavTap; // 上次点击周次标题的时间：500ms 内点两次回今天
   bool _dayView = false;
   bool _booting = true;
+  int _initGeneration = 0;
   Timer? _tick;
 
   /// 待跳的周视图页码（null = 没有待办）：等 PageView 挂上后由 [_applyPendingWeek] 消费。
@@ -116,9 +118,6 @@ class _TimetablePageState extends State<TimetablePage> {
   int get _weekCount => tt.weekCount.clamp(1, _maxZs);
   int? get _todayWeek => TimetableStore.locateToday(tt.startDate, tt.weekCount);
 
-  /// 手动课程排在教务课程之后 → 渲染时在上层（同位置重叠时用户自己的课优先可见）。
-  List<TtCourse> get _allCourses => ttProjectLessons(tt);
-
   @override
   void initState() {
     super.initState();
@@ -133,7 +132,6 @@ class _TimetablePageState extends State<TimetablePage> {
       _scheduleFlip();
     });
     _scheduleFlip();
-    AppState.I.addListener(_onAppChange);
     // 提醒插件的启停决定 AppBar 上那颗铃铛在不在，跟着注册表一起刷新
     PluginRegistry.I.addListener(_onAppChange);
     _init();
@@ -164,7 +162,6 @@ class _TimetablePageState extends State<TimetablePage> {
   void dispose() {
     _tick?.cancel();
     _flip?.cancel();
-    AppState.I.removeListener(_onAppChange);
     PluginRegistry.I.removeListener(_onAppChange);
     _pc.dispose();
     _dayPc.dispose();
@@ -181,24 +178,22 @@ class _TimetablePageState extends State<TimetablePage> {
   /// 才把 _booting 置 false，于是启动动画放完了课表页还在转圈——启动页读到的本机
   /// 课表其实早已就位，那段「课表刷新」等的是网络。
   Future<void> _init({bool keepSemester = false}) async {
-    if (mounted) setState(() => _booting = true);
-    // 启动页已经读过本机课表（见 TimetableStore.load 的一次性守卫），这里不再重复解析
-    await TimetableStore.instance.load();
-    final manualGrade = AppState.I.direct ? AppState.I.creds.grade.trim() : '';
-    if (manualGrade.isNotEmpty && TimetableStore.instance.nj != manualGrade) {
-      TimetableStore.instance.nj = manualGrade;
+    final generation = ++_initGeneration;
+    final store = TimetableStore.instance;
+    if (!store.loaded) {
+      await store.load();
+      if (!mounted || generation != _initGeneration) return;
     }
     _fixWeekCount();
     // 记下「课表现在显示的是哪个学期」：从「我的 → 配置 → 课程表设置」进来时靠它定位学期。
-    TimetableStore.instance.active = '$xnm-$xqm';
-    // 只定「日」，**不动周指示器**：周指示器等跳页真正落地时再由 _applyPendingWeek
-    // 一起写。否则数据慢 / PageView 还没挂上时，指示器已经跳到本周、内容还停在第 1 周，
-    // 就是 issue #13 那个分裂。
+    store.active = '$xnm-$xqm';
     _shownDay = DateTime.now().weekday - 1;
-    if (mounted) setState(() => _booting = false);
-    // 先把本周这一页跳过去：本机数据已在内存里，后面的云同步有结果再 setState 重画。
-    _jumpTo(_todayWeek ?? 1, animate: false);
-    unawaited(_syncCloudInBackground(keepSemester: keepSemester));
+    // 首建时控制器与指示器从同一周开始，省去先画第 1 周再跳页的一帧。
+    // 切学期时控制器已经存在，仍由跳页回调一起更新（issue #13）。
+    if (!keepSemester) _shownWeek = (_todayWeek ?? 1).clamp(1, _weekCount);
+    setState(() => _booting = false);
+    if (keepSemester) _jumpTo(_todayWeek ?? 1, animate: false);
+    unawaited(_syncCloudInBackground(generation, keepSemester: keepSemester));
   }
 
   /// 首屏可见之后的后台云同步（服务器模式；直连模式在这里直接返回）。
@@ -206,10 +201,26 @@ class _TimetablePageState extends State<TimetablePage> {
   /// 不在 [_init] 里 await 是有意的：云端往返最坏 60s，但结果能靠 setState 增量呈现；
   /// 中途抛错也不能把页面永远卡在转圈态，所以这里只记日志。
   /// **这里不碰学校系统**：教务课表只由用户手动导入拉取。
-  Future<void> _syncCloudInBackground({bool keepSemester = false}) async {
+  Future<void> _syncCloudInBackground(
+    int generation, {
+    required bool keepSemester,
+  }) async {
     try {
+      await WidgetsBinding.instance.endOfFrame;
+      final pending = AppState.I.pendingCredentials;
+      if (pending != null) await pending;
+      if (!mounted || generation != _initGeneration) return;
+      final manualGrade = AppState.I.direct
+          ? AppState.I.creds.grade.trim()
+          : '';
+      if (manualGrade.isNotEmpty && TimetableStore.instance.nj != manualGrade) {
+        setState(() => TimetableStore.instance.nj = manualGrade);
+      }
       final adopted = await TimetableStore.instance.syncCloud();
-      if (mounted && adopted && !keepSemester) {
+      if (mounted &&
+          generation == _initGeneration &&
+          adopted &&
+          !keepSemester) {
         // 云端数据覆盖本地后学期可能变化：重置到推断学期。
         // 显式切换学期（keepSemester）时不重置，否则切换会被弹回当前学期。
         final (a, b) = AppState.inferSemester(DateTime.now());
@@ -464,8 +475,10 @@ class _TimetablePageState extends State<TimetablePage> {
   }
 
   /// 课表页 AppBar 的提醒图标：点击即开关（与「我的」页开关同一份状态）。
-  Future<void> _toggleReminder() =>
-      _onReminderToggle(!(_reminder?.enabled ?? false));
+  Future<void> _toggleReminder() async {
+    await PluginRegistry.I.ensureInitialized(PluginIds.reminder);
+    if (mounted) await _onReminderToggle(!(_reminder?.enabled ?? false));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -478,6 +491,8 @@ class _TimetablePageState extends State<TimetablePage> {
       builder: (context, _) {
         // 顶栏留白要在建 Scaffold 之前算（body 里的 MediaQuery 已被扣掉状态栏）
         final topInset = glassTopInset(context);
+        // 同一轮重建内，今天卡片、周格和日视图的测量页共用一次课程投影。
+        final courses = ttProjectLessons(tt);
         return buildTimetableScaffold(
           context: context,
           title:
@@ -496,9 +511,10 @@ class _TimetablePageState extends State<TimetablePage> {
             topInset: topInset,
             dayView: _dayView,
             onDayViewLayout: _measureDayPager,
-            todayCard: _todayCard,
+            todayCard: () => _todayCard(courses),
             examStrip: _examStrip,
-            pagerBuilder: (width) => _dayView ? _dayPager(width) : _weekPager(),
+            pagerBuilder: (width) =>
+                _dayView ? _dayPager(width, courses) : _weekPager(courses),
             navBar: _dayView ? _dayNav : _weekNav,
           ),
         );
@@ -579,7 +595,7 @@ class _TimetablePageState extends State<TimetablePage> {
   }
 
   /// 周视图分页：只有课表格子（顶部两块在分页之外），高度固定（11 节网格）。
-  Widget _weekPager() => buildWeekPager(
+  Widget _weekPager(List<TtCourse> courses) => buildWeekPager(
     controller: _pc,
     weekCount: _weekCount,
     onPageChanged: (i) => setState(() => _shownWeek = i + 1),
@@ -587,8 +603,10 @@ class _TimetablePageState extends State<TimetablePage> {
       tt: tt,
       week: week,
       todayWeek: _todayWeek,
-      allCourses: _allCourses,
-      loggedIn: AppState.I.loggedIn,
+      allCourses: courses,
+      loggedIn: AppState.I.pendingCredentials == null
+          ? AppState.I.loggedIn
+          : null,
       directMode: AppState.I.direct,
       onCourseTap: _showCourseDetail,
       onEventTap: _showEventDetail,
@@ -597,7 +615,7 @@ class _TimetablePageState extends State<TimetablePage> {
 
   /// 日视图分页：只有当天内容（顶部两块在分页之外）。
   /// 每天课数不同、页高只好取当周 7 天的最大值：矮的页下方留白，高的页不会被裁掉。
-  Widget _dayPager(double width) => buildDayPager(
+  Widget _dayPager(double width, List<TtCourse> courses) => buildDayPager(
     controller: _dayPc,
     width: width,
     height: _dayPagerH == 0 ? 320 : _dayPagerH,
@@ -610,7 +628,7 @@ class _TimetablePageState extends State<TimetablePage> {
         _shownDay = idx % 7;
       });
     },
-    bodyBuilder: _dayBody,
+    bodyBuilder: (week, day) => _dayBody(week, day, courses),
   );
 
   /// 量出当周各天内容的最大高度 → 作为日视图分页高度（只在变化时重建，不会来回抖）。
@@ -626,9 +644,9 @@ class _TimetablePageState extends State<TimetablePage> {
     }
   }
 
-  Widget _dayBody(int week, int day) => buildDayBody(
+  Widget _dayBody(int week, int day, List<TtCourse> courses) => buildDayBody(
     tt: tt,
-    allCourses: _allCourses,
+    allCourses: courses,
     week: week,
     day: day,
     todayWeek: _todayWeek,
@@ -636,10 +654,10 @@ class _TimetablePageState extends State<TimetablePage> {
     onEventTap: _showEventDetail,
   );
 
-  Widget _todayCard() => buildTodayCard(
+  Widget _todayCard(List<TtCourse> courses) => buildTodayCard(
     tt: tt,
     todayWeek: _todayWeek,
-    allCourses: _allCourses,
+    allCourses: courses,
     onOpenSemesterSettings: _semSettings,
     onEventTap: _showEventDetail,
   );

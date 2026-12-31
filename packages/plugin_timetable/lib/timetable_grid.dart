@@ -14,7 +14,7 @@ Widget buildWeekGrid({
   required int week,
   required int? todayWeek,
   required List<TtCourse> allCourses,
-  required bool loggedIn,
+  required bool? loggedIn,
   required bool directMode,
   required void Function(TtCourse course, int week) onCourseTap,
   required ValueChanged<TtEvent> onEventTap,
@@ -47,14 +47,15 @@ Widget buildWeekGrid({
           const SizedBox(height: 8),
           Text(tts('grid.empty'), style: TextStyle(color: SemColors.textMuted)),
           const SizedBox(height: 4),
-          Text(
-            tts(
-              loggedIn
-                  ? 'grid.emptyImported'
-                  : (directMode ? 'grid.emptyDirect' : 'grid.emptyServer'),
+          if (loggedIn != null)
+            Text(
+              tts(
+                loggedIn
+                    ? 'grid.emptyImported'
+                    : (directMode ? 'grid.emptyDirect' : 'grid.emptyServer'),
+              ),
+              style: TextStyle(fontSize: 12, color: SemColors.textMuted),
             ),
-            style: TextStyle(fontSize: 12, color: SemColors.textMuted),
-          ),
           const SizedBox(height: 60),
         ],
       ),

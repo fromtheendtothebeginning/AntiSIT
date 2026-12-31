@@ -61,6 +61,9 @@ class ExtPlugin extends FeaturePlugin {
       debugPrint('[ext] 通知巡检启动失败：$e');
     }
     // 不打开拓展页也自动刷新：冷启动 / 回前台 / 前台常驻周期跑 headless 拓展。
+    // 自动刷新可能读取校园数据，等本机会话恢复后再启动计时。
+    final pending = AppState.I.pendingCredentials;
+    if (pending != null) await pending;
     try {
       ExtAutoRefresh.I.start();
     } catch (e) {

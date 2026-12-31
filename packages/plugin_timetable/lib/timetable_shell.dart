@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
@@ -83,12 +81,7 @@ Widget buildTimetableBody({
                     TtBackground.minOpacity,
                     TtBackground.maxOpacity,
                   ),
-                  child: Image.file(
-                    File(bgPath),
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
+                  child: TtBackgroundImage(bgPath),
                 ),
               ),
             // 顶部两块与课表在同一条竖向滚动里，但在分页之外（切周 / 切天时不横移）；
@@ -102,7 +95,8 @@ Widget buildTimetableBody({
                 ),
                 child: Column(
                   children: [
-                    if (!AppState.I.loggedIn)
+                    if (AppState.I.pendingCredentials == null &&
+                        !AppState.I.loggedIn)
                       buildGuestBanner(AppState.I.direct),
                     if (filterBanner != null) filterBanner(),
                     todayCard(),

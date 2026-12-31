@@ -21,11 +21,14 @@ const Duration bootMinShowWhenOff = Duration.zero;
 Duration bootMinShowFor(bool animationOn) =>
     animationOn ? bootMinShow : bootMinShowWhenOff;
 
-/// 启动页：播启动动画，同时异步加载本地设置、插件清单、课表与插件初始化，然后进主页。
+/// 启动页只等待本地偏好、首屏资源和课表。账号功能自行等待凭据恢复。
 ///
 /// 有 token 直接用（401 时请求层自动续期 / 重登），未登录由各页面的门控引导。
 class BootPage extends StatefulWidget {
-  const BootPage({super.key});
+  const BootPage({super.key, this.onReady, this.onFirstScreen});
+
+  final VoidCallback? onReady;
+  final VoidCallback? onFirstScreen;
 
   @override
   State<BootPage> createState() => _BootPageState();
@@ -80,11 +83,6 @@ class _BootPageState extends State<BootPage> {
       }
     }
 
-    Future<bool> step(String name, Future<void> Function() run) {
-      _setStage(name);
-      return guard(name, run());
-    }
-
     // 文案与偏好并行：偏好先回来就能决定是否挂动画，不用等宿主编译文案；
     // 文案读完前 _stage 保持空串，不把 key 露在启动页上。
     final textDone = guard('启动文案', loadHostText());
@@ -98,31 +96,33 @@ class _BootPageState extends State<BootPage> {
         _bootAnimationOn = animationAllowed;
         if (animationAllowed) _animationTime.start();
       });
+      if (animationAllowed) widget.onFirstScreen?.call();
     }
     StartupTrace.mark('boot.animationArmed', detail: 'on=$_bootAnimationOn');
-    // 资源读取不依赖登录态。各自立即挂上错误处理，避免并发任务提前失败时漏报。
+    // 先标记会话待恢复，避免主页误判成游客。开动画时利用播放时间解密，
+    // 关动画时把平台通道留给首屏，直到主页绘制完成再开始解密。
+    final firstFrame = Completer<void>();
     final credentials = prefsOk
-        ? guard('读取登录凭据', AppState.I.loadStartupCredentials())
+        ? guard(
+            '读取登录凭据',
+            AppState.I.loadStartupCredentials(
+              startAfter: _bootAnimationOn ? null : firstFrame.future,
+            ),
+          )
         : Future.value(false);
-    final plugins = guard('加载插件', PluginRegistry.I.load());
+    final registry = PluginRegistry.I;
+    final plugins = guard('加载插件', registry.loadForStartup());
+    final timetable = guard(
+      '读取课表',
+      TimetableStore.instance.load(deferScheduling: true),
+    );
     await textDone;
-    _setStage(ht('boot.readSettings'));
-    final settingsOk = await credentials;
-    StartupTrace.mark('boot.settingsSettled', detail: 'ok=$settingsOk');
     _setStage(ht('boot.loadPlugins'));
     await plugins;
     StartupTrace.mark('boot.pluginsLoaded');
-    // 课表要在插件初始化前读出来：流体云 / 上课提醒 / 桌面卡片都靠它在启动时排期
-    await step(ht('boot.readTimetable'), () => TimetableStore.instance.load());
+    _setStage(ht('boot.readTimetable'));
+    await timetable;
     StartupTrace.mark('boot.timetableLoaded');
-    // 插件初始化按需等在各页入口，启动页只负责把它们并发发起：全局副作用照常跑，
-    // 但任何一个慢插件都不再挡住主界面。单个插件异常已在注册表内部隔离。
-    unawaited(
-      PluginRegistry.I.initAll().catchError((Object e, StackTrace s) {
-        debugPrint('[启动] 插件初始化调度失败：$e\n$s');
-      }),
-    );
-    StartupTrace.mark('boot.featuresStarted');
     // 动画从真正挂载起至少播完一轮；初始化比动画慢就等初始化，动画比初始化慢才补足剩余时长。
     // 两者是「取较长者」，不再把一轮固定等待加在设置读取/初始化之后。
     final minShow = bootMinShowFor(_bootAnimationOn);
@@ -141,7 +141,10 @@ class _BootPageState extends State<BootPage> {
         StartupTrace.record('boot.animationWait', sw.elapsedMicroseconds);
       }
     }
-    if (!mounted) return;
+    if (!mounted) {
+      firstFrame.complete();
+      return;
+    }
     if (bootError != null) {
       // 报给崩溃日志（release 下不进 UI），但不拦启动
       FlutterError.reportError(
@@ -155,12 +158,26 @@ class _BootPageState extends State<BootPage> {
     }
     // 原地换成主页，保留根路由的正常返回行为，省去一次整屏滑入。
     StartupTrace.mark('boot.ready');
+    widget.onReady?.call();
     setState(() => _ready = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(startBackgroundTasks());
-      if (settingsOk) unawaited(AppState.I.loadDeferred());
-      unawaited(UpdateDownloader.I.sweepCache());
-    });
+    if (!_bootAnimationOn) widget.onFirstScreen?.call();
+    await WidgetsBinding.instance.endOfFrame;
+    firstFrame.complete();
+    if (!mounted) return;
+    // 其余插件（包括上课提醒、流体云）在课表就绪后各自完成一次初始化。
+    unawaited(guard('插件初始化', registry.initAll()));
+    StartupTrace.mark('boot.featuresStarted');
+    if (TimetableStore.instance.loaded) TimetableStore.syncHomeWidget();
+    unawaited(UpdateDownloader.I.sweepCache());
+    final settingsOk = await credentials;
+    // 避免到期的后台任务与前台同时访问安全存储。
+    unawaited(startBackgroundTasks());
+    StartupTrace.mark('boot.settingsSettled', detail: 'ok=$settingsOk');
+    if (StartupTrace.enabled) {
+      debugPrint(
+        '[启动计时] boot.settingsSettled ${StartupTrace.nowMs.toStringAsFixed(1)}ms ok=$settingsOk',
+      );
+    }
   }
 
   @override

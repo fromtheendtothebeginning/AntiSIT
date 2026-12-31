@@ -97,17 +97,18 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
       if (!mounted) return;
       StartupTrace.mark('home.firstFrame');
       StartupTrace.printSummary();
-      _warmNeighbors.value = true;
-      unawaited(_checkUpdateOnStart());
-      // 工具卡速览以前靠「所有底栏页首建」顺手预热；现在工具页可能还没实体化，
-      // 在首帧之后由壳层补上这一步（注册表保证同一进程只真正预取一次）。
-      unawaited(_warmToolsAfterFirstFrame());
-      // 冷/热分享都在主导航就绪后交付；原生已暂存，这里晚一点不会丢。
-      ShareIntakeCoordinator.instance.uiReady();
+      unawaited(_afterSessionRestored());
     });
   }
 
-  Future<void> _warmToolsAfterFirstFrame() async {
+  Future<void> _afterSessionRestored() async {
+    final pending = AppState.I.pendingCredentials;
+    if (pending != null) await pending;
+    if (!mounted) return;
+    _warmNeighbors.value = true;
+    unawaited(_checkUpdateOnStart());
+    // 原生暂存了冷启动分享，待账号恢复再交付，避免在游客状态处理。
+    ShareIntakeCoordinator.instance.uiReady();
     await AppState.I.ensureToolCacheLoaded();
     if (mounted && AppState.I.loggedIn) {
       await PluginRegistry.I.prefetchTools();
@@ -277,14 +278,22 @@ class _HomePageState extends State<HomePage> implements NavSwipeHost {
           final children = List<Widget?>.filled(pages.length, null);
           // 页面只等自己所属的插件就绪；未就绪的页在原位显示静态品牌面，
           // 不先渲染缺文案的页面，也不让别的慢插件挡住已经可用的页。
-          Widget pageAt(int k) => children[k] ??= _PluginReadyGate(
-            key: ValueKey('plugin-ready:${pages[k].$1.id}'),
-            pluginId: pages[k].$1.id,
-            builder: () => RepaintBoundary(
-              key: ValueKey('page:${pages[k].$1.id}'),
-              child: pages[k].$2.build(k),
-            ),
-          );
+          Widget pageAt(int k) {
+            // 校园码等页面在 initState 中读取账号。解密期间只允许本地课表先建。
+            if (pages[k].$1.id != PluginIds.timetable &&
+                AppState.I.pendingCredentials != null) {
+              return StartupLoadingView(stage: ht('boot.readSettings'));
+            }
+            return children[k] ??= _PluginReadyGate(
+              key: ValueKey('plugin-ready:${pages[k].$1.id}'),
+              pluginId: pages[k].$1.id,
+              builder: () => RepaintBoundary(
+                key: ValueKey('page:${pages[k].$1.id}'),
+                child: pages[k].$2.build(k),
+              ),
+            );
+          }
+
           return ListenableBuilder(
             listenable: Listenable.merge([tab, _warmNeighbors]),
             builder: (context, _) {

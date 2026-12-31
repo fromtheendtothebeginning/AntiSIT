@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -88,6 +89,7 @@ class PluginRegistry extends ChangeNotifier {
   final Set<String> packagesWithTexts;
   final Set<String> packagesWithConfig;
   Future<void>? _allAssetsLoading;
+  Future<void>? _enabledAssetsLoading;
   bool _allAssetsLoaded = false;
 
   bool get _hasAssetMetadata => featurePackages.isNotEmpty;
@@ -509,8 +511,15 @@ class PluginRegistry extends ChangeNotifier {
   ///
   /// 读回状态后只加载当前启用的功能插件资源；其余包在对应管理 / 设置页面使用前
   /// 通过 [ensureAllPluginAssetsLoaded] 补齐，不再阻塞进入主页。
-  Future<void> load() async {
+  Future<void> load() => _load(startup: false);
+
+  /// 启动只等底栏文案、核心样式和课表，保留无清单宿主的原有加载路径。
+  Future<void> loadForStartup() =>
+      _hasAssetMetadata ? _load(startup: true) : load();
+
+  Future<void> _load({required bool startup}) async {
     StartupTrace.mark('registry.load.begin');
+    _enabledAssetsLoading = null;
     _initTasks.clear();
     _initSettled.clear();
     final sp = await SharedPreferences.getInstance();
@@ -576,13 +585,7 @@ class PluginRegistry extends ChangeNotifier {
     if (_hasAssetMetadata) {
       await StartupTrace.measure(
         'registry.assets',
-        () => _loadAssets(
-          _onlyWithTexts({
-            kCoreTextId,
-            for (final p in enabled)
-              if (featurePackages[p.id] case final pkg?) pkg,
-          }),
-        ),
+        startup ? _loadStartupAssets : _loadEnabledAssets,
       );
     } else {
       await StartupTrace.measure('registry.allTexts', loadAllPluginTexts);
@@ -594,6 +597,35 @@ class PluginRegistry extends ChangeNotifier {
 
   Iterable<String> _onlyWithTexts(Iterable<String> packages) =>
       packages.where((p) => p == kCoreTextId || packagesWithTexts.contains(p));
+
+  Future<void> _loadStartupAssets() async {
+    // 尽早接收原生快捷方式，原生动作可能晚到，不能阻塞首屏。
+    unawaited(ensureInitialized(PluginIds.homeWidget));
+    final tab = ValueNotifier(0);
+    final packages = <String>{kCoreTextId};
+    try {
+      for (final (plugin, _) in navPages(tab)) {
+        if (featurePackages[plugin.id] case final pkg?) packages.add(pkg);
+      }
+    } finally {
+      tab.dispose();
+    }
+    await Future.wait([
+      loadPluginPackageAssets(
+        _onlyWithTexts(packages),
+        configPackages: const {kCoreTextId},
+      ),
+      ensureInitialized(PluginIds.timetable),
+    ]);
+  }
+
+  Future<void> _loadEnabledAssets() => _enabledAssetsLoading ??= _loadAssets(
+    _onlyWithTexts({
+      kCoreTextId,
+      for (final p in enabled)
+        if (featurePackages[p.id] case final pkg?) pkg,
+    }),
+  );
 
   /// 使用前补齐全部插件资源（停用插件、主题、AI 提供商）；并发调用共用同一趟读取。
   Future<void> ensureAllPluginAssetsLoaded() {
@@ -628,6 +660,11 @@ class PluginRegistry extends ChangeNotifier {
     task = () async {
       final sw = StartupTrace.enabled ? (Stopwatch()..start()) : null;
       try {
+        // 工具和个人页聚合其他插件的条目，先备齐它们的文案与配置。
+        if (_hasAssetMetadata &&
+            (id == PluginIds.tools || id == PluginIds.profile)) {
+          await _loadEnabledAssets();
+        }
         await p.init();
       } catch (e) {
         debugPrint('[插件] $id 初始化失败：$e');
@@ -651,7 +688,10 @@ class PluginRegistry extends ChangeNotifier {
   /// 启动页只发起它，不再等它完成才显示主界面。
   Future<void> initAll() async {
     StartupTrace.mark('registry.initAll.begin');
-    await Future.wait([for (final p in enabled) ensureInitialized(p.id)]);
+    await Future.wait([
+      if (_hasAssetMetadata) _loadEnabledAssets(),
+      for (final p in enabled) ensureInitialized(p.id),
+    ]);
     StartupTrace.mark('registry.initAll.end');
   }
 

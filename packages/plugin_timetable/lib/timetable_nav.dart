@@ -200,6 +200,7 @@ List<Widget> buildTimetableActions({
           ),
           PopupMenuItem(
             value: 'import',
+            enabled: AppState.I.pendingCredentials == null,
             child: ListTile(
               leading: Icon(Icons.cloud_download_outlined),
               title: Text(tts('menu.import')),
@@ -209,6 +210,7 @@ List<Widget> buildTimetableActions({
           ),
           PopupMenuItem(
             value: 'exams',
+            enabled: AppState.I.pendingCredentials == null,
             child: ListTile(
               leading: Icon(Icons.event_note_outlined),
               title: Text(tts('menu.exams')),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_timetable/plugin_timetable.dart';
+import 'package:plugin_timetable/timetable_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 自定义课表背景：状态持久化（路径 + 淡显程度）、换图 / 清除时删旧副本、设置页入口与恢复默认。
@@ -71,6 +72,41 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  testWidgets('冷启动读取已有背景时按屏幕限制解码尺寸，保留原图比例', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'tt_background_path': '/tmp/bg.jpg',
+    });
+    await TtBackground.I.load();
+    tester.view.physicalSize = const Size(1440, 3200);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => buildTimetableBody(
+              context: context,
+              topInset: 0,
+              dayView: false,
+              onDayViewLayout: () {},
+              todayCard: () => const SizedBox.shrink(),
+              examStrip: () => const SizedBox.shrink(),
+              pagerBuilder: (_) => const SizedBox.shrink(),
+              navBar: () => const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ),
+    );
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(image.fit, BoxFit.cover);
+    final provider = image.image as ResizeImage;
+    expect(provider.policy, ResizeImagePolicy.fit);
+    expect(provider.width, 2048);
+    expect(provider.height, 2048);
+    expect((provider.imageProvider as FileImage).file.path, '/tmp/bg.jpg');
+  });
+
   testWidgets('课程表设置页的「课表背景」入口进二级页，页里可恢复默认', (tester) async {
     await TtBackground.I.load();
     tester.view.physicalSize = const Size(1080, 2400);
@@ -103,6 +139,11 @@ void main() {
     // 有背景图后：滑块可用、可恢复默认
     await TtBackground.I.set('/tmp/bg.jpg');
     await tester.pumpAndSettle();
+    final preview =
+        tester.widget<Image>(find.byType(Image)).image as ResizeImage;
+    expect(preview.policy, ResizeImagePolicy.fit);
+    expect(preview.width, lessThanOrEqualTo(1080));
+    expect(preview.height, lessThanOrEqualTo(1080));
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNotNull);
     expect(
       tester.widget<ListTile>(find.widgetWithText(ListTile, '恢复默认')).enabled,

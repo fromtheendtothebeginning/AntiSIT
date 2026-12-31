@@ -173,7 +173,7 @@ class TimetableStore {
   ///
   /// 本机数据坏了（写盘中断 / 旧版本格式变更）不能让启动卡死：主键解析失败就退回
   /// 上一次的快照，快照也没有才当空课表——**绝不把空课表当成真实数据写回**。
-  Future<void> load() async {
+  Future<void> load({bool deferScheduling = false}) async {
     StartupTrace.mark('timetable.load.begin');
     if (loaded) {
       StartupTrace.mark('timetable.load.skip');
@@ -209,13 +209,11 @@ class TimetableStore {
       }
       if (cleaned) debugPrint('[课表] 已清理与本教学班标识不符的旧调整');
     }
-    // 启动早期提醒服务会先跑一遍（那时 store 还是空的，会主动跳过），这里补一发。
+    // 冷启动时提醒与流体云插件会在首帧后自行排期，避免在这里重复计算。
     loaded = true;
-    _rescheduleReminder();
+    if (!deferScheduling) _rescheduleReminder();
     StartupTrace.mark('timetable.load.end');
-    debugPrint(
-      '[课表] 载入完成 → 重排上课提醒${ok || raw == null ? '' : '（本机数据已损坏，本次为空课表）'}',
-    );
+    debugPrint('[课表] 载入完成${ok || raw == null ? '' : '（本机数据已损坏，本次为空课表）'}');
   }
 
   /// 把落盘的 JSON 字符串采纳进内存；解析或结构不对时返回 false，不动现有内存状态。
@@ -338,6 +336,11 @@ class TimetableStore {
       PluginIds.courseCloud,
     );
     if (courseCloud != null) unawaited(courseCloud.sync());
+    syncHomeWidget();
+  }
+
+  /// 启动由宿主在首帧后调用，平时的保存和备份恢复照常即时同步。
+  static void syncHomeWidget() {
     final widget = PluginRegistry.I.capability<HomeWidgetCapability>(
       PluginIds.homeWidget,
     );

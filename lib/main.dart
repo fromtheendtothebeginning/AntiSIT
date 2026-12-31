@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -45,10 +46,11 @@ Future<void> reapplyFrameworkHandlesBack() async {
 }
 
 void main() {
-  // release 不记录；debug/profile 在日志与 Dart Timeline 留下启动各阶段相对耗时。
-  StartupTrace.enabled = !kReleaseMode;
+  // 发布包默认关闭。用 --dart-define=TRACE_STARTUP=true 做同一构建模式下的耗时对照。
+  StartupTrace.enabled =
+      !kReleaseMode || const bool.fromEnvironment('TRACE_STARTUP');
   StartupTrace.mark('main.enter');
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
   StartupTrace.mark('main.bindingReady');
   // 敏感凭据走加密存储（Keystore）：默认内存实现不持久化，必须在这里装真机版
   SecureStore.I = FlutterSecureStore();
@@ -64,7 +66,26 @@ void main() {
   // 直连模式的学校系统验证码输入弹窗（服务器模式用不到）
   installDirectCaptchaPrompt();
   StartupTrace.mark('main.beforeRunApp');
-  runApp(const CampusApp());
+  // Android 已显示原生启动图。能很快拿到本机数据时，第一张送给引擎的画面
+  // 直接用主页或用户选择的启动动画，省掉中间一闪而过的静态加载页。
+  Timer? fallback;
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    binding.deferFirstFrame();
+    // 本地读取慢时仍及时显示加载状态。正常进入主页不等这个计时器。
+    fallback = Timer(
+      const Duration(milliseconds: 120),
+      binding.allowFirstFrame,
+    );
+  }
+  runApp(
+    CampusApp(
+      onFirstScreen: () {
+        if (fallback?.isActive != true) return;
+        fallback!.cancel();
+        binding.allowFirstFrame();
+      },
+    ),
+  );
   StartupTrace.mark('main.runAppReturned');
   unawaited(ShareIntakeCoordinator.instance.start());
 }
@@ -205,7 +226,9 @@ ThemeData buildAppTheme(GlassPalette c) {
 
 /// App 根组件：跟随主题插件与外观设置重建全站配色与场景底。
 class CampusApp extends StatefulWidget {
-  const CampusApp({super.key});
+  const CampusApp({super.key, this.onFirstScreen});
+
+  final VoidCallback? onFirstScreen;
 
   @override
   State<CampusApp> createState() => _CampusAppState();
@@ -213,6 +236,7 @@ class CampusApp extends StatefulWidget {
 
 class _CampusAppState extends State<CampusApp> with WidgetsBindingObserver {
   final _routeObserver = TopRouteKindObserver();
+  final _showScene = ValueNotifier(false);
   // 登录态、插件启停等也会发通知。只有主题相关输入变化才重新生成两套配色。
   (ThemePlugin, ThemeMode, Brightness, double?)? _appearance;
   late MaterialApp _app;
@@ -226,6 +250,7 @@ class _CampusAppState extends State<CampusApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _showScene.dispose();
     super.dispose();
   }
 
@@ -286,16 +311,27 @@ class _CampusAppState extends State<CampusApp> with WidgetsBindingObserver {
           onNavigationNotification: onNavigationNotification,
           // 记录顶层路由是不是页面：只有页面盖页面才搬旧页
           navigatorObservers: [_routeObserver],
-          // 全局场景底：Scaffold 全透明，光斑（由主题插件给）透出玻璃「折射」感
-          builder: (context, child) => GlassBackground(
-            wells: theme.wells(
-              preview == null
-                  ? brightness
-                  : (preview >= 0.5 ? Brightness.dark : Brightness.light),
+          // 启动页有不透明底色，切换到主页的同一帧再绘制底下的全屏径向渐变。
+          builder: (context, child) => ValueListenableBuilder(
+            valueListenable: _showScene,
+            child: child,
+            builder: (context, visible, child) => GlassBackground(
+              wells: visible
+                  ? theme.wells(
+                      preview == null
+                          ? brightness
+                          : (preview >= 0.5
+                                ? Brightness.dark
+                                : Brightness.light),
+                    )
+                  : const [],
+              child: child!,
             ),
-            child: child!,
           ),
-          home: const BootPage(),
+          home: BootPage(
+            onReady: () => _showScene.value = true,
+            onFirstScreen: widget.onFirstScreen,
+          ),
         );
         _appearance = appearance;
         return _app;

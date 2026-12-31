@@ -204,14 +204,29 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  /// 启动第二步：读回当前模式立即需要的凭据（会话包/旧密文键），不等待密码与工具缓存。
-  ///
-  /// 完成后才置 [loaded] 并通知监听者；在此之前启动页可以放心播动画。
-  Future<void> loadStartupCredentials() async {
-    await _readStartupCredentials();
-    loaded = true;
-    notifyListeners();
-    StartupTrace.mark('state.credentials.loaded');
+  /// 仅在冷启动恢复会话期间非空。账号功能等待读取结束，本地课表可以先显示。
+  /// 失败时也解除等待，由调用方处理错误，页面按实际登录态降级。
+  Future<void>? get pendingCredentials => _pendingCredentials;
+  Future<void>? _pendingCredentials;
+
+  /// 开启动画时与装配并行；静态启动时由宿主传入主页首帧，避免争用平台通道。
+  Future<void> loadStartupCredentials({Future<void>? startAfter}) async {
+    final settled = Completer<void>();
+    _pendingCredentials = settled.future;
+    try {
+      if (startAfter != null) await startAfter;
+      await _readStartupCredentials();
+      // 已加密的密码留到登录回填或 401 重登再读。旧版本遗留的明文仍及时迁移。
+      if (_startupPrefs?.containsKey('password') == true) {
+        unawaited(ensureSavedPassword());
+      }
+      loaded = true;
+      StartupTrace.mark('state.credentials.loaded');
+    } finally {
+      _pendingCredentials = null;
+      settled.complete();
+      notifyListeners();
+    }
   }
 
   /// 启动关键路径：两步合并的兼容入口（备份恢复/测试沿用），不等待密码和工具缓存。

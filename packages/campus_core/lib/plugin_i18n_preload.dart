@@ -67,16 +67,11 @@ Future<void> loadPluginPackageAssets(
   Iterable<String> packages, {
   Set<String> configPackages = const {},
 }) async {
-  Future<void> one(String pkg) async {
-    try {
-      await PluginI18n.load(pkg, quiet: true);
-    } catch (_) {}
-    if (!configPackages.contains(pkg)) return;
-    try {
-      await PluginConfig.load(pkg, quiet: true);
-    } catch (_) {}
-  }
-
+  // 两个加载器各自合并并发请求并处理缺失/损坏的文件，配置无需等待文案。
   final names = packages.where((p) => p.trim().isNotEmpty).toSet();
-  await Future.wait([for (final pkg in names) one(pkg)]);
+  await Future.wait([
+    for (final pkg in names) PluginI18n.load(pkg, quiet: true),
+    for (final pkg in names)
+      if (configPackages.contains(pkg)) PluginConfig.load(pkg, quiet: true),
+  ]);
 }
