@@ -258,10 +258,7 @@ Widget _courseCardBody(
 
 /// 日程 / 考试块：按真实时刻定位，不吸附到整节（首尾相接的日程不会叠在一起）。
 List<Widget> buildEventBlocks({
-  required SemesterTt tt,
-  required int week,
-  required int day,
-  required TtEvent event,
+  required TtColumnEvent item,
   required String colISO,
   required bool solid,
   required VoidCallback onTap,
@@ -269,17 +266,21 @@ List<Widget> buildEventBlocks({
   int lane = 0,
   int lanes = 1,
 }) {
-  // 自定义重复的时刻各段自己带：这一天命中哪一段，就用那一场的时刻画。
-  final (startText, endText) = eventTimesInColumn(tt, event, week, day);
-  final sm = hm(startText);
-  final em = hm(endText);
+  final event = item.event;
+  final startText = item.start;
+  final endText = item.end;
+  final sm = item.startMin;
+  final em = item.endMin;
   if (sm < 0 || em < 0) return const [];
   final (left, width) = _laneRect(columnWidth, lane, lanes);
   var first = -1;
   for (var s = 0; s <= 10; s++) {
     final bMin = hm(TimetableStore.slotStarts[s]);
     final eMin = hm(TimetableStore.slotEnds[s]);
-    if (em > bMin && sm < eMin && first < 0) first = s;
+    if (em > bMin && sm < eMin) {
+      first = s;
+      break;
+    }
   }
   final isExam = event.kind == 'exam';
   if (first < 0) {

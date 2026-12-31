@@ -142,9 +142,9 @@ class CourseCloudService with WidgetsBindingObserver {
     final leadM = lead ?? leadMinutes;
     final horizonDaysM = horizon ?? horizonDays;
     final maxWindowsM = max ?? maxWindows;
-    final starts = [for (final s in TimetableStore.slotStarts) _minutes(s)];
-    final ends = [for (final s in TimetableStore.slotEnds) _minutes(s)];
-    if (starts.isEmpty || ends.isEmpty) return const [];
+    if (TimetableStore.slotStarts.isEmpty || TimetableStore.slotEnds.isEmpty) {
+      return const [];
+    }
     final until = now.add(Duration(days: horizonDaysM));
     final out = <FluidCloudWindow>[];
     final seen = <String>{};
@@ -152,67 +152,40 @@ class CourseCloudService with WidgetsBindingObserver {
     for (final tt in store.semesters.values) {
       final start = DateTime.tryParse(tt.startDate);
       if (start == null || tt.weekCount <= 0) continue;
-      final courses = ttProjectLessons(tt);
-      for (var w = 1; w <= tt.weekCount; w++) {
-        for (var di = 0; di < 7; di++) {
-          final eff = _effectiveDay(tt, w, di);
-          if (eff == null) continue; // 调休放假
-          for (final c in courses) {
-            if (c.name.trim().isEmpty || c.week != w || c.columnDay != di) {
-              continue;
-            }
-            final day = _dateOfWeekWeek(start, w, di);
-            final startAt = day.add(Duration(minutes: c.startMin));
-            final endAt = day.add(Duration(minutes: c.endMin));
-            if (!endAt.isAfter(now) || !startAt.isBefore(until)) continue;
-            final key = '${c.name}|${c.place}|${startAt.toIso8601String()}';
-            if (!seen.add(key)) continue;
-            final range = '${_hhmm(c.startMin)}–${_hhmm(c.endMin)}';
-            out.add(
-              FluidCloudWindow(
-                id: '${c.name}|${c.day}|${c.slotStart}|${startAt.millisecondsSinceEpoch}',
-                title: c.name,
-                subtitle: c.place.trim().isEmpty
-                    ? range
-                    : '${c.place.trim()} · $range',
-                startAt: startAt.millisecondsSinceEpoch,
-                endAt: endAt.millisecondsSinceEpoch,
-                leadMinutes: leadM,
-              ),
-            );
-          }
-        }
+      final semester0 = DateTime(start.year, start.month, start.day);
+      final fromOffset = now.difference(semester0);
+      final untilOffset = until.difference(semester0);
+      if (untilOffset <= Duration.zero ||
+          fromOffset >= Duration(days: tt.weekCount.clamp(1, 60) * 7)) {
+        continue;
+      }
+      // 按学期起点的相对时间过滤，只为窗口内的课次构造绝对时刻。
+      for (final c in ttProjectLessons(tt)) {
+        if (c.name.trim().isEmpty) continue;
+        final begin = c.startOffset;
+        final end = c.endOffset;
+        if (end <= fromOffset || begin >= untilOffset) continue;
+        final startAt = semester0.add(begin);
+        final endAt = semester0.add(end);
+        final key = '${c.name}|${c.place}|${startAt.toIso8601String()}';
+        if (!seen.add(key)) continue;
+        final range = '${_hhmm(c.startMin)}–${_hhmm(c.endMin)}';
+        out.add(
+          FluidCloudWindow(
+            id: '${c.name}|${c.day}|${c.slotStart}|${startAt.millisecondsSinceEpoch}',
+            title: c.name,
+            subtitle: c.place.trim().isEmpty
+                ? range
+                : '${c.place.trim()} · $range',
+            startAt: startAt.millisecondsSinceEpoch,
+            endAt: endAt.millisecondsSinceEpoch,
+            leadMinutes: leadM,
+          ),
+        );
       }
     }
     out.sort((a, b) => a.startAt.compareTo(b.startAt));
     return out.length > maxWindowsM ? out.sublist(0, maxWindowsM) : out;
-  }
-
-  /// 第 [week] 周第 [dayIndex] 列实际按星期几上课；放假返回 null（与课表页同规则）。
-  static int? _effectiveDay(SemesterTt tt, int week, int dayIndex) {
-    if (tt.startDate.isEmpty) return dayIndex;
-    final iso = TimetableStore.iso(
-      TimetableStore.dateOfWeekDay(tt.startDate, week, dayIndex),
-    );
-    for (final a in tt.adjustments) {
-      if (a.date != iso) continue;
-      return a.type == 'off' ? null : a.day;
-    }
-    return dayIndex;
-  }
-
-  static DateTime _dateOfWeekWeek(DateTime startDate, int week, int dayIndex) =>
-      DateTime(
-        startDate.year,
-        startDate.month,
-        startDate.day,
-      ).add(Duration(days: (week - 1) * 7 + dayIndex));
-
-  static int _minutes(String hhmm) {
-    final p = hhmm.split(':');
-    final h = int.tryParse(p[0]) ?? 0;
-    final m = p.length > 1 ? (int.tryParse(p[1]) ?? 0) : 0;
-    return h * 60 + m;
   }
 
   static String _hhmm(int minutes) =>

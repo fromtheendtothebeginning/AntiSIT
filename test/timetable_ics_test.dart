@@ -88,6 +88,36 @@ void main() {
       );
 
   group('场次展开', () {
+    test('已投影的课次只导出实际日期，同周补课不重复，也不恢复单次停课', () {
+      final c = course('c1', '高数', 0, 0, 1);
+      final tt = semester(
+        weekCount: 2,
+        courses: [c],
+        adjustments: [
+          TtAdjust(date: '2026-03-07', type: 'follow', day: 0),
+          TtAdjust(date: '2026-03-14', type: 'follow', day: 0),
+        ],
+      );
+      tt.courseChanges.add(
+        TtCourseChange(
+          id: 'cancel',
+          groupId: 'manual',
+          kind: 'cancel',
+          sourceDate: '2026-03-02',
+          source: TtCourseRef.of(c),
+        ),
+      );
+      final items = TimetableIcs.occurrences(
+        tt: tt,
+        courses: ttProjectLessons(tt),
+        events: const [],
+        scope: IcsScope.semester,
+        slotStarts: TimetableStore.slotStarts,
+        slotEnds: TimetableStore.slotEnds,
+      );
+      expect(items.map((i) => i.date.day), [7, 9, 14]);
+    });
+
     test('不设学期起点就展不开（导出页面据此拦住）', () {
       final tt = semester(courses: [course('c1', '高数', 0, 0, 1)]);
       tt.startDate = '';
@@ -511,6 +541,24 @@ void main() {
       expect(find.textContaining('将导出 14 条'), findsOneWidget);
       expect(find.textContaining('12 节课'), findsOneWidget, reason: '6+3+3 节课');
       expect(find.textContaining('2 条日程'), findsOneWidget, reason: '组会 + 期中考试');
+    });
+
+    testWidgets('按课程勾选一次，导出与预览保留相同的实际课次', (tester) async {
+      String? shared;
+      TimetableIcsPage.shareOverride = (text, _) async {
+        shared = text;
+      };
+      await pump(tester);
+      await tester.tap(find.text('全学期'));
+      await tester.pumpAndSettle();
+      expect(find.text('高等数学'), findsOneWidget);
+      await tester.tap(find.text('高等数学'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('将导出 8 条'), findsOneWidget);
+      await tester.tap(find.text('导出并分享'));
+      await tester.pumpAndSettle();
+      expect(shared, isNot(contains('SUMMARY:高等数学')));
+      expect(RegExp('BEGIN:VEVENT').allMatches(shared!), hasLength(8));
     });
 
     testWidgets('勾掉日程后不再导出日程（全不选）', (tester) async {

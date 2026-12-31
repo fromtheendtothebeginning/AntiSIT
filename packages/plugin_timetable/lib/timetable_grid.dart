@@ -13,17 +13,14 @@ Widget buildWeekGrid({
   required SemesterTt tt,
   required int week,
   required int? todayWeek,
-  required List<TtCourse> allCourses,
+  required TtCourseColumns allCourses,
   required bool? loggedIn,
   required bool directMode,
   required void Function(TtCourse course, int week) onCourseTap,
   required ValueChanged<TtEvent> onEventTap,
   bool previewMode = false,
 }) {
-  final dates = _datesOf(tt, week);
-  final todayIdx = todayWeek == week ? DateTime.now().weekday - 1 : -1;
-  final shown = tt.events;
-  final hasAny = allCourses.isNotEmpty || shown.isNotEmpty;
+  final hasAny = allCourses.isNotEmpty || tt.events.isNotEmpty;
   // 课表不在进入 / 翻周时自动拉取，所以「没有数据」就是真的没有：
   // 未登录时提示去登录后导入，已登录时提示手动导入（不再有「正在拉这一周」的转圈）。
   if (!hasAny && previewMode) {
@@ -62,6 +59,9 @@ Widget buildWeekGrid({
     );
   }
 
+  final todayIdx = todayWeek == week ? DateTime.now().weekday - 1 : -1;
+  final dates = List.generate(7, (day) => columnISO(tt, week, day));
+  final adjustments = [for (final iso in dates) columnAdjust(tt, iso)];
   return Center(
     child: ConstrainedBox(
       constraints: BoxConstraints(maxWidth: TtConfig.value.gridMaxWidth),
@@ -78,7 +78,12 @@ Widget buildWeekGrid({
             height: kHeaderH + weekGridHeight + 8,
             child: Column(
               children: [
-                _dayHeaders(tt, week, dates, todayIdx, showDates: !previewMode),
+                _dayHeaders(
+                  adjustments,
+                  dates,
+                  todayIdx,
+                  showDates: !previewMode,
+                ),
                 Expanded(
                   child: Stack(
                     children: [
@@ -214,129 +219,14 @@ Widget buildWeekGrid({
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: List.generate(7, (di) {
-                            final eff = columnEffectiveDay(tt, week, di);
-                            // 放假列没有课，也不能对不可变的空列表排序：那会让
-                            // 整个分页构建抛错，发布版表现为整块课表变灰。
-                            final dayCourses = eff == null
-                                ? <TtCourse>[]
-                                : allCourses
-                                      .where(
-                                        (c) =>
-                                            c.day == eff &&
-                                            TimetableStore.coversWeek(c, week),
-                                      )
-                                      .toList();
-                            dayCourses.sort(
-                              (a, b) => ttCourseStartMin(
-                                a,
-                              ).compareTo(ttCourseStartMin(b)),
-                            );
-                            // 按开始时刻排序：后开始的后画，真重叠时压在上层。
-                            // 日程按自己的重复规则判「这一天有没有」；不看调休
-                            // （调休换的是上哪天的课），再套上页面级的筛选条件。
-                            // 自定义重复的时刻各段自己带，按这一列的日期取。
-                            final dayEvents =
-                                shown
-                                    .where(
-                                      (e) =>
-                                          eventOccursInColumn(tt, e, week, di),
-                                    )
-                                    .toList()
-                                  ..sort(
-                                    (a, b) =>
-                                        hm(
-                                          eventTimesInColumn(
-                                            tt,
-                                            a,
-                                            week,
-                                            di,
-                                          ).$1,
-                                        ).compareTo(
-                                          hm(
-                                            eventTimesInColumn(
-                                              tt,
-                                              b,
-                                              week,
-                                              di,
-                                            ).$1,
-                                          ),
-                                        ),
-                                  );
+                            final eff = columnEffectiveDay(adjustments[di], di);
                             return Expanded(
-                              child: LayoutBuilder(
-                                builder: (context, box) {
-                                  final columnW = box.maxWidth;
-                                  // 完全相同的重复课程条目只画一张卡（仅显示层去重，不改数据）。
-                                  final courses = <TtCourse>[];
-                                  final seen = <String>{};
-                                  for (final c in dayCourses) {
-                                    final key =
-                                        '${c.name}|${c.place}|${c.teachers}|'
-                                        '${c.day}|${c.slotStart}|${c.slotEnd}|'
-                                        '${c.weekType}|${c.weekStart}|${c.weekEnd}|'
-                                        '${c.code}|${c.clazz}';
-                                    if (seen.add(key)) courses.add(c);
-                                  }
-                                  // 同一列里时间真的重叠的课 / 日程并排分栏；
-                                  // 按分钟区间判断，首尾相接不算重叠。
-                                  final spans = <(int, int)>[
-                                    for (final c in courses)
-                                      (ttCourseStartMin(c), ttCourseEndMin(c)),
-                                    for (final e in dayEvents)
-                                      (
-                                        hm(
-                                          eventTimesInColumn(
-                                            tt,
-                                            e,
-                                            week,
-                                            di,
-                                          ).$1,
-                                        ),
-                                        hm(
-                                          eventTimesInColumn(
-                                            tt,
-                                            e,
-                                            week,
-                                            di,
-                                          ).$2,
-                                        ),
-                                      ),
-                                  ];
-                                  final lanes = assignTtLanes(spans);
-                                  final courseCount = courses.length;
-                                  return Stack(
-                                    children: [
-                                      for (var i = 0; i < courses.length; i++)
-                                        buildCourseBlock(
-                                          course: courses[i],
-                                          colISO: columnISO(tt, week, di),
-                                          onTap: () =>
-                                              onCourseTap(courses[i], week),
-                                          columnWidth: columnW,
-                                          lane: lanes[i].lane,
-                                          lanes: lanes[i].lanes,
-                                        ),
-                                      for (var i = 0; i < dayEvents.length; i++)
-                                        ...buildEventBlocks(
-                                          tt: tt,
-                                          week: week,
-                                          day: di,
-                                          event: dayEvents[i],
-                                          colISO: columnISO(tt, week, di),
-                                          // 真重叠的日程改用不透明底色，避免文字互相透上来
-                                          solid: eventOverlaps(
-                                            dayEvents[i],
-                                            dayEvents,
-                                            dayCourses,
-                                          ),
-                                          onTap: () => onEventTap(dayEvents[i]),
-                                          columnWidth: columnW,
-                                          lane: lanes[courseCount + i].lane,
-                                          lanes: lanes[courseCount + i].lanes,
-                                        ),
-                                    ],
-                                  );
-                                },
+                              child: _dayColumn(
+                                dates[di],
+                                allCourses.onDay(week, di, eff),
+                                eventsInColumn(tt, dates[di], di, eff),
+                                (c) => onCourseTap(c, week),
+                                onEventTap,
                               ),
                             );
                           }),
@@ -354,26 +244,69 @@ Widget buildWeekGrid({
   );
 }
 
-/// 当周 7 天的日期标签（MM/DD）；未设学期起点时为空串。
-List<String> _datesOf(SemesterTt tt, int week) {
-  if (tt.startDate.isEmpty) return List.filled(7, '');
-  return [
-    for (var di = 0; di < 7; di++)
-      columnISO(tt, week, di).substring(5).replaceAll('-', '/'),
-  ];
+/// 一列只计算一次时间和分栏。宽度变化时只重排卡片。
+Widget _dayColumn(
+  String iso,
+  Iterable<TtCourse> dayCourses,
+  List<TtColumnEvent> events,
+  ValueChanged<TtCourse> onCourseTap,
+  ValueChanged<TtEvent> onEventTap,
+) {
+  // 完全相同的条目只画一张，同一节次内不同时刻的调课仍要区分。
+  final seen = <String>{};
+  final courses = <TtCourse>[];
+  for (final c in dayCourses) {
+    final key =
+        '${c.name}|${c.place}|${c.teachers}|'
+        '${c.day}|${c.slotStart}|${c.slotEnd}|'
+        '${c.weekType}|${c.weekStart}|${c.weekEnd}|'
+        '${c.code}|${c.clazz}|${ttCourseStartMin(c)}|${ttCourseEndMin(c)}';
+    if (seen.add(key)) courses.add(c);
+  }
+  courses.sort((a, b) => ttCourseStartMin(a).compareTo(ttCourseStartMin(b)));
+  events.sort((a, b) => a.startMin.compareTo(b.startMin));
+  final lanes = assignTtLanes([
+    for (final c in courses) (ttCourseStartMin(c), ttCourseEndMin(c)),
+    for (final e in events) (e.startMin, e.endMin),
+  ]);
+  final count = courses.length;
+  return LayoutBuilder(
+    builder: (context, box) => Stack(
+      children: [
+        for (var i = 0; i < count; i++)
+          buildCourseBlock(
+            course: courses[i],
+            colISO: iso,
+            onTap: () => onCourseTap(courses[i]),
+            columnWidth: box.maxWidth,
+            lane: lanes[i].lane,
+            lanes: lanes[i].lanes,
+          ),
+        for (var i = 0; i < events.length; i++)
+          ...buildEventBlocks(
+            item: events[i],
+            colISO: iso,
+            solid: lanes[count + i].lanes > 1,
+            onTap: () => onEventTap(events[i].event),
+            columnWidth: box.maxWidth,
+            lane: lanes[count + i].lane,
+            lanes: lanes[count + i].lanes,
+          ),
+      ],
+    ),
+  );
 }
 
 /// 表头：左边月份，右边 7 天的星期与日期（今天高亮，调休列换色）。
 Widget _dayHeaders(
-  SemesterTt tt,
-  int week,
+  List<TtAdjust?> adjustments,
   List<String> dates,
   int todayIdx, {
   bool showDates = true,
 }) {
-  final monthLabel = dates.isEmpty || dates.first.isEmpty
+  final monthLabel = dates.first.isEmpty
       ? ''
-      : tts('date.month', [int.tryParse(dates.first.split('/')[0]) ?? '']);
+      : tts('date.month', [int.tryParse(dates.first.substring(5, 7)) ?? '']);
   return SizedBox(
     height: kHeaderH,
     child: Row(
@@ -390,7 +323,7 @@ Widget _dayHeaders(
           child: Row(
             children: List.generate(7, (i) {
               final isToday = i == todayIdx;
-              final adj = columnAdjust(tt, week, i);
+              final adj = adjustments[i];
               final wdColor = adj == null
                   ? (isToday ? SemColors.accent : SemColors.textPrimary)
                   : (adj.type == 'off' ? SemColors.danger : SemColors.info);
@@ -417,9 +350,9 @@ Widget _dayHeaders(
                         ),
                         if (showDates)
                           Text(
-                            dates.isEmpty
+                            dates[i].isEmpty
                                 ? '-'
-                                : (dates[i].isEmpty ? '-' : dates[i]),
+                                : dates[i].substring(5).replaceAll('-', '/'),
                             style: TextStyle(
                               fontSize: 10,
                               color: isToday

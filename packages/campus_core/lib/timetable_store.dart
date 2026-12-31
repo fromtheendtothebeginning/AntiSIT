@@ -94,6 +94,7 @@ class TimetableStore {
         jsonEncode({'starts': starts, 'ends': ends}),
       );
     }
+    revision.value++;
     _rescheduleReminder();
   }
 
@@ -418,8 +419,16 @@ class TimetableStore {
   }
 
   /// 本地写入 + 登录状态下回推云端（网站同款 PUT /api/timetable {data}）。
-  Future<void> save() async {
-    await persist();
+  /// 教务导入时让年级随整批课表一起落盘，避免触发 nj setter 的额外保存。
+  Future<void> save({String? importedGrade}) async {
+    final previousGrade = _nj;
+    if (importedGrade != null) _nj = importedGrade;
+    try {
+      await persist();
+    } catch (_) {
+      if (importedGrade != null) _nj = previousGrade;
+      rethrow;
+    }
     revision.value++;
     _pushCloud();
   }
@@ -461,6 +470,7 @@ class TimetableStore {
       if (cloudAt > updatedAt) {
         if (!_adoptJson(data)) return false; // 云端结构不对：保持本地原样
         await persist(touch: false);
+        revision.value++;
         return true;
       }
       if (updatedAt > cloudAt) {

@@ -26,31 +26,64 @@ bool ensureLoggedIn(BuildContext context) {
 // 拉取某周教务课表并入本地 store 的唯一入口是 importSemesterCourses：
 // 课表**不再**在进入页面 / 翻周时自动补拉，学校请求只由用户手动导入触发。
 
-/// 把一周的教务响应并入本地 store：课程、学期起点（第 1 周）与年级。
-void storeSemesterWeek(SemesterTt tt, int week, Map<String, dynamic> resp) {
-  tt.jwxtWeeks['$week'] = ((resp['courses'] as List?) ?? const [])
-      .whereType<Map<String, dynamic>>()
-      .map(TtCourse.fromJson)
-      .toList();
-  if (week == 1 && tt.startDate.isEmpty) {
-    for (final d in (resp['dates'] as List?) ?? const []) {
-      if ('${(d as Map)['xqj']}' == '1') {
-        tt.startDate = '${d['rq']}';
-        break;
+/// 逐周读取，结束后一次性应用。首周失败不动旧课表，中途出错保留还没读到的周。
+Future<({int lastWeek, String? error})> loadSemesterWeeks({
+  required String xnm,
+  required String xqm,
+  required int maxWeeks,
+  required Future<Map<String, dynamic>> Function(int week) fetch,
+}) async {
+  final weeks = <String, List<TtCourse>>{};
+  String? error;
+  String? grade;
+  String? startDate;
+  for (var w = 1; w <= maxWeeks; w++) {
+    try {
+      final resp = await fetch(w);
+      final courses = ((resp['courses'] as List?) ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(TtCourse.fromJson)
+          .toList();
+      if (w == 1) {
+        for (final d in (resp['dates'] as List?) ?? const []) {
+          if (d is Map && '${d['xqj']}' == '1') {
+            final date = '${d['rq'] ?? ''}';
+            if (DateTime.tryParse(date) != null) startDate = date;
+            break;
+          }
+        }
       }
+      final nj = resp['nj'];
+      if (nj is String && nj.isNotEmpty) grade = nj;
+      weeks['$w'] = courses;
+    } on ApiError catch (e) {
+      if (weeks.isEmpty || !e.message.contains('没有课表')) error = e.message;
+      break;
+    } catch (e) {
+      error = e.toString();
+      break;
     }
   }
-  final nj = resp['nj'];
-  final manual = AppState.I.direct ? AppState.I.creds.grade.trim() : '';
-  if (manual.isNotEmpty) {
-    // 直连模式手填的年级优先：教务没回或回的年级不合用时以用户填的为准。
-    TimetableStore.instance.nj = manual;
-  } else if (nj is String && nj.isNotEmpty) {
-    TimetableStore.instance.nj = nj; // 内部会 persist
-  } else {
-    TimetableStore.instance.save();
+  if (weeks.isNotEmpty) {
+    // 拉取期间云同步可能替换了整个学期对象。落盘时再取，保留最新手动课程和设置。
+    final tt = TimetableStore.instance.semester(xnm, xqm);
+    final previous = (tt.jwxtWeeks, tt.startDate, tt.weekCount);
+    tt.jwxtWeeks = error == null ? weeks : {...tt.jwxtWeeks, ...weeks};
+    if (tt.startDate.isEmpty && startDate != null) tt.startDate = startDate;
+    tt.weekCount = math.max(tt.weekCount, weeks.length).clamp(1, maxWeeks);
+    final manual = AppState.I.direct ? AppState.I.creds.grade.trim() : '';
+    try {
+      await TimetableStore.instance.save(
+        importedGrade: manual.isNotEmpty ? manual : grade,
+      );
+    } catch (e) {
+      tt.jwxtWeeks = previous.$1;
+      tt.startDate = previous.$2;
+      tt.weekCount = previous.$3;
+      return (lastWeek: 0, error: e.toString());
+    }
   }
-  fixSemesterWeekCount(tt);
+  return (lastWeek: weeks.length, error: error);
 }
 
 /// 学期周数按教务数据里的最大周次补齐。
@@ -70,9 +103,7 @@ Future<int> importSemesterCourses(
   BuildContext context, {
   required String xnm,
   required String xqm,
-  required SemesterTt tt,
   required int maxWeeks,
-  required VoidCallback onChanged,
 }) async {
   if (!ensureLoggedIn(context)) return 0;
   final confirmed = await showDialog<bool>(
@@ -99,7 +130,6 @@ Future<int> importSemesterCourses(
   );
   if (confirmed != true || !context.mounted) return 0;
 
-  tt.jwxtWeeks.clear();
   final progress = ValueNotifier(tts('import.connecting'));
   final popper = ValueNotifier(false);
   unawaited(
@@ -142,29 +172,15 @@ Future<int> importSemesterCourses(
     ),
   );
 
-  var w = 1;
-  var lastWeek = 0;
-  String? error;
-  while (w <= maxWeeks) {
-    progress.value = tts('import.progress', [w]);
-    try {
-      final resp = await ApiClient.I.timetableWeek(xnm, xqm, w);
-      storeSemesterWeek(tt, w, resp);
-      lastWeek = w;
-      w++;
-    } on ApiError catch (e) {
-      if (!e.message.contains('没有课表')) error = e.message;
-      break;
-    } catch (e) {
-      error = e.toString();
-      break;
-    }
-  }
-  if (lastWeek > 0) {
-    tt.weekCount = math.max(tt.weekCount, lastWeek).clamp(1, maxWeeks);
-    await TimetableStore.instance.save();
-  }
-  onChanged();
+  final (:lastWeek, :error) = await loadSemesterWeeks(
+    xnm: xnm,
+    xqm: xqm,
+    maxWeeks: maxWeeks,
+    fetch: (w) {
+      progress.value = tts('import.progress', [w]);
+      return ApiClient.I.timetableWeek(xnm, xqm, w);
+    },
+  );
   popper.value = true;
   progress.value = lastWeek > 0
       ? (error == null

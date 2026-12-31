@@ -87,11 +87,9 @@ void main() {
             builder: (context) => buildTimetableBody(
               context: context,
               topInset: 0,
-              dayView: false,
-              onDayViewLayout: () {},
               todayCard: () => const SizedBox.shrink(),
               examStrip: () => const SizedBox.shrink(),
-              pagerBuilder: (_) => const SizedBox.shrink(),
+              pagerBuilder: () => const SizedBox.shrink(),
               navBar: () => const SizedBox.shrink(),
             ),
           ),

@@ -227,48 +227,59 @@ String ttMatchIdentifier(String raw) {
   return s;
 }
 
-bool _isExcelChange(SemesterTt tt, TtCourseChange ch) {
-  if (ch.excelCode.trim().isNotEmpty) return true;
-  return tt.courseChangeGroups.any(
-    (g) => g.id == ch.groupId && g.source == 'excel',
-  );
-}
+/// 每批调整只推导一次教务课程。纯手动调整无需建立教学班索引。
+class _ExcelChangeValidator {
+  _ExcelChangeValidator(this.tt, {this.base});
 
-/// 一条 Excel 调整是否仍能证明它属于本人的真实教学班。
-///
-/// dev.9 以前按课名 + 教师折叠了多个真实班级，已经确认的错配调整还留在本机／云端。
-/// 新调整必须有表内序号可核对的官方 code/clazz，且来源快照与目标同一个教学班；
-/// 旧记录没有任何班级标识时不臆断，交给原逻辑处理。
-bool ttExcelChangeTrusted(SemesterTt tt, TtCourseChange ch) {
-  if (!_isExcelChange(tt, ch)) return true;
-  final code = ttMatchIdentifier(ch.code);
-  final clazz = ttMatchIdentifier(ch.clazz);
-  final hasIdentity = code.isNotEmpty || clazz.isNotEmpty;
-  if (!hasIdentity) return true;
-  final serial = ttMatchIdentifier(ch.excelCode);
-  if (serial.isNotEmpty && serial != code && serial != clazz) return false;
-  final source = ch.source;
-  if (source != null) {
-    if (ttMatchIdentifier(source.code) != code ||
-        ttMatchIdentifier(source.clazz) != clazz) {
+  final SemesterTt tt;
+  final List<TtCourse>? base;
+  late final _excelGroups = {
+    for (final g in tt.courseChangeGroups)
+      if (g.source == 'excel') g.id,
+  };
+  late final _names = _indexClasses();
+
+  Map<(String, String), Set<String>> _indexClasses() {
+    final names = <(String, String), Set<String>>{};
+    for (final c in base ?? ttDeriveImported(tt).followedBy(tt.courses)) {
+      final key = (ttMatchIdentifier(c.code), ttMatchIdentifier(c.clazz));
+      (names[key] ??= {}).add(_ttMatchName(c.name));
+    }
+    return names;
+  }
+
+  bool trusted(TtCourseChange ch) {
+    if (ch.excelCode.trim().isEmpty && !_excelGroups.contains(ch.groupId)) {
+      return true;
+    }
+    final code = ttMatchIdentifier(ch.code);
+    final clazz = ttMatchIdentifier(ch.clazz);
+    // 旧记录没有任何班级标识时不臆断，交给原逻辑处理。
+    if (code.isEmpty && clazz.isEmpty) return true;
+    final serial = ttMatchIdentifier(ch.excelCode);
+    if (serial.isNotEmpty && serial != code && serial != clazz) return false;
+    final source = ch.source;
+    if (source != null &&
+        (ttMatchIdentifier(source.code) != code ||
+            ttMatchIdentifier(source.clazz) != clazz)) {
       return false;
     }
+    final names = _names[(code, clazz)];
+    final name = _ttMatchName(ch.name);
+    return names != null && (name.isEmpty || names.contains(name));
   }
-  final name = _ttMatchName(ch.name);
-  return <TtCourse>[...ttDeriveImported(tt), ...tt.courses].any((c) {
-    if (name.isNotEmpty && _ttMatchName(c.name) != name) return false;
-    return ttMatchIdentifier(c.code) == code &&
-        ttMatchIdentifier(c.clazz) == clazz;
-  });
 }
+
+/// Excel 调整的表内序号、来源快照与本人的真实教学班必须相符。
+bool ttExcelChangeTrusted(SemesterTt tt, TtCourseChange ch) =>
+    _ExcelChangeValidator(tt).trusted(ch);
 
 /// 清掉已经不可能对应本人真实教学班的旧 Excel 调整，返回移除条数。
 /// 只删调整，不改基础课；仍有有效调整的分组保留，已空的组一起移除。
 int ttDropMismatchedExcelChanges(SemesterTt tt) {
   if (tt.courseChanges.isEmpty) return 0;
-  final keep = tt.courseChanges
-      .where((ch) => ttExcelChangeTrusted(tt, ch))
-      .toList();
+  final validator = _ExcelChangeValidator(tt);
+  final keep = tt.courseChanges.where(validator.trusted).toList();
   final removed = tt.courseChanges.length - keep.length;
   if (removed == 0) return 0;
   tt.courseChanges
@@ -314,9 +325,46 @@ class TtLesson extends TtCourse {
   final String dateISO;
   final int startMin;
   final int endMin;
+
+  /// 相对学期起点的时刻，调休时取实际列。
+  Duration get startOffset =>
+      Duration(days: (week - 1) * 7 + columnDay, minutes: startMin);
+  Duration get endOffset =>
+      Duration(days: (week - 1) * 7 + columnDay, minutes: endMin);
+
   final bool adjusted;
   final String adjustmentId;
   final String sourceDate;
+}
+
+/// 投影课次按实际周、列取。预览和日历也接收未投影课程，只有它们才按模板星期展开。
+class TtCourseColumns {
+  TtCourseColumns(Iterable<TtCourse> courses) {
+    for (final c in courses) {
+      if (c is TtLesson) {
+        (_lessons[(c.week, c.columnDay)] ??= []).add(c);
+      } else {
+        (_templates[c.day] ??= []).add(c);
+      }
+    }
+  }
+
+  final _lessons = <(int, int), List<TtLesson>>{};
+  final _templates = <int, List<TtCourse>>{};
+
+  bool get isNotEmpty => _lessons.isNotEmpty || _templates.isNotEmpty;
+
+  Iterable<TtCourse> onDay(int week, int column, int? effectiveDay) {
+    if (effectiveDay == null) return const [];
+    final lessons = _lessons[(week, column)] ?? const <TtLesson>[];
+    final templates = _templates[effectiveDay];
+    if (templates == null) return lessons;
+    return <TtCourse>[
+      ...lessons,
+      for (final c in templates)
+        if (ttCoversWeek(c, week)) c,
+    ];
+  }
 }
 
 int _minutesOfClock(String s) {
@@ -346,162 +394,119 @@ List<TtLesson> ttProjectLessons(
   List<String>? slotStarts,
   List<String>? slotEnds,
 }) {
-  final starts = slotStarts ?? TimetableStore.slotStarts;
-  final ends = slotEnds ?? TimetableStore.slotEnds;
-  int startOf(TtCourse c) {
-    final s = c.slotStart.clamp(0, starts.length - 1);
-    return _minutesOfClock(starts[s]);
-  }
-
-  int endOf(TtCourse c) {
-    final e = c.slotEnd.clamp(0, ends.length - 1);
-    return _minutesOfClock(ends[e]);
-  }
-
-  final base = <TtCourse>[
-    ...ttDeriveImported(tt),
-    ...tt.courses,
-  ].where((c) => c.name.trim().isNotEmpty).toList();
-  // 防御性过滤：即使调用方手里还是旧版错配调整，也不能把它投影成新卡盖住别的课。
-  final changes = tt.courseChanges
-      .where((ch) => ttExcelChangeTrusted(tt, ch))
-      .toList();
   final out = <TtLesson>[];
-  final matched = <String>{};
   final weeks = tt.weekCount.clamp(0, 60);
+  if (weeks == 0) return out;
+  final base = [...ttDeriveImported(tt), ...tt.courses];
+  if (base.isEmpty && tt.courseChanges.isEmpty) return out;
 
-  // 先单独核对“原课是否真的存在”。换日可能把周五的课移到周一，
-  // 目标日比原日期早，不能边扫边判，否则会漏掉向前移动的整批调整。
-  if (tt.startDate.isNotEmpty) {
-    final claimed = <String>{};
-    for (var w = 1; w <= weeks; w++) {
-      for (var d = 0; d < 7; d++) {
-        final iso = ttIso(ttDateOfWeekDay(tt.startDate, w, d));
-        final eff = ttEffectiveDay(tt, w, d);
-        if (eff == null) continue;
-        for (final c in base.where((c) => c.day == eff && ttCoversWeek(c, w))) {
-          for (final ch in changes) {
-            if (ch.sourceDate != iso || ch.source == null) continue;
-            if (claimed.contains(ch.id) || !ch.source!.matches(c)) continue;
-            matched.add(ch.id);
-            claimed.add(ch.id);
-            break;
+  final starts = (slotStarts ?? TimetableStore.slotStarts)
+      .map(_minutesOfClock)
+      .toList();
+  final ends = (slotEnds ?? TimetableStore.slotEnds)
+      .map(_minutesOfClock)
+      .toList();
+  final byDay = <int, List<TtCourse>>{};
+  for (final c in base) {
+    if (c.name.trim().isNotEmpty) (byDay[c.day] ??= []).add(c);
+  }
+
+  // 没设起点时仍能按周次显示基础课，日期级规则暂不生效。
+  final start = tt.startDate.isEmpty
+      ? null
+      : ttDateOfWeekDay(tt.startDate, 1, 0);
+  final adjustments = <String, TtAdjust>{};
+  final sources = <String, List<TtCourseChange>>{};
+  final targets = <String, List<TtCourseChange>>{};
+  if (start != null) {
+    for (final a in tt.adjustments) {
+      adjustments[a.date] ??= a;
+    }
+    final validator = _ExcelChangeValidator(tt, base: base);
+    for (final ch in tt.courseChanges) {
+      if (!validator.trusted(ch)) continue;
+      if (ch.source != null) (sources[ch.sourceDate] ??= []).add(ch);
+      if (ch.hasTarget) (targets[ch.targetDate] ??= []).add(ch);
+    }
+  }
+
+  final matched = <String>{};
+  final pending = <(TtCourseChange, int, int, int)>[];
+  for (var w = 1; w <= weeks; w++) {
+    for (var d = 0; d < 7; d++) {
+      final iso = start == null
+          ? ''
+          : ttIso(start.add(Duration(days: (w - 1) * 7 + d)));
+      final adj = adjustments[iso];
+      if (adj?.type == 'off') continue;
+      final eff = adj?.day.clamp(0, 6) ?? d;
+      final changes = sources[iso];
+      var baselineIndex = 0;
+      for (final c in byDay[eff] ?? const <TtCourse>[]) {
+        if (!ttCoversWeek(c, w)) continue;
+        // 有起点时编号包含被停掉的课；无起点沿用旧的 -0 键。
+        final index = start == null ? 0 : baselineIndex++;
+        if (changes != null) {
+          final hit = changes.indexWhere(
+            (ch) => !matched.contains(ch.id) && ch.source!.matches(c),
+          );
+          if (hit >= 0) {
+            final change = changes[hit];
+            matched.add(change.id);
+            if (change.kind != 'add') continue;
           }
         }
+        out.add(
+          TtLesson(
+            base: c,
+            lessonKey: '${c.id}@$w-$d-$index',
+            week: w,
+            columnDay: d,
+            dateISO: iso,
+            startMin: starts[c.slotStart.clamp(0, starts.length - 1)],
+            endMin: ends[c.slotEnd.clamp(0, ends.length - 1)],
+          ),
+        );
+      }
+      for (final ch in targets[iso] ?? const <TtCourseChange>[]) {
+        pending.add((ch, w, d, eff));
       }
     }
   }
 
-  TtLesson lessonOf(
-    TtCourse c,
-    int week,
-    int col,
-    String iso, {
-    required String key,
-    bool adjusted = false,
-    String adjustmentId = '',
-    String sourceDate = '',
-    int? fixedStart,
-    int? fixedEnd,
-  }) => TtLesson(
-    base: c,
-    lessonKey: key,
-    week: week,
-    columnDay: col,
-    dateISO: iso,
-    startMin: adjusted ? (fixedStart ?? startOf(c)) : startOf(c),
-    endMin: adjusted ? (fixedEnd ?? endOf(c)) : endOf(c),
-    adjusted: adjusted,
-    adjustmentId: adjustmentId,
-    sourceDate: sourceDate,
-  );
-
-  if (tt.startDate.isEmpty) {
-    // 没有学期起点就没有具体日期，无法套用日期级调整，保持旧课表语义。
-    for (var w = 1; w <= weeks; w++) {
-      for (var d = 0; d < 7; d++) {
-        for (final c in base.where((c) => c.day == d && ttCoversWeek(c, w))) {
-          out.add(lessonOf(c, w, d, '', key: '${c.id}@$w-$d-0'));
-        }
-      }
-    }
-  } else {
-    for (var w = 1; w <= weeks; w++) {
-      for (var d = 0; d < 7; d++) {
-        final date = ttDateOfWeekDay(tt.startDate, w, d);
-        final iso = ttIso(date);
-        final eff = ttEffectiveDay(tt, w, d);
-        if (eff == null) continue; // 当天放假；当天的调整也不生效
-        final dayCourses = base
-            .where((c) => c.day == eff && ttCoversWeek(c, w))
-            .toList();
-        final usedChanges = <String>{};
-        var baselineIndex = 0;
-        for (final c in dayCourses) {
-          TtCourseChange? hit;
-          for (final ch in changes) {
-            if (ch.sourceDate != iso || ch.source == null) continue;
-            if (!ch.source!.matches(c)) continue;
-            if (usedChanges.contains(ch.id)) continue;
-            hit = ch;
-            break;
-          }
-          if (hit != null) {
-            usedChanges.add(hit.id);
-            matched.add(hit.id);
-            if (hit.kind == 'replace') {
-              // 新课在目标日期那一列生成，不在被停掉的原日期生成。
-            }
-          } else {
-            out.add(
-              lessonOf(c, w, d, iso, key: '${c.id}@$w-$d-$baselineIndex'),
-            );
-          }
-          baselineIndex++;
-        }
-        for (final ch in changes) {
-          if (!ch.hasTarget || ch.targetDate != iso) continue;
-          final valid = ch.source == null || matched.contains(ch.id);
-          if (!valid) continue;
-          final s = ttCourseChangeSourceOrSnapshot(ch);
-          final slotSpan = ttSlotSpanForMinutes(
-            ch.startMin,
-            ch.endMin,
-            starts,
-            ends,
-          );
-          final clone = TtCourse(
-            id: ch.id,
-            name: (ch.name.trim().isEmpty ? s.name : ch.name).trim(),
-            place: ch.place.trim(),
-            teachers: (ch.teachers.trim().isEmpty ? s.teachers : ch.teachers)
-                .trim(),
-            day: ttEffectiveDay(tt, w, d) ?? d,
-            slotStart: slotSpan.$1,
-            slotEnd: slotSpan.$2,
-            weekType: 'all',
-            weekStart: w,
-            weekEnd: w,
-            code: (ch.code.trim().isEmpty ? s.code : ch.code).trim(),
-            clazz: (ch.clazz.trim().isEmpty ? s.clazz : ch.clazz).trim(),
-          );
-          out.add(
-            lessonOf(
-              clone,
-              w,
-              d,
-              iso,
-              key: 'adj:${ch.id}@$w-$d',
-              adjusted: true,
-              adjustmentId: ch.id,
-              sourceDate: ch.sourceDate,
-              fixedStart: ch.startMin,
-              fixedEnd: ch.endMin,
-            ),
-          );
-        }
-      }
-    }
+  // 跨日调整可能先遇到目标日。只暂存这些调整，核对完原课后无需再扫一遍学期。
+  for (final (ch, w, d, eff) in pending) {
+    if (ch.source != null && !matched.contains(ch.id)) continue;
+    final s = ttCourseChangeSourceOrSnapshot(ch);
+    final span = _slotSpan(ch.startMin, ch.endMin, starts, ends);
+    final clone = TtCourse(
+      id: ch.id,
+      name: (ch.name.trim().isEmpty ? s.name : ch.name).trim(),
+      place: ch.place.trim(),
+      teachers: (ch.teachers.trim().isEmpty ? s.teachers : ch.teachers).trim(),
+      day: eff,
+      slotStart: span.$1,
+      slotEnd: span.$2,
+      weekType: 'all',
+      weekStart: w,
+      weekEnd: w,
+      code: (ch.code.trim().isEmpty ? s.code : ch.code).trim(),
+      clazz: (ch.clazz.trim().isEmpty ? s.clazz : ch.clazz).trim(),
+    );
+    out.add(
+      TtLesson(
+        base: clone,
+        lessonKey: 'adj:${ch.id}@$w-$d',
+        week: w,
+        columnDay: d,
+        dateISO: ch.targetDate,
+        startMin: ch.startMin,
+        endMin: ch.endMin,
+        adjusted: true,
+        adjustmentId: ch.id,
+        sourceDate: ch.sourceDate,
+      ),
+    );
   }
   out.sort((a, b) {
     final byDate = a.dateISO.compareTo(b.dateISO);
@@ -535,12 +540,24 @@ TtCourseRef ttCourseChangeSourceOrSnapshot(TtCourseChange ch) =>
   int endMin,
   List<String> starts,
   List<String> ends,
+) => _slotSpan(
+  startMin,
+  endMin,
+  starts.map(_minutesOfClock).toList(),
+  ends.map(_minutesOfClock).toList(),
+);
+
+(int, int) _slotSpan(
+  int startMin,
+  int endMin,
+  List<int> starts,
+  List<int> ends,
 ) {
   if (starts.isEmpty || ends.isEmpty) return (0, 0);
   final count = starts.length < ends.length ? starts.length : ends.length;
   var first = 0;
   for (var i = 0; i < count; i++) {
-    if (_minutesOfClock(ends[i]) > startMin) {
+    if (ends[i] > startMin) {
       first = i;
       break;
     }
@@ -548,7 +565,7 @@ TtCourseRef ttCourseChangeSourceOrSnapshot(TtCourseChange ch) =>
   }
   var last = first;
   for (var i = first; i < count; i++) {
-    if (_minutesOfClock(starts[i]) < endMin) last = i;
+    if (starts[i] < endMin) last = i;
   }
   if (last < first) last = first;
   return (first.clamp(0, 10), last.clamp(0, 10));

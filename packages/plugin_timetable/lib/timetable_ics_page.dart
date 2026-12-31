@@ -8,6 +8,7 @@ import 'package:campus_core/campus_core.dart';
 import 'timetable_text.dart';
 
 import 'timetable_ics_service.dart';
+import 'timetable_projection.dart';
 
 import 'timetable_calendar.dart';
 
@@ -38,37 +39,14 @@ class TimetableIcsPage extends StatefulWidget {
 class _TimetableIcsPageState extends State<TimetableIcsPage> {
   SemesterTt get tt => TimetableStore.instance.semester(widget.xnm, widget.xqm);
 
-  /// 手动课程 + 教务课程（与课表页同一套）。
-  List<TtCourse> get _courses => [...ttProjectLessons(tt)];
+  final _projection = TimetableProjection();
 
   IcsScope _scope = IcsScope.week;
   final Set<String> _offCourses = {}; // 取消勾选的课程 id
   final Set<String> _offEvents = {};
   bool _busy = false;
 
-  bool get _hasStart =>
-      DateTime.tryParse(tt.startDate)?.year != null &&
-      DateTime.tryParse(tt.startDate)!.year > 1970;
-
-  List<TtCourse> get _pickedCourses => [
-    for (final c in _courses)
-      if (!_offCourses.contains(c.id)) c,
-  ];
-  List<TtEvent> get _pickedEvents => [
-    for (final e in tt.events)
-      if (!_offEvents.contains(e.id)) e,
-  ];
-
-  List<TtOccurrence> get _preview => _hasStart
-      ? TimetableIcs.occurrences(
-          tt: tt,
-          courses: _pickedCourses,
-          events: _pickedEvents,
-          scope: _scope,
-          slotStarts: TimetableStore.slotStarts,
-          slotEnds: TimetableStore.slotEnds,
-        )
-      : const [];
+  bool get _hasStart => TimetableStore.semesterStartOf(tt) != null;
 
   void _toast(String msg) {
     if (!mounted) return;
@@ -82,13 +60,8 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
       );
   }
 
-  String _buildIcs() => TimetableIcs.build(
-    tt: tt,
-    courses: _pickedCourses,
-    events: _pickedEvents,
-    scope: _scope,
-    slotStarts: TimetableStore.slotStarts,
-    slotEnds: TimetableStore.slotEnds,
+  String _buildIcs(List<TtOccurrence> items) => TimetableIcs.encodeOccurrences(
+    items,
     calendarName: [
       tts('icsExport.calendarName'),
       if (tt.name.isNotEmpty) tt.name,
@@ -100,14 +73,13 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
       'antisit-timetable-${TimetableStore.iso(DateTime.now())}-${_scope.name}.ics';
 
   /// 导出并分享；分享面板不可用时退回复制全文。
-  Future<void> _export() async {
-    final items = _preview;
+  Future<void> _export(List<TtOccurrence> items) async {
     if (items.isEmpty) {
       _toast(tts('icsExport.empty'));
       return;
     }
     setState(() => _busy = true);
-    final text = _buildIcs();
+    final text = _buildIcs(items);
     try {
       final share = TimetableIcsPage.shareOverride ?? shareIcsFile;
       await share(text, _fileName);
@@ -124,8 +96,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
   }
 
   /// 交给系统日历打开：写一份 .ics，唤起设备上的日历 App 自己导入。
-  Future<void> _openInCalendar() async {
-    final items = _preview;
+  Future<void> _openInCalendar(List<TtOccurrence> items) async {
     if (items.isEmpty) {
       _toast(tts('icsExport.empty'));
       return;
@@ -136,7 +107,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
     }
     setState(() => _busy = true);
     try {
-      final ok = await SystemCalendarOpen.open(_buildIcs(), _fileName);
+      final ok = await SystemCalendarOpen.open(_buildIcs(items), _fileName);
       if (!mounted) return;
       _toast(
         ok
@@ -240,10 +211,29 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final items = _preview;
     return ListenableBuilder(
-      listenable: AppState.I,
+      listenable: Listenable.merge([AppState.I, TimetableStore.revision]),
       builder: (context, _) {
+        // 勾选按课程 id 生效，只建一个勾选框。预览和文件仍保留每一次上课。
+        final courses = <String, List<TtLesson>>{};
+        for (final lesson in _projection.lessonsFor(tt)) {
+          (courses[lesson.id] ??= []).add(lesson);
+        }
+        final picked = courses.entries
+            .where((e) => !_offCourses.contains(e.key))
+            .toList();
+        final events = tt.events
+            .where((e) => !_offEvents.contains(e.id))
+            .toList();
+        final items = TimetableIcs.occurrences(
+          tt: tt,
+          courses: [for (final entry in picked) ...entry.value],
+          events: events,
+          scope: _scope,
+          slotStarts: TimetableStore.slotStarts,
+          slotEnds: TimetableStore.slotEnds,
+        );
+        final eventCount = items.where((i) => i.isEvent).length;
         // 顶栏留白要在建 Scaffold 之前算（body 里的 MediaQuery 已被扣掉状态栏）
         final topInset = glassTopInset(context);
         return Scaffold(
@@ -304,8 +294,8 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                       const SizedBox(height: 10),
                       Text(
                         '${tts('icsExport.range', [_scope.label, items.length])}'
-                        '${tts('icsExport.rangeCourses', [items.where((i) => !i.isEvent).length])}'
-                        '${tts('icsExport.rangeEvents', [items.where((i) => i.isEvent).length])}',
+                        '${tts('icsExport.rangeCourses', [items.length - eventCount])}'
+                        '${tts('icsExport.rangeEvents', [eventCount])}',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: SemColors.textSecondary,
@@ -318,7 +308,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                             child: FilledButton.icon(
                               onPressed: _busy || items.isEmpty
                                   ? null
-                                  : _export,
+                                  : () => _export(items),
                               icon: const Icon(
                                 Icons.ios_share_rounded,
                                 size: 18,
@@ -330,7 +320,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                           OutlinedButton(
                             onPressed: items.isEmpty
                                 ? null
-                                : () => _copy(_buildIcs()),
+                                : () => _copy(_buildIcs(items)),
                             child: Text(tts('icsExport.copy')),
                           ),
                         ],
@@ -342,7 +332,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                           child: FilledButton.tonalIcon(
                             onPressed: _busy || items.isEmpty
                                 ? null
-                                : _openInCalendar,
+                                : () => _openInCalendar(items),
                             icon: const Icon(
                               Icons.event_available_outlined,
                               size: 18,
@@ -366,17 +356,17 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                 const SizedBox(height: 10),
                 _pickCard(
                   title: tts('icsExport.courses', [
-                    _pickedCourses.length,
-                    _courses.length,
+                    picked.length,
+                    courses.length,
                   ]),
                   empty: tts('icsExport.noCourses'),
                   entries: [
-                    for (final c in _courses)
+                    for (final entry in courses.entries)
                       (
-                        id: c.id,
-                        title: c.name,
-                        subtitle: _courseSubtitle(c),
-                        checked: !_offCourses.contains(c.id),
+                        id: entry.key,
+                        title: entry.value.first.name,
+                        subtitle: _courseSubtitle(entry.value),
+                        checked: !_offCourses.contains(entry.key),
                       ),
                   ],
                   off: _offCourses,
@@ -384,7 +374,7 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
                 const SizedBox(height: 10),
                 _pickCard(
                   title: tts('icsExport.events', [
-                    _pickedEvents.length,
+                    events.length,
                     tt.events.length,
                   ]),
                   empty: tts('icsExport.noEventsHint'),
@@ -518,21 +508,17 @@ class _TimetableIcsPageState extends State<TimetableIcsPage> {
     return iso.length >= 10 ? iso.substring(5).replaceAll('-', '/') : iso;
   }
 
-  String _courseSubtitle(TtCourse c) {
-    final type = switch (c.weekType) {
-      'odd' => tts('weekTypeLabel.odd'),
-      'even' => tts('weekTypeLabel.even'),
-      _ => tts('weekTypeLabel.all'),
-    };
+  String _courseSubtitle(List<TtLesson> lessons) {
+    final c = lessons.first;
+    final weeks = <int, Set<int>>{};
+    for (final lesson in lessons) {
+      (weeks[lesson.columnDay] ??= {}).add(lesson.week);
+    }
     return [
-      tts('icsExport.courseLine', [
-        tts('week.dayNames')[c.day.clamp(0, 6)],
-        c.slotStart + 1,
-        c.slotEnd + 1,
-        type,
-        c.weekStart,
-        c.weekEnd,
-      ]),
+      for (final entry in weeks.entries)
+        '${tts('week.dayName', [tts('week.dayNames')[entry.key]])} '
+            '${tts('week.slotRange', [c.slotStart + 1, c.slotEnd + 1])} '
+            '${describeCourseWeeks(entry.value)}',
       if (c.place.isNotEmpty) c.place,
       if (c.teachers.isNotEmpty) c.teachers,
     ].join(' · ');

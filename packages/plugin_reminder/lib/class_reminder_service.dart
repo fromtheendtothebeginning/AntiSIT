@@ -148,41 +148,37 @@ class ClassReminderService extends ChangeNotifier {
     final horizon = horizonDays ?? ClassReminderService.horizonDays;
     final maxCount = maxScheduled ?? ClassReminderService.maxScheduled;
     final until = from.add(Duration(days: horizon));
+    final advance = Duration(minutes: lead);
     final out = <ClassReminder>[];
     final seen = <String>{};
     for (final tt in store.semesters.values) {
       final start = DateTime.tryParse(tt.startDate);
       if (start == null || tt.weekCount <= 0) continue;
-      final courses = ttProjectLessons(tt);
-      for (var w = 1; w <= tt.weekCount; w++) {
-        for (var di = 0; di < 7; di++) {
-          // 这一天实际按星期几的课表上课；放假（off）返回 null。
-          final eff = effectiveDay(tt, w, di);
-          if (eff == null) continue;
-          for (final c in courses) {
-            if (c.name.trim().isEmpty || c.week != w || c.columnDay != di) {
-              continue;
-            }
-            final day = dateOfWeekWeek(start, w, di);
-            final at = day
-                .add(Duration(minutes: classStartMinutes(c)))
-                .subtract(Duration(minutes: lead));
-            if (at.isBefore(from) || !at.isBefore(until)) continue;
-            final key = '${c.name}|${c.place}|${at.toIso8601String()}';
-            if (!seen.add(key)) continue;
-            out.add(
-              ClassReminder(id: notificationIdFor(c, at), course: c, at: at),
-            );
+      final semester0 = DateTime(start.year, start.month, start.day);
+      // 提醒窗口加上提前量才是上课窗口。学期外无需展开课次，单次日程仍独立处理。
+      final fromOffset = from.difference(semester0) + advance;
+      final untilOffset = until.difference(semester0) + advance;
+      final term = Duration(days: tt.weekCount.clamp(1, 60) * 7);
+      if (untilOffset > Duration.zero && fromOffset < term) {
+        for (final c in ttProjectLessons(tt)) {
+          final begin = c.startOffset;
+          if (begin < fromOffset ||
+              begin >= untilOffset ||
+              c.name.trim().isEmpty) {
+            continue;
           }
+          final at = semester0.add(begin - advance);
+          final key = '${c.name}|${c.place}|${at.toIso8601String()}';
+          if (!seen.add(key)) continue;
+          out.add(
+            ClassReminder(id: notificationIdFor(c, at), course: c, at: at),
+          );
         }
       }
       // 日程 / 考试：单次按那一天排一次；重复日程逐日过 occursOn
       // （每周 / 每两周 / 每月都走同一套），不受调休影响——它是日历事件，不是课。
       // 没写开始时刻的全天日程不排（没有「提前多少分钟」可算）。
-      final semester0 = DateTime(start.year, start.month, start.day);
-      final semesterEnd = semester0.add(
-        Duration(days: tt.weekCount.clamp(1, 60) * 7 - 1),
-      );
+      final semesterEnd = semester0.add(term - const Duration(days: 1));
       for (final e in tt.events) {
         if (e.name.trim().isEmpty) continue;
         DateTime atOf(DateTime day) {
@@ -249,18 +245,8 @@ class ClassReminderService extends ChangeNotifier {
   }
 
   /// 第 [week] 周第 [dayIndex] 列（0=周一）实际按星期几上课；调休放假返回 null。
-  /// 与课表页 _colEffDay 同规则，两边必须一致。
-  static int? effectiveDay(SemesterTt tt, int week, int dayIndex) {
-    if (tt.startDate.isEmpty) return dayIndex;
-    final iso = TimetableStore.iso(
-      TimetableStore.dateOfWeekDay(tt.startDate, week, dayIndex),
-    );
-    for (final a in tt.adjustments) {
-      if (a.date != iso) continue;
-      return a.type == 'off' ? null : a.day;
-    }
-    return dayIndex;
-  }
+  static int? effectiveDay(SemesterTt tt, int week, int dayIndex) =>
+      ttEffectiveDay(tt, week, dayIndex);
 
   static int notificationIdFor(TtCourse c, DateTime at) =>
       _hash('${c.name}|${c.day}|${c.slotStart}|${at.toIso8601String()}');

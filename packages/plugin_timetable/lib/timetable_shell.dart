@@ -52,38 +52,35 @@ Widget buildTimetableScaffold({
 Widget buildTimetableBody({
   required BuildContext context,
   required double topInset,
-  required bool dayView,
-  required VoidCallback onDayViewLayout,
   required Widget Function() todayCard,
   required Widget Function() examStrip,
-  required Widget Function(double width) pagerBuilder,
+  required Widget Function() pagerBuilder,
   required Widget Function() navBar,
   Widget Function()? filterBanner,
 }) {
   return GlassFadedBody(
     barHeight: topInset,
-    child: ListenableBuilder(
-      listenable: Listenable.merge([AppState.I, TtBackground.I]),
-      builder: (context, _) {
-        if (dayView) {
-          // 日视图分页高度取当周各天内容的最高值（每天课数不同）——量完再设，故排一帧
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => onDayViewLayout(),
-          );
-        }
+    child: Builder(
+      builder: (context) {
         return Stack(
           children: [
-            // 自定义背景图：整页淡显铺底，垫在所有内容之下（没设置就不占层）
-            if (TtBackground.I.path case final bgPath?)
-              Positioned.fill(
-                child: Opacity(
-                  opacity: TtBackground.I.opacity.clamp(
-                    TtBackground.minOpacity,
-                    TtBackground.maxOpacity,
-                  ),
-                  child: TtBackgroundImage(bgPath),
-                ),
+            // 背景图加载或更换时只刷新底图。登录态与主题由外层课表页监听。
+            Positioned.fill(
+              child: ListenableBuilder(
+                listenable: TtBackground.I,
+                builder: (context, _) {
+                  final path = TtBackground.I.path;
+                  if (path == null) return const SizedBox.shrink();
+                  return Opacity(
+                    opacity: TtBackground.I.opacity.clamp(
+                      TtBackground.minOpacity,
+                      TtBackground.maxOpacity,
+                    ),
+                    child: TtBackgroundImage(path),
+                  );
+                },
               ),
+            ),
             // 顶部两块与课表在同一条竖向滚动里，但在分页之外（切周 / 切天时不横移）；
             // 底部要让开玻璃浮层底栏，否则最后几节课与切换条会被压住。
             Positioned.fill(
@@ -101,9 +98,7 @@ Widget buildTimetableBody({
                     if (filterBanner != null) filterBanner(),
                     todayCard(),
                     examStrip(),
-                    LayoutBuilder(
-                      builder: (context, cons) => pagerBuilder(cons.maxWidth),
-                    ),
+                    pagerBuilder(),
                   ],
                 ),
               ),
@@ -157,43 +152,35 @@ Widget buildWeekPager({
 /// 日视图分页：页高取当周 7 天内容的最大高度（矮的页留白，高的页不被裁）。
 Widget buildDayPager({
   required PageController controller,
-  required double width,
-  required double height,
   required int weekCount,
   required int probeWeek,
-  required List<GlobalKey> probeKeys,
   required ValueChanged<int> onPageChanged,
   required Widget Function(int week, int day) bodyBuilder,
-}) => SizedBox(
-  height: height,
-  child: Stack(
+}) {
+  final days = List.generate(7, (day) => bodyBuilder(probeWeek, day));
+  return Stack(
     children: [
-      PageView.builder(
-        controller: controller,
-        itemCount: weekCount * 7,
-        onPageChanged: onPageChanged,
-        // 内容按自然高度排（页高等量完再设）：先让 Column 拿到不限高，
-        // 首帧内容比兜底高度高时也不会报 RenderFlex 溢出（会被分页裁掉一瞬）
-        itemBuilder: (context, idx) => OverflowBox(
-          alignment: Alignment.topLeft,
-          minHeight: 0,
-          maxHeight: double.infinity,
-          child: bodyBuilder(idx ~/ 7 + 1, idx % 7),
+      // 不绘制测量用的副本。Stack 在同一轮布局中先取得当周最大自然高度，
+      // 再把它传给 PageView，避免 GlobalKey 读尺寸与帧末二次重建。
+      IndexedStack(index: null, children: days),
+      Positioned.fill(
+        child: PageView.builder(
+          controller: controller,
+          itemCount: weekCount * 7,
+          onPageChanged: onPageChanged,
+          itemBuilder: (context, idx) {
+            final week = idx ~/ 7 + 1;
+            final day = idx % 7;
+            // 滑向下一周时，邻页可能暂时比本周高。
+            return OverflowBox(
+              alignment: Alignment.topLeft,
+              minHeight: 0,
+              maxHeight: double.infinity,
+              child: week == probeWeek ? days[day] : bodyBuilder(week, day),
+            );
+          },
         ),
       ),
-      // 量高用的不可见副本：与分页同宽、高度不受分页约束，量出当周各天的自然高度
-      for (var d = 0; d < 7; d++)
-        Positioned(
-          left: 0,
-          top: 0,
-          width: width,
-          child: Offstage(
-            child: KeyedSubtree(
-              key: probeKeys[d],
-              child: bodyBuilder(probeWeek, d),
-            ),
-          ),
-        ),
     ],
-  ),
-);
+  );
+}

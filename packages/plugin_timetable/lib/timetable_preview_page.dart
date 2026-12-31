@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -33,18 +32,16 @@ class TimetablePreviewPage extends StatefulWidget {
 
 class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
   late TimetablePreviewData _data;
-  late List<TtCourse> _courses;
+  late TtCourseColumns _courses;
   late Map<String, TimetablePreviewCourse> _meta;
   final PageController _pc = PageController();
   final PageController _dayPc = PageController();
-  final List<GlobalKey> _dayProbeKeys = List.generate(7, (_) => GlobalKey());
   int _shownWeek = 1;
   int _shownDay = 0;
   bool _dayView = false;
   bool _fromCache = false;
   bool _refreshing = false;
   bool _refreshFailed = false;
-  double _dayPagerH = 0;
 
   int get _weekCount => _data.weekCount.clamp(1, kCoursePlanMaxWeeks);
 
@@ -65,7 +62,7 @@ class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
 
   void _rebuildCourses() {
     final built = _expandPreviewCourses(_data);
-    _courses = built.$1;
+    _courses = TtCourseColumns(built.$1);
     _meta = built.$2;
   }
 
@@ -235,18 +232,6 @@ class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
     }
   }
 
-  void _measureDayPager() {
-    if (!mounted || !_dayView) return;
-    var maxH = 0.0;
-    for (final key in _dayProbeKeys) {
-      final box = key.currentContext?.findRenderObject() as RenderBox?;
-      if (box != null && box.hasSize) maxH = math.max(maxH, box.size.height);
-    }
-    if (maxH > 0 && (maxH - _dayPagerH).abs() > 0.5) {
-      setState(() => _dayPagerH = maxH);
-    }
-  }
-
   Widget _weekPager() => buildWeekPager(
     controller: _pc,
     weekCount: _weekCount,
@@ -264,13 +249,10 @@ class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
     ),
   );
 
-  Widget _dayPager(double width) => buildDayPager(
+  Widget _dayPager() => buildDayPager(
     controller: _dayPc,
-    width: width,
-    height: _dayPagerH == 0 ? 320 : _dayPagerH,
     weekCount: _weekCount,
     probeWeek: _shownWeek,
-    probeKeys: _dayProbeKeys,
     onPageChanged: (idx) => setState(() {
       _shownWeek = idx ~/ 7 + 1;
       _shownDay = idx % 7;
@@ -501,17 +483,7 @@ class _TimetablePreviewPageState extends State<TimetablePreviewPage> {
                           style: TextStyle(fontSize: 12, color: SemColors.info),
                         ),
                       ),
-                    if (_dayView)
-                      LayoutBuilder(
-                        builder: (context, cons) {
-                          WidgetsBinding.instance.addPostFrameCallback(
-                            (_) => _measureDayPager(),
-                          );
-                          return _dayPager(cons.maxWidth);
-                        },
-                      )
-                    else
-                      _weekPager(),
+                    if (_dayView) _dayPager() else _weekPager(),
                   ],
                 ),
               ),

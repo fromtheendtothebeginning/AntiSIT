@@ -38,17 +38,14 @@ class TimetableIcs {
     // 学期最后一天：重复日程没写结束日期时就排到这里（写进 RRULE 的 UNTIL）。
     final semesterEnd = start.add(Duration(days: weeks * 7 - 1));
 
-    // 逐「列」（某周某天）走，和课表页同一套：调休把这一列换成别的星期几，或整列放假。
+    final columns = TtCourseColumns(courses);
     for (var week = 1; week <= weeks; week++) {
       for (var day = 0; day < 7; day++) {
         final date = start.add(Duration(days: (week - 1) * 7 + day));
         if (date.isBefore(from) || date.isAfter(to)) continue;
         final eff = _effectiveDay(tt, date, day);
-        if (eff != null) {
-          for (final c in courses) {
-            if (c.day != eff || !TimetableStore.coversWeek(c, week)) continue;
-            out.add(_courseOccurrence(c, date, week, slotStarts, slotEnds));
-          }
+        for (final c in columns.onDay(week, day, eff)) {
+          out.add(_courseOccurrence(c, date, week, slotStarts, slotEnds));
         }
         // 重复日程不走「逐列铺开」：它们与调休无关，见下面的单独一轮。
       }
@@ -132,13 +129,23 @@ class TimetableIcs {
             if (tt.name.isNotEmpty) tt.name,
             scope.label,
           ].join(' ');
+    return encodeOccurrences(items, calendarName: name, now: stamp);
+  }
+
+  /// 页面已有预览时直接编码这批课次，避免分享、复制时再次展开。
+  static String encodeOccurrences(
+    List<TtOccurrence> items, {
+    required String calendarName,
+    DateTime? now,
+  }) {
+    final stamp = now ?? DateTime.now();
     final lines = <String>[
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
       'PRODID:$_prodId',
       'CALSCALE:GREGORIAN',
       'METHOD:PUBLISH',
-      'X-WR-CALNAME:${_esc(name)}',
+      'X-WR-CALNAME:${_esc(calendarName)}',
       'X-WR-TIMEZONE:$_timezone',
       for (final o in items) ..._vevent(o, stamp),
       'END:VCALENDAR',

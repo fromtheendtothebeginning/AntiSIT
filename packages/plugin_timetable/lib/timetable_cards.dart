@@ -12,44 +12,30 @@ import 'timetable_geometry.dart';
 Widget buildTodayCard({
   required SemesterTt tt,
   required int? todayWeek,
-  required List<TtCourse> allCourses,
+  required TtCourseColumns allCourses,
   required VoidCallback onOpenSemesterSettings,
 
   ValueChanged<TtEvent>? onEventTap,
 }) {
-  final shown = tt.events;
   final now = DateTime.now();
   final tw = todayWeek;
   final noStart = tt.startDate.isEmpty;
   // 调休规则同样作用于今天：off → 无课，follow → 按被借星期的课表
-  final adj = tw == null ? null : columnAdjust(tt, tw, now.weekday - 1);
-  final effDay = adj == null
-      ? now.weekday - 1
-      : (adj.type == 'off' ? null : adj.day);
-  List<TtCourse> courses = const [];
-  if (tw != null && effDay != null) {
-    courses =
-        allCourses
-            .where((c) => TimetableStore.coversWeek(c, tw) && c.day == effDay)
-            .toList()
-          ..sort((a, b) => ttCourseStartMin(a).compareTo(ttCourseStartMin(b)));
-  }
-  // 判「上完没有」要用今天这一列的真实日期：调休补课时 effDay 是被借的星期，
-  // 拿被借那天的日期去比会把今天的课全判成已上完，卡片就一片空白。
-  final upcoming = (tw == null || effDay == null)
-      ? courses
-      : (courses.where((c) => !courseIsPast(c, _todayISO(tt, tw))).toList()
-          ..sort((a, b) => ttCourseStartMin(a).compareTo(ttCourseStartMin(b))));
+  final day = now.weekday - 1;
+  final colISO = tw == null ? '' : columnISO(tt, tw, day);
+  final adj = columnAdjust(tt, colISO);
+  final effDay = columnEffectiveDay(adj, day);
+  final courses = tw == null
+      ? const <TtCourse>[]
+      : allCourses.onDay(tw, day, effDay);
+  // 调休补课仍以今天的日期判断下课，按实际开始时间排一次即可。
+  final upcoming = courses.where((c) => !courseIsPast(c, colISO)).toList()
+    ..sort((a, b) => ttCourseStartMin(a).compareTo(ttCourseStartMin(b)));
   final next = upcoming.isEmpty ? null : upcoming.first;
-  // 今天还有没有日程（按重复规则 + 筛选条件判；调休与日程无关）
-  // （const 空列表不能被 sort() 改动，所以分开写：先取空，再在可变列表上排序。）
-  final todayEvents = <TtEvent>[];
-  if (!noStart && tw != null) {
-    for (final e in shown) {
-      if (eventOccursInColumn(tt, e, tw, now.weekday - 1)) todayEvents.add(e);
-    }
-    todayEvents.sort((a, b) => hm(a.start).compareTo(hm(b.start)));
-  }
+  final todayEvents = tw == null
+      ? const <TtColumnEvent>[]
+      : (eventsInColumn(tt, colISO, day, effDay)
+          ..sort((a, b) => a.startMin.compareTo(b.startMin)));
   return Padding(
     padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
     child: AppCard(
@@ -107,11 +93,11 @@ Widget buildTodayCard({
           ),
           if (!noStart && tw != null && todayEvents.isNotEmpty) ...[
             const SizedBox(height: 8),
-            _todayEventRow(tt, todayEvents, now, onEventTap),
+            _todayEventRow(todayEvents, now, onEventTap),
           ],
           if (!noStart && tw != null && next != null) ...[
             const SizedBox(height: 8),
-            _nextClassRow(next, now, tt, tw),
+            _nextClassRow(next, now, colISO),
           ],
         ],
       ),
@@ -119,17 +105,9 @@ Widget buildTodayCard({
   );
 }
 
-/// 今天这一列的真实日期（yyyy-MM-dd）；学期起点未设置时返回空串。
-String _todayISO(SemesterTt tt, int? todayWeek) {
-  final tw = todayWeek;
-  if (tw == null) return '';
-  return columnISO(tt, tw, DateTime.now().weekday - 1);
-}
-
 /// 今天还有的日程（考试 / 自定义事项）：一列小胶囊，按开始时刻排序，已结束的压暗。
 Widget _todayEventRow(
-  SemesterTt tt,
-  List<TtEvent> events,
+  List<TtColumnEvent> events,
   DateTime now,
   ValueChanged<TtEvent>? onEventTap,
 ) {
@@ -138,11 +116,12 @@ Widget _todayEventRow(
     scrollDirection: Axis.horizontal,
     child: Row(
       children: [
-        for (final e in events) ...[
+        for (final item in events) ...[
           Builder(
             builder: (context) {
-              // 自定义重复当天命中的那一段决定这次几点到几点。
-              final (st, et) = eventTimesOn(tt, e, now);
+              final e = item.event;
+              final st = item.start;
+              final et = item.end;
               return Opacity(
                 opacity:
                     eventIsPastOn(e, colISO, start: st, end: et) &&
@@ -193,10 +172,9 @@ Widget _todayEventRow(
 }
 
 /// 今天最近一节还没上完的课（时间、节次、地点；正在上的标「正在上课」）。
-Widget _nextClassRow(TtCourse c, DateTime now, SemesterTt tt, int todayWeek) {
+Widget _nextClassRow(TtCourse c, DateTime now, String colISO) {
   final from = ttClockOf(ttCourseStartMin(c));
   final to = ttClockOf(ttCourseEndMin(c));
-  final colISO = _todayISO(tt, todayWeek);
   // 正在上课 = 已到上课时刻且还没下课（只看「没下课」会把还没开始的课也标成正在上）。
   final inClass =
       colISO.isNotEmpty &&
@@ -380,7 +358,7 @@ Widget buildExamStrip({required SemesterTt tt}) {
 /// 日视图某一天的内容（不含顶部两块）；竖向滚动由外层统一负责。
 Widget buildDayBody({
   required SemesterTt tt,
-  required List<TtCourse> allCourses,
+  required TtCourseColumns allCourses,
   required int week,
   required int day,
   required int? todayWeek,
@@ -388,25 +366,9 @@ Widget buildDayBody({
   required ValueChanged<TtEvent> onEventTap,
 }) {
   final colISO = columnISO(tt, week, day);
-  final adj = columnAdjust(tt, week, day);
-  final eff = adj == null ? day : (adj.type == 'off' ? null : adj.day);
-  final courses =
-      (eff == null
-            ? <TtCourse>[]
-            : allCourses
-                  .where(
-                    (c) => c.day == eff && TimetableStore.coversWeek(c, week),
-                  )
-                  .toList())
-        ..sort((a, b) => ttCourseStartMin(a).compareTo(ttCourseStartMin(b)));
-  final dayEvents =
-      tt.events.where((e) => eventOccursInColumn(tt, e, week, day)).toList()
-        ..sort(
-          (a, b) => hm(
-            eventTimesInColumn(tt, a, week, day).$1,
-          ).compareTo(hm(eventTimesInColumn(tt, b, week, day).$1)),
-        );
-
+  final adj = columnAdjust(tt, colISO);
+  final eff = columnEffectiveDay(adj, day);
+  final courses = allCourses.onDay(week, day, eff);
   final isToday = todayWeek == week && day == DateTime.now().weekday - 1;
   final dateText = colISO.isEmpty
       ? tts('week.count', [week])
@@ -418,20 +380,20 @@ Widget buildDayBody({
   final items = <(int, Widget)>[
     for (final c in courses)
       (ttCourseStartMin(c), _dayCourseCard(c, week, colISO, onCourseTap)),
-    for (final e in dayEvents)
-      (
-        hm(eventTimesInColumn(tt, e, week, day).$1) < 0
-            ? 0
-            : hm(eventTimesInColumn(tt, e, week, day).$1),
-        _dayEventCard(
-          e,
-          colISO,
-          onEventTap,
-          startText: eventTimesInColumn(tt, e, week, day).$1,
-          endText: eventTimesInColumn(tt, e, week, day).$2,
-        ),
+  ];
+  for (final item in eventsInColumn(tt, colISO, day, eff)) {
+    items.add((
+      math.max(0, item.startMin),
+      _dayEventCard(
+        item.event,
+        colISO,
+        onEventTap,
+        startText: item.start,
+        endText: item.end,
       ),
-  ]..sort((a, b) => a.$1.compareTo(b.$1));
+    ));
+  }
+  items.sort((a, b) => a.$1.compareTo(b.$1));
 
   return Padding(
     padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),

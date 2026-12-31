@@ -126,6 +126,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.more_vert));
     await tester.pumpAndSettle();
     expect(find.text('教务导入课表'), findsOneWidget, reason: '手动导入入口必须还在');
+    final revision = TimetableStore.revision.value;
 
     await tester.tap(find.text('教务导入课表'));
     await tester.pumpAndSettle();
@@ -157,6 +158,8 @@ void main() {
       await tester.tap(find.text('好的'));
       await tester.pump(const Duration(milliseconds: 400));
     }
+    expect(tt.jwxtWeeks.length, greaterThan(1));
+    expect(TimetableStore.revision.value, revision + 1, reason: '整批周数据只保存一次');
     await flushHttpIdle(tester);
   });
 

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
@@ -18,6 +17,7 @@ import 'timetable_grid.dart';
 import 'timetable_ics_page.dart';
 import 'timetable_import.dart';
 import 'timetable_nav.dart';
+import 'timetable_projection.dart';
 import 'timetable_semester_page.dart';
 import 'timetable_settings_page.dart';
 import 'timetable_shell.dart';
@@ -82,10 +82,14 @@ class _TimetablePageState extends State<TimetablePage> {
     onAttach: (_) => _schedulePendingWeek(),
   );
   late final PageController _dayPc = PageController(
+    initialPage: (_shownWeek - 1) * 7 + _shownDay,
     onAttach: (_) => _schedulePendingDay(),
   );
-  int _shownWeek = 1;
-  int _shownDay = 0; // 0=周一
+  final _projection = TimetableProjection();
+  // 翻页只更新导航。日视图跨周时还要重新测量这一周的最大高度。
+  final _position = ValueNotifier((1, 0));
+  int get _shownWeek => _position.value.$1;
+  int get _shownDay => _position.value.$2; // 0=周一
   DateTime? _lastNavTap; // 上次点击周次标题的时间：500ms 内点两次回今天
   bool _dayView = false;
   bool _booting = true;
@@ -98,15 +102,11 @@ class _TimetablePageState extends State<TimetablePage> {
   /// 待跳时是否用动画（挂上就跳的那一刻才知道，所以和页码一起记）。
   bool _pendingWeekAnimate = false;
 
-  /// 日视图待跳页码（同上，日报不可跨周：切回周视图时按当前周重算）。
+  /// 日视图待跳页码，跨周时按全学期的天数计算。
   int? _pendingDayPage;
 
   /// 下课那一刻的精确重绘（见 [_scheduleFlip]）。
   Timer? _flip;
-
-  /// 日视图分页高度：当周各天内容的最大高度（每天课数不同，量完才知道）。
-  double _dayPagerH = 0;
-  final List<GlobalKey> _dayProbeKeys = List.generate(7, (_) => GlobalKey());
 
   int get _maxZs => kMaxSemesterWeeks;
 
@@ -165,6 +165,7 @@ class _TimetablePageState extends State<TimetablePage> {
     PluginRegistry.I.removeListener(_onAppChange);
     _pc.dispose();
     _dayPc.dispose();
+    _position.dispose();
     super.dispose();
   }
 
@@ -187,12 +188,15 @@ class _TimetablePageState extends State<TimetablePage> {
     _fixWeekCount();
     // 记下「课表现在显示的是哪个学期」：从「我的 → 配置 → 课程表设置」进来时靠它定位学期。
     store.active = '$xnm-$xqm';
-    _shownDay = DateTime.now().weekday - 1;
     // 首建时控制器与指示器从同一周开始，省去先画第 1 周再跳页的一帧。
     // 切学期时控制器已经存在，仍由跳页回调一起更新（issue #13）。
-    if (!keepSemester) _shownWeek = (_todayWeek ?? 1).clamp(1, _weekCount);
+    final week = (_todayWeek ?? 1).clamp(1, _weekCount);
+    _position.value = (
+      keepSemester && !_dayView ? _shownWeek : week,
+      DateTime.now().weekday - 1,
+    );
     setState(() => _booting = false);
-    if (keepSemester) _jumpTo(_todayWeek ?? 1, animate: false);
+    if (keepSemester) _jumpTo(week, animate: false);
     unawaited(_syncCloudInBackground(generation, keepSemester: keepSemester));
   }
 
@@ -240,7 +244,12 @@ class _TimetablePageState extends State<TimetablePage> {
 
   /// 跳到第 [zs] 周（1 起）。**指示器只在真正跳页时赋值**（见 [_applyPendingWeek]）。
   void _jumpTo(int zs, {bool animate = true}) {
-    _pendingWeekPage = zs.clamp(1, _weekCount) - 1;
+    final target = zs.clamp(1, _weekCount) - 1;
+    if (_dayView) {
+      _jumpDayWhenReady(target * 7 + _shownDay);
+      return;
+    }
+    _pendingWeekPage = target;
     _pendingWeekAnimate = animate;
     // 可能在 build / layout 里被调（守护条件：不可用时下次再来），一律排到帧末
     _schedulePendingWeek();
@@ -285,8 +294,7 @@ class _TimetablePageState extends State<TimetablePage> {
     } else {
       _pc.jumpToPage(target);
     }
-    _shownWeek = target + 1;
-    if (mounted) setState(() {});
+    if (mounted) _position.value = (target + 1, _shownDay);
   }
 
   Future<void> _importAll() async {
@@ -294,13 +302,9 @@ class _TimetablePageState extends State<TimetablePage> {
       context,
       xnm: xnm,
       xqm: xqm,
-      tt: tt,
       maxWeeks: _maxZs,
-      onChanged: () {
-        if (mounted) setState(() {});
-      },
     );
-    if (lastWeek > 0) {
+    if (mounted && lastWeek > 0) {
       final tw = _todayWeek;
       if (tw != null) _jumpTo(tw);
     }
@@ -491,8 +495,7 @@ class _TimetablePageState extends State<TimetablePage> {
       builder: (context, _) {
         // 顶栏留白要在建 Scaffold 之前算（body 里的 MediaQuery 已被扣掉状态栏）
         final topInset = glassTopInset(context);
-        // 同一轮重建内，今天卡片、周格和日视图的测量页共用一次课程投影。
-        final courses = ttProjectLessons(tt);
+        final courses = _projection.columnsFor(tt);
         return buildTimetableScaffold(
           context: context,
           title:
@@ -509,13 +512,14 @@ class _TimetablePageState extends State<TimetablePage> {
           body: buildTimetableBody(
             context: context,
             topInset: topInset,
-            dayView: _dayView,
-            onDayViewLayout: _measureDayPager,
             todayCard: () => _todayCard(courses),
             examStrip: _examStrip,
-            pagerBuilder: (width) =>
-                _dayView ? _dayPager(width, courses) : _weekPager(courses),
-            navBar: _dayView ? _dayNav : _weekNav,
+            pagerBuilder: () =>
+                _dayView ? _dayPager(courses) : _weekPager(courses),
+            navBar: () => ListenableBuilder(
+              listenable: _position,
+              builder: (_, _) => _dayView ? _dayNav() : _weekNav(),
+            ),
           ),
         );
       },
@@ -527,11 +531,7 @@ class _TimetablePageState extends State<TimetablePage> {
     if (!_dayView) {
       // 切到日视图：目标页 = 当前显示的周/日；周/日指示器与目标页同源，不会分裂
       final target = (_shownWeek - 1) * 7 + _shownDay;
-      setState(() {
-        _dayView = true;
-        _shownWeek = target ~/ 7 + 1;
-        _shownDay = target % 7;
-      });
+      setState(() => _dayView = true);
       _jumpDayWhenReady(target);
     } else {
       final week = _shownWeek;
@@ -569,7 +569,6 @@ class _TimetablePageState extends State<TimetablePage> {
     if (target == null || !_dayPc.hasClients) return;
     _pendingDayPage = null;
     _dayPc.jumpToPage(target);
-    if (mounted) setState(() {});
   }
 
   /// 「更多」菜单的分发。
@@ -595,10 +594,10 @@ class _TimetablePageState extends State<TimetablePage> {
   }
 
   /// 周视图分页：只有课表格子（顶部两块在分页之外），高度固定（11 节网格）。
-  Widget _weekPager(List<TtCourse> courses) => buildWeekPager(
+  Widget _weekPager(TtCourseColumns courses) => buildWeekPager(
     controller: _pc,
     weekCount: _weekCount,
-    onPageChanged: (i) => setState(() => _shownWeek = i + 1),
+    onPageChanged: (i) => _position.value = (i + 1, _shownDay),
     gridBuilder: (week) => buildWeekGrid(
       tt: tt,
       week: week,
@@ -615,36 +614,20 @@ class _TimetablePageState extends State<TimetablePage> {
 
   /// 日视图分页：只有当天内容（顶部两块在分页之外）。
   /// 每天课数不同、页高只好取当周 7 天的最大值：矮的页下方留白，高的页不会被裁掉。
-  Widget _dayPager(double width, List<TtCourse> courses) => buildDayPager(
+  Widget _dayPager(TtCourseColumns courses) => buildDayPager(
     controller: _dayPc,
-    width: width,
-    height: _dayPagerH == 0 ? 320 : _dayPagerH,
     weekCount: _weekCount,
     probeWeek: _shownWeek,
-    probeKeys: _dayProbeKeys,
     onPageChanged: (idx) {
-      setState(() {
-        _shownWeek = idx ~/ 7 + 1;
-        _shownDay = idx % 7;
-      });
+      final week = idx ~/ 7 + 1;
+      final changedWeek = week != _shownWeek;
+      _position.value = (week, idx % 7);
+      if (changedWeek) setState(() {});
     },
     bodyBuilder: (week, day) => _dayBody(week, day, courses),
   );
 
-  /// 量出当周各天内容的最大高度 → 作为日视图分页高度（只在变化时重建，不会来回抖）。
-  void _measureDayPager() {
-    if (!mounted || !_dayView) return;
-    var maxH = 0.0;
-    for (final key in _dayProbeKeys) {
-      final box = key.currentContext?.findRenderObject() as RenderBox?;
-      if (box != null && box.hasSize) maxH = math.max(maxH, box.size.height);
-    }
-    if (maxH > 0 && (maxH - _dayPagerH).abs() > 0.5) {
-      setState(() => _dayPagerH = maxH);
-    }
-  }
-
-  Widget _dayBody(int week, int day, List<TtCourse> courses) => buildDayBody(
+  Widget _dayBody(int week, int day, TtCourseColumns courses) => buildDayBody(
     tt: tt,
     allCourses: courses,
     week: week,
@@ -654,7 +637,7 @@ class _TimetablePageState extends State<TimetablePage> {
     onEventTap: _showEventDetail,
   );
 
-  Widget _todayCard(List<TtCourse> courses) => buildTodayCard(
+  Widget _todayCard(TtCourseColumns courses) => buildTodayCard(
     tt: tt,
     todayWeek: _todayWeek,
     allCourses: courses,

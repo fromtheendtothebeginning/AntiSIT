@@ -81,7 +81,7 @@ void main() {
               tt: tt,
               week: 1,
               todayWeek: null,
-              allCourses: courses,
+              allCourses: TtCourseColumns(courses),
               loggedIn: true,
               directMode: true,
               onCourseTap: (_, _) {},

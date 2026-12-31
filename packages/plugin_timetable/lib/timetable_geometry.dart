@@ -90,8 +90,7 @@ String columnISO(SemesterTt tt, int week, int dayIndex) {
 }
 
 /// 该列的调休规则：按日期命中，同一天只会命中一条。
-TtAdjust? columnAdjust(SemesterTt tt, int week, int dayIndex) {
-  final iso = columnISO(tt, week, dayIndex);
+TtAdjust? columnAdjust(SemesterTt tt, String iso) {
   if (iso.isEmpty) return null;
   for (final a in tt.adjustments) {
     if (a.date == iso) return a;
@@ -100,57 +99,57 @@ TtAdjust? columnAdjust(SemesterTt tt, int week, int dayIndex) {
 }
 
 /// 该列实际按星期几的课表上课；off 放假返回 null。
-int? columnEffectiveDay(SemesterTt tt, int week, int dayIndex) {
-  final a = columnAdjust(tt, week, dayIndex);
+int? columnEffectiveDay(TtAdjust? a, int dayIndex) {
   if (a == null) return dayIndex;
   return a.type == 'off' ? null : a.day;
 }
 
-/// 某列（某周某天）这一天，这条日程是否发生。
-///
-/// 判据与课表页老行为一致：每周 / 每两周重复的日程跟着这一列「实际上的是星期几」
-/// 走（调休 follow 按被借的星期出现，off 那天不出现）；每月重复锚在日期上，不看调休。
-/// 学期起点没设时判不出日期，只有重复日程还能按星期几显示。
-bool eventOccursInColumn(SemesterTt tt, TtEvent e, int week, int dayIndex) {
-  // 没设学期起点时判不出日期：自定义重复按段里的星期挑，其余按 e.day。
-  if (tt.startDate.isEmpty) {
-    if (e.isCustomRepeat) {
-      return e.segments.any((s) => s.weekdays.contains(dayIndex));
-    }
-    return e.isRepeating && e.day == dayIndex;
-  }
-  final date = TimetableStore.dateOfWeekDay(tt.startDate, week, dayIndex);
-  return e.occursOnColumn(
-    date,
-    semesterStart: TimetableStore.semesterStartOf(tt) ?? date,
-    weekdayOverride: columnEffectiveDay(tt, week, dayIndex),
-  );
+/// 一天内实际发生的日程。筛选、排序、分栏和绘制复用同一次分段匹配。
+class TtColumnEvent {
+  TtColumnEvent(this.event, this.start, this.end);
+  final TtEvent event;
+  final String start;
+  final String end;
+  late final startMin = hm(start);
+  late final endMin = hm(end);
 }
 
-/// 这一天这条日程的起止时刻（HH:mm）：自定义重复取命中的那一段，其余用自身时刻。
-///
-/// 段的时刻各段自己带（「单周周一 9:00-10:00、双周周二 14:00-15:00」），
-/// 所以网格 / 日视图 / 今日卡 / 导出都必须按「具体哪一天」取时刻，不能只看 e.start。
-(String, String) eventTimesOn(SemesterTt tt, TtEvent e, DateTime date) {
-  if (!e.isCustomRepeat) return (e.start, e.end);
-  final start = TimetableStore.semesterStartOf(tt);
-  if (start == null) return (e.start, e.end);
-  final seg = e.segmentOn(date, semesterStart: start);
-  return seg == null ? (e.start, e.end) : (seg.start, seg.end);
-}
-
-/// 某列（某周某天）这一天，这条日程的起止时刻；判不出日期时退回自身时刻。
-(String, String) eventTimesInColumn(
+List<TtColumnEvent> eventsInColumn(
   SemesterTt tt,
-  TtEvent e,
-  int week,
-  int dayIndex,
+  String colISO,
+  int day,
+  int? effectiveDay,
 ) {
-  if (!e.isCustomRepeat) return (e.start, e.end);
-  final iso = columnISO(tt, week, dayIndex);
-  final d = DateTime.tryParse(iso);
-  if (d == null) return (e.start, e.end);
-  return eventTimesOn(tt, e, d);
+  final result = <TtColumnEvent>[];
+  if (tt.events.isEmpty) return result;
+  final date = DateTime.tryParse(colISO);
+  final start = TimetableStore.semesterStartOf(tt) ?? date;
+  for (final e in tt.events) {
+    if (date == null || start == null) {
+      // 未设学期起点，只按星期显示重复日程。
+      final matches = e.isCustomRepeat
+          ? e.segments.any((s) => s.weekdays.contains(day))
+          : e.isRepeating && e.day == day;
+      if (!matches) continue;
+    } else if (e.isCustomRepeat) {
+      if (effectiveDay == null) continue;
+      final seg = e.segmentOn(
+        date,
+        semesterStart: start,
+        weekdayOverride: effectiveDay,
+      );
+      if (seg != null) result.add(TtColumnEvent(e, seg.start, seg.end));
+      continue;
+    } else if (!e.occursOnColumn(
+      date,
+      semesterStart: start,
+      weekdayOverride: effectiveDay,
+    )) {
+      continue;
+    }
+    result.add(TtColumnEvent(e, e.start, e.end));
+  }
+  return result;
 }
 
 /// 分段次的公共判据：'HH:mm' → 一天中的分钟，格式不对返回 -1。
@@ -208,26 +207,6 @@ bool eventIsPast(TtEvent e, String colISO) {
   if (endMin < 0) return false;
   final at = DateTime(d.year, d.month, d.day, endMin ~/ 60, endMin % 60);
   return at.isBefore(DateTime.now());
-}
-
-/// 这条日程是否和同一天的其他日程 / 课程在时间上真重叠。
-bool eventOverlaps(TtEvent e, List<TtEvent> events, List<TtCourse> courses) {
-  final sm = hm(e.start);
-  final em = hm(e.end);
-  if (sm < 0 || em < 0) return false;
-  bool hit(int start, int end) => start < em && end > sm;
-  for (final o in events) {
-    if (identical(o, e)) continue;
-    final os = hm(o.start);
-    final oe = hm(o.end);
-    if (os >= 0 && oe >= 0 && hit(os, oe)) return true;
-  }
-  for (final c in courses) {
-    final cs = ttCourseStartMin(c);
-    final ce = ttCourseEndMin(c);
-    if (hit(cs, ce)) return true;
-  }
-  return false;
 }
 
 /// 同一列中一个时间块的并排栏位安排。

@@ -261,19 +261,9 @@ class TtEvent {
     // 调休放假（这一列没有课）：当天的日程也跟着这一列走，不显示。
     if (requireWeekday && weekday == null) return false;
     final wd = weekday ?? (at.weekday - 1);
-    // 自定义重复：逐段判（段与段是并集）。
     if (isCustomRepeat) {
-      final semester0 = DateTime(
-        semesterStart.year,
-        semesterStart.month,
-        semesterStart.day,
-      );
-      for (final seg in segments) {
-        if (!_segmentCovers(seg, at, semester0: semester0)) continue;
-        final from = _isoDate(seg.from) ?? semester0;
-        if (_segmentMatches(seg, at, from: from, wd: wd)) return true;
-      }
-      return false;
+      return segmentOn(at, semesterStart: semesterStart, weekdayOverride: wd) !=
+          null;
     }
     final from = _isoDate(repeatStart);
     final to = _isoDate(repeatEnd);
@@ -304,19 +294,6 @@ class TtEvent {
     return seg.parity == TtEventSegment.parityEven ? !odd : odd;
   }
 
-  /// [seg] 的日期范围（from/to 为空的端点不设限）。
-  static bool _segmentCovers(
-    TtEventSegment seg,
-    DateTime at, {
-    required DateTime semester0,
-  }) {
-    final from = _isoDate(seg.from);
-    final to = _isoDate(seg.to);
-    if (from != null && at.isBefore(from)) return false;
-    if (to != null && at.isAfter(to)) return false;
-    return true;
-  }
-
   /// 这一天这条日程的起止时刻（HH:mm）：自定义重复取命中的那一段，
   /// 其余按自身 start / end。没写时刻返回空串。
   (String, String) timeOn(DateTime date, {required DateTime semesterStart}) {
@@ -330,7 +307,12 @@ class TtEvent {
   bool get usesSegments => isRepeating && repeat != repeatMonthly;
 
   /// [date] 这一天命中的段（没命中返回 null）：网格 / 日视图 / 详情据此取当天时刻。
-  TtEventSegment? segmentOn(DateTime date, {required DateTime semesterStart}) {
+  /// 调休补课列用 [weekdayOverride] 匹配星期，日期范围与单双周仍看实际日期。
+  TtEventSegment? segmentOn(
+    DateTime date, {
+    required DateTime semesterStart,
+    int? weekdayOverride,
+  }) {
     if (!isCustomRepeat) return null;
     final at = DateTime(date.year, date.month, date.day);
     if (at.year <= 1970) return null;
@@ -339,10 +321,13 @@ class TtEvent {
       semesterStart.month,
       semesterStart.day,
     );
+    final wd = weekdayOverride ?? at.weekday - 1;
     for (final seg in segments) {
-      if (!_segmentCovers(seg, at, semester0: semester0)) continue;
-      final from = _isoDate(seg.from) ?? semester0;
-      if (_segmentMatches(seg, at, from: from, wd: at.weekday - 1)) return seg;
+      final from = _isoDate(seg.from);
+      final to = _isoDate(seg.to);
+      if (from != null && at.isBefore(from)) continue;
+      if (to != null && at.isAfter(to)) continue;
+      if (_segmentMatches(seg, at, from: from ?? semester0, wd: wd)) return seg;
     }
     return null;
   }
