@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 import '../host_text.dart';
-import '../widgets/plugin_graph.dart';
 
 /// 插件 id → 显示名（取不到时回落到 id 本身）。
 String pluginDisplayName(PluginRegistry r, String id) => r.byId(id)?.name ?? id;
@@ -209,86 +208,27 @@ Widget pluginProblemsCard(PluginRegistry r) => Container(
   ),
 );
 
-/// 依赖关系卡：关系图 + 图例说明 + 选中节点的详情面板。
-Widget pluginGraphCard(
-  PluginRegistry r, {
-  required String? selected,
-  required ValueChanged<String> onSelected,
-  required Future<void> Function(FeaturePlugin, bool) onToggleFeature,
-}) {
-  final graph = PluginGraph.fromRegistry(r);
-  final layout = PluginGraphLayout.compute(graph);
-  final off = {
-    for (final f in r.features)
-      if (r.isDisabled(f.id)) f.id,
-  };
-  return AppCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          ht('pluginManager.graphTitle'),
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          ht('pluginManager.graphDesc'),
-          style: TextStyle(
-            fontSize: 11.5,
-            color: SemColors.textMuted,
-            height: 1.6,
-          ),
-        ),
-        const SizedBox(height: 8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            height: layout.size.height.clamp(180, 400).toDouble(),
-            color: pluginGraphCanvasFill(),
-            child: PluginGraphView(
-              graph: graph,
-              layout: layout,
-              selected: selected,
-              off: off,
-              onTap: onSelected,
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        pluginSelectedPanel(
-          r,
-          selected: selected,
-          onToggleFeature: onToggleFeature,
-        ),
-      ],
-    ),
-  );
-}
-
-/// 关系图下方的详情面板：选中节点显示依赖详情，没选时给一句引导。
+/// 焦点插件的说明与操作。沿用列表启停流程，保留连带确认与条款检查。
 Widget pluginSelectedPanel(
   PluginRegistry r, {
-  required String? selected,
+  required String id,
+  required IconData icon,
   required Future<void> Function(FeaturePlugin, bool) onToggleFeature,
 }) {
-  final id = selected;
-  if (id == null) {
-    return Text(
-      ht('pluginManager.graphHint'),
-      style: TextStyle(fontSize: 12, color: SemColors.textMuted),
-    );
-  }
   final feature = r.byId(id);
   if (feature == null) {
     final theme = r.themes.firstWhere((t) => t.id == id, orElse: () => r.theme);
     final active = r.theme.id == theme.id;
     return _panelBox(
-      icon: Icons.palette_outlined,
+      icon: icon,
       title: theme.name,
       description: theme.description,
-      extra: ht('pluginManager.themeNoDeps'),
       action: active
-          ? null
+          ? Icon(
+              Icons.check_rounded,
+              color: SemColors.accent,
+              semanticLabel: ht('pluginManager.currentChip'),
+            )
           : TextButton(
               onPressed: () => r.setTheme(theme.id),
               child: Text(ht('pluginManager.useThisTheme')),
@@ -297,7 +237,7 @@ Widget pluginSelectedPanel(
   }
   final dep = pluginDepLine(r, feature);
   return _panelBox(
-    icon: feature.removable ? Icons.extension_outlined : Icons.lock_outline,
+    icon: icon,
     title: feature.name,
     description: feature.description,
     extra: dep,
@@ -326,12 +266,12 @@ Widget _panelBox({
     children: [
       Row(
         children: [
-          Icon(icon, size: 14, color: SemColors.accent),
+          Icon(icon, size: 17, color: SemColors.accent),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
           ),
           if (action != null) action,
@@ -352,7 +292,7 @@ Widget _panelBox({
           extra,
           style: TextStyle(
             fontSize: 11.5,
-            color: SemColors.textMuted,
+            color: SemColors.textSecondary,
             height: 1.5,
           ),
         ),

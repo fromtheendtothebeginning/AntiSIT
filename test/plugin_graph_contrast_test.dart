@@ -13,7 +13,10 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     PluginRegistry.I = PluginRegistry(
-      features: const [_Node('lib'), _Node('app', deps: ['lib'])],
+      features: const [
+        _Node('lib'),
+        _Node('app', deps: ['lib']),
+      ],
       themes: const [GlassTheme()],
     );
   });
@@ -40,25 +43,50 @@ void main() {
       await tester.pumpAndSettle();
 
       // 画布（内凹的井）
-      final canvasBox = tester.widget<Container>(find
-          .ancestor(of: find.byType(PluginGraphView), matching: find.byType(Container))
-          .first);
+      final canvasBox = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.byType(PluginGraphView),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
       final canvas = canvasBox.color!;
 
-      // 节点（关系图里的那个「插件app」，不是下面列表里同名的行）
-      final label = find.text('插件app').first;
-      final nodeText = tester.widget<Text>(label);
-      final nodeBox = tester.widget<Container>(
-          find.ancestor(of: label, matching: find.byType(Container)).first);
-      final fill = (nodeBox.decoration! as BoxDecoration).color!;
+      Color checkLabel(String name) {
+        final label = find.descendant(
+          of: find.byType(PluginGraphView),
+          matching: find.text(name),
+        );
+        final nodeText = tester.widget<Text>(label);
+        final nodeBox = tester.widget<Container>(
+          find.ancestor(of: label, matching: find.byType(Container)).first,
+        );
+        final fill = (nodeBox.decoration! as BoxDecoration).color!;
+        final ink = Color.alphaBlend(nodeText.style!.color!, fill);
+        expect(
+          contrast(ink, fill),
+          greaterThan(4.5),
+          reason: '$mode：$name 文字与节点底色对比不足',
+        );
+        return fill;
+      }
 
-      expect(contrast(nodeText.style!.color!, fill), greaterThan(4.5),
-          reason: '$mode：节点文字与节点底色对比不足（深色下曾是白底白字）');
-      expect(fill.computeLuminance(), greaterThan(canvas.computeLuminance()),
-          reason: '$mode：节点要浮在画布上');
+      final focus = checkLabel('插件app');
+      final fill = checkLabel('插件lib');
+      expect(contrast(focus, canvas), greaterThan(3), reason: '焦点与画布需明显区分');
+      expect(contrast(focus, fill), greaterThan(3), reason: '焦点与相邻节点需明显区分');
+      expect(
+        fill.computeLuminance(),
+        greaterThan(canvas.computeLuminance()),
+        reason: '$mode：节点要浮在画布上',
+      );
       if (dark) {
-        expect(contrast(fill, canvas), greaterThan(1.15),
-            reason: '深色下节点与画布几乎同色，就看不出节点边界了');
+        expect(
+          contrast(fill, canvas),
+          greaterThan(1.15),
+          reason: '深色下节点与画布几乎同色，就看不出节点边界了',
+        );
       }
     });
   }

@@ -2,37 +2,103 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import '../host_text.dart';
+
+part 'plugin_graph_focus.dart';
+
 /// 依赖关系图的纯数据（与 widget 解耦，布局算法可单测）。
 class PluginGraph {
   const PluginGraph({required this.nodes, required this.edges});
 
   /// 从注册表取节点与边：功能插件 + 主题插件都做节点。
   /// 硬依赖画实线（启停联动），软依赖画虚线；工具卡片对工具中心的挂载边也是虚线。
-  factory PluginGraph.fromRegistry(PluginRegistry registry) => PluginGraph(
-        nodes: [
+  factory PluginGraph.fromRegistry(PluginRegistry registry) {
+    // 精简构建允许可选依赖缺席，关系图中只连接实际存在的节点。
+    final tools = {
+      for (final p in registry.features) p.id: p.tools(registry).firstOrNull,
+    };
+    return PluginGraph(
+      nodes: [
+        for (final p in registry.features)
+          PluginGraphNode(
+            id: p.id,
+            label: p.name,
+            core: !p.removable,
+            toolIcon: tools[p.id]?.icon,
+          ),
+        for (final t in registry.themes)
+          PluginGraphNode(id: t.id, label: t.name, theme: true),
+      ],
+      edges: [
+        for (final p in registry.features)
+          for (final d in p.dependencies)
+            if (tools.containsKey(d)) PluginGraphEdge(p.id, d),
+        for (final p in registry.features)
+          for (final d in p.optionalDependencies)
+            if (tools.containsKey(d)) PluginGraphEdge(p.id, d, optional: true),
+        if (registry.byId(PluginIds.tools) != null)
           for (final p in registry.features)
-            PluginGraphNode(id: p.id, label: p.name, core: !p.removable),
-          for (final t in registry.themes)
-            PluginGraphNode(id: t.id, label: t.name, theme: true),
-        ],
-        edges: [
-          for (final p in registry.features)
-            for (final d in p.dependencies) PluginGraphEdge(p.id, d),
-          for (final p in registry.features)
-            for (final d in p.optionalDependencies) PluginGraphEdge(p.id, d, optional: true),
-          if (registry.byId(PluginIds.tools) != null)
-            for (final p in registry.features)
-              if (p.id != PluginIds.tools && p.tools(registry).isNotEmpty)
-                PluginGraphEdge(p.id, PluginIds.tools, host: true),
-        ],
-      );
+            if (p.id != PluginIds.tools && tools[p.id] != null)
+              PluginGraphEdge(p.id, PluginIds.tools, host: true),
+      ],
+    );
+  }
 
   final List<PluginGraphNode> nodes;
   final List<PluginGraphEdge> edges;
 
   /// 与 [id] 直接相连的节点（两个方向都算）。
-  bool linked(String a, String b) => edges
-      .any((e) => (e.from == a && e.to == b) || (e.from == b && e.to == a));
+  bool linked(String a, String b) => edges.any(
+    (e) => (e.from == a && e.to == b) || (e.from == b && e.to == a),
+  );
+
+  /// 优先展示有上下游的课表。精简构建里也尽量从有连线的插件开始。
+  PluginGraphNode? focus(String? id) {
+    final byId = {for (final n in nodes) n.id: n};
+    final from = {for (final e in edges) e.from};
+    final to = {for (final e in edges) e.to};
+    return byId[id] ??
+        byId[PluginIds.timetable] ??
+        byId[from.where(to.contains).firstOrNull] ??
+        byId[from.firstOrNull] ??
+        nodes.firstOrNull;
+  }
+
+  PluginGraph only(PluginRelation kind) {
+    final filtered = edges.where((e) => e.relation == kind).toList();
+    final ids = {
+      for (final e in filtered) ...[e.from, e.to],
+    };
+    return PluginGraph(
+      nodes: nodes.where((n) => ids.contains(n.id)).toList(),
+      edges: filtered,
+    );
+  }
+
+  /// 单向合并同一对插件的多种关系。反向边独立保留，缺席的可选插件没有可跳转节点。
+  List<PluginNeighbor> neighbors(String id, {required bool incoming}) {
+    final relations = <String, Set<PluginRelation>>{};
+    for (final e in edges) {
+      if ((incoming ? e.to : e.from) != id) continue;
+      final other = incoming ? e.from : e.to;
+      (relations[other] ??= {}).add(e.relation);
+    }
+    return [
+      for (final n in nodes)
+        if (relations[n.id] case final kinds?) (node: n, kinds: kinds),
+    ];
+  }
+}
+
+typedef PluginNeighbor = ({PluginGraphNode node, Set<PluginRelation> kinds});
+
+extension PluginNeighborLabel on PluginNeighbor {
+  String describe(PluginGraphNode focus, {required bool incoming}) =>
+      ht('pluginManager.graphLink', [
+        incoming ? node.label : focus.label,
+        incoming ? focus.label : node.label,
+        kinds.map((k) => k.label).join('、'),
+      ]);
 }
 
 class PluginGraphNode {
@@ -41,6 +107,7 @@ class PluginGraphNode {
     required this.label,
     this.core = false,
     this.theme = false,
+    this.toolIcon,
   });
 
   final String id;
@@ -51,12 +118,55 @@ class PluginGraphNode {
 
   /// 是否主题插件。
   final bool theme;
+  final IconData? toolIcon;
+
+  IconData get icon {
+    if (theme) return Icons.palette_outlined;
+    if (core) return Icons.lock_outline_rounded;
+    return toolIcon ??
+        switch (id) {
+          PluginIds.timetable => Icons.calendar_month_outlined,
+          PluginIds.reminder => Icons.notifications_none_rounded,
+          PluginIds.courseCloud || PluginIds.fluidCloud => Icons.cloud_outlined,
+          PluginIds.ai => Icons.auto_awesome_outlined,
+          PluginIds.tools => Icons.grid_view_rounded,
+          PluginIds.camera => Icons.photo_camera_outlined,
+          PluginIds.scan => Icons.qr_code_scanner_rounded,
+          PluginIds.ecard => Icons.credit_card_rounded,
+          PluginIds.webview => Icons.language_rounded,
+          PluginIds.risk => Icons.shield_outlined,
+          _ => Icons.extension_outlined,
+        };
+  }
+}
+
+enum PluginRelation {
+  required,
+  optional,
+  host;
+
+  Color get color => switch (this) {
+    required => SemColors.accent,
+    optional => SemColors.warning,
+    host => SemColors.success,
+  };
+
+  String get label => switch (this) {
+    required => ht('pluginManager.graphRequired'),
+    optional => ht('pluginManager.graphOptional'),
+    host => ht('pluginManager.graphHost'),
+  };
 }
 
 /// 一条依赖边：[from] 依赖 [to]，箭头指向被依赖方。
 /// [host] = 挂载关系（卡片显示在对方页面上），不参与启停联动。
 class PluginGraphEdge {
-  const PluginGraphEdge(this.from, this.to, {this.optional = false, this.host = false});
+  const PluginGraphEdge(
+    this.from,
+    this.to, {
+    this.optional = false,
+    this.host = false,
+  });
 
   final String from;
   final String to;
@@ -67,6 +177,12 @@ class PluginGraphEdge {
 
   /// 虚线边（可选依赖 / 挂载）不参与分层与启停联动。
   bool get soft => optional || host;
+
+  PluginRelation get relation => host
+      ? PluginRelation.host
+      : optional
+      ? PluginRelation.optional
+      : PluginRelation.required;
 }
 
 /// 分层布局结果（画布坐标，纯数据）。
@@ -79,24 +195,30 @@ class PluginGraphLayout {
   /// 每个节点的依赖深度（0 = 不依赖任何插件）。
   final Map<String, int> depth;
 
-  // 尺寸按最长的中文节点名（5 字）定，做小一点才能整张图缩放进手机宽度。
-  static const double nodeW = 92;
-  static const double nodeH = 38;
-  static const double colGap = 28;
-  static const double rowGap = 10;
+  static const double nodeW = 124;
+  static const double nodeH = 48;
+  static const double colGap = 48;
+  static const double rowGap = 14;
 
   /// 分层布局：列 = 依赖深度（深度大的在左，箭头一律从左上指向右下，基础件在右），
-  /// 同层内按邻居平均行号排两遍减少交叉；软依赖只画线不参与分层，成环时回边按 0 层算。
-  static PluginGraphLayout compute(PluginGraph graph) {
+  /// 同层内按邻居平均行号排两遍减少交叉。仅单独查看可选或挂载关系时用它们分层。
+  static PluginGraphLayout compute(
+    PluginGraph graph, {
+    bool includeSoft = false,
+  }) {
     if (graph.nodes.isEmpty) {
-      return const PluginGraphLayout(<String, Rect>{}, Size.zero, <String, int>{});
+      return const PluginGraphLayout(
+        <String, Rect>{},
+        Size.zero,
+        <String, int>{},
+      );
     }
-    final hard = <String, List<String>>{
+    final dependencies = <String, List<String>>{
       for (final n in graph.nodes) n.id: <String>[],
     };
     for (final e in graph.edges) {
-      if (e.soft) continue;
-      hard[e.from]?.add(e.to);
+      if (!includeSoft && e.soft) continue;
+      if (dependencies.containsKey(e.to)) dependencies[e.from]?.add(e.to);
     }
 
     final depth = <String, int>{};
@@ -106,7 +228,7 @@ class PluginGraphLayout {
       if (cached != null) return cached;
       if (!visiting.add(id)) return 0; // 成环：回边不参与加深
       var d = 0;
-      for (final dep in hard[id] ?? const <String>[]) {
+      for (final dep in dependencies[id] ?? const <String>[]) {
         final dd = depthOf(dep) + 1;
         if (dd > d) d = dd;
       }
@@ -148,8 +270,9 @@ class PluginGraphLayout {
               if (o != null) neighbors.add(o);
             }
           }
-          score[ids[i]] =
-              neighbors.isEmpty ? i.toDouble() : neighbors.reduce((a, b) => a + b) / neighbors.length;
+          score[ids[i]] = neighbors.isEmpty
+              ? i.toDouble()
+              : neighbors.reduce((a, b) => a + b) / neighbors.length;
         }
         final sorted = List<String>.from(ids)
           ..sort((a, b) {
@@ -168,38 +291,63 @@ class PluginGraphLayout {
       if (ids.length > maxRows) maxRows = ids.length;
     }
     final rects = <String, Rect>{};
+    // 单行图的跨列连线要从下沿绕行。
+    final bottomGap = maxRows == 1 && maxDepth > 1 ? rowGap : 0.0;
     for (final entry in cols.entries) {
       final ids = entry.value;
       final x = entry.key * (nodeW + colGap);
-      final offset = (maxRows - ids.length) * (nodeH + rowGap) / 2; // 每列竖向居中
+      // 每列按整行对齐，跨列连线才有连续的行间空隙可走。
+      final offset = ((maxRows - ids.length) ~/ 2) * (nodeH + rowGap);
       for (var i = 0; i < ids.length; i++) {
-        rects[ids[i]] = Rect.fromLTWH(x, offset + i * (nodeH + rowGap), nodeW, nodeH);
+        rects[ids[i]] = Rect.fromLTWH(
+          x,
+          offset + i * (nodeH + rowGap),
+          nodeW,
+          nodeH,
+        );
       }
     }
+    final hasOuterArc = graph.edges.any(
+      (e) => depth[e.from] == 0 && depth[e.to] == 0,
+    );
     return PluginGraphLayout(
       rects,
-      Size(cols.length * (nodeW + colGap) - colGap, maxRows * (nodeH + rowGap) - rowGap),
+      Size(
+        (maxDepth + 1) * (nodeW + colGap) - colGap + (hasOuterArc ? 24 : 0),
+        maxRows * (nodeH + rowGap) - rowGap + bottomGap,
+      ),
       depth,
     );
   }
 }
 
-/// 关系图：整张图先缩放到「看得全」（只缩不放、居中），再由用户双指放大 / 拖动查看；
-/// 点节点选中，选中后只高亮与它相连的边。适配用 [FittedBox] 而非 TransformationController
-/// （InteractiveViewer 会把外部设进去的小于 1 的缩放弹回 1）。
+/// 管理页只画当前插件的直接关系。全屏时使用分层布局，可双指放大、拖动。
 class PluginGraphView extends StatelessWidget {
   const PluginGraphView({
     super.key,
     required this.graph,
-    required this.layout,
+    required PluginGraphLayout this.layout,
     this.selected,
     this.off = const <String>{},
     this.onTap,
-  });
+  }) : onMore = null,
+       focus = null;
+
+  const PluginGraphView.focused({
+    super.key,
+    required this.graph,
+    required PluginGraphNode this.focus,
+    required this.off,
+    required ValueChanged<String> this.onTap,
+    required void Function(List<PluginNeighbor>, bool) this.onMore,
+  }) : layout = null,
+       selected = null;
 
   final PluginGraph graph;
-  final PluginGraphLayout layout;
+  final PluginGraphLayout? layout;
+  final PluginGraphNode? focus;
   final String? selected;
+  final void Function(List<PluginNeighbor>, bool incoming)? onMore;
 
   /// 已停用的插件（画成灰的）。
   final Set<String> off;
@@ -210,10 +358,20 @@ class PluginGraphView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sel = selected;
+    final layout = this.layout;
+    if (layout == null) {
+      return _FocusGraph(
+        graph: graph,
+        focus: focus!,
+        off: off,
+        onTap: onTap!,
+        onMore: onMore!,
+      );
+    }
     return InteractiveViewer(
       // 起点已经是整张图，用户只能放大；放大后的边界自然限制在内容里
       minScale: 1,
-      maxScale: 4,
+      maxScale: 8,
       child: SizedBox.expand(
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -224,7 +382,11 @@ class PluginGraphView extends StatelessWidget {
               children: [
                 Positioned.fill(
                   child: CustomPaint(
-                    painter: _EdgePainter(graph: graph, layout: layout, selected: sel),
+                    painter: _EdgePainter(
+                      graph: graph,
+                      layout: layout,
+                      selected: sel,
+                    ),
                   ),
                 ),
                 for (final n in graph.nodes)
@@ -236,7 +398,10 @@ class PluginGraphView extends StatelessWidget {
                         off: off.contains(n.id),
                         selected: sel == n.id,
                         // 选中某个节点后，与它无关的节点压暗，连线才看得清
-                        dimmed: sel != null && sel != n.id && !graph.linked(sel, n.id),
+                        dimmed:
+                            sel != null &&
+                            sel != n.id &&
+                            !graph.linked(sel, n.id),
                         onTap: onTap == null ? null : () => onTap!(n.id),
                       ),
                     ),
@@ -254,7 +419,8 @@ Color pluginGraphCanvasFill() => SemColors.bg;
 
 /// 节点底色 = 卡面色叠在画布上。**不能**写成 `SemColors.card.withValues(alpha: …)`：
 /// card 自带透明度，withValues 会覆盖掉它，深色下变成白底白字看不清。
-Color pluginGraphNodeFill() => Color.alphaBlend(SemColors.card, pluginGraphCanvasFill());
+Color pluginGraphNodeFill() =>
+    Color.alphaBlend(SemColors.card, pluginGraphCanvasFill());
 
 class _NodeCard extends StatelessWidget {
   const _NodeCard({
@@ -292,10 +458,8 @@ class _NodeCard extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            node.theme
-                ? Icons.palette_outlined
-                : (node.core ? Icons.lock_outline : Icons.extension_outlined),
-            size: 12,
+            off ? Icons.pause_circle_outline_rounded : node.icon,
+            size: 15,
             color: off ? SemColors.textMuted : tint,
           ),
           const SizedBox(width: 4),
@@ -305,10 +469,10 @@ class _NodeCard extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 height: 1.15,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: off ? SemColors.textMuted : SemColors.textPrimary,
+                color: off ? SemColors.textSecondary : SemColors.textPrimary,
               ),
             ),
           ),
@@ -318,7 +482,7 @@ class _NodeCard extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Opacity(opacity: dimmed ? 0.35 : (off ? 0.7 : 1), child: card),
+      child: dimmed ? Opacity(opacity: 0.35, child: card) : card,
     );
   }
 }
@@ -336,45 +500,50 @@ class _EdgePainter extends CustomPainter {
       final a = layout.rects[e.from];
       final b = layout.rects[e.to];
       if (a == null || b == null) continue;
-      final focused = selected == null || selected == e.from || selected == e.to;
-      // 软依赖用次要文字色、挂载边用更淡的 textMuted（挂载关系比可选依赖更弱）。
-      final base = e.optional ? SemColors.textSecondary : (e.host ? SemColors.textMuted : SemColors.accent);
-      final color = base.withValues(alpha: selected == null ? 0.5 : (focused ? 0.95 : 0.15));
+      final focused =
+          selected == null || selected == e.from || selected == e.to;
+      final color = e.relation.color.withValues(
+        alpha: selected == null ? 0.78 : (focused ? 0.95 : 0.15),
+      );
       final forwards = b.center.dx >= a.center.dx;
-      final start = Offset(forwards ? a.right : a.left, a.center.dy);
-      final end = Offset(forwards ? b.left : b.right, b.center.dy);
-      final bend = (end.dx - start.dx).abs() * 0.45 + 10;
-      final path = Path()
-        ..moveTo(start.dx, start.dy)
-        ..cubicTo(
+      final sameColumn = a.left == b.left;
+      final offset = e.host ? 8.0 : (e.optional ? -8.0 : 0.0);
+      final start = Offset(forwards ? a.right : a.left, a.center.dy + offset);
+      final end = Offset(
+        sameColumn || !forwards ? b.right : b.left,
+        b.center.dy + offset,
+      );
+      final bend = sameColumn ? 26.0 : PluginGraphLayout.colGap * 0.6;
+      final path = Path()..moveTo(start.dx, start.dy);
+      if ((end.dx - start.dx).abs() > PluginGraphLayout.colGap) {
+        // 跳过一列或多列时，从出发节点相邻的行间隙横穿，不让线被中间节点遮断。
+        final dy = (PluginGraphLayout.nodeH + PluginGraphLayout.rowGap) / 2;
+        final below = b.center.dy >= a.center.dy && a.bottom < size.height;
+        final y = a.center.dy + (below || a.top == 0 ? dy : -dy) + offset / 3;
+        final dx = PluginGraphLayout.colGap / 2 * (forwards ? 1 : -1);
+        path
+          ..cubicTo(start.dx + dx, start.dy, start.dx, y, start.dx + dx, y)
+          ..lineTo(end.dx - dx, y)
+          ..cubicTo(end.dx, y, end.dx - dx, end.dy, end.dx, end.dy);
+      } else {
+        path.cubicTo(
           start.dx + (forwards ? bend : -bend),
           start.dy,
-          end.dx - (forwards ? bend : -bend),
+          end.dx + (sameColumn || !forwards ? bend : -bend),
           end.dy,
           end.dx,
           end.dy,
         );
-      final stroke = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = focused && selected != null ? 2 : 1.3
-        ..color = color;
-      if (e.soft) {
-        // 虚线：可选依赖长虚线，挂载边更短的虚线
-        final dash = e.host ? 3 : 5;
-        final gap = e.host ? 5 : 4;
-        for (final metric in path.computeMetrics()) {
-          var d = 0.0;
-          while (d < metric.length) {
-            final next = (d + dash).clamp(0.0, metric.length);
-            canvas.drawPath(metric.extractPath(d, next), stroke);
-            d = next + gap;
-          }
-        }
-      } else {
-        canvas.drawPath(path, stroke);
       }
+      _drawRelation(
+        canvas,
+        path,
+        e.relation,
+        color,
+        focused && selected != null ? 2 : 1.5,
+      );
       // 箭头（指向被依赖方）
-      final dir = forwards ? 1.0 : -1.0;
+      final dir = forwards && !sameColumn ? 1.0 : -1.0;
       canvas.drawPath(
         Path()
           ..moveTo(end.dx, end.dy)

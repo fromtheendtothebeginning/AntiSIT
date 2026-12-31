@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 import '../host_text.dart';
+import 'plugin_graph_card.dart';
 import 'plugin_manager_dialogs.dart';
 import 'plugin_manager_sections.dart';
 
@@ -14,7 +15,7 @@ class PluginManagerPage extends StatefulWidget {
 }
 
 class _PluginManagerPageState extends State<PluginManagerPage> {
-  /// 关系图里选中的节点（再点一次取消）。
+  /// 在列表项滚出视口后也保留关系图焦点。
   String? _selected;
 
   /// 只看底栏标签用（不接真实壳层的分页状态，插件收到它也不会去刷新）。
@@ -139,11 +140,10 @@ class _PluginManagerPageState extends State<PluginManagerPage> {
                 padding: EdgeInsets.fromLTRB(12, 4 + topInset, 12, 24),
                 children: [
                   if (_r.problems.isNotEmpty) pluginProblemsCard(_r),
-                  pluginGraphCard(
-                    _r,
+                  PluginGraphCard(
+                    registry: _r,
                     selected: _selected,
-                    onSelected: (id) =>
-                        setState(() => _selected = _selected == id ? null : id),
+                    onSelected: (id) => setState(() => _selected = id),
                     onToggleFeature: _setEnabled,
                   ),
                   const SizedBox(height: 10),
