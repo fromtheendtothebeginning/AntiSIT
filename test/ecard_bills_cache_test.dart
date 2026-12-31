@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -27,6 +28,38 @@ EcardBillPage page(
 );
 
 void main() {
+  test('重启后恢复完整分页，隔离身份并随工具缓存清空', () async {
+    SharedPreferences.setMockInitialValues({});
+    final month = DateTime(2026, 12);
+    final c = EcardBillsCache(persistent: true);
+    c.putFirst(
+      'a',
+      month: month,
+      pageSize: 1,
+      page: page(1, ['one'], more: true, total: 5),
+    );
+    c.appendPage(
+      'a',
+      month: month,
+      pageSize: 1,
+      page: page(2, ['two'], more: true),
+    );
+    await c.pendingWrites;
+    Future<EcardBillsSnapshot?> restore(String id) => EcardBillsCache(
+      persistent: true,
+    ).restore(id, month: month, pageSize: 1);
+    expect(await restore('b'), isNull);
+    final saved = (await restore('a'))!;
+    expect(saved.entries.map((e) => e.title), ['one', 'two']);
+    expect(saved.entries.last.paidAt, month);
+    expect(saved.entries.last.signedAmountYuan, -1);
+    expect(saved.expenseTotal, 5);
+    expect(saved.hasMore, isTrue);
+    expect(saved.lastPage, 2);
+    await ToolPageCache.clearAll();
+    expect(await restore('a'), isNull);
+  });
+
   test('分页合并保留合计；重取第一页替换整月、丢弃旧后续页', () {
     final c = EcardBillsCache();
     c.putFirst(

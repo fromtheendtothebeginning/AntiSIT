@@ -283,7 +283,7 @@ void main() {
     testWidgets('缓存先展示；关自动刷新不请求，刷新按钮强制更新且同刻只发一次', (tester) async {
       AppState.I.demo = true;
       AppState.I.autoRefreshTools = false;
-      final cache = EcardBillsCache();
+      final cache = EcardBillsCache(persistent: true);
       final now = DateTime.now();
       final month = DateTime(now.year, now.month);
       cache.putFirst(
@@ -292,6 +292,8 @@ void main() {
         pageSize: 20,
         page: _page([_entry(title: '缓存商户')]),
       );
+      await cache.pendingWrites;
+      cache.clear();
       var calls = 0;
       final pending = <Completer<EcardBillPage>>[];
       await pump(

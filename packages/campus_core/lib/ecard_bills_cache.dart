@@ -1,5 +1,11 @@
 import 'dart:collection';
 
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:pointycastle/digests/sha256.dart';
+
+import 'tool_page_cache.dart';
 import 'ecard_bill.dart';
 
 /// 一个月份截至上次成功响应的连续分页快照。
@@ -25,14 +31,99 @@ class EcardBillsSnapshot {
   final int lastPage;
 }
 
-/// 校园卡消费明细的进程内缓存：按消费身份隔离，每月一个连续分页快照。
-///
-/// 只存内存，不把账单写进磁盘。是否自动联网由页面的「工具页自动刷新」设置决定，
-/// 缓存本身不按年龄判断新鲜度。最多保留 [maxMonths] 个月，超出淘汰最久未使用的月份。
+/// 按消费身份隔离，每月一个连续分页快照。内存按最近使用淘汰，磁盘随工具缓存清理。
 class EcardBillsCache {
-  EcardBillsCache({this.maxMonths = 24});
+  EcardBillsCache({this.maxMonths = 24, this.persistent = false});
 
-  static final EcardBillsCache I = EcardBillsCache();
+  static final EcardBillsCache I = EcardBillsCache(persistent: true);
+
+  final bool persistent;
+  String? _diskPrefix;
+
+  String _diskKey(String key) {
+    final digest = _diskPrefix ??= base64Url.encode(
+      SHA256Digest().process(Uint8List.fromList(utf8.encode(_identity!))),
+    );
+    return 'ecardBills:$digest:$key';
+  }
+
+  Future<void> _pending = Future.value();
+  Future<void> get pendingWrites => _pending;
+
+  void _save(String key) {
+    if (!persistent) return;
+    final s = _snapshots[key];
+    if (s == null) return;
+    // 串行落盘，避免较早的第一页写入晚于追加页，或清空后旧任务回写。
+    _pending = _pending.then((_) async {
+      if (_snapshots[key] != s) return;
+      await ToolPageCache.write(_diskKey(key), {
+        'lastPage': s.lastPage,
+        'totalPages': s.totalPages,
+        'hasMore': s.hasMore,
+        'expenseTotal': s.expenseTotal,
+        'rechargeTotal': s.rechargeTotal,
+        'entries': [
+          for (final e in s.entries)
+            {
+              'kind': e.kind.name,
+              'title': e.title,
+              'billName': e.billName,
+              'routeInfo': e.routeInfo,
+              'amount': e.amountYuan,
+              'signed': e.signedAmountYuan,
+              'incoming': e.incoming,
+              'paidAt': e.paidAt?.toIso8601String(),
+            },
+        ],
+      });
+    });
+  }
+
+  Future<EcardBillsSnapshot?> restore(
+    String identity, {
+    required DateTime month,
+    required int pageSize,
+  }) async {
+    final current = read(identity, month: month, pageSize: pageSize);
+    if (current != null || !persistent) return current;
+    final key = _key(month, pageSize);
+    final data = await ToolPageCache.read(_diskKey(key));
+    if (_identity != identity || data == null) return null;
+    if (_snapshots.containsKey(key)) return _snapshots[key];
+    try {
+      final lastPage = data['lastPage'] as int;
+      if (lastPage < 1) return null;
+      final snapshot = EcardBillsSnapshot(
+        month: _monthOnly(month),
+        pageSize: pageSize,
+        lastPage: lastPage,
+        totalPages: data['totalPages'] as int?,
+        hasMore: data['hasMore'] as bool,
+        expenseTotal: (data['expenseTotal'] as num?)?.toDouble(),
+        rechargeTotal: (data['rechargeTotal'] as num?)?.toDouble(),
+        entries: List.unmodifiable([
+          for (final e in data['entries'] as List)
+            EcardBillEntry(
+              kind: EcardBillKind.values.byName(e['kind'] as String),
+              title: e['title'] as String,
+              billName: e['billName'] as String,
+              routeInfo: e['routeInfo'] as String,
+              amountYuan: (e['amount'] as num?)?.toDouble(),
+              signedAmountYuan: (e['signed'] as num?)?.toDouble(),
+              incoming: e['incoming'] as bool,
+              paidAt: e['paidAt'] == null
+                  ? null
+                  : DateTime.parse(e['paidAt'] as String),
+            ),
+        ]),
+      );
+      _remember(key, snapshot);
+      return snapshot;
+    } catch (_) {
+      return null;
+    }
+  }
 
   final int maxMonths;
 
@@ -46,6 +137,7 @@ class EcardBillsCache {
   void _useIdentity(String identity) {
     if (_identity == identity) return;
     _identity = identity;
+    _diskPrefix = null;
     _snapshots.clear();
   }
 
@@ -84,6 +176,11 @@ class EcardBillsCache {
       lastPage: 1,
     );
     final key = _key(month, pageSize);
+    _remember(key, snapshot);
+    _save(key);
+  }
+
+  void _remember(String key, EcardBillsSnapshot snapshot) {
     _snapshots.remove(key);
     _snapshots[key] = snapshot;
     while (_snapshots.length > maxMonths) {
@@ -119,9 +216,10 @@ class EcardBillsCache {
       hasMore: page.hasMore && page.entries.isNotEmpty,
       lastPage: page.page,
     );
+    _save(key);
   }
 
-  /// 退出、换账号、切演示／学校或恢复备份时清空。
+  /// 清空内存，磁盘由 ToolPageCache.clearAll 统一清理。
   void clear() {
     _identity = null;
     _snapshots.clear();

@@ -64,7 +64,7 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
   EcardBillsCache get _cache => widget.cache ?? EcardBillsCache.I;
 
   /// 哪个账号能看这份缓存：演示、模式、学校接口与校园卡持有人不同即隔离。
-  /// 只留在内存里作键，不写日志也不落盘。
+  /// 磁盘缓存键仅使用身份摘要。
   String get _billsIdentity {
     final s = AppState.I;
     if (s.demo) return 'demo';
@@ -137,7 +137,23 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
       _fromCache = false;
       if (cached != null) _applySnapshot(cached, fromCache: true);
     });
-    if (cached != null) {
+    var hasCache = cached != null;
+    if (!hasCache && _useCache && _cache.persistent) {
+      final restored = await _cache.restore(
+        identity,
+        month: month,
+        pageSize: pageSize,
+      );
+      if (!mounted || gen != _generation || identity != _billsIdentity) return;
+      if (restored != null) {
+        hasCache = true;
+        setState(() {
+          _loading = false;
+          _applySnapshot(restored, fromCache: true);
+        });
+      }
+    }
+    if (hasCache) {
       if (AppState.I.autoRefreshTools) await _refresh();
       return;
     }
