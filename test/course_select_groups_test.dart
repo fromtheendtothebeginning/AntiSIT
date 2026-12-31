@@ -314,6 +314,14 @@ void main() {
       ], plan),
       isFalse,
     );
+    final cache = SectionConflictCache()..updatePlan(plan);
+    bool blocked(String id, String time) =>
+        cache.conflicts(scope, offer, _section(id, '甲', time: time));
+    expect(blocked('c1', '周一1-2节'), isTrue);
+    expect(blocked('new', '周二1-2节'), isFalse);
+    expect(blocked('c1', '周二1-2节'), isFalse);
+    cache.updatePlan([]);
+    expect(blocked('c1', '周一1-2节'), isFalse);
     expect(allSectionsConflict(scope, offer, const [], plan), isFalse);
     expect(
       allSectionsConflict(scope, offer, [

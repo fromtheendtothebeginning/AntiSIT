@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:campus_core/campus_core.dart';
 
 import 'course_select_models.dart';
@@ -14,6 +16,41 @@ String _namespaceKey() =>
 String _cacheKey(String kind, [String? suffix]) {
   final base = 'course_select.$kind.v$_courseCacheVersion.${_namespaceKey()}';
   return suffix == null ? base : '$base.$suffix';
+}
+
+/// 合并扫描中的连续变更，切到后台或离开页面时立即提交余下结果。
+class PersistentSectionConflicts {
+  final _key = _cacheKey('sectionConflicts');
+  final _epoch = AppState.I.sessionEpoch;
+  late final cache = SectionConflictCache(onMiss: _schedule);
+  Timer? _timer;
+
+  bool get _current =>
+      !AppState.I.demo &&
+      _epoch == AppState.I.sessionEpoch &&
+      _key == _cacheKey('sectionConflicts');
+
+  Future<void> restore() async {
+    if (!_current) return;
+    final saved = await ToolPageCache.read(_key);
+    if (_current) cache.restore(saved);
+  }
+
+  void _schedule() {
+    _timer ??= Timer(const Duration(milliseconds: 500), flush);
+  }
+
+  Future<void> flush() async {
+    if (_timer == null) return;
+    _timer!.cancel();
+    _timer = null;
+    if (!_current) return;
+    final value = cache.snapshot();
+    if ((value['rows'] as List).isEmpty) return;
+    await CourseSelectPageCache._enqueue(() async {
+      if (_current) await ToolPageCache.write(_key, value);
+    });
+  }
 }
 
 class CachedCourseScopes {

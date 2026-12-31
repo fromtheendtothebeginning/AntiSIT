@@ -64,6 +64,10 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   final Map<String, ({int token, int epoch, int? seq})> _sectionRequests = {};
   int _sectionRequestToken = 0;
   int _sectionEpoch = 0;
+  final _conflictStore = PersistentSectionConflicts();
+  SectionConflictCache get _sectionConflicts => _conflictStore.cache;
+  bool get _conflictReady =>
+      _selectedComplete && !_selectedLoading && _selectedErr == null;
   bool _hideConflicting = false;
   int _conflictScanSeq = 0;
   bool _conflictScanActive = false;
@@ -185,6 +189,8 @@ mixin _CourseSelectService on State<CourseSelectPage> {
 
   /// 启动：先恢复上一次落盘界面，再按设置决定是否自动刷新。
   Future<void> _bootstrap() async {
+    await _conflictStore.restore();
+    if (!mounted) return;
     final restored = await _restorePageCache();
     if (!mounted) return;
     if (restored && _cacheWasComplete && !AppState.I.autoRefreshTools) return;
@@ -1212,16 +1218,15 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   }
 
   /// 课程组全部教学班是否都与已选/待抢计划冲突；未读取或空列表不能判为隐藏。
-  bool _courseGroupAllConflicted(
-    CourseOfferGroup group,
-    List<CoursePlanEntry> planEntries,
-  ) {
+  bool _courseGroupAllConflicted(CourseOfferGroup group) {
     final scope = _scope;
     if (scope == null) return false;
     final sections = _sections[group.key];
     if (sections == null || sections.isEmpty) return false;
     final offer = group.offers.first;
-    return allSectionsConflict(scope, offer, sections, planEntries);
+    return sections.every(
+      (section) => _sectionConflicts.conflicts(scope, offer, section),
+    );
   }
 
   /// 课程在教学班缓存里的键（轮次 + 课程 id）。

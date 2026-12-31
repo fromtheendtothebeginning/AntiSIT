@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'package:campus_core/campus_core.dart';
 
 import 'course_select_text.dart';
@@ -634,6 +638,94 @@ List<CourseConflict> conflictsForCourseSection(
   planEntries,
 );
 
+/// 仅缓存单班判断。计划刷新后按实际时间和排除关系判断能否复用。
+class SectionConflictCache {
+  SectionConflictCache({this.onMiss});
+
+  final void Function()? onMiss;
+  String? _signature;
+  List<CoursePlanEntry> _plan = const [];
+  final _results = <(String, String, String), (String, bool)>{};
+  final _scopeKeys = Expando<String>();
+  Map<String, dynamic>? _saved;
+
+  void restore(Map<String, dynamic>? saved) {
+    _saved = saved;
+    _restoreMatching();
+  }
+
+  void _restoreMatching() {
+    final saved = _saved;
+    if (_signature == null || saved?['plan'] != _signature) return;
+    _saved = null;
+    if (saved?['rows'] case final List rows) {
+      for (final row in rows) {
+        if (row case [
+          String scope,
+          String offer,
+          String section,
+          String time,
+          bool blocked,
+        ]) {
+          _results.putIfAbsent((scope, offer, section), () => (time, blocked));
+        }
+      }
+    }
+  }
+
+  Map<String, dynamic> snapshot() => {
+    'plan': _signature,
+    'rows': [
+      for (final e in _results.entries)
+        [e.key.$1, e.key.$2, e.key.$3, e.value.$1, e.value.$2],
+    ],
+  };
+
+  void updatePlan(List<CoursePlanEntry> plan) {
+    if (_signature != null && listEquals(_plan, plan)) return;
+    // 教务返回顺序不影响冲突，周次集合也按固定顺序编码。
+    final entries = [
+      for (final e in plan)
+        jsonEncode([
+          e.kind.name,
+          e.key,
+          e.parentKey,
+          e.scopeId,
+          e.offerId,
+          e.sectionId,
+          e.rawTime,
+          for (final m in e.meetings)
+            [m.day, m.startSlot, m.endSlot, m.weeks.toList()..sort()],
+        ]),
+    ]..sort();
+    final signature = courseSelectFingerprint(entries);
+    _plan = List.unmodifiable(plan);
+    if (_signature == signature) return;
+    _signature = signature;
+    _results.clear();
+    _restoreMatching();
+  }
+
+  bool conflicts(CourseScope scope, CourseOffer offer, CourseSection section) {
+    final time = section.time.isEmpty ? offer.time : section.time;
+    final scopeKey = _scopeKeys[scope] ??= courseScopeCacheKey(scope);
+    final key = (scopeKey, offer.id, section.id);
+    final cached = _results[key];
+    if (cached != null && cached.$1 == time) return cached.$2;
+    final blocked = _check(scope, offer, section);
+    _results[key] = (time, blocked);
+    onMiss?.call();
+    return blocked;
+  }
+
+  bool _check(CourseScope scope, CourseOffer offer, CourseSection section) {
+    final target = targetPlanEntry(scope, offer, section);
+    return _plan.any(
+      (entry) => findCourseConflicts([entry, target]).isNotEmpty,
+    );
+  }
+}
+
 /// 同一课程的教学班稳定排序：不冲突在前，冲突在后；可只保留不冲突项。
 ({List<CourseSection> sections, int hiddenCount}) orderSectionsByConflict(
   CourseScope scope,
@@ -641,11 +733,18 @@ List<CourseConflict> conflictsForCourseSection(
   List<CourseSection> sections,
   Iterable<CoursePlanEntry> planEntries, {
   bool hideConflicting = false,
+  SectionConflictCache? cache,
 }) {
   final free = <CourseSection>[];
   final conflicted = <CourseSection>[];
   for (final section in sections) {
-    if (conflictsForCourseSection(scope, offer, section, planEntries).isEmpty) {
+    if (!(cache?.conflicts(scope, offer, section) ??
+        conflictsForCourseSection(
+          scope,
+          offer,
+          section,
+          planEntries,
+        ).isNotEmpty)) {
       free.add(section);
     } else {
       conflicted.add(section);

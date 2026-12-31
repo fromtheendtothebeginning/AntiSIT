@@ -92,6 +92,62 @@ void main() {
         ..password = 'pw');
   });
 
+  test('跨实例复用教学班冲突，计划变化或切换账号不复用', () async {
+    final scope = _scope();
+    CoursePlanEntry entry(String id, String time) => CoursePlanEntry(
+      key: id,
+      scopeId: scope.id,
+      offerId: id,
+      sectionId: id,
+      name: id,
+      rawTime: time,
+      meetings: parseCourseMeetings(time),
+    );
+    final selected = entry('selected', '周二1-2节');
+    final pending = entry(
+      'pending',
+      '周一1-2节',
+    ).copyWith(kind: CoursePlanKind.target);
+    final first = PersistentSectionConflicts();
+    first.cache.updatePlan([selected, pending]);
+    expect(first.cache.conflicts(scope, _offer, _section), isTrue);
+    await first.flush();
+
+    final next = PersistentSectionConflicts();
+    await next.restore();
+    next.cache.updatePlan([pending, selected]);
+    expect(next.cache.snapshot()['rows'], hasLength(1));
+    var misses = 0;
+    final cache = SectionConflictCache(onMiss: () => misses++);
+    cache.restore(next.cache.snapshot());
+    cache.updatePlan([selected, pending]);
+    expect(cache.conflicts(scope, _offer, _section), isTrue);
+    expect(misses, 0);
+    final moved = CourseSection.fromJson({
+      ..._section.toJson(),
+      'time': '周三1-2节',
+    });
+    expect(cache.conflicts(scope, _offer, moved), isFalse);
+    final added = CourseSection.fromJson({
+      ..._section.toJson(),
+      'id': 'new',
+      'time': '周三1-2节',
+    });
+    expect(cache.conflicts(scope, _offer, added), isFalse);
+    expect(misses, 2);
+    cache.updatePlan([selected]);
+    expect(cache.conflicts(scope, _offer, _section), isFalse);
+    cache.updatePlan([entry('selected', '周一1-2节')]);
+    expect(cache.conflicts(scope, _offer, _section), isTrue);
+    expect(misses, 4);
+
+    AppState.I.username = 'other';
+    final other = PersistentSectionConflicts();
+    await other.restore();
+    other.cache.updatePlan([selected, pending]);
+    expect(other.cache.snapshot()['rows'], isEmpty);
+  });
+
   test('选课模型和预览数据 JSON 往返保持字段', () {
     final scope = _scope();
     expect(CourseScope.fromJson(scope.toJson()).toJson(), scope.toJson());

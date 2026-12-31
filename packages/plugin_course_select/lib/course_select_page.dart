@@ -30,6 +30,7 @@ class CourseSelectPage extends StatefulWidget {
 
 class _CourseSelectPageState extends State<CourseSelectPage>
     with _CourseSelectService {
+  late final AppLifecycleListener _lifecycle;
   bool _onlyUnselected = false;
   final Set<String> _seenGrabFinished = {};
   final Set<String> _activeGrabIds = {};
@@ -50,6 +51,10 @@ class _CourseSelectPageState extends State<CourseSelectPage>
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onInactive: _conflictStore.flush,
+      onPause: _conflictStore.flush,
+    );
     _grab.addListener(_onGrabChanged);
     _seenGrabFinished.addAll(_grab.finishedJobs.map((j) => j.id));
     _activeGrabIds.addAll(_grab.activeJobs.map((j) => j.id));
@@ -58,6 +63,8 @@ class _CourseSelectPageState extends State<CourseSelectPage>
 
   @override
   void dispose() {
+    _lifecycle.dispose();
+    unawaited(_conflictStore.flush());
     _grab.removeListener(_onGrabChanged);
     _search.dispose();
     _generalCatalogRevision.dispose();
@@ -270,15 +277,13 @@ class _CourseSelectPageState extends State<CourseSelectPage>
                         !selectedGroupContainsCourse(group, _selected))))
               group,
         ];
-        final conflictReady =
-            _selectedComplete && !_selectedLoading && _selectedErr == null;
-        final conflictPlan = _planEntries;
+        if (_conflictReady) _sectionConflicts.updatePlan(_planEntries);
         final visibleGroups = <CourseOfferGroup>[];
         var hiddenByConflict = 0;
         for (final group in baseVisibleGroups) {
           if (_hideConflicting &&
-              conflictReady &&
-              _courseGroupAllConflicted(group, conflictPlan)) {
+              _conflictReady &&
+              _courseGroupAllConflicted(group)) {
             hiddenByConflict++;
             continue;
           }
@@ -1295,6 +1300,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
             visibleSections,
             _planEntries,
             hideConflicting: _hideConflicting,
+            cache: _conflictReady ? _sectionConflicts : null,
           );
     return AppCard(
       padding: const EdgeInsets.all(14),
