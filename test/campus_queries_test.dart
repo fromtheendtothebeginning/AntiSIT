@@ -399,7 +399,7 @@ void main() {
     );
     await tester.pumpWidget(const MaterialApp(home: PhoneMcpPage(port: 0)));
     expect(find.textContaining('请在本机引擎安装'), findsNothing);
-    expect(find.textContaining('dsh-antisit-bridge-0.1.0.tgz'), findsNothing);
+    expect(find.textContaining('dsh-antisit-bridge-0.2.0.tgz'), findsNothing);
     expect(
       find.textContaining('https://gitee.com/ender123/AntiSIT/releases'),
       findsNothing,
@@ -417,13 +417,13 @@ void main() {
     expect(
       clipboard,
       contains(
-        'https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.3/dsh-antisit-bridge-0.1.0.tgz',
+        'https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.4/dsh-antisit-bridge-0.2.0.tgz',
       ),
     );
     expect(
       clipboard,
       contains(
-        'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.3/dsh-antisit-bridge-0.1.0.tgz',
+        'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.4/dsh-antisit-bridge-0.2.0.tgz',
       ),
     );
     expect(clipboard, contains('.sha256'));

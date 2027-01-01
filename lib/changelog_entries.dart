@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.5-dev.4',
+    date: '2027-01-01',
+    notes: [
+      'DSH Go 桥接插件升级至 0.2.0：内置校园数据主动使用指引，Agent 在用户询问课表、校园卡消费、电费、二课、考试、成绩、学业进度、已选课程、评教时会优先调用 AntiSIT 只读工具；同时更新中文工具描述和未连接提示。',
+      '安装提示词与插件附件升级为 dsh-antisit-bridge-0.2.0.tgz（dev-1.49.5-dev.4）；已安装 0.1.0 的用户需重新复制安装提示词升级插件并重启 DSH Go 本机引擎，AntiSIT 本身无需重装。',
+      '未真机验收。发布时没有可用的 Android 设备；AI 是否主动调用 AntiSIT 工具需在 DSH Go 真机确认。',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.5-dev.3',
     date: '2027-01-01',
     notes: [

@@ -7,6 +7,20 @@ export const inject = ['tools'];
 
 const USER_ERROR_FALLBACK = 'AntiSIT 操作失败，请稍后重试';
 
+const ANTISIT_GUIDANCE = [
+  'AntiSIT 手机校园数据（只读）：',
+  '- 当用户询问自己的课表/日程、校园卡消费明细、电费、二课活动与学分、考试、成绩、学业进度、已选课程、评教完成情况等上应大校园信息时，优先使用 AntiSIT 工具查询，不要凭记忆猜测或直接说无法访问。',
+  '- 先调用 antisit_list_tools 查看当前已授权的工具和参数，再用 antisit_call_tool({ name, arguments }) 调用匹配的工具；可用工具会随用户授权变化。',
+  '- 如果工具返回「AntiSIT 尚未连接」，请告诉用户在 AntiSIT 开启后台连接、点「复制连接配置」，再点 DSH Go 输入框上方的「连接 AntiSIT」；不要编造查询结果。',
+  '- AntiSIT 只提供只读查询；不要用它处理写入、付款、选课或与校园数据无关的请求。',
+].join('\n');
+
+const ANTISIT_GUIDANCE_SECTION = {
+  section: 'tool:antisit',
+  order: 'MCP_SERVERS',
+  text: ANTISIT_GUIDANCE,
+};
+
 function userMessage(error) {
   if (error instanceof PairingError || error instanceof ConnectionError) return error.message;
   return USER_ERROR_FALLBACK;
@@ -27,14 +41,14 @@ function toolCard(build) {
 
 function formatTools(tools) {
   if (tools.length === 0) {
-    return 'AntiSIT 已连接，但当前会话没有授权的只读工具。请在 AntiSIT 勾选至少一个查询范围后重新开启。';
+    return 'AntiSIT 已连接，但当前没有可用的只读工具。请在 AntiSIT 停止连接，到「访问权限」开启至少一个只读范围，再重新开启连接并复制连接配置。';
   }
   const lines = [`AntiSIT 已连接（只读），可用工具 ${tools.length} 个。`];
   for (const tool of tools) {
     lines.push('', `- ${tool.name}${tool.description ? `：${tool.description}` : ''}`);
     if (tool.inputSchema) lines.push(`  参数 schema：${JSON.stringify(tool.inputSchema)}`);
   }
-  lines.push('', '调用方式：antisit_call_tool({ name, arguments })，arguments 传 JSON 对象。');
+  lines.push('', '调用方式：antisit_call_tool({ name, arguments })，arguments 传 JSON 对象。请按用户问题选择匹配工具，不要凭记忆回答。');
   return lines.join('\n');
 }
 
@@ -82,13 +96,14 @@ export function apply(ctx) {
 
   async function ensureConnection() {
     if (state) return state;
-    throw new ConnectionError('not_connected', 'AntiSIT 尚未连接：请在 AntiSIT 开启后台连接，复制临时令牌，然后点击 DSH Go 输入框上方的「连接 AntiSIT」。');
+    throw new ConnectionError('not_connected', 'AntiSIT 尚未连接：请在 AntiSIT 开启后台连接并点「复制连接配置」，然后点击 DSH Go 输入框上方的「连接 AntiSIT」，连接后再重试。');
   }
 
   ctx.tools.register(defineTool({
     name: 'antisit_list_tools',
     host: 'independent',
-    description: 'List the read-only tools AntiSIT currently exposes through its phone MCP server. AntiSIT must be paired first with the "连接 AntiSIT" composer action in DSH Go. Returns tool names, descriptions, and argument schemas. Does not return the token.',
+    description: '列出 AntiSIT 手机端当前已授权的只读校园查询工具及参数 schema。AntiSIT 提供上应大课表与日程、校园卡消费明细、电费、二课活动与学分、考试、成绩、学业进度、已选课程、评教完成情况等只读数据。用户询问这些校园信息时，先调用本工具查看可用工具，再调用 antisit_call_tool；不要凭记忆回答。尚未连接时按错误提示引导用户开启 AntiSIT 后台连接并点「连接 AntiSIT」，不要编造数据。',
+    guidance: ANTISIT_GUIDANCE_SECTION,
     parameters: {},
     output: {
       schema: {
@@ -120,10 +135,11 @@ export function apply(ctx) {
   ctx.tools.register(defineTool({
     name: 'antisit_call_tool',
     host: 'independent',
-    description: 'Call one read-only tool exposed by AntiSIT. Call antisit_list_tools first to learn the allowed tool names and their argument schemas. Requires AntiSIT to be paired through the "连接 AntiSIT" composer action in DSH Go. This bridge never exposes write operations.',
+    description: '调用 AntiSIT 手机端已授权的只读校园查询工具（如课表、校园卡消费明细/账单、电费、二课、考试、成绩、学业进度、已选课程、评教等）。调用前先用 antisit_list_tools 获取当前工具名与参数 schema；用户询问自己的校园数据时优先使用本工具，不要凭记忆回答。仅支持只读查询，不提供写入。',
+    guidance: ANTISIT_GUIDANCE_SECTION,
     parameters: {
-      name: { type: 'string', required: true, description: 'Read-only AntiSIT tool name from antisit_list_tools.' },
-      arguments: { type: 'json', description: 'Arguments object matching the tool schema. Omit when the tool takes no arguments.' },
+      name: { type: 'string', required: true, description: 'AntiSIT 只读工具名，来自 antisit_list_tools 当前返回的列表。' },
+      arguments: { type: 'json', description: '传给该工具的参数对象，字段与类型以 antisit_list_tools 返回的 inputSchema 为准；无参数时省略。' },
     },
     output: {
       schema: {

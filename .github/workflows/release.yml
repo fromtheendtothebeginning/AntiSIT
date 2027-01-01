@@ -217,7 +217,7 @@ jobs:
           APK_NAME="AntiSIT-${VERSION}.apk"
           cp build/app/outputs/flutter-apk/app-release.apk "$APK_NAME"
           sha256sum "$APK_NAME" > "$APK_NAME.sha256"
-          PLUGIN_NAME="dsh-antisit-bridge-0.1.0.tgz"
+          PLUGIN_NAME="dsh-antisit-bridge-0.2.0.tgz"
           (cd dsh_plugin && npm pack --ignore-scripts --silent >/dev/null)
           cp "dsh_plugin/$PLUGIN_NAME" "$PLUGIN_NAME"
           sha256sum "$PLUGIN_NAME" > "$PLUGIN_NAME.sha256"
@@ -237,6 +237,7 @@ jobs:
             echo "### DSH Go 桥接插件"
             echo
             echo "- 附件 \`${PLUGIN_NAME}\`（校验 \`${PLUGIN_NAME}.sha256\`）随本 Release 一起发布；在 AntiSIT 的「MCP 连接」页面「DSH Go」卡片点「复制安装提示词」，即可让 DSH Go 本机引擎下载安装。"
+            echo "- 插件 0.2.0 新增校园数据主动使用指引；已安装 0.1.0 的用户需重新复制安装提示词升级插件并重启 DSH Go 本机引擎。"
             echo
             echo "### 本次更新"
             # 优先用 App 内更新日志里这一版的条目（那是写给用户看的人话），
@@ -259,11 +260,11 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --title "AntiSIT ${VERSION}" \
               --notes-file release-notes.md \
               "AntiSIT-${VERSION}.apk" "AntiSIT-${VERSION}.apk.sha256" \
-              "dsh-antisit-bridge-0.1.0.tgz" "dsh-antisit-bridge-0.1.0.tgz.sha256"
+              "dsh-antisit-bridge-0.2.0.tgz" "dsh-antisit-bridge-0.2.0.tgz.sha256"
           fi
           gh release upload "$GITHUB_REF_NAME" \
             "AntiSIT-${VERSION}.apk" "AntiSIT-${VERSION}.apk.sha256" \
-            "dsh-antisit-bridge-0.1.0.tgz" "dsh-antisit-bridge-0.1.0.tgz.sha256" --clobber
+            "dsh-antisit-bridge-0.2.0.tgz" "dsh-antisit-bridge-0.2.0.tgz.sha256" --clobber
           # 显式置为正式发布：tag 若被删过再重建，GitHub 会把 release 降级成草稿，
           # 匿名用户既看不到也下不了（页面直接报「没有 release」）。
           # 内测版标成 prerelease：GitHub 的 /releases/latest 会跳过它，稳定版渠道不受影响。

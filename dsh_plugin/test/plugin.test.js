@@ -35,11 +35,32 @@ async function connect(actions, clipboard) {
   return pending.result(exec.signal);
 }
 
+test('guides the model to proactively use AntiSIT for campus questions', () => {
+  const { tools } = setupPlugin();
+  assert.deepEqual(tools.map((tool) => tool.name), ['antisit_list_tools', 'antisit_call_tool']);
+  const guidance = tools[0].guidance;
+  assert.equal(guidance.section, 'tool:antisit');
+  assert.equal(guidance.order, 'MCP_SERVERS');
+  assert.equal(tools[1].guidance.section, guidance.section);
+  assert.equal(tools[1].guidance.text, guidance.text);
+  for (const phrase of ['课表', '校园卡消费', '电费', '二课', '考试', '成绩', '学业进度', '已选课程', '评教', 'antisit_list_tools', 'antisit_call_tool', '复制连接配置', '连接 AntiSIT', '不要编造', '只读']) {
+    assert.ok(guidance.text.includes(phrase), `guidance missing: ${phrase}`);
+  }
+  for (const tool of tools) {
+    for (const phrase of ['课表', '校园卡', '电费', '二课', '成绩']) {
+      assert.ok(tool.description.includes(phrase), `${tool.name} description missing: ${phrase}`);
+    }
+    assert.match(tool.description, /不要凭记忆|不要编造/);
+  }
+  assert.match(tools[0].description, /先调用本工具/);
+  assert.match(tools[1].description, /先.*antisit_list_tools/);
+});
+
 test('reports not connected and rejects clipboard access politely before pairing', async () => {
   const { tools, actions } = setupPlugin();
   assert.deepEqual(tools.map((tool) => tool.name), ['antisit_list_tools', 'antisit_call_tool']);
-  await assert.rejects(() => tools[0].execute({}, exec), /AntiSIT 尚未连接/);
-  await assert.rejects(() => tools[1].execute({ name: 'get_timetable' }, exec), /AntiSIT 尚未连接/);
+  await assert.rejects(() => tools[0].execute({}, exec), /AntiSIT 尚未连接.*复制连接配置.*连接 AntiSIT/);
+  await assert.rejects(() => tools[1].execute({ name: 'get_timetable' }, exec), /AntiSIT 尚未连接.*复制连接配置.*连接 AntiSIT/);
   const result = await connect(actions, undefined);
   assert.match(result.toast, /允许 DSH Go 读取剪贴板/);
   assert.ok(result.toast.length <= 40);
@@ -59,6 +80,7 @@ test('pairs from clipboard, exposes only read-only tools, and proxies calls with
     assert.equal(list.count, 2);
     assert.match(list.text, /get_timetable/);
     assert.match(list.text, /get_ecard_bills/);
+    assert.match(list.text, /不要凭记忆回答/);
     assert.ok(!list.text.includes('write_like_tool'));
     assert.ok(!list.text.includes('missing_annotation'));
     assert.ok(!list.text.includes(TOKEN));
@@ -145,6 +167,7 @@ test('disconnect clears the in-memory connection and is idempotent', async () =>
 test('package manifest satisfies the DSH Go native action limits', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'dsh-antisit-bridge');
+  assert.equal(pkg.version, '0.2.0');
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml');
   assert.equal(pkg.dshGo.v, 1);
   assert.deepEqual(pkg.dshGo.wants, ['clipboard']);
@@ -159,4 +182,18 @@ test('package manifest satisfies the DSH Go native action limits', async () => {
   assert.ok(pkg.dshGo.title.zh.length <= 24 && pkg.dshGo.title.en.length <= 24);
   assert.match(pkg.engines.dsh, /0\.3\.0/);
   assert.ok(pkg.files.includes('dist'));
+});
+
+test('zero-tool message points to the current permission page', async () => {
+  const mock = await startMockAntisit({ tools: [] });
+  try {
+    const { tools, actions } = setupPlugin();
+    await connect(actions, pairingFor(mock));
+    const list = await tools[0].execute({}, exec);
+    assert.equal(list.count, 0);
+    assert.match(list.text, /访问权限/);
+    assert.match(list.text, /重新开启连接/);
+  } finally {
+    await mock.close();
+  }
 });

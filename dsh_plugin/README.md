@@ -19,7 +19,7 @@ DSH Go 原生插件：把 AntiSIT 手机端只读 MCP 服务代理成 DSH 工具
 ## 前置条件
 
 - Android 手机，DSH Go 使用**本机引擎**（不是电脑/SSH/中转）。DSH Go 远程主机里的 `127.0.0.1` 指向远程主机，不是手机。
- - AntiSIT **1.49.5-dev.3 或更高**（包含「MCP 连接」页面），启用「我的 → 配置 → MCP 连接」中的：
+ - AntiSIT **1.49.5-dev.4 或更高**（包含「MCP 连接」页面），启用「我的 → 配置 → MCP 连接」中的：
    - 「允许本机其他应用连接（后台运行）」；
    - 至少一个已授权的只读范围（默认只读权限全开，可在「访问权限」二级页面关闭部分范围；可写权限当前全部关闭）；
    - 「开启连接」；Android 13+ 需允许 AntiSIT 的通知权限。
@@ -31,16 +31,16 @@ DSH Go 原生插件：把 AntiSIT 手机端只读 MCP 服务代理成 DSH 工具
 
 1. 在 AntiSIT 的「MCP 连接」页面「DSH Go」卡片点「复制安装提示词」（提示词正文不显示，点击即可复制）。
 2. 切到 DSH Go，使用**本机引擎**，把提示词发给输入框里的 Agent。提示词只含公开下载地址和 SHA-256 校验地址，不包含 AntiSIT 临时令牌。
-3. Agent 会从 Gitee 或 GitHub 下载 `dsh-antisit-bridge-0.1.0.tgz`，核对 `.sha256`，再按 DSH Go 的插件安装流程安装并启用；需要重启本机引擎时按提示操作。
+3. Agent 会从 Gitee 或 GitHub 下载 `dsh-antisit-bridge-0.2.0.tgz`，核对 `.sha256`，再按 DSH Go 的插件安装流程安装并启用；需要重启本机引擎时按提示操作。如果之前装过旧版，先升级/替换为 0.2.0。
 
 **方式 B：手动下载后本地导入（Android）**
 
-插件包随 AntiSIT 的测试版 Release 发布，与 App 版本一起更新。下载 `dsh-antisit-bridge-0.1.0.tgz` 及同名的 `.tgz.sha256`：
+插件包随 AntiSIT 的测试版 Release 发布，与 App 版本一起更新。下载 `dsh-antisit-bridge-0.2.0.tgz` 及同名的 `.tgz.sha256`：
 
-- GitHub：`https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.3/dsh-antisit-bridge-0.1.0.tgz`
-- Gitee：`https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.3/dsh-antisit-bridge-0.1.0.tgz`
+- GitHub：`https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.4/dsh-antisit-bridge-0.2.0.tgz`
+- Gitee：`https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.4/dsh-antisit-bridge-0.2.0.tgz`
 
-先校验 SHA-256，再把 `.tgz` 放到手机存储，然后在 DSH Go → 设置 → 插件 → 从本地导入（仅在连接 Android 本机引擎且允许安装插件时出现），核对包名 `dsh-antisit-bridge`、版本 `0.1.0` 与来源后安装。如果没有出现「连接 AntiSIT」胶囊，重启 DSH Go 本机引擎后再看。
+先校验 SHA-256，再把 `.tgz` 放到手机存储，然后在 DSH Go → 设置 → 插件 → 从本地导入（仅在连接 Android 本机引擎且允许安装插件时出现），核对包名 `dsh-antisit-bridge`、版本 `0.2.0` 与来源后安装。如果没有出现「连接 AntiSIT」胶囊，重启 DSH Go 本机引擎后再看。
 
 **方式 C：从源码构建（开发时）**
 
@@ -53,7 +53,7 @@ npm run build
 npm pack --ignore-scripts
 ```
 
-会生成 `dsh-antisit-bridge-0.1.0.tgz`；`prepack` 会在普通 `npm pack` 时自动构建。
+会生成 `dsh-antisit-bridge-0.2.0.tgz`；`prepack` 会在普通 `npm pack` 时自动构建。
 
 也可以把整个 `dsh_plugin/` 目录放到本机环境，例如 `/root/.dsh/dsh-go/plugins/dsh-antisit-bridge`，然后在 DSH Go 的终端执行：
 
@@ -80,9 +80,7 @@ dsh plugin --profile web add /root/.dsh/dsh-go/plugins/dsh-antisit-bridge
    插件也接受标准 `mcpServers` JSON，或手动点眼睛图标后复制的裸令牌（自动使用 `http://127.0.0.1:17653/mcp`）。
 3. 切到 DSH Go（本机引擎）。在输入框上方点「连接 AntiSIT」。首次点按 DSH Go 会询问是否允许读取剪贴板，选择允许。
 4. 等提示「AntiSIT 已连接 · N 个只读工具」。N 取决于 AntiSIT 当前授权的范围。
-5. 对 Agent 说：
-
-   > 先调用 antisit_list_tools，再用 antisit_call_tool 查询本周课表（get_timetable）。
+5. 直接用自然语言提问即可，例如「我这周还有什么课？」「这个月校园卡花了多少？」。插件 0.2.0 内置使用指引，会提示 Agent 先调用 `antisit_list_tools` 查看当前授权工具，再用 `antisit_call_tool` 调用匹配的工具；如果 Agent 仍未主动调用，可明确说「用 AntiSIT 工具查询」。
 
 6. 用完后点「断开 AntiSIT」，或在 AntiSIT 页面/通知里停止连接。只断开 DSH Go 时，AntiSIT 连接仍然有效，可直接再次点「连接 AntiSIT」重连；如果已在 AntiSIT 停止连接，则需重新开启并复制新的连接配置。
 
@@ -108,7 +106,7 @@ dsh plugin --profile web add /root/.dsh/dsh-go/plugins/dsh-antisit-bridge
 ## 开发与验证
 
 ```sh
-npm test                      # 16 项：配对、MCP 客户端、插件工具/动作
+npm test                      # 18 项：配对、MCP 客户端、插件工具/动作、主动使用指引
 npm run build                 # esbuild 打包到 dist/index.js；@deepseek-ai/dsh-tools 由宿主机提供
 npm pack                      # prepack 会自动 build
 ```
@@ -126,15 +124,16 @@ node "$DSHGO_DEV_ROOT/sdk/plugin-kit/bin/check.mjs" . --load --json
 - 配对 JSON、`mcpServers`、裸令牌、回环白名单、畸形/超长剪贴板输入；
 - mock AntiSIT 上的 MCP 初始化、分页 `tools/list`、`tools/call`、只读过滤、业务 `isError`、401/403/404/429/连接拒绝；
 - 插件工具未连接提示、配对、重配对、断开、令牌失效清态、错误脱敏、输出 schema 与原生卡片。
+ - 模型可见的 guidance 系统提示词段、中文工具描述与校园关键词、零工具提示、未连接指引。
 
 ### 真机验收清单（尚未执行）
 
- 1. 在 Android 真机通过 AntiSIT 的安装提示词（或手动导入 `dsh-antisit-bridge-0.1.0.tgz`）安装，确认 DSH Go 插件详情页显示已启用、原生动作 2 项、无清单错误。
+  1. 在 Android 真机通过 AntiSIT 的安装提示词（或手动导入 `dsh-antisit-bridge-0.2.0.tgz`）安装，确认 DSH Go 插件详情页显示已启用、原生动作 2 项、无清单错误。
  2. AntiSIT 开启后台模式和至少课表范围，点「复制连接配置」；DSH Go 本机引擎点「连接 AntiSIT」，允许剪贴板权限，确认提示工具数量。
-3. 让 Agent 依次调用 `antisit_list_tools`、`antisit_call_tool({ name: "get_timetable", arguments: {} })`，核对返回内容与 AntiSIT 页面/手机时间一致。
+3. 不点名工具，直接问「我这周还有什么课？」「这个月校园卡花了多少？」，确认 Agent 主动依次调用 `antisit_list_tools`、`antisit_call_tool` 并核对返回内容与 AntiSIT 页面/手机时间一致；再问一个非校园问题，确认不会调用 AntiSIT 工具。
 4. 验证只授权课表时没有账单工具；验证 `write_like_tool` 等非只读/未标注工具不会出现。
  5. 把后台有效期设为 15 分钟（并另验证 3 小时选项），等待到期或手动停止 AntiSIT，再调用工具，确认提示重新配对且 DSH Go 日志/工具结果里没有令牌原文。
-6. 验证 AntiSIT 普通模式（未开后台）切到 DSH Go 后连接失败并给出正确提示。
+6. 验证 AntiSIT 普通模式（未开后台）切到 DSH Go 后连接失败并给出正确提示；未连接时询问校园数据，Agent 应提示先开启连接，而不是编造结果。
 7. 验证 DSH Go 使用远程主机时不适用/无法连接本机回环。
 
 真机验收需要 Android 手机与 DSH Go；本仓库开发环境无法替代，完成前不要标记为真机可用。

@@ -41,7 +41,7 @@ OUT_DIR="$TMP_DIR"
 OUT_NAME="AntiSIT-$VERSION.apk"
 OUT="$OUT_DIR/$OUT_NAME"
 PLUGIN_DIR="dsh_plugin"
-PLUGIN_NAME="dsh-antisit-bridge-0.1.0.tgz"
+PLUGIN_NAME="dsh-antisit-bridge-0.2.0.tgz"
 
 [ -n "$VERSION" ] || { echo "读不到 pubspec.yaml 的 version" >&2; exit 1; }
 

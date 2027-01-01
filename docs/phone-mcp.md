@@ -39,9 +39,11 @@ DSH Go 的手机本机引擎基于 PRoot，与 AntiSIT 共享回环网络，因�
 **推荐：通过桥接插件接入**
 
 1. 在 AntiSIT「我的 → 配置 → MCP 连接」打开「允许本机其他应用连接（后台运行）」。默认只读权限全开、可写权限全关；需要收紧时点「访问权限」进入二级页面调整并保存。需要更长的有效期时，在「后台运行时长」选择 15 分钟至 3 小时（默认 60 分钟），再点「开启连接」。Android 13+ 需要允许通知权限，系统会显示可停止的常驻通知。
-2. 在页面顶部的「DSH Go」卡片点「复制安装提示词」（提示词正文不显示，点击即可复制），发给 DSH Go 本机引擎的 Agent，让它从 GitHub 或 Gitee 下载并安装 `dsh-antisit-bridge` 插件。提示词只含公开下载地址和校验地址，不含 AntiSIT 临时令牌；插件包随 AntiSIT 的 GitHub/Gitee Release 一起发布，源码位于 `dsh_plugin/`。
-3. 安装完成后，在 AntiSIT 的「DSH Go」卡片点「复制连接配置」，在 DSH Go 输入框上方点「连接 AntiSIT」并允许读取剪贴板。之后让 Agent 调用已授权工具（例如 `get_timetable`）。
+2. 在页面顶部的「DSH Go」卡片点「复制安装提示词」（提示词正文不显示，点击即可复制），发给 DSH Go 本机引擎的 Agent，让它从 GitHub 或 Gitee 下载并安装 `dsh-antisit-bridge` 0.2.0 插件；如果之前装过旧版，先升级/替换并重启本机引擎。提示词只含公开下载地址和校验地址，不含 AntiSIT 临时令牌；插件包随 AntiSIT 的 GitHub/Gitee Release 一起发布，源码位于 `dsh_plugin/`。
+3. 安装完成后，在 AntiSIT 的「DSH Go」卡片点「复制连接配置」，在 DSH Go 输入框上方点「连接 AntiSIT」并允许读取剪贴板。之后直接用自然语言问「我这周还有什么课？」「这个月校园卡花了多少？」；插件 0.2.0 会引导 Agent 先调用 `antisit_list_tools` 查看当前授权工具，再用 `antisit_call_tool` 调用匹配的工具，不要凭记忆回答。
 4. 只断开 DSH Go 时，AntiSIT 连接仍在运行，可直接再次点「连接 AntiSIT」重连；如果已在 AntiSIT 点「停止连接」，则需重新开启并复制新的连接配置。用完后在 DSH Go 点「断开 AntiSIT」，或在 AntiSIT 页面/通知点「停止连接」。
+
+**如果 Agent 仍未主动调用**：先确认 AntiSIT 后台连接有效、当前授权范围包含要查的数据；再在对话里明确说「用 AntiSIT 工具查询我的课表/账单」。仍不调用时，检查 DSH Go 插件详情是否已启用 0.2.0，并重启本机引擎。未连接时 Agent 应提示先开启连接，而不是编造结果。
 
 **不安装插件时的备用方式**
 
@@ -85,4 +87,4 @@ adb reverse tcp:17654 tcp:17654
 flutter test --no-pub test/campus_queries_test.dart test/phone_mcp_test.dart test/extensions/bridge_workshop_test.dart
 ```
 
-这些测试使用本机回环和演示数据。真机还需验证 USB 转发、普通模式切后台断连、显式后台模式与 DSH Go 本机直连、DSH Go 插件安装提示词与连接、最长 3 小时有效期、令牌轮换，以及两种模式的只读查询。
+这些测试使用本机回环和演示数据。真机还需验证 USB 转发、普通模式切后台断连、显式后台模式与 DSH Go 本机直连、DSH Go 插件安装提示词与连接、插件 0.2.0 下 Agent 是否主动调用 AntiSIT 工具、最长 3 小时有效期、令牌轮换，以及两种模式的只读查询。

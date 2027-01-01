@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-const CLIENT_INFO = { name: 'dsh-antisit-bridge', version: '0.1.0' };
+const CLIENT_INFO = { name: 'dsh-antisit-bridge', version: '0.2.0' };
 const CONNECT_TIMEOUT_MS = 15000;
 const LIST_TIMEOUT_MS = 10000;
 const CALL_TIMEOUT_MS = 30000;
