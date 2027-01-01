@@ -5,6 +5,7 @@ import 'package:campus_core/campus_core.dart';
 import 'package:campus_service/pages/phone_mcp_page.dart';
 import 'package:campus_service/plugins/bootstrap.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_ext/plugin_ext.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -257,6 +258,136 @@ void main() {
     await tester.pump();
     expect(find.text('停止连接'), findsNothing);
     expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  testWidgets('后台模式切后台保持连接，通知停止后撤销授权', (tester) async {
+    const channel = MethodChannel('antisit/phone_mcp_background');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    int? expiresAtMs;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      switch (call.method) {
+        case 'ensureNotificationPermission':
+          return true;
+        case 'start':
+          expiresAtMs = call.arguments['expiresAtMs'] as int?;
+          return true;
+        case 'stop':
+          return true;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
+    );
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pump();
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pump();
+    final start = find.widgetWithText(FilledButton, '开启只读连接');
+    final run =
+        tester.widget<FilledButton>(start).onPressed!
+            as Future<void> Function();
+    await tester.runAsync(run);
+    await tester.pumpAndSettle();
+    expect(find.text('停止连接'), findsOneWidget);
+    expect(find.textContaining('后台运行中'), findsOneWidget);
+    expect(
+      calls,
+      containsAllInOrder(['ensureNotificationPermission', 'start']),
+    );
+    expect(expiresAtMs, isNotNull);
+    final ttl = expiresAtMs! - DateTime.now().millisecondsSinceEpoch;
+    expect(ttl, greaterThan(59 * 60 * 1000));
+    expect(ttl, lessThanOrEqualTo(60 * 60 * 1000));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    expect(find.text('停止连接'), findsOneWidget);
+    expect(find.textContaining('后台运行中'), findsOneWidget);
+
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'antisit/phone_mcp_background',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('stopRequested'),
+      ),
+      (_) {},
+    );
+    await tester.pump();
+    expect(find.text('停止连接'), findsNothing);
+    expect(calls, contains('stop'));
+    expect(find.byType(SwitchListTile), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  testWidgets('拒绝通知权限时不启动后台连接', (tester) async {
+    const channel = MethodChannel('antisit/phone_mcp_background');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return call.method == 'ensureNotificationPermission' ? false : true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
+    );
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pump();
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pump();
+    final start = find.widgetWithText(FilledButton, '开启只读连接');
+    final run =
+        tester.widget<FilledButton>(start).onPressed!
+            as Future<void> Function();
+    await tester.runAsync(run);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('没有通知权限'), findsOneWidget);
+    expect(find.text('停止连接'), findsNothing);
+    expect(calls, ['ensureNotificationPermission']);
+    expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+  });
+
+  testWidgets('申请通知权限时的短暂 inactive 不取消后台启动', (tester) async {
+    const channel = MethodChannel('antisit/phone_mcp_background');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final permission = Completer<bool>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'ensureNotificationPermission') {
+        return permission.future;
+      }
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
+    );
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pump();
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pump();
+    final start = find.widgetWithText(FilledButton, '开启只读连接');
+    final run =
+        tester.widget<FilledButton>(start).onPressed!
+            as Future<void> Function();
+    final pending = tester.runAsync(run);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    permission.complete(true);
+    await pending;
+    await tester.pumpAndSettle();
+    expect(find.text('停止连接'), findsOneWidget);
+    expect(find.textContaining('后台运行中'), findsOneWidget);
+    await tester.tap(find.text('停止连接'));
+    await tester.pumpAndSettle();
+    expect(find.text('停止连接'), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
 }

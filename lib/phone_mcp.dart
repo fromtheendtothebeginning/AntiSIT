@@ -8,13 +8,15 @@ import 'package:mcp_dart/mcp_dart.dart' as mcp;
 
 /// 一个前台页面拥有一个只读 MCP 服务。令牌仅对此次开启有效，永不落盘。
 class PhoneMcp {
-  PhoneMcp._(this._http, this._api, this.token, this._session);
+  PhoneMcp._(this._http, this._api, this.token, this._session, this._expiresAt);
 
   static const defaultPort = 17653;
+  static const defaultTtl = Duration(minutes: 15);
   final HttpServer _http;
   final CampusReadApi _api;
   final String token;
   final CampusReadSession _session;
+  final DateTime _expiresAt;
   final _server = mcp.McpServer(
     const mcp.Implementation(name: 'antisit-phone', version: '1.0.0'),
   );
@@ -26,18 +28,26 @@ class PhoneMcp {
 
   Uri get endpoint => Uri.http('127.0.0.1:${_http.port}', '/mcp');
 
+  /// 本次会话的绝对到期时间；到期后即使计时器尚未触发，请求也会被拒绝。
+  DateTime get expiresAt => _expiresAt;
+
   static Future<PhoneMcp> start(
     CampusReadApi api, {
     int port = defaultPort,
+    Duration ttl = defaultTtl,
   }) async {
     if (api.queries.isEmpty) throw const CampusReadError('unavailable');
+    if (ttl <= Duration.zero) {
+      throw ArgumentError.value(ttl, 'ttl', 'must be positive');
+    }
     final session = CampusReadSession();
+    final expiresAt = DateTime.now().add(ttl);
     final random = Random.secure();
     final token = base64UrlEncode(
       List.generate(24, (_) => random.nextInt(256)),
     );
     final http = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
-    final service = PhoneMcp._(http, api, token, session);
+    final service = PhoneMcp._(http, api, token, session, expiresAt);
     try {
       for (final query in api.queries) {
         service._server.registerTool(
@@ -63,7 +73,8 @@ class PhoneMcp {
     }
   }
 
-  bool get active => !_closed && _session.isCurrent;
+  bool get active =>
+      !_closed && _session.isCurrent && DateTime.now().isBefore(_expiresAt);
 
   Future<mcp.CallToolResult> _call(CampusQuery query, CampusJson args) async {
     try {

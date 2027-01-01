@@ -76,6 +76,40 @@ void main() {
     expect(service.active, isFalse);
   });
 
+  test('绝对有效期到期后拒绝请求，关闭后不再监听', () async {
+    final short = await PhoneMcp.start(
+      api,
+      port: 0,
+      ttl: const Duration(milliseconds: 250),
+    );
+    addTearDown(short.close);
+    expect(short.active, isTrue);
+    final uri = short.endpoint;
+    expect(
+      short.expiresAt.difference(DateTime.now()).inMilliseconds,
+      lessThanOrEqualTo(250),
+    );
+    final headers = {'Authorization': 'Bearer ${short.token}'};
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    expect(short.active, isFalse);
+    expect(
+      (await http.post(uri, headers: headers)).statusCode,
+      HttpStatus.notFound,
+    );
+    await short.close();
+    await expectLater(
+      http.post(uri, headers: headers),
+      throwsA(isA<SocketException>()),
+    );
+  });
+
+  test('非正数有效期被拒绝', () async {
+    await expectLater(
+      PhoneMcp.start(api, port: 0, ttl: Duration.zero),
+      throwsArgumentError,
+    );
+  });
+
   test('SDK 通过 Streamable HTTP 握手、发现、读取分页账单，校验参数与会话失效', () async {
     final transport = mcp.StreamableHttpClientTransport(
       service.endpoint,

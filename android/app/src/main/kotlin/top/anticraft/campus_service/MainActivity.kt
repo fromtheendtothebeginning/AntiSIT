@@ -54,6 +54,9 @@ class MainActivity : FlutterActivity() {
     /** 语音输入：麦克风运行时权限的回调要从这里转给桥。 */
     private var voiceBridge: VoiceInputBridge? = null
 
+    /** 只读 MCP 后台保活与通知权限：回调从这里转给桥。 */
+    private var phoneMcpBridge: PhoneMcpBackgroundBridge? = null
+
     /** 课表导出的 .ics 交给系统日历打开：只借 FileProvider 生成 content://。 */
     private var calendarFileBridge: CalendarFileBridge? = null
 
@@ -73,6 +76,11 @@ class MainActivity : FlutterActivity() {
         CookieBridge(flutterEngine.dartExecutor.binaryMessenger).register()
         // 拓展后台保活：前台服务 + 常驻通知（不执行隐藏页面）
         ExtBackgroundBridge(this, flutterEngine.dartExecutor.binaryMessenger).register()
+        // 手机只读 MCP 的显式后台保活：前台服务 + 可停止的常驻通知
+        phoneMcpBridge = PhoneMcpBackgroundBridge(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+        ).also { it.register() }
         // 拓展文件保存：系统「保存到」选择器（无存储权限）
         extFilesBridge = ExtFilesBridge(this, flutterEngine.dartExecutor.binaryMessenger)
             .also { it.register() }
@@ -221,6 +229,7 @@ class MainActivity : FlutterActivity() {
             grantResults[0] == PackageManager.PERMISSION_GRANTED
         voiceBridge?.onRequestPermissionsResult(requestCode, granted)
         extCameraBridge?.onRequestPermissionsResult(requestCode, granted)
+        phoneMcpBridge?.onRequestPermissionsResult(requestCode, granted)
     }
 
     /** 拓展拍照（ACTION_IMAGE_CAPTURE）的结果：交给 ExtCameraBridge 回填 Dart。 */
@@ -234,6 +243,8 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= 37) uninstallAndroid17BackBridge()
         voiceBridge = null
         calendarFileBridge = null
+        phoneMcpBridge?.release()
+        phoneMcpBridge = null
         super.onDestroy()
     }
 
