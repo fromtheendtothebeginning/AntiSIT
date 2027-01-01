@@ -1,5 +1,6 @@
 package top.anticraft.campus_service
 
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -63,6 +64,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         flutterEngineRef = flutterEngine
+        ToolPageCacheBridge(applicationContext).register(flutterEngine.dartExecutor.binaryMessenger)
         // 流体云 / 原子通知 / 焦点通知：课程常驻通知与闹钟排期（无厂商 SDK，走系统通知）
         FluidCloudBridge(this).register(flutterEngine.dartExecutor.binaryMessenger)
         // 桌面卡片：同步今日课程 / 校园卡余额，点卡片回到对应页面
@@ -103,6 +105,7 @@ class MainActivity : FlutterActivity() {
                 ch.setMethodCallHandler { call, result ->
                     when (call.method) {
                         // 只读查询，不需要任何权限
+                        "recentProcessExits" -> recentProcessExits(result)
                         "isIgnoringBatteryOptimizations" -> {
                             val power = getSystemService(POWER_SERVICE) as PowerManager
                             result.success(power.isIgnoringBatteryOptimizations(packageName))
@@ -141,6 +144,35 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+    }
+
+    /** 仅在用户查看时查询本应用主进程。不读取堆栈或可能含用户数据的描述。 */
+    private fun recentProcessExits(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            result.success(null)
+            return
+        }
+        val app = applicationContext
+        Thread {
+            try {
+                val manager = app.getSystemService(ActivityManager::class.java)
+                val records = manager.getHistoricalProcessExitReasons(app.packageName, 0, 12)
+                    .filter { it.processName == app.packageName }
+                    .take(6)
+                    .map {
+                        mapOf(
+                            "time" to it.timestamp,
+                            "reason" to it.reason,
+                            "status" to it.status,
+                            "importance" to it.importance,
+                            "pss" to it.pss,
+                        )
+                    }
+                result.success(records)
+            } catch (_: Exception) {
+                result.success(null)
+            }
+        }.start()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -164,6 +164,7 @@ class _BootPageState extends State<BootPage> {
     await WidgetsBinding.instance.endOfFrame;
     firstFrame.complete();
     if (!mounted) return;
+    unawaited(ToolPageCache.migrateAfterFirstFrame());
     // 其余插件（包括上课提醒、流体云）在课表就绪后各自完成一次初始化。
     unawaited(guard('插件初始化', registry.initAll()));
     StartupTrace.mark('boot.featuresStarted');

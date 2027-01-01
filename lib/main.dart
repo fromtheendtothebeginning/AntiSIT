@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:campus_core/campus_core.dart';
+import 'android_startup_preferences.dart';
 import 'page_transitions.dart';
 import 'pages/boot_page.dart';
 import 'pages/home_page.dart';
@@ -51,6 +52,7 @@ void main() {
       !kReleaseMode || const bool.fromEnvironment('TRACE_STARTUP');
   StartupTrace.mark('main.enter');
   final binding = WidgetsFlutterBinding.ensureInitialized();
+  installStartupPreferences();
   StartupTrace.mark('main.bindingReady');
   // 敏感凭据走加密存储（Keystore）：默认内存实现不持久化，必须在这里装真机版
   SecureStore.I = FlutterSecureStore();

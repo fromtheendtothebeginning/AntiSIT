@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'package:campus_core/campus_core.dart';
+import 'android_startup_preferences.dart';
 
 /// 两种提醒共用一个 WorkManager 周期任务，在主页首帧后按开关排期。
 /// 目前承担两件事：二课新活动检查与宿舍电费低余额提醒。
@@ -24,6 +25,7 @@ bool get backgroundTasksSupported => !kIsWeb && Platform.isAndroid;
 @pragma('vm:entry-point')
 void backgroundCallbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
+    installStartupPreferences();
     if (task == activityWatchTaskName) await runReminderChecks();
     // 业务失败不让系统无限重试同一轮。
     return true;

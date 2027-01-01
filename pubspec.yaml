@@ -91,6 +91,9 @@ dependencies:
   mcp_dart: ^2.4.5
   # 更新检查：记住点过「稍后」的版本，同一个版本不再重复弹
   shared_preferences: ^2.5.5
+  # 在 Android 原生端过滤旧的工具页缓存，避免冷启动时整包传回 Dart。
+  shared_preferences_android: ^2.4.23
+  shared_preferences_platform_interface: ^2.4.2
   # 应用内更新下载：APK 存到本机缓存目录（见 lib/update_download.dart）
   path_provider: ^2.1.0
   # 应用内更新下载：对发布页挂的 .apk.sha256 校验安装包
