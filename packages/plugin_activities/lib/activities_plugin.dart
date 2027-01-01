@@ -7,6 +7,8 @@ import 'activities_page.dart';
 import 'activity_watch_settings_page.dart';
 import 'package:campus_core/campus_core.dart';
 
+import 'activities_mcp.dart';
+
 import 'activities_text.dart';
 
 /// 二课活动：报名状态看板、关键词搜索、排序。
@@ -14,6 +16,11 @@ class ActivitiesPlugin extends FeaturePlugin {
   const ActivitiesPlugin();
 
   static const pluginId = 'activities';
+
+  @override
+  Map<CampusWrite, CampusWriteHandler> get campusWrites => const {
+    CampusWrite.activities: CampusWriteHandler(prepareActivitySignup),
+  };
 
   @override
   Map<CampusQuery, CampusQueryHandler> get campusQueries => const {

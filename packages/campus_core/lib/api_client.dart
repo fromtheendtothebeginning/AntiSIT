@@ -117,6 +117,7 @@ class ApiClient {
     bool tunnel = false,
     bool once = false,
     bool tunnelSerial = true,
+    void Function()? beforeSubmit,
   }) async {
     final st = AppState.I;
     if (st.demo) return DemoData.handle(method, path, body: body, query: query);
@@ -128,6 +129,7 @@ class ApiClient {
       var captchaRounds = 0;
       while (true) {
         http.Response resp;
+        beforeSubmit?.call();
         // 请求实际带着哪个代次的凭据发出去：收到 401 时如果会话已经变了
         //（注销 / 换账号 / 换服务器），不能再拿旧请求触发新会话的恢复。
         final sendEpoch = AppState.I.sessionEpoch;
@@ -204,6 +206,7 @@ class ApiClient {
           throw ApiError(msg, resp.statusCode);
         }
         if (j?['need_captcha'] == true) {
+          if (once) throw ApiError(coreT('api.captchaIncomplete'), null, false);
           // 服务器自动识码走不通：弹手动验证码，登录完成后重试原请求
           if (++captchaRounds > 3) {
             throw ApiError(coreT('api.captchaIncomplete'));
@@ -642,12 +645,19 @@ class ApiClient {
       : _call('GET', '/api/campus-open/activities/$aid', tunnel: true);
 
   /// 活动报名（写操作）：超时 / 网络错误后**绝不自动重发**，先引导用户到学工系统确认。
-  /// 202 / 401 / need_captcha 的重试安全（请求还没到达学校），走 [_call] 默认循环。
-  Future<Map<String, dynamic>> activitySignup(String aid) async {
-    if (_useDirect) return CampusDirect.I.activitySignup(aid);
+  /// 隧道排队后再检查确认是否仍有效。登录或验证码未就绪时不自动重发。
+  Future<Map<String, dynamic>> activitySignup(
+    String aid, {
+    void Function()? beforeSubmit,
+  }) async {
+    if (_useDirect) {
+      return CampusDirect.I.activitySignup(aid, beforeSubmit: beforeSubmit);
+    }
     final r = await _call(
       'POST',
       '/api/campus-open/activities/$aid/signup',
+      beforeSubmit: beforeSubmit,
+      once: true,
       body: const {},
       tunnel: true,
     );
@@ -1192,7 +1202,10 @@ class ApiClient {
         );
 
   /// ⚠️ 扣款接口：单次调用绝不重试；超时后请先查余额确认。
-  Future<Map<String, dynamic>> electricityRecharge(num amount) {
+  Future<Map<String, dynamic>> electricityRecharge(
+    num amount, {
+    void Function()? beforeSubmit,
+  }) {
     if (AppState.I.demo) {
       return _call(
         'POST',
@@ -1201,7 +1214,10 @@ class ApiClient {
         once: true,
       );
     }
-    return CampusDirect.I.electricityRecharge(amount);
+    return CampusDirect.I.electricityRecharge(
+      amount,
+      beforeSubmit: beforeSubmit,
+    );
   }
 
   /// 课程表云端存储（站内接口，与网站共用同一份数据）；直连模式静默降级为本地。

@@ -4,18 +4,20 @@ import 'package:flutter/material.dart';
 import '../host_text.dart';
 import '../mcp_permissions.dart';
 
-/// 二级页面：选择 MCP 只读权限；可写权限预留给后续版本，当前固定全部关闭。
+/// 二级页面：分别选择本次连接的读取和写入权限。
 class McpPermissionsPage extends StatefulWidget {
   const McpPermissionsPage({
     super.key,
     required this.available,
     required this.initial,
     this.locked = false,
+    this.availableWrites = const {},
   });
 
   /// 当前启用插件实际提供的只读范围。
   final Set<CampusScope> available;
   final McpPermissions initial;
+  final Set<CampusWrite> availableWrites;
 
   /// 连接已开启或正在启动时只可查看，不能修改权限。
   final bool locked;
@@ -26,11 +28,13 @@ class McpPermissionsPage extends StatefulWidget {
 
 class _McpPermissionsPageState extends State<McpPermissionsPage> {
   late final Set<CampusScope> _selected;
+  late final Set<CampusWrite> _writes;
 
   @override
   void initState() {
     super.initState();
     _selected = {...widget.initial.read};
+    _writes = widget.initial.write.intersection(widget.availableWrites);
   }
 
   bool get _allSelected =>
@@ -49,7 +53,9 @@ class _McpPermissionsPageState extends State<McpPermissionsPage> {
 
   void _save() {
     if (widget.locked) return;
-    Navigator.of(context).pop(widget.initial.copyWith(read: _selected));
+    Navigator.of(
+      context,
+    ).pop(widget.initial.copyWith(read: _selected, write: _writes));
   }
 
   @override
@@ -140,9 +146,29 @@ class _McpPermissionsPageState extends State<McpPermissionsPage> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    ht('mcpPermissions.writeUnavailable'),
-                    style: theme.textTheme.bodyMedium,
+                    ht(
+                      widget.availableWrites.isEmpty
+                          ? 'mcpPermissions.writeUnavailable'
+                          : 'mcpPermissions.writeNotice',
+                    ),
                   ),
+                  for (final action in CampusWrite.values.where(
+                    widget.availableWrites.contains,
+                  ))
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(ht('mcpPermissions.${action.name}')),
+                      value: _writes.contains(action),
+                      onChanged: widget.locked
+                          ? null
+                          : (checked) => setState(() {
+                              if (checked == true) {
+                                _writes.add(action);
+                              } else {
+                                _writes.remove(action);
+                              }
+                            }),
+                    ),
                 ],
               ),
             ),

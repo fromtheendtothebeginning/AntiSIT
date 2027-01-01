@@ -148,11 +148,14 @@ class EpayClient {
     String realName,
     String payPassword, {
     bool retryOn403 = true,
+    void Function()? beforeSubmit,
   }) async {
     if (_token == null) await _login(studentId, realName, payPassword);
+    beforeSubmit?.call();
     var resp = await _http.postJson(
       _u(path).toString(),
       body,
+      redirect: retryOn403,
       headers: _headers,
     );
     if (resp.status == 403 && retryOn403) {
@@ -161,6 +164,13 @@ class EpayClient {
       resp = await _http.postJson(_u(path).toString(), body, headers: _headers);
     }
     final obj = resp.json;
+    if (!retryOn403 &&
+        (resp.status >= 300 || obj is! Map || obj['retcode'] == null)) {
+      throw ApiError(
+        coreT('campus.ecard.abnormal', [resp.status]),
+        resp.status,
+      );
+    }
     if (obj is! Map) {
       throw ApiError(coreT('campus.ecard.abnormal', [resp.status]));
     }
@@ -305,8 +315,9 @@ class EpayClient {
     String realName,
     String payPassword,
     String dormStr,
-    double amount,
-  ) async {
+    double amount, {
+    void Function()? beforeSubmit,
+  }) async {
     final dorm = parseDorm(dormStr);
     final amountFen = (amount * 100).round();
     if (amountFen <= 0) throw ApiError(coreT('campus.ecard.amountPositive'));
@@ -323,6 +334,8 @@ class EpayClient {
       studentId,
       realName,
       payPassword,
+      retryOn403: false,
+      beforeSubmit: beforeSubmit,
     );
     final billno = (init['billno'] ?? '').toString();
     if (billno.isEmpty) throw ApiError(coreT('campus.ecard.noBillNo'));
@@ -333,6 +346,7 @@ class EpayClient {
       studentId,
       realName,
       payPassword,
+      beforeSubmit: beforeSubmit,
       retryOn403: false,
     );
     final bal = data['balance'];

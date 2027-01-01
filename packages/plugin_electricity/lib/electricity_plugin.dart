@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
+
+import 'electricity_mcp.dart';
 import 'electricity_page.dart';
 import 'electricity_text.dart';
 
@@ -9,6 +11,11 @@ class ElectricityPlugin extends FeaturePlugin {
   const ElectricityPlugin();
 
   static const pluginId = 'electricity';
+
+  @override
+  Map<CampusWrite, CampusWriteHandler> get campusWrites => const {
+    CampusWrite.electricity: CampusWriteHandler(prepareElectricityRecharge),
+  };
 
   @override
   Map<CampusQuery, CampusQueryHandler> get campusQueries => const {

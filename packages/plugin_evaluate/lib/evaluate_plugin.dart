@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
-import 'evaluate_page.dart';
-import 'evaluate_api.dart';
+import 'evaluate_mcp.dart';
 import 'evaluate_model.dart';
-import 'evaluate_session.dart';
+import 'evaluate_page.dart';
 import 'evaluate_text.dart';
 
 /// 只查汇总，不进入会自动确认已读须知的页面流程。
@@ -13,23 +12,11 @@ Future<Map<String, Object?>> readEvaluationStatus(
   Map<String, dynamic> args,
 ) async {
   final state = AppState.I;
-  final identity = CampusReadSession();
   final EvalSummary status;
   if (state.demo) {
     status = demoEvaluationSummary;
   } else {
-    final session = EvaluateSession(fallbackBase: state.school.jwxtBase);
-    session.adopt(await ApiClient.I.jwxtWebSession());
-    final proxy = await ApiClient.I.serverWebProxy();
-    if (!identity.isCurrent ||
-        !session.hasCookies ||
-        (!state.direct && proxy.isEmpty)) {
-      throw const CampusReadError('unavailable');
-    }
-    status = await EvaluateApi(
-      session: session,
-      proxyUrl: proxy,
-    ).fetchSummary();
+    status = await (await openEvaluationApi()).fetchSummary();
   }
   return {
     'pending': status.pending,
@@ -43,6 +30,14 @@ class EvaluatePlugin extends FeaturePlugin {
   const EvaluatePlugin();
 
   static const pluginId = 'evaluate';
+
+  @override
+  Map<CampusWrite, CampusWriteHandler> get campusWrites => const {
+    CampusWrite.evaluation: CampusWriteHandler(
+      prepareEvaluation,
+      lookup: lookupEvaluation,
+    ),
+  };
 
   @override
   Map<CampusQuery, CampusQueryHandler> get campusQueries => const {

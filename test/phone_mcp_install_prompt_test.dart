@@ -5,12 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('安装提示词指向 AntiSIT Release 的 GitHub/Gitee 插件附件且不含令牌', () {
-    final prompt = dshGoPluginInstallPrompt();
+    final prompt = dshGoPluginInstallPrompt('1.49.5-dev.6');
     for (final host in [
       'https://gitee.com/ender123/AntiSIT/releases/download/',
       'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/',
     ]) {
-      final base = '$host$dshGoPluginReleaseTag/$dshGoPluginAssetName';
+      final base = '${host}dev-1.49.5-dev.6/$dshGoPluginAssetName';
       expect(prompt, contains(base));
       expect(prompt, contains('$base.sha256'));
     }
@@ -19,7 +19,7 @@ void main() {
     expect(prompt, contains('电脑或远程主机'));
     expect(prompt, contains('SHA-256'));
     expect(prompt, contains('连接 AntiSIT'));
-    expect(prompt, contains('升级/替换为 0.2.0'));
+    expect(prompt, contains('升级/替换为 0.3.0'));
     expect(prompt, contains('MCP 连接'));
     expect(prompt, isNot(contains('电脑连接')));
     expect(prompt.toLowerCase(), isNot(contains('token')));

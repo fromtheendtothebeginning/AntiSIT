@@ -167,9 +167,13 @@ class EvaluateApi {
       'POST',
       '$_jwglxt/xspjgl/xspj_${submit ? 'tj' : 'bc'}Xspj.html',
       form: fields,
+      followRedirect: false,
       ajax: true,
       referer: _listReferer,
     );
+    if (r.status < 200 || r.status >= 300) {
+      throw EvaluateError.rpc(r.status, r.text);
+    }
     final text = _unwrapJsonString(r.text);
     if (text.contains(eva('api.matchFailure'))) throw EvaluateError(text);
     return text;

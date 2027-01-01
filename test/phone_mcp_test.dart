@@ -1,9 +1,15 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:campus_core/campus_core.dart';
 import 'package:campus_service/phone_mcp.dart';
+import 'package:campus_service/phone_mcp_writes.dart';
+import 'package:campus_service/plugins/bootstrap.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_course_select/course_grab_manager.dart';
+import 'package:plugin_course_select/course_select_models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:mcp_dart/mcp_dart.dart' as mcp;
 import 'package:plugin_ecard/plugin_ecard.dart' show EcardPlugin;
@@ -28,6 +34,25 @@ Future<(mcp.McpClient, mcp.StreamableHttpClientTransport)> _openClient(
   return (client, transport);
 }
 
+class _WriteProbe extends FeaturePlugin {
+  int calls = 0;
+  @override
+  String get id => 'write_probe';
+  @override
+  String get name => id;
+  @override
+  String get description => id;
+  @override
+  late final Map<CampusWrite, CampusWriteHandler> campusWrites = {
+    CampusWrite.electricity: CampusWriteHandler(
+      (args, refs) async => CampusWritePlan('本机私密详情', (_) async {
+        calls++;
+        throw ApiError('private response', 503);
+      }),
+    ),
+  };
+}
+
 void main() {
   late PhoneMcp service;
   late CampusReadApi api;
@@ -42,6 +67,212 @@ void main() {
   tearDown(() async {
     await service.close();
     AppState.I.demo = false;
+  });
+
+  test('五项写权限单独注册，查询助手不授予普通读权限，待抢计划必须手动启动', () async {
+    final registry = buildAppRegistry();
+    final read = CampusReadApi(registry, allowed: {});
+    final approvals = <CampusWrite>[];
+    final server = await PhoneMcp.start(
+      read,
+      port: 0,
+      write: CampusWrite.values.toSet(),
+      confirm: (action, summary) async {
+        approvals.add(action);
+        return true;
+      },
+    );
+    addTearDown(server.close);
+    final (client, _) = await _openClient(server);
+    addTearDown(client.close);
+    final tools = (await client.listTools()).tools;
+    expect(
+      tools.map((t) => t.name),
+      unorderedEquals(PhoneWriteTool.values.map((t) => t.tool)),
+    );
+    final writes = tools.where((t) => t.annotations?.readOnlyHint == false);
+    expect(writes, hasLength(5));
+    expect(
+      writes.every(
+        (t) =>
+            t.annotations?.destructiveHint == true &&
+            t.annotations?.idempotentHint == false,
+      ),
+      isTrue,
+    );
+    expect(read.queries, isEmpty);
+    const search = mcp.CallToolRequest(
+      name: 'search_grab_sections',
+      arguments: {'query': 'Python'},
+    );
+    final result = await client.callTool(search);
+    expect(result.isError, isNot(true), reason: result.content.toString());
+    expect(jsonEncode(result.toJson()), isNot(contains('do_jxb_id')));
+    expect(approvals, isEmpty);
+    final sections = result.structuredContent!['sections'] as List;
+    final request = mcp.CallToolRequest(
+      name: 'add_to_grab_plan',
+      arguments: {'sectionRef': sections.first['sectionRef']},
+    );
+    final (other, _) = await _openClient(server);
+    addTearDown(other.close);
+    expect((await other.callTool(request)).isError, isTrue);
+    expect(approvals, isEmpty);
+    expect(
+      (await client.callTool(request)).structuredContent?['started'],
+      false,
+    );
+    expect(PendingCoursePlan.targets.single.entry.name, contains('Python'));
+    expect(CourseGrabManager.instance.jobs, isEmpty);
+    expect((await client.callTool(request)).isError, isTrue);
+    expect(approvals, [CampusWrite.coursePlan]);
+    AppState.I.sessionEpoch++;
+    expect(PendingCoursePlan.targets, isEmpty);
+  });
+
+  test('拒绝未授权写入和非法金额，取消、失效和并发均不得提交，503 结果未确认且只提交一次', () async {
+    final probe = _WriteProbe();
+    final registry = PluginRegistry(features: [probe]);
+    final refs = CampusWriteRefs();
+    const args = {'amount': 5};
+    var active = true;
+    var approval = Completer<bool>();
+    var pending = Completer<void>();
+    final writes = PhoneMcpWrites(registry, {CampusWrite.electricity}, (
+      action,
+      summary,
+    ) {
+      expect(summary, '本机私密详情');
+      pending.complete();
+      return approval.future;
+    });
+    Future<CampusJson> call() =>
+        writes.call(PhoneWriteTool.recharge, args, refs, () => active);
+    Matcher error(String code) =>
+        throwsA(isA<CampusReadError>().having((e) => e.code, 'code', code));
+    expect(writes.tools, [PhoneWriteTool.recharge]);
+    await expectLater(
+      writes.call(PhoneWriteTool.signup, {}, refs, () => true),
+      error('unavailable'),
+    );
+    for (final invalid in [
+      0,
+      -1,
+      500.01,
+      1.001,
+      double.nan,
+      double.infinity,
+      '10',
+    ]) {
+      await expectLater(
+        writes.call(
+          PhoneWriteTool.recharge,
+          {'amount': invalid},
+          refs,
+          () => true,
+        ),
+        error('invalid_arguments'),
+      );
+    }
+    await expectLater(
+      writes.call(
+        PhoneWriteTool.recharge,
+        {...args, 'confirm': true},
+        refs,
+        () => true,
+      ),
+      error('invalid_arguments'),
+    );
+    expect(pending.isCompleted, isFalse);
+    final cancelled = call();
+    await pending.future;
+    await expectLater(call(), error('write_busy'));
+    approval.complete(false);
+    await expectLater(cancelled, error('cancelled'));
+    approval = Completer<bool>();
+    pending = Completer<void>();
+    final stopped = call();
+    await pending.future;
+    active = false;
+    approval.complete(true);
+    await expectLater(stopped, error('unavailable'));
+    expect(probe.calls, 0);
+    final server = await PhoneMcp.start(
+      CampusReadApi(registry, allowed: {}),
+      port: 0,
+      write: {CampusWrite.electricity},
+      confirm: (_, _) async => true,
+    );
+    addTearDown(server.close);
+    final (client, _) = await _openClient(server);
+    addTearDown(client.close);
+    final result = await client.callTool(
+      const mcp.CallToolRequest(name: 'recharge_electricity', arguments: args),
+    );
+    expect(result.isError, isTrue);
+    final text = jsonEncode(result.toJson());
+    expect(text, contains('write_outcome_uncertain'));
+    expect(text, isNot(contains('private response')));
+    expect(text, isNot(contains('本机私密详情')));
+    expect(probe.calls, 1);
+  });
+
+  test('调课只移动原课一次，越界、取消或旧课次不生效，支持从调整分组撤销', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = TimetableStore.instance..resetForImport();
+    addTearDown(store.resetForImport);
+    await store.load();
+    final tt = SemesterTt(
+      startDate: '2026-03-02',
+      weekCount: 2,
+      courses: [
+        TtCourse(
+          id: 'a',
+          name: '测试课',
+          day: 0,
+          slotStart: 0,
+          slotEnd: 1,
+          weekType: 'all',
+          weekStart: 1,
+          weekEnd: 2,
+        ),
+      ],
+    );
+    store.active = 'demo';
+    store.semesters['demo'] = tt;
+    var approved = false;
+    final writes = PhoneMcpWrites(buildAppRegistry(), {CampusWrite.timetable}, (
+      action,
+      summary,
+    ) async {
+      expect(summary, contains('测试课'));
+      return approved;
+    });
+    final args = {
+      'lessonKey': ttProjectLessons(tt).first.lessonKey,
+      'targetDate': '2026-03-03',
+      'startMin': 600,
+      'endMin': 690,
+      'place': 'B101',
+    };
+    Future<CampusJson> adjust(CampusJson args) =>
+        writes.call(PhoneWriteTool.adjust, args, CampusWriteRefs(), () => true);
+    await expectLater(
+      adjust({...args, 'targetDate': '2026-03-30'}),
+      throwsA(isA<CampusReadError>()),
+    );
+    await expectLater(adjust(args), throwsA(isA<CampusReadError>()));
+    expect(tt.courseChanges, isEmpty);
+    approved = true;
+    expect((await adjust(args))['status'], 'adjusted');
+    expect(ttProjectLessons(tt).first.place, 'B101');
+    expect(ttProjectLessons(tt).last.dateISO, '2026-03-09');
+    expect(tt.courseChangeGroups.single.id, tt.courseChanges.single.groupId);
+    await expectLater(adjust(args), throwsA(isA<CampusReadError>()));
+    expect(tt.courseChanges, hasLength(1));
+    tt.courseChanges.clear();
+    tt.courseChangeGroups.clear();
+    expect(ttProjectLessons(tt).first.dateISO, '2026-03-02');
   });
 
   test('回环服务拒绝缺失令牌、网页、错误路径和过大请求，重启轮换令牌', () async {

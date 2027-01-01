@@ -427,11 +427,15 @@ class CampusDirect {
   /// 活动报名（写操作：只提交一次，报名内容由学校表单预填）。
   ///
   /// 只有提交前的「取表单」是只读的，可在会话失效时重登一次；真正 POST 后不重试。
-  Future<Map<String, dynamic>> activitySignup(String aid) async {
+  Future<Map<String, dynamic>> activitySignup(
+    String aid, {
+    void Function()? beforeSubmit,
+  }) async {
     final prepared = await _withReloginT(() async {
       await _ensureXg();
       return _xg!.prepareSignup(aid);
     }, _ensureXg);
+    beforeSubmit?.call();
     return {'ok': true, 'data': await _xg!.submitSignup(prepared)};
   }
 
@@ -663,21 +667,27 @@ class CampusDirect {
   }
 
   /// ⚠️ 扣款：只调用一次，绝不自动重试（校付宝公网直连，两种模式共用）。
-  Future<Map<String, dynamic>> electricityRecharge(num amount) async {
+  Future<Map<String, dynamic>> electricityRecharge(
+    num amount, {
+    void Function()? beforeSubmit,
+  }) async {
     _requireEcardCreds();
     _requireDorm();
     final name = await _realName();
+    beforeSubmit?.call();
+    final dorm = _cred.dorm;
     final r = await _epayClient.rechargeElectricity(
       _cred.studentId,
       name,
       _cred.payPassword,
-      _cred.dorm,
+      dorm,
       amount.toDouble(),
+      beforeSubmit: beforeSubmit,
     );
     await appendElectricityHistory(
       balance: (r['balance'] as num?)?.toDouble(),
       remain: null,
-      dorm: _cred.dorm,
+      dorm: dorm,
       recharge: (r['amount'] as num?)?.toDouble() ?? amount.toDouble(),
     );
     return {

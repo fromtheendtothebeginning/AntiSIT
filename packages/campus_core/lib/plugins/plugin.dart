@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/common.dart';
 import '../campus_queries.dart';
+import '../campus_writes.dart';
 import 'capability.dart';
 import 'registry.dart';
 
@@ -81,6 +82,9 @@ abstract class FeaturePlugin {
 
   /// 独立于页面的只读查询。仅启用的插件参与分发，外部调用必须经 CampusReadApi。
   Map<CampusQuery, CampusQueryHandler> get campusQueries => const {};
+
+  /// 仅手机 MCP 使用，拓展的只读接口不参与写入分发。
+  Map<CampusWrite, CampusWriteHandler> get campusWrites => const {};
 
   /// 设置卡片里的条目（开关 / 跳转 / 分组由插件自己定）。
   List<Widget> settingsTiles(BuildContext context, PluginRegistry registry) =>

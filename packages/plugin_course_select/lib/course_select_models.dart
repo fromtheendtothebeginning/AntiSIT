@@ -6,6 +6,20 @@ import 'package:campus_core/campus_core.dart';
 
 import 'course_select_text.dart';
 
+/// 抢课页面与 MCP 共用本次登录的待抢计划。只留内存，避免持久化教务控制参数。
+class PendingCoursePlan {
+  static CampusReadSession? _session;
+  static final _targets = <CourseGrabTarget>[];
+
+  static List<CourseGrabTarget> get targets {
+    if (_session?.isCurrent != true) {
+      _targets.clear();
+      _session = CampusReadSession();
+    }
+    return _targets;
+  }
+}
+
 /// 一个已解析出课程/教学班对象的待抢目标：执行器提交和预览都基于它。
 class CourseGrabTarget {
   const CourseGrabTarget({

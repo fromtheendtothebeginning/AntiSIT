@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../host_text.dart';
 import '../mcp_permissions.dart';
@@ -41,6 +42,55 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
   late final bool _canBackground;
   McpPermissions _permissions = McpPermissions.defaults();
   PhoneMcp? _service;
+  DialogRoute<bool>? _pendingWrite;
+
+  Set<CampusWrite> get _availableWrites =>
+      McpPermissions.availableWrites(PluginRegistry.I).keys.toSet();
+
+  Future<bool> _confirmWrite(CampusWrite action, String summary) async {
+    if (!mounted ||
+        _service?.active != true ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return false;
+    }
+    final label = ht('mcpPermissions.${action.name}');
+    final route = DialogRoute<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(ht('mcpPermissions.confirm', [label])),
+        scrollable: true,
+        content: Text(summary),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(ht('common.cancel')),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (WidgetsBinding.instance.lifecycleState ==
+                      AppLifecycleState.resumed &&
+                  ModalRoute.of(ctx)?.isCurrent == true) {
+                Navigator.pop(ctx, true);
+              }
+            },
+            child: Text(label),
+          ),
+        ],
+      ),
+    );
+    _pendingWrite = route;
+    final timer = Timer(const Duration(seconds: 60), () {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+    try {
+      return await Navigator.of(context).push(route) == true;
+    } finally {
+      timer.cancel();
+      if (identical(_pendingWrite, route)) _pendingWrite = null;
+    }
+  }
+
   Timer? _expiry;
   DateTime? _until;
   bool _show = false;
@@ -96,6 +146,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
         builder: (_) => McpPermissionsPage(
           available: available,
           initial: _permissions,
+          availableWrites: _availableWrites,
           locked: _service != null || _starting,
         ),
       ),
@@ -105,7 +156,15 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
   }
 
   Future<void> _copyInstallPrompt() async {
-    await Clipboard.setData(ClipboardData(text: dshGoPluginInstallPrompt()));
+    var version = '';
+    try {
+      version = (await PackageInfo.fromPlatform()).version;
+    } catch (_) {
+      // 本地开发环境可能没有包版本，提示从本地导入。
+    }
+    await Clipboard.setData(
+      ClipboardData(text: dshGoPluginInstallPrompt(version)),
+    );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(ht('phoneMcp.copyInstallPromptDone'))),
@@ -131,7 +190,10 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
 
   Future<void> _start() async {
     final available = _availableScopes();
-    if (available.where(_permissions.read.contains).isEmpty) return;
+    if (!available.any(_permissions.read.contains) &&
+        !_availableWrites.any(_permissions.write.contains)) {
+      return;
+    }
     final generation = ++_generation;
     setState(() {
       _failed = false;
@@ -157,6 +219,8 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
       service = await PhoneMcp.start(
         CampusReadApi(PluginRegistry.I, allowed: _permissions.read),
         port: widget.port,
+        write: _permissions.write,
+        confirm: _confirmWrite,
         ttl: background ? _selectedTtl : PhoneMcp.defaultTtl,
       );
       if (background) {
@@ -199,6 +263,9 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
 
   void _release() {
     ++_generation;
+    final route = _pendingWrite;
+    _pendingWrite = null;
+    if (route != null && route.isActive) route.navigator?.removeRoute(route);
     _expiry?.cancel();
     _expiry = null;
     final wasBackground = _background;
@@ -233,6 +300,10 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
     final inset = glassTopInset(context);
     final available = _availableScopes();
     final selectedAvailable = available.where(_permissions.read.contains);
+    final writable = _availableWrites;
+    final selectedWrites = writable.intersection(_permissions.write);
+    final noneSelected = selectedAvailable.isEmpty && selectedWrites.isEmpty;
+    final noneAvailable = available.isEmpty && writable.isEmpty;
     final service = _service;
     final theme = Theme.of(context);
     final status = service != null
@@ -271,9 +342,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                     )
                   else
                     FilledButton(
-                      onPressed: _starting || selectedAvailable.isEmpty
-                          ? null
-                          : _start,
+                      onPressed: _starting || noneSelected ? null : _start,
                       child: Text(ht('phoneMcp.start')),
                     ),
                   if (_canBackground && service == null)
@@ -309,7 +378,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                       ],
                     ),
                   ],
-                  if (service == null && available.isEmpty)
+                  if (service == null && noneAvailable)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
@@ -317,9 +386,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                         style: TextStyle(color: SemColors.danger),
                       ),
                     )
-                  else if (service == null &&
-                      selectedAvailable.isEmpty &&
-                      available.isNotEmpty)
+                  else if (service == null && noneSelected && !noneAvailable)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
@@ -372,7 +439,6 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
             AppCard(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: ListTile(
-                contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.verified_user_outlined),
                 title: Text(ht('mcpPermissions.title')),
                 subtitle: Column(
@@ -385,7 +451,12 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                         '${available.length}',
                       ]),
                     ),
-                    Text(ht('phoneMcp.permissionsWriteSummary')),
+                    Text(
+                      ht('phoneMcp.permissionsWriteSummary', [
+                        selectedWrites.length,
+                        writable.length,
+                      ]),
+                    ),
                   ],
                 ),
                 trailing: const Icon(Icons.chevron_right),

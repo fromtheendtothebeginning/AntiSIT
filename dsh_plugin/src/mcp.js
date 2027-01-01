@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
-const CLIENT_INFO = { name: 'dsh-antisit-bridge', version: '0.2.0' };
+const CLIENT_INFO = { name: 'dsh-antisit-bridge', version: '0.3.0' };
 const CONNECT_TIMEOUT_MS = 15000;
 const LIST_TIMEOUT_MS = 10000;
 const CALL_TIMEOUT_MS = 30000;
@@ -62,11 +62,23 @@ export function mapFailure(error, { connecting = false } = {}) {
   return new ConnectionError('failed', 'AntiSIT 调用失败，请稍后重试');
 }
 
-function readOnlyTools(tools) {
+const WRITE_TOOLS = new Set([
+  'adjust_timetable', 'recharge_electricity', 'signup_activity', 'submit_evaluation', 'add_to_grab_plan',
+]);
+
+function authorizedTools(tools) {
   return (tools ?? [])
-    .filter((tool) => tool && typeof tool.name === 'string' && tool.annotations?.readOnlyHint === true && tool.annotations?.destructiveHint !== true)
+    .filter((tool) => {
+      if (!tool || typeof tool.name !== 'string') return false;
+      const hints = tool.annotations;
+      if (WRITE_TOOLS.has(tool.name)) {
+        return hints?.readOnlyHint === false && hints.destructiveHint === true && hints.idempotentHint === false;
+      }
+      return hints?.readOnlyHint === true && hints.destructiveHint !== true;
+    })
     .map((tool) => ({
       name: tool.name,
+      readOnly: tool.annotations.readOnlyHint,
       description: typeof tool.description === 'string' ? tool.description : '',
       inputSchema: tool.inputSchema ?? { type: 'object' },
     }));
@@ -96,7 +108,7 @@ export class AntisitConnection {
         tools.push(...(page.tools ?? []));
         cursor = page.nextCursor;
       } while (cursor);
-      return new AntisitConnection(client, readOnlyTools(tools));
+      return new AntisitConnection(client, authorizedTools(tools));
     } catch (error) {
       try { await transport.close(); } catch { /* already closed */ }
       throw mapFailure(error, { connecting: true });
@@ -105,12 +117,17 @@ export class AntisitConnection {
 
   async call(name, args, { signal } = {}) {
     if (!this.toolNames.has(name)) {
-      throw new ConnectionError('unknown_tool', 'AntiSIT 没有名为这个名称的只读工具，请先调用 antisit_list_tools');
+      throw new ConnectionError('unknown_tool', 'AntiSIT 未授权此工具，请先调用 antisit_list_tools');
     }
+    const writing = WRITE_TOOLS.has(name);
     try {
-      return await this.client.callTool({ name, arguments: args }, undefined, { signal, timeout: CALL_TIMEOUT_MS });
+      return await this.client.callTool({ name, arguments: args }, undefined, { signal, timeout: writing ? 120000 : CALL_TIMEOUT_MS });
     } catch (error) {
-      throw mapFailure(error);
+      const failure = mapFailure(error);
+      if (writing) {
+        throw new ConnectionError('write_outcome_uncertain', '写入结果未确认，请先在 AntiSIT 或学校系统核实，禁止自动重试。', { clear: failure.clear });
+      }
+      throw failure;
     }
   }
 

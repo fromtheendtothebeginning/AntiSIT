@@ -6,7 +6,7 @@ import { startMockAntisit } from './helpers/mock-antisit.js';
 
 const TOKEN = 'test-token-0123456789abcdef';
 
-test('initializes the MCP session, follows pagination, and exposes only annotated read-only tools', async () => {
+test('initializes the MCP session, follows pagination, and filters unrecognized writes and missing annotations', async () => {
   const mock = await startMockAntisit({ pageSize: 1 });
   try {
     const connection = await AntisitConnection.open(parsePairing(JSON.stringify({ kind: 'antisit-mcp', v: 1, url: mock.url, token: TOKEN })));
@@ -26,6 +26,30 @@ test('initializes the MCP session, follows pagination, and exposes only annotate
   }
 });
 
+test('only forwards explicitly advertised writes once and reports uncertain outcomes', async () => {
+  const names = ['adjust_timetable', 'recharge_electricity', 'signup_activity', 'submit_evaluation', 'add_to_grab_plan'];
+  const tools = names.map(name => ({
+    name, inputSchema: { type: 'object' },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+  }));
+  const mock = await startMockAntisit({ tools: [...tools, { ...tools[0], name: 'select_course' }] });
+  const connection = await AntisitConnection.open({ url: mock.url, token: TOKEN });
+  try {
+    assert.deepEqual(connection.tools.map(t => t.name), names);
+    assert.ok(connection.tools.every(t => !t.readOnly));
+    await connection.call('add_to_grab_plan', { sectionRef: 'test' });
+    assert.equal(mock.state.calls.length, 1);
+    const before = mock.state.requests.length;
+    mock.state.mode = '503';
+    await assert.rejects(() => connection.call('recharge_electricity', { amount: 5 }),
+      error => error.code === 'write_outcome_uncertain' && error.message.includes('禁止自动重试'));
+    assert.equal(mock.state.requests.length, before + 1);
+  } finally {
+    await connection.close();
+    await mock.close();
+  }
+});
+
 test('forwards a read-only tool call with arguments and returns structured content', async () => {
   const mock = await startMockAntisit();
   const pairing = { url: mock.url, token: TOKEN };
@@ -41,7 +65,7 @@ test('forwards a read-only tool call with arguments and returns structured conte
   }
 });
 
-test('rejects tools that are not in the read-only allowlist before making a network call', async () => {
+test('rejects tools that are not in the authorized allowlist before making a network call', async () => {
   const mock = await startMockAntisit();
   const connection = await AntisitConnection.open({ url: mock.url, token: TOKEN });
   try {

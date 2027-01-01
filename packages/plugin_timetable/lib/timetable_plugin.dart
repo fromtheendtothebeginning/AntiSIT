@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'timetable_mcp.dart';
+
 import 'timetable_config.dart';
 import 'timetable_capability_impl.dart';
 import 'timetable_text.dart';
@@ -13,6 +15,11 @@ class TimetablePlugin extends FeaturePlugin {
   const TimetablePlugin();
 
   static const pluginId = 'timetable';
+
+  @override
+  Map<CampusWrite, CampusWriteHandler> get campusWrites => const {
+    CampusWrite.timetable: CampusWriteHandler(prepareTimetableChange),
+  };
 
   @override
   Map<CampusQuery, CampusQueryHandler> get campusQueries => const {

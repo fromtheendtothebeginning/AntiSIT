@@ -7,6 +7,7 @@ import 'package:campus_service/plugins/bootstrap.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:plugin_ext/plugin_ext.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -260,6 +261,26 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
 
+  testWidgets('访问权限卡片内容与边框保持 16dp 内边距', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: PhoneMcpPage(port: 0)));
+    final tileFinder = find.ancestor(
+      of: find.byIcon(Icons.verified_user_outlined),
+      matching: find.byType(ListTile),
+    );
+    expect(tileFinder, findsOneWidget);
+    expect(tester.widget<ListTile>(tileFinder).contentPadding, isNull);
+    final cardFinder = find.ancestor(
+      of: tileFinder,
+      matching: find.byType(AppCard),
+    );
+    expect(cardFinder, findsOneWidget);
+    final cardRect = tester.getRect(cardFinder);
+    final iconRect = tester.getRect(find.byIcon(Icons.verified_user_outlined));
+    final arrowRect = tester.getRect(find.byIcon(Icons.chevron_right));
+    expect(iconRect.left - cardRect.left, greaterThanOrEqualTo(16));
+    expect(cardRect.right - arrowRect.right, greaterThanOrEqualTo(16));
+  });
+
   testWidgets('后台模式切后台保持连接，通知停止后撤销授权', (tester) async {
     const channel = MethodChannel('antisit/phone_mcp_background');
     final messenger =
@@ -399,10 +420,17 @@ void main() {
     );
     await tester.pumpWidget(const MaterialApp(home: PhoneMcpPage(port: 0)));
     expect(find.textContaining('请在本机引擎安装'), findsNothing);
-    expect(find.textContaining('dsh-antisit-bridge-0.2.0.tgz'), findsNothing);
+    expect(find.textContaining('dsh-antisit-bridge-0.3.0.tgz'), findsNothing);
     expect(
       find.textContaining('https://gitee.com/ender123/AntiSIT/releases'),
       findsNothing,
+    );
+    PackageInfo.setMockInitialValues(
+      appName: 'AntiSIT',
+      packageName: 'test',
+      version: '1.49.5-dev.6',
+      buildNumber: '1',
+      buildSignature: '',
     );
     final copy = find.text('复制安装提示词');
     await tester.scrollUntilVisible(
@@ -417,13 +445,13 @@ void main() {
     expect(
       clipboard,
       contains(
-        'https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.5/dsh-antisit-bridge-0.2.0.tgz',
+        'https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.6/dsh-antisit-bridge-0.3.0.tgz',
       ),
     );
     expect(
       clipboard,
       contains(
-        'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.5/dsh-antisit-bridge-0.2.0.tgz',
+        'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.6/dsh-antisit-bridge-0.3.0.tgz',
       ),
     );
     expect(clipboard, contains('.sha256'));
@@ -548,7 +576,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('只读权限：已开启 10 / 10 项'), findsOneWidget);
-    expect(find.text('可写权限：0 项（暂未开放）'), findsOneWidget);
+    expect(find.text('可写权限：已开启 0 / 5 项'), findsOneWidget);
     expect(dshGo, findsOneWidget);
     expect(
       tester.getTopLeft(dshGo).dy,
@@ -561,7 +589,10 @@ void main() {
     for (final tile in tester.widgetList<CheckboxListTile>(
       find.byType(CheckboxListTile),
     )) {
-      expect(tile.value, isTrue);
+      expect(
+        tile.value,
+        CampusScope.values.any((s) => s.label == (tile.title as Text).data),
+      );
     }
     await tester.tap(find.text('取消全选'));
     await tester.pump();
@@ -582,7 +613,7 @@ void main() {
 
     await tester.drag(find.byType(ListView), const Offset(0, 1000));
     await tester.pumpAndSettle();
-    expect(find.text('至少开启一项只读权限后才能开启连接。'), findsOneWidget);
+    expect(find.text('至少开启一项权限后才能开启连接。'), findsOneWidget);
     expect(tester.widget<FilledButton>(start).onPressed, isNull);
 
     await tester.scrollUntilVisible(

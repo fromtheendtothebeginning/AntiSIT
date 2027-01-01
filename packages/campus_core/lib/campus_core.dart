@@ -17,6 +17,7 @@ export 'api_error.dart';
 export 'app_launch.dart';
 export 'app_state.dart';
 export 'campus_queries.dart';
+export 'campus_writes.dart';
 export 'campus_tool_data.dart';
 export 'timetable_snapshot.dart';
 export 'course_plan.dart';

@@ -19079,7 +19079,7 @@ var StreamableHTTPClientTransport = class {
 };
 
 // src/mcp.js
-var CLIENT_INFO = { name: "dsh-antisit-bridge", version: "0.2.0" };
+var CLIENT_INFO = { name: "dsh-antisit-bridge", version: "0.3.0" };
 var CONNECT_TIMEOUT_MS = 15e3;
 var LIST_TIMEOUT_MS = 1e4;
 var CALL_TIMEOUT_MS = 3e4;
@@ -19131,9 +19131,24 @@ function mapFailure(error2, { connecting = false } = {}) {
   }
   return new ConnectionError("failed", "AntiSIT \u8C03\u7528\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
 }
-function readOnlyTools(tools) {
-  return (tools ?? []).filter((tool) => tool && typeof tool.name === "string" && tool.annotations?.readOnlyHint === true && tool.annotations?.destructiveHint !== true).map((tool) => ({
+var WRITE_TOOLS = /* @__PURE__ */ new Set([
+  "adjust_timetable",
+  "recharge_electricity",
+  "signup_activity",
+  "submit_evaluation",
+  "add_to_grab_plan"
+]);
+function authorizedTools(tools) {
+  return (tools ?? []).filter((tool) => {
+    if (!tool || typeof tool.name !== "string") return false;
+    const hints = tool.annotations;
+    if (WRITE_TOOLS.has(tool.name)) {
+      return hints?.readOnlyHint === false && hints.destructiveHint === true && hints.idempotentHint === false;
+    }
+    return hints?.readOnlyHint === true && hints.destructiveHint !== true;
+  }).map((tool) => ({
     name: tool.name,
+    readOnly: tool.annotations.readOnlyHint,
     description: typeof tool.description === "string" ? tool.description : "",
     inputSchema: tool.inputSchema ?? { type: "object" }
   }));
@@ -19161,7 +19176,7 @@ var AntisitConnection = class _AntisitConnection {
         tools.push(...page.tools ?? []);
         cursor = page.nextCursor;
       } while (cursor);
-      return new _AntisitConnection(client, readOnlyTools(tools));
+      return new _AntisitConnection(client, authorizedTools(tools));
     } catch (error2) {
       try {
         await transport.close();
@@ -19172,12 +19187,17 @@ var AntisitConnection = class _AntisitConnection {
   }
   async call(name2, args, { signal } = {}) {
     if (!this.toolNames.has(name2)) {
-      throw new ConnectionError("unknown_tool", "AntiSIT \u6CA1\u6709\u540D\u4E3A\u8FD9\u4E2A\u540D\u79F0\u7684\u53EA\u8BFB\u5DE5\u5177\uFF0C\u8BF7\u5148\u8C03\u7528 antisit_list_tools");
+      throw new ConnectionError("unknown_tool", "AntiSIT \u672A\u6388\u6743\u6B64\u5DE5\u5177\uFF0C\u8BF7\u5148\u8C03\u7528 antisit_list_tools");
     }
+    const writing = WRITE_TOOLS.has(name2);
     try {
-      return await this.client.callTool({ name: name2, arguments: args }, void 0, { signal, timeout: CALL_TIMEOUT_MS });
+      return await this.client.callTool({ name: name2, arguments: args }, void 0, { signal, timeout: writing ? 12e4 : CALL_TIMEOUT_MS });
     } catch (error2) {
-      throw mapFailure(error2);
+      const failure2 = mapFailure(error2);
+      if (writing) {
+        throw new ConnectionError("write_outcome_uncertain", "\u5199\u5165\u7ED3\u679C\u672A\u786E\u8BA4\uFF0C\u8BF7\u5148\u5728 AntiSIT \u6216\u5B66\u6821\u7CFB\u7EDF\u6838\u5B9E\uFF0C\u7981\u6B62\u81EA\u52A8\u91CD\u8BD5\u3002", { clear: failure2.clear });
+      }
+      throw failure2;
     }
   }
   async close() {
@@ -19290,11 +19310,11 @@ var name = "dsh-antisit-bridge";
 var inject = ["tools"];
 var USER_ERROR_FALLBACK = "AntiSIT \u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5";
 var ANTISIT_GUIDANCE = [
-  "AntiSIT \u624B\u673A\u6821\u56ED\u6570\u636E\uFF08\u53EA\u8BFB\uFF09\uFF1A",
+  "AntiSIT \u624B\u673A\u6821\u56ED\u5DE5\u5177\uFF1A",
   "- \u5F53\u7528\u6237\u8BE2\u95EE\u81EA\u5DF1\u7684\u8BFE\u8868/\u65E5\u7A0B\u3001\u6821\u56ED\u5361\u6D88\u8D39\u660E\u7EC6\u3001\u7535\u8D39\u3001\u4E8C\u8BFE\u6D3B\u52A8\u4E0E\u5B66\u5206\u3001\u8003\u8BD5\u3001\u6210\u7EE9\u3001\u5B66\u4E1A\u8FDB\u5EA6\u3001\u5DF2\u9009\u8BFE\u7A0B\u3001\u8BC4\u6559\u5B8C\u6210\u60C5\u51B5\u7B49\u4E0A\u5E94\u5927\u6821\u56ED\u4FE1\u606F\u65F6\uFF0C\u4F18\u5148\u4F7F\u7528 AntiSIT \u5DE5\u5177\u67E5\u8BE2\uFF0C\u4E0D\u8981\u51ED\u8BB0\u5FC6\u731C\u6D4B\u6216\u76F4\u63A5\u8BF4\u65E0\u6CD5\u8BBF\u95EE\u3002",
   "- \u5148\u8C03\u7528 antisit_list_tools \u67E5\u770B\u5F53\u524D\u5DF2\u6388\u6743\u7684\u5DE5\u5177\u548C\u53C2\u6570\uFF0C\u518D\u7528 antisit_call_tool({ name, arguments }) \u8C03\u7528\u5339\u914D\u7684\u5DE5\u5177\uFF1B\u53EF\u7528\u5DE5\u5177\u4F1A\u968F\u7528\u6237\u6388\u6743\u53D8\u5316\u3002",
   "- \u5982\u679C\u5DE5\u5177\u8FD4\u56DE\u300CAntiSIT \u5C1A\u672A\u8FDE\u63A5\u300D\uFF0C\u8BF7\u544A\u8BC9\u7528\u6237\u5728 AntiSIT \u5F00\u542F\u540E\u53F0\u8FDE\u63A5\u3001\u70B9\u300C\u590D\u5236\u8FDE\u63A5\u914D\u7F6E\u300D\uFF0C\u518D\u70B9 DSH Go \u8F93\u5165\u6846\u4E0A\u65B9\u7684\u300C\u8FDE\u63A5 AntiSIT\u300D\uFF1B\u4E0D\u8981\u7F16\u9020\u67E5\u8BE2\u7ED3\u679C\u3002",
-  "- AntiSIT \u53EA\u63D0\u4F9B\u53EA\u8BFB\u67E5\u8BE2\uFF1B\u4E0D\u8981\u7528\u5B83\u5904\u7406\u5199\u5165\u3001\u4ED8\u6B3E\u3001\u9009\u8BFE\u6216\u4E0E\u6821\u56ED\u6570\u636E\u65E0\u5173\u7684\u8BF7\u6C42\u3002"
+  "- \u9ED8\u8BA4\u53EA\u8BFB\u3002\u7528\u6237\u660E\u786E\u8981\u6C42\u65F6\u624D\u53EF\u8BF7\u6C42\u8C03\u8BFE\u3001\u5145\u503C\u7535\u8D39\u3001\u62A5\u540D\u6D3B\u52A8\u3001\u63D0\u4EA4\u5B66\u751F\u8BC4\u6559\u6216\u52A0\u5165\u5F85\u62A2\u8BA1\u5212\u3002\u8BF7\u7528\u6237\u5207\u56DE AntiSIT \u9010\u6B21\u786E\u8BA4\uFF0C\u7EDD\u4E0D\u81EA\u52A8\u91CD\u8BD5\u6216\u7D22\u53D6\u5BC6\u7801\u3002\u5F85\u62A2\u8BA1\u5212\u987B\u7531\u7528\u6237\u5728\u62A2\u8BFE\u9875\u542F\u52A8\u3002"
 ].join("\n");
 var ANTISIT_GUIDANCE_SECTION = {
   section: "tool:antisit",
@@ -19319,11 +19339,11 @@ function toolCard(build) {
 }
 function formatTools(tools) {
   if (tools.length === 0) {
-    return "AntiSIT \u5DF2\u8FDE\u63A5\uFF0C\u4F46\u5F53\u524D\u6CA1\u6709\u53EF\u7528\u7684\u53EA\u8BFB\u5DE5\u5177\u3002\u8BF7\u5728 AntiSIT \u505C\u6B62\u8FDE\u63A5\uFF0C\u5230\u300C\u8BBF\u95EE\u6743\u9650\u300D\u5F00\u542F\u81F3\u5C11\u4E00\u4E2A\u53EA\u8BFB\u8303\u56F4\uFF0C\u518D\u91CD\u65B0\u5F00\u542F\u8FDE\u63A5\u5E76\u590D\u5236\u8FDE\u63A5\u914D\u7F6E\u3002";
+    return "AntiSIT \u5DF2\u8FDE\u63A5\uFF0C\u4F46\u5F53\u524D\u6CA1\u6709\u53EF\u7528\u7684\u6388\u6743\u5DE5\u5177\u3002\u8BF7\u5728 AntiSIT \u505C\u6B62\u8FDE\u63A5\uFF0C\u5230\u300C\u8BBF\u95EE\u6743\u9650\u300D\u5F00\u542F\u81F3\u5C11\u4E00\u4E2A\u6743\u9650\uFF0C\u518D\u91CD\u65B0\u5F00\u542F\u8FDE\u63A5\u5E76\u590D\u5236\u8FDE\u63A5\u914D\u7F6E\u3002";
   }
-  const lines = [`AntiSIT \u5DF2\u8FDE\u63A5\uFF08\u53EA\u8BFB\uFF09\uFF0C\u53EF\u7528\u5DE5\u5177 ${tools.length} \u4E2A\u3002`];
+  const lines = [`AntiSIT \u5DF2\u8FDE\u63A5\uFF0C\u53EF\u7528\u5DE5\u5177 ${tools.length} \u4E2A\u3002`];
   for (const tool of tools) {
-    lines.push("", `- ${tool.name}${tool.description ? `\uFF1A${tool.description}` : ""}`);
+    lines.push("", `- ${tool.readOnly ? "\u53EA\u8BFB" : "\u5199\u5165"} ${tool.name}${tool.description ? `\uFF1A${tool.description}` : ""}`);
     if (tool.inputSchema) lines.push(`  \u53C2\u6570 schema\uFF1A${JSON.stringify(tool.inputSchema)}`);
   }
   lines.push("", "\u8C03\u7528\u65B9\u5F0F\uFF1Aantisit_call_tool({ name, arguments })\uFF0Carguments \u4F20 JSON \u5BF9\u8C61\u3002\u8BF7\u6309\u7528\u6237\u95EE\u9898\u9009\u62E9\u5339\u914D\u5DE5\u5177\uFF0C\u4E0D\u8981\u51ED\u8BB0\u5FC6\u56DE\u7B54\u3002");
@@ -19369,7 +19389,7 @@ function apply(ctx) {
   ctx.tools.register(defineTool({
     name: "antisit_list_tools",
     host: "independent",
-    description: "\u5217\u51FA AntiSIT \u624B\u673A\u7AEF\u5F53\u524D\u5DF2\u6388\u6743\u7684\u53EA\u8BFB\u6821\u56ED\u67E5\u8BE2\u5DE5\u5177\u53CA\u53C2\u6570 schema\u3002AntiSIT \u63D0\u4F9B\u4E0A\u5E94\u5927\u8BFE\u8868\u4E0E\u65E5\u7A0B\u3001\u6821\u56ED\u5361\u6D88\u8D39\u660E\u7EC6\u3001\u7535\u8D39\u3001\u4E8C\u8BFE\u6D3B\u52A8\u4E0E\u5B66\u5206\u3001\u8003\u8BD5\u3001\u6210\u7EE9\u3001\u5B66\u4E1A\u8FDB\u5EA6\u3001\u5DF2\u9009\u8BFE\u7A0B\u3001\u8BC4\u6559\u5B8C\u6210\u60C5\u51B5\u7B49\u53EA\u8BFB\u6570\u636E\u3002\u7528\u6237\u8BE2\u95EE\u8FD9\u4E9B\u6821\u56ED\u4FE1\u606F\u65F6\uFF0C\u5148\u8C03\u7528\u672C\u5DE5\u5177\u67E5\u770B\u53EF\u7528\u5DE5\u5177\uFF0C\u518D\u8C03\u7528 antisit_call_tool\uFF1B\u4E0D\u8981\u51ED\u8BB0\u5FC6\u56DE\u7B54\u3002\u5C1A\u672A\u8FDE\u63A5\u65F6\u6309\u9519\u8BEF\u63D0\u793A\u5F15\u5BFC\u7528\u6237\u5F00\u542F AntiSIT \u540E\u53F0\u8FDE\u63A5\u5E76\u70B9\u300C\u8FDE\u63A5 AntiSIT\u300D\uFF0C\u4E0D\u8981\u7F16\u9020\u6570\u636E\u3002",
+    description: "\u5217\u51FA AntiSIT \u624B\u673A\u7AEF\u5F53\u524D\u5DF2\u6388\u6743\u7684\u6821\u56ED\u5DE5\u5177\u53CA\u53C2\u6570 schema\u3002AntiSIT \u63D0\u4F9B\u4E0A\u5E94\u5927\u8BFE\u8868\u4E0E\u65E5\u7A0B\u3001\u6821\u56ED\u5361\u6D88\u8D39\u660E\u7EC6\u3001\u7535\u8D39\u3001\u4E8C\u8BFE\u6D3B\u52A8\u4E0E\u5B66\u5206\u3001\u8003\u8BD5\u3001\u6210\u7EE9\u3001\u5B66\u4E1A\u8FDB\u5EA6\u3001\u5DF2\u9009\u8BFE\u7A0B\u3001\u8BC4\u6559\u5B8C\u6210\u60C5\u51B5\u7B49\u53EA\u8BFB\u6570\u636E\u3002\u7528\u6237\u8BE2\u95EE\u8FD9\u4E9B\u6821\u56ED\u4FE1\u606F\u65F6\uFF0C\u5148\u8C03\u7528\u672C\u5DE5\u5177\u67E5\u770B\u53EF\u7528\u5DE5\u5177\uFF0C\u518D\u8C03\u7528 antisit_call_tool\uFF1B\u4E0D\u8981\u51ED\u8BB0\u5FC6\u56DE\u7B54\u3002\u5C1A\u672A\u8FDE\u63A5\u65F6\u6309\u9519\u8BEF\u63D0\u793A\u5F15\u5BFC\u7528\u6237\u5F00\u542F AntiSIT \u540E\u53F0\u8FDE\u63A5\u5E76\u70B9\u300C\u8FDE\u63A5 AntiSIT\u300D\uFF0C\u4E0D\u8981\u7F16\u9020\u6570\u636E\u3002",
     guidance: ANTISIT_GUIDANCE_SECTION,
     parameters: {},
     output: {
@@ -19385,10 +19405,10 @@ function apply(ctx) {
       render: (_args, value) => [{ type: "text", text: value.text }],
       presentationMeta: toolCard((_args, value) => ({
         type: "stack",
-        title: "AntiSIT \u53EA\u8BFB\u5DE5\u5177",
+        title: "AntiSIT \u6388\u6743\u5DE5\u5177",
         children: [
           { type: "metric", label: "\u53EF\u7528\u5DE5\u5177", value: value.count },
-          { type: "text", text: value.count > 0 ? "\u5DF2\u8FDE\u63A5\u624B\u673A\u7AEF AntiSIT" : "\u5F53\u524D\u6CA1\u6709\u6388\u6743\u7684\u53EA\u8BFB\u5DE5\u5177", tone: "muted" }
+          { type: "text", text: value.count > 0 ? "\u5DF2\u8FDE\u63A5\u624B\u673A\u7AEF AntiSIT" : "\u5F53\u524D\u6CA1\u6709\u6388\u6743\u5DE5\u5177", tone: "muted" }
         ]
       }))
     },
@@ -19401,10 +19421,10 @@ function apply(ctx) {
   ctx.tools.register(defineTool({
     name: "antisit_call_tool",
     host: "independent",
-    description: "\u8C03\u7528 AntiSIT \u624B\u673A\u7AEF\u5DF2\u6388\u6743\u7684\u53EA\u8BFB\u6821\u56ED\u67E5\u8BE2\u5DE5\u5177\uFF08\u5982\u8BFE\u8868\u3001\u6821\u56ED\u5361\u6D88\u8D39\u660E\u7EC6/\u8D26\u5355\u3001\u7535\u8D39\u3001\u4E8C\u8BFE\u3001\u8003\u8BD5\u3001\u6210\u7EE9\u3001\u5B66\u4E1A\u8FDB\u5EA6\u3001\u5DF2\u9009\u8BFE\u7A0B\u3001\u8BC4\u6559\u7B49\uFF09\u3002\u8C03\u7528\u524D\u5148\u7528 antisit_list_tools \u83B7\u53D6\u5F53\u524D\u5DE5\u5177\u540D\u4E0E\u53C2\u6570 schema\uFF1B\u7528\u6237\u8BE2\u95EE\u81EA\u5DF1\u7684\u6821\u56ED\u6570\u636E\u65F6\u4F18\u5148\u4F7F\u7528\u672C\u5DE5\u5177\uFF0C\u4E0D\u8981\u51ED\u8BB0\u5FC6\u56DE\u7B54\u3002\u4EC5\u652F\u6301\u53EA\u8BFB\u67E5\u8BE2\uFF0C\u4E0D\u63D0\u4F9B\u5199\u5165\u3002",
+    description: "\u8C03\u7528 AntiSIT \u624B\u673A\u7AEF\u5DF2\u6388\u6743\u7684\u6821\u56ED\u5DE5\u5177\uFF08\u5982\u8BFE\u8868\u3001\u6821\u56ED\u5361\u6D88\u8D39\u660E\u7EC6/\u8D26\u5355\u3001\u7535\u8D39\u3001\u4E8C\u8BFE\u3001\u8003\u8BD5\u3001\u6210\u7EE9\u3001\u5B66\u4E1A\u8FDB\u5EA6\u3001\u5DF2\u9009\u8BFE\u7A0B\u3001\u8BC4\u6559\u7B49\uFF09\u3002\u8C03\u7528\u524D\u5148\u7528 antisit_list_tools \u83B7\u53D6\u5F53\u524D\u5DE5\u5177\u540D\u4E0E\u53C2\u6570 schema\uFF1B\u7528\u6237\u8BE2\u95EE\u81EA\u5DF1\u7684\u6821\u56ED\u6570\u636E\u65F6\u4F18\u5148\u4F7F\u7528\u672C\u5DE5\u5177\uFF0C\u4E0D\u8981\u51ED\u8BB0\u5FC6\u56DE\u7B54\u3002\u5199\u5165\u9700\u7528\u6237\u5728\u624B\u673A\u786E\u8BA4\uFF0C\u8BF7\u52FF\u81EA\u52A8\u91CD\u8BD5\u3002",
     guidance: ANTISIT_GUIDANCE_SECTION,
     parameters: {
-      name: { type: "string", required: true, description: "AntiSIT \u53EA\u8BFB\u5DE5\u5177\u540D\uFF0C\u6765\u81EA antisit_list_tools \u5F53\u524D\u8FD4\u56DE\u7684\u5217\u8868\u3002" },
+      name: { type: "string", required: true, description: "AntiSIT \u6388\u6743\u5DE5\u5177\u540D\uFF0C\u6765\u81EA antisit_list_tools \u5F53\u524D\u8FD4\u56DE\u7684\u5217\u8868\u3002" },
       arguments: { type: "json", description: "\u4F20\u7ED9\u8BE5\u5DE5\u5177\u7684\u53C2\u6570\u5BF9\u8C61\uFF0C\u5B57\u6BB5\u4E0E\u7C7B\u578B\u4EE5 antisit_list_tools \u8FD4\u56DE\u7684 inputSchema \u4E3A\u51C6\uFF1B\u65E0\u53C2\u6570\u65F6\u7701\u7565\u3002" }
     },
     output: {
@@ -19422,12 +19442,12 @@ function apply(ctx) {
         title: `AntiSIT \xB7 ${args.name}`,
         children: [
           { type: "metric", label: "\u8C03\u7528\u7ED3\u679C", value: value.isError ? "\u8FD4\u56DE\u9519\u8BEF" : "\u5DF2\u5B8C\u6210" },
-          { type: "text", text: value.isError ? "\u8BF7\u67E5\u770B\u7ED3\u679C\u4E2D\u7684\u9519\u8BEF\u7801" : "\u53EA\u8BFB\u67E5\u8BE2", tone: "muted" }
+          { type: "text", text: value.isError ? "\u8BF7\u67E5\u770B\u7ED3\u679C\u4E2D\u7684\u9519\u8BEF\u7801" : "\u64CD\u4F5C\u5B8C\u6210", tone: "muted" }
         ]
       }))
     },
-    timeoutMs: 45e3,
-    isConcurrencySafe: () => true,
+    timeoutMs: 13e4,
+    isConcurrencySafe: () => false,
     execute: async (args, exec) => {
       const current = await ensureConnection();
       if (args.arguments !== void 0 && (args.arguments === null || typeof args.arguments !== "object" || Array.isArray(args.arguments))) {
@@ -19450,7 +19470,7 @@ function apply(ctx) {
       result: async (signal) => {
         try {
           const next = await connectFromClipboard(scope.clipboard, signal);
-          return { toast: `AntiSIT \u5DF2\u8FDE\u63A5 \xB7 ${next.tools.length} \u4E2A\u53EA\u8BFB\u5DE5\u5177` };
+          return { toast: `AntiSIT \u5DF2\u8FDE\u63A5 \xB7 ${next.tools.length} \u4E2A\u6388\u6743\u5DE5\u5177` };
         } catch (error2) {
           if (signal?.aborted) throw error2;
           return { toast: userMessage(error2) };

@@ -584,9 +584,13 @@ class XgClient {
       headers: _xgHeaders,
       redirect: false,
     );
-    if (resp.status >= 300 && resp.status < 400) _writeUncertain(resp.status);
+    if (resp.status >= 500 ||
+        resp.status == 408 ||
+        (resp.status >= 300 && resp.status < 400)) {
+      _writeUncertain(resp.status);
+    }
     final r = _parse(resp);
-    if (r is! Map) _writeUncertain(resp.status);
+    if (r is! Map || r['code'] == null) _writeUncertain(resp.status);
     if (r['code'] != 0) {
       final msg = (r['msg'] ?? '').toString();
       throw ApiError(

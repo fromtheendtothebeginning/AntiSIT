@@ -1,21 +1,23 @@
 import 'package:campus_core/campus_core.dart';
 
-/// The permission selection for one MCP connection.
-///
-/// Only read scopes are wired to [CampusReadApi] in this version. [write] is
-/// reserved for future write tools and must default to empty / all-off.
+/// 每次开启独立授权。读取默认全开，写入必须逐项选择。
 class McpPermissions {
-  McpPermissions({required Set<CampusScope> read, Set<String> write = const {}})
-    : read = Set.unmodifiable(read),
-      write = Set.unmodifiable(write);
+  McpPermissions({
+    required Set<CampusScope> read,
+    Set<CampusWrite> write = const {},
+  }) : read = Set.unmodifiable(read),
+       write = Set.unmodifiable(write);
 
-  /// Defaults: every known read-only scope is on; no write permission is on.
   factory McpPermissions.defaults() =>
       McpPermissions(read: CampusScope.values.toSet());
 
   final Set<CampusScope> read;
-  final Set<String> write;
+  final Set<CampusWrite> write;
 
-  McpPermissions copyWith({Set<CampusScope>? read, Set<String>? write}) =>
+  McpPermissions copyWith({Set<CampusScope>? read, Set<CampusWrite>? write}) =>
       McpPermissions(read: read ?? this.read, write: write ?? this.write);
+
+  static Map<CampusWrite, CampusWriteHandler> availableWrites(
+    PluginRegistry registry,
+  ) => {for (final plugin in registry.enabled) ...plugin.campusWrites};
 }

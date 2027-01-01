@@ -88,7 +88,7 @@ mixin _CourseSelectService on State<CourseSelectPage> {
   bool _fromCache = false;
   bool _selectedFromCache = false;
 
-  final List<CourseGrabTarget> _targets = [];
+  List<CourseGrabTarget> get _targets => PendingCoursePlan.targets;
 
   static const int _teacherScanLimit = 200;
 

@@ -17,7 +17,7 @@ void main() {
     expect(defaults.write, isEmpty);
   });
 
-  testWidgets('只读权限支持全选和取消全选，可写权限固定关闭', (tester) async {
+  testWidgets('只读权限全选和取消全选不影响写入权限', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: McpPermissionsPage(
@@ -37,7 +37,7 @@ void main() {
       findsNothing,
     );
     expect(find.byType(Switch), findsNothing);
-    expect(find.textContaining('暂未开放'), findsOneWidget);
+    expect(find.text('当前没有可用的写入权限。'), findsOneWidget);
     expect(find.text('取消全选'), findsOneWidget);
 
     await tester.tap(find.text('取消全选'));
@@ -99,6 +99,49 @@ void main() {
     expect(result!.write, isEmpty);
   });
 
+  testWidgets('只选写入也能保存，读取全选不改变写入选择', (tester) async {
+    McpPermissions? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await Navigator.push<McpPermissions>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => McpPermissionsPage(
+                      available: {CampusScope.bills},
+                      availableWrites: {
+                        CampusWrite.activities,
+                        CampusWrite.electricity,
+                      },
+                      initial: McpPermissions.defaults(),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    final signup = find.widgetWithText(CheckboxListTile, '报名活动');
+    expect(tester.widget<CheckboxListTile>(signup).value, isFalse);
+    await tester.tap(signup);
+    await tester.tap(find.text('取消全选'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(signup).value, isTrue);
+    await tester.ensureVisible(find.text('完成'));
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(result!.read, isNot(contains(CampusScope.bills)));
+    expect(result!.write, {CampusWrite.activities});
+  });
+
   testWidgets('直接返回放弃改动', (tester) async {
     McpPermissions? result;
     await tester.pumpWidget(
@@ -139,6 +182,7 @@ void main() {
         home: McpPermissionsPage(
           available: available,
           initial: McpPermissions.defaults(),
+          availableWrites: {CampusWrite.activities},
           locked: true,
         ),
       ),
@@ -149,6 +193,14 @@ void main() {
       final tile = find.widgetWithText(CheckboxListTile, scope.label);
       expect(tester.widget<CheckboxListTile>(tile).onChanged, isNull);
     }
+    expect(
+      tester
+          .widget<CheckboxListTile>(
+            find.widgetWithText(CheckboxListTile, '报名活动'),
+          )
+          .onChanged,
+      isNull,
+    );
     final toggle = tester.widget<TextButton>(
       find.widgetWithText(TextButton, '取消全选'),
     );

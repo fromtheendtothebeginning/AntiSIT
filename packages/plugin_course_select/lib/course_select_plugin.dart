@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:campus_core/campus_core.dart';
 
+import 'course_select_mcp.dart';
+
 import 'course_select_page.dart';
 import 'course_select_text.dart';
 
@@ -11,6 +13,14 @@ class CourseSelectPlugin extends FeaturePlugin {
   const CourseSelectPlugin();
 
   static const pluginId = 'course_select';
+
+  @override
+  Map<CampusWrite, CampusWriteHandler> get campusWrites => const {
+    CampusWrite.coursePlan: CampusWriteHandler(
+      prepareGrabPlan,
+      lookup: searchGrabSections,
+    ),
+  };
 
   @override
   Map<CampusQuery, CampusQueryHandler> get campusQueries => const {

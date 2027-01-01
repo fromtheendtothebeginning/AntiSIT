@@ -71,7 +71,7 @@ test('pairs from clipboard, exposes only read-only tools, and proxies calls with
   try {
     const { tools, actions } = setupPlugin();
     const connected = await connect(actions, pairingFor(mock));
-    assert.deepEqual(connected, { toast: 'AntiSIT 已连接 · 2 个只读工具' });
+    assert.deepEqual(connected, { toast: 'AntiSIT 已连接 · 2 个授权工具' });
     assert.ok(connected.toast.length <= 40);
 
     const list = await tools[0].execute({}, exec);
@@ -86,7 +86,7 @@ test('pairs from clipboard, exposes only read-only tools, and proxies calls with
     assert.ok(!list.text.includes(TOKEN));
     assert.deepEqual(validateJsonSchemaValue(tools[1].output.schema, { isError: false, text: 'ok' }, 'value'), []);
     assert.ok(!JSON.stringify(tools[0].output.presentationMeta({}, list)).includes(TOKEN));
-    assert.equal(tools[0].output.presentationMeta({}, list)['dsh-go/view'].title, 'AntiSIT 只读工具');
+    assert.equal(tools[0].output.presentationMeta({}, list)['dsh-go/view'].title, 'AntiSIT 授权工具');
 
     const called = await tools[1].execute({ name: 'get_timetable', arguments: { week: 2 } }, exec);
     assert.equal(called.isError, false);
@@ -96,7 +96,7 @@ test('pairs from clipboard, exposes only read-only tools, and proxies calls with
     assert.ok(!JSON.stringify(tools[1].output.presentationMeta({ name: 'get_timetable' }, called)).includes(TOKEN));
 
     for (const name of ['write_like_tool', 'missing_annotation']) {
-      await assert.rejects(() => tools[1].execute({ name, arguments: {} }, exec), /只读工具/);
+      await assert.rejects(() => tools[1].execute({ name, arguments: {} }, exec), /未授权此工具/);
     }
     assert.equal(mock.state.calls.length, 1);
 
@@ -167,7 +167,7 @@ test('disconnect clears the in-memory connection and is idempotent', async () =>
 test('package manifest satisfies the DSH Go native action limits', async () => {
   const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.name, 'dsh-antisit-bridge');
-  assert.equal(pkg.version, '0.2.0');
+  assert.equal(pkg.version, '0.3.0');
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml');
   assert.equal(pkg.dshGo.v, 1);
   assert.deepEqual(pkg.dshGo.wants, ['clipboard']);

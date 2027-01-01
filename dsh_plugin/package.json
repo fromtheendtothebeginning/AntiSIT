@@ -1,8 +1,8 @@
 {
   "name": "dsh-antisit-bridge",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "DSH Go native plugin bridge for AntiSIT's read-only phone MCP server.",
+  "description": "DSH Go native plugin bridge for AntiSIT's permission-scoped phone MCP server.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",

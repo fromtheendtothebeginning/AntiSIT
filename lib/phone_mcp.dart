@@ -6,6 +6,8 @@ import 'dart:math';
 import 'package:campus_core/campus_core.dart';
 import 'package:mcp_dart/mcp_dart.dart' as mcp;
 
+import 'phone_mcp_writes.dart';
+
 class _PhoneMcpSession {
   _PhoneMcpSession({required this.server, required this.transport});
 
@@ -13,12 +15,13 @@ class _PhoneMcpSession {
   final mcp.StreamableHTTPServerTransport transport;
 }
 
-/// 一个前台页面拥有一个只读 MCP 服务。令牌仅对此次开启有效，永不落盘。
+/// 一个前台页面拥有一个 MCP 服务。令牌仅对此次开启有效，永不落盘。
 class PhoneMcp {
   PhoneMcp._(
     this._http,
     this._api,
     this._tools,
+    this._writes,
     this.token,
     this._session,
     this._expiresAt,
@@ -36,6 +39,7 @@ class PhoneMcp {
   final HttpServer _http;
   final CampusReadApi _api;
   final List<CampusQuery> _tools;
+  final PhoneMcpWrites? _writes;
   final String token;
   final CampusReadSession _session;
   final DateTime _expiresAt;
@@ -52,9 +56,16 @@ class PhoneMcp {
     CampusReadApi api, {
     int port = defaultPort,
     Duration ttl = defaultTtl,
+    Set<CampusWrite> write = const {},
+    ConfirmMcpWrite? confirm,
   }) async {
     final tools = api.queries;
-    if (tools.isEmpty) throw const CampusReadError('unavailable');
+    final writes = confirm == null
+        ? null
+        : PhoneMcpWrites(api.registry, write, confirm);
+    if (tools.isEmpty && (writes == null || writes.tools.isEmpty)) {
+      throw const CampusReadError('unavailable');
+    }
     if (ttl <= Duration.zero || ttl > maxTtl) {
       throw ArgumentError.value(
         ttl,
@@ -69,7 +80,15 @@ class PhoneMcp {
       List.generate(24, (_) => random.nextInt(256)),
     );
     final http = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
-    final service = PhoneMcp._(http, api, tools, token, session, expiresAt);
+    final service = PhoneMcp._(
+      http,
+      api,
+      tools,
+      writes,
+      token,
+      session,
+      expiresAt,
+    );
     try {
       http.listen(service._handle, onError: (Object _) {});
       return service;
@@ -82,10 +101,12 @@ class PhoneMcp {
   bool get active =>
       !_closed && _session.isCurrent && DateTime.now().isBefore(_expiresAt);
 
-  Future<mcp.CallToolResult> _call(CampusQuery query, CampusJson args) async {
+  Future<mcp.CallToolResult> _call(
+    Future<Map<String, Object?>> Function() invoke,
+  ) async {
     try {
       if (!active) throw const CampusReadError('unavailable');
-      final value = await _api.call(query.tool, args);
+      final value = await invoke();
       if (!active) throw const CampusReadError('unavailable');
       return mcp.CallToolResult(
         content: [mcp.TextContent(text: jsonEncode(value))],
@@ -94,7 +115,13 @@ class PhoneMcp {
     } on CampusReadError catch (error) {
       return mcp.CallToolResult(
         isError: true,
-        content: [mcp.TextContent(text: error.code)],
+        content: [
+          mcp.TextContent(
+            text: error.code == 'write_outcome_uncertain'
+                ? 'write_outcome_uncertain 结果未确认，请先在手机或学校系统核实，禁止自动重试。'
+                : error.code,
+          ),
+        ],
       );
     }
   }
@@ -112,7 +139,37 @@ class PhoneMcp {
           idempotentHint: true,
           openWorldHint: query.scope != CampusScope.timetable,
         ),
-        callback: (args, _) => _call(query, args),
+        callback: (args, _) => _call(() => _api.call(query.tool, args)),
+      );
+    }
+    final writes = _writes;
+    if (writes == null) return;
+    final refs = CampusWriteRefs();
+    for (final tool in writes.tools) {
+      server.registerTool(
+        tool.tool,
+        description: tool.lookup
+            ? tool.description
+            : '${tool.description} 需在手机逐次确认，禁止自动重试。',
+        inputSchema:
+            mcp.JsonSchema.fromJson(tool.schema) as mcp.ToolInputSchema,
+        annotations: mcp.ToolAnnotations(
+          readOnlyHint: tool.lookup,
+          destructiveHint: !tool.lookup,
+          idempotentHint: tool.lookup,
+          openWorldHint: true,
+        ),
+        callback: (args, extra) => _call(
+          () => writes.call(
+            tool,
+            args,
+            refs,
+            () =>
+                active &&
+                !extra.signal.aborted &&
+                _sessions.values.any((s) => identical(s.server, server)),
+          ),
+        ),
       );
     }
   }
