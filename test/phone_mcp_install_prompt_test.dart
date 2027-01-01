@@ -19,6 +19,8 @@ void main() {
     expect(prompt, contains('电脑或远程主机'));
     expect(prompt, contains('SHA-256'));
     expect(prompt, contains('连接 AntiSIT'));
+    expect(prompt, contains('MCP 连接'));
+    expect(prompt, isNot(contains('电脑连接')));
     expect(prompt.toLowerCase(), isNot(contains('token')));
     expect(prompt, isNot(contains('Bearer')));
     expect(prompt, isNot(contains('127.0.0.1')));

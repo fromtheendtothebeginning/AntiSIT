@@ -19,17 +19,17 @@ DSH Go 原生插件：把 AntiSIT 手机端只读 MCP 服务代理成 DSH 工具
 ## 前置条件
 
 - Android 手机，DSH Go 使用**本机引擎**（不是电脑/SSH/中转）。DSH Go 远程主机里的 `127.0.0.1` 指向远程主机，不是手机。
- - AntiSIT **1.49.5-dev.2 或更高**，启用「我的 → 配置 → 电脑连接（MCP）」中的：
-  - 至少一个授权的查询范围；
-  - 「允许本机其他应用连接（后台运行）」；
-  - 「开启只读连接」；Android 13+ 需允许 AntiSIT 的通知权限。
+ - AntiSIT **1.49.5-dev.3 或更高**（包含「MCP 连接」页面），启用「我的 → 配置 → MCP 连接」中的：
+   - 「允许本机其他应用连接（后台运行）」；
+   - 至少一个已授权的只读范围（默认只读权限全开，可在「访问权限」二级页面关闭部分范围；可写权限当前全部关闭）；
+   - 「开启连接」；Android 13+ 需允许 AntiSIT 的通知权限。
 - DSH Go 版本需支持本地导入 `.tgz` 插件与 `composer.actions` / `wants: ["clipboard"]`；已核对 `v2.3.3` 的插件文档包含这些能力与从本地导入说明。插件按 DSH Go 仓库 `main`（2027-01-01）的插件文档和 `@deepseek-ai/dsh-tools` 0.3.0-rc.2 开发，并已在 DSH Go 仓库自带检查器中加载通过。
 
 ## 安装
 
 **方式 A（推荐）：让 DSH Go 代装**
 
-1. 在 AntiSIT 的「电脑连接（MCP）」页面点「复制安装提示词」。
+1. 在 AntiSIT 的「MCP 连接」页面「DSH Go」卡片点「复制安装提示词」（提示词正文不显示，点击即可复制）。
 2. 切到 DSH Go，使用**本机引擎**，把提示词发给输入框里的 Agent。提示词只含公开下载地址和 SHA-256 校验地址，不包含 AntiSIT 临时令牌。
 3. Agent 会从 Gitee 或 GitHub 下载 `dsh-antisit-bridge-0.1.0.tgz`，核对 `.sha256`，再按 DSH Go 的插件安装流程安装并启用；需要重启本机引擎时按提示操作。
 
@@ -37,8 +37,8 @@ DSH Go 原生插件：把 AntiSIT 手机端只读 MCP 服务代理成 DSH 工具
 
 插件包随 AntiSIT 的测试版 Release 发布，与 App 版本一起更新。下载 `dsh-antisit-bridge-0.1.0.tgz` 及同名的 `.tgz.sha256`：
 
-- GitHub：`https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.2/dsh-antisit-bridge-0.1.0.tgz`
-- Gitee：`https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.2/dsh-antisit-bridge-0.1.0.tgz`
+- GitHub：`https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.3/dsh-antisit-bridge-0.1.0.tgz`
+- Gitee：`https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.3/dsh-antisit-bridge-0.1.0.tgz`
 
 先校验 SHA-256，再把 `.tgz` 放到手机存储，然后在 DSH Go → 设置 → 插件 → 从本地导入（仅在连接 Android 本机引擎且允许安装插件时出现），核对包名 `dsh-antisit-bridge`、版本 `0.1.0` 与来源后安装。如果没有出现「连接 AntiSIT」胶囊，重启 DSH Go 本机引擎后再看。
 
@@ -65,7 +65,7 @@ dsh plugin --profile web add /root/.dsh/dsh-go/plugins/dsh-antisit-bridge
 
 ## 使用
 
-1. AntiSIT 勾选范围、打开后台运行；可在「后台运行时长」选择 15 分钟至 3 小时（默认 60 分钟），再点「开启只读连接」。
+1. 在 AntiSIT「MCP 连接」打开后台运行；默认只读权限全开，可在「访问权限」二级页面调整；可在「后台运行时长」选择 15 分钟至 3 小时（默认 60 分钟），再点「开启连接」。
 2. AntiSIT 点「复制连接配置」，会复制配对 JSON：
 
 ```json
@@ -79,12 +79,12 @@ dsh plugin --profile web add /root/.dsh/dsh-go/plugins/dsh-antisit-bridge
 
    插件也接受标准 `mcpServers` JSON，或手动点眼睛图标后复制的裸令牌（自动使用 `http://127.0.0.1:17653/mcp`）。
 3. 切到 DSH Go（本机引擎）。在输入框上方点「连接 AntiSIT」。首次点按 DSH Go 会询问是否允许读取剪贴板，选择允许。
-4. 等提示「AntiSIT 已连接 · N 个只读工具」。N 取决于 AntiSIT 当前勾选的范围。
+4. 等提示「AntiSIT 已连接 · N 个只读工具」。N 取决于 AntiSIT 当前授权的范围。
 5. 对 Agent 说：
 
    > 先调用 antisit_list_tools，再用 antisit_call_tool 查询本周课表（get_timetable）。
 
-6. 用完后点「断开 AntiSIT」，或在 AntiSIT 页面/通知里停止连接。
+6. 用完后点「断开 AntiSIT」，或在 AntiSIT 页面/通知里停止连接。只断开 DSH Go 时，AntiSIT 连接仍然有效，可直接再次点「连接 AntiSIT」重连；如果已在 AntiSIT 停止连接，则需重新开启并复制新的连接配置。
 
 ## 安全边界
 

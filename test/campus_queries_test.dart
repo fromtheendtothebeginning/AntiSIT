@@ -238,14 +238,13 @@ void main() {
     await expectLater(ext.call('campus.call', args), throwsArgumentError);
   });
 
-  testWidgets('电脑连接默认关闭，选择范围才能开启，切后台立即撤销', (tester) async {
+  testWidgets('MCP 连接默认关闭且只读权限全开，切后台立即撤销', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: PhoneMcpPage(port: 0)));
-    final start = find.widgetWithText(FilledButton, '开启只读连接');
-    expect(tester.widget<FilledButton>(start).onPressed, isNull);
-    expect(find.text('显示令牌'), findsNothing);
-    await tester.tap(find.byType(CheckboxListTile).first);
-    await tester.pump();
+    expect(find.text('MCP 连接'), findsOneWidget);
+    final start = find.widgetWithText(FilledButton, '开启连接');
     expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+    expect(find.text('显示令牌'), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNothing);
     final run =
         tester.widget<FilledButton>(start).onPressed!
             as Future<void> Function();
@@ -253,11 +252,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('停止连接'), findsOneWidget);
     expect(find.byTooltip('显示令牌'), findsOneWidget);
-    expect(find.byType(CheckboxListTile), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     await tester.pump();
     expect(find.text('停止连接'), findsNothing);
-    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
 
@@ -284,11 +283,9 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
     );
-    await tester.tap(find.byType(CheckboxListTile).first);
-    await tester.pump();
     await tester.tap(find.byType(SwitchListTile));
     await tester.pump();
-    final start = find.widgetWithText(FilledButton, '开启只读连接');
+    final start = find.widgetWithText(FilledButton, '开启连接');
     final run =
         tester.widget<FilledButton>(start).onPressed!
             as Future<void> Function();
@@ -337,11 +334,9 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
     );
-    await tester.tap(find.byType(CheckboxListTile).first);
-    await tester.pump();
     await tester.tap(find.byType(SwitchListTile));
     await tester.pump();
-    final start = find.widgetWithText(FilledButton, '开启只读连接');
+    final start = find.widgetWithText(FilledButton, '开启连接');
     final run =
         tester.widget<FilledButton>(start).onPressed!
             as Future<void> Function();
@@ -368,11 +363,9 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
     );
-    await tester.tap(find.byType(CheckboxListTile).first);
-    await tester.pump();
     await tester.tap(find.byType(SwitchListTile));
     await tester.pump();
-    final start = find.widgetWithText(FilledButton, '开启只读连接');
+    final start = find.widgetWithText(FilledButton, '开启连接');
     final run =
         tester.widget<FilledButton>(start).onPressed!
             as Future<void> Function();
@@ -405,6 +398,12 @@ void main() {
       () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
     );
     await tester.pumpWidget(const MaterialApp(home: PhoneMcpPage(port: 0)));
+    expect(find.textContaining('请在本机引擎安装'), findsNothing);
+    expect(find.textContaining('dsh-antisit-bridge-0.1.0.tgz'), findsNothing);
+    expect(
+      find.textContaining('https://gitee.com/ender123/AntiSIT/releases'),
+      findsNothing,
+    );
     final copy = find.text('复制安装提示词');
     await tester.scrollUntilVisible(
       copy,
@@ -418,17 +417,19 @@ void main() {
     expect(
       clipboard,
       contains(
-        'https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.2/dsh-antisit-bridge-0.1.0.tgz',
+        'https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.3/dsh-antisit-bridge-0.1.0.tgz',
       ),
     );
     expect(
       clipboard,
       contains(
-        'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.2/dsh-antisit-bridge-0.1.0.tgz',
+        'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.3/dsh-antisit-bridge-0.1.0.tgz',
       ),
     );
     expect(clipboard, contains('.sha256'));
     expect(clipboard, isNot(contains('Bearer')));
+    expect(clipboard, contains('MCP 连接'));
+    expect(clipboard, isNot(contains('电脑连接')));
     expect(find.text('已复制安装提示词，请到 DSH Go 粘贴发送。'), findsOneWidget);
   });
 
@@ -463,8 +464,6 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
     );
-    await tester.tap(find.byType(CheckboxListTile).first);
-    await tester.pump();
     await tester.tap(find.byType(SwitchListTile));
     await tester.pump();
     for (final label in ['15 分钟', '30 分钟', '1 小时', '2 小时', '3 小时']) {
@@ -484,7 +483,7 @@ void main() {
           .selected,
       isTrue,
     );
-    final start = find.widgetWithText(FilledButton, '开启只读连接');
+    final start = find.widgetWithText(FilledButton, '开启连接');
     final run =
         tester.widget<FilledButton>(start).onPressed!
             as Future<void> Function();
@@ -517,5 +516,123 @@ void main() {
     await tester.tap(find.text('停止连接'));
     await tester.pumpAndSettle();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+  testWidgets('权限在二级页管理：默认只读全开、全选切换、运行中锁定与停止后还原', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: PhoneMcpPage(port: 0)));
+    final start = find.widgetWithText(FilledButton, '开启连接');
+    expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    final permissions = find.text('访问权限');
+    final dshGo = find.text('DSH Go');
+    expect(dshGo, findsOneWidget);
+    await tester.scrollUntilVisible(
+      permissions,
+      20,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('只读权限：已开启 10 / 10 项'), findsOneWidget);
+    expect(find.text('可写权限：0 项（暂未开放）'), findsOneWidget);
+    expect(dshGo, findsOneWidget);
+    expect(
+      tester.getTopLeft(dshGo).dy,
+      lessThan(tester.getTopLeft(permissions).dy),
+    );
+
+    await tester.tap(permissions);
+    await tester.pumpAndSettle();
+    expect(find.text('只读权限'), findsOneWidget);
+    for (final tile in tester.widgetList<CheckboxListTile>(
+      find.byType(CheckboxListTile),
+    )) {
+      expect(tile.value, isTrue);
+    }
+    await tester.tap(find.text('取消全选'));
+    await tester.pump();
+    for (final tile in tester.widgetList<CheckboxListTile>(
+      find.byType(CheckboxListTile),
+    )) {
+      expect(tile.value, isFalse);
+    }
+    await tester.scrollUntilVisible(
+      find.text('完成'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(find.text('只读权限：已开启 0 / 10 项'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    expect(find.text('至少开启一项只读权限后才能开启连接。'), findsOneWidget);
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+
+    await tester.scrollUntilVisible(
+      permissions,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(permissions);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全选'));
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.widgetWithText(CheckboxListTile, CampusScope.bills.label),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(
+      find.widgetWithText(CheckboxListTile, CampusScope.bills.label),
+    );
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('完成'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(find.text('只读权限：已开启 9 / 10 项'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    final enabled = tester.widget<FilledButton>(start).onPressed!;
+    await tester.runAsync(enabled as Future<void> Function());
+    await tester.pumpAndSettle();
+    expect(find.text('停止连接'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      permissions,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(permissions);
+    await tester.pumpAndSettle();
+    expect(find.text('连接开启中，停止连接后可修改权限。'), findsOneWidget);
+    expect(find.text('完成'), findsNothing);
+    for (final tile in tester.widgetList<CheckboxListTile>(
+      find.byType(CheckboxListTile),
+    )) {
+      expect(tile.onChanged, isNull);
+    }
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('停止连接'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      permissions,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('只读权限：已开启 10 / 10 项'), findsOneWidget);
   });
 }

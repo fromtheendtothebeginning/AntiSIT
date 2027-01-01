@@ -9,6 +9,25 @@ import 'package:mcp_dart/mcp_dart.dart' as mcp;
 import 'package:plugin_ecard/plugin_ecard.dart' show EcardPlugin;
 import 'package:plugin_ext/plugin_ext.dart' as workshop;
 
+Future<(mcp.McpClient, mcp.StreamableHttpClientTransport)> _openClient(
+  PhoneMcp service,
+) async {
+  final transport = mcp.StreamableHttpClientTransport(
+    service.endpoint,
+    opts: mcp.StreamableHttpClientTransportOptions(
+      requestInit: {
+        'headers': {'Authorization': 'Bearer ${service.token}'},
+      },
+    ),
+  );
+  final client = mcp.McpClient(
+    const mcp.Implementation(name: 'phone-reconnect-test', version: '1'),
+    options: const mcp.McpClientOptions(protocol: mcp.McpProtocol.legacy),
+  );
+  await client.connect(transport);
+  return (client, transport);
+}
+
 void main() {
   late PhoneMcp service;
   late CampusReadApi api;
@@ -164,6 +183,85 @@ void main() {
       (await http.post(
         service.endpoint,
         headers: {'authorization': 'Bearer ${service.token}'},
+      )).statusCode,
+      404,
+    );
+  });
+
+  test('断开后再次连接同一 MCP 服务可以重新握手、列工具并调用', () async {
+    final first = await _openClient(service);
+    final firstSession = first.$2.sessionId;
+    expect(firstSession, isNotNull);
+    expect((await first.$1.listTools()).tools.single.name, 'get_ecard_bills');
+    await first.$2.terminateSession();
+    await first.$1.close();
+
+    final stale = await http.post(
+      service.endpoint,
+      headers: {
+        'authorization': 'Bearer ${service.token}',
+        'mcp-session-id': firstSession!,
+        'content-type': 'application/json',
+      },
+      body: '{"jsonrpc":"2.0","id":1,"method":"ping"}',
+    );
+    expect(stale.statusCode, HttpStatus.notFound);
+
+    final second = await _openClient(service);
+    addTearDown(second.$1.close);
+    expect(second.$2.sessionId, isNotNull);
+    expect(second.$2.sessionId, isNot(firstSession));
+    final tools = (await second.$1.listTools()).tools;
+    expect(tools.single.name, 'get_ecard_bills');
+    final result = await second.$1.callTool(
+      const mcp.CallToolRequest(
+        name: 'get_ecard_bills',
+        arguments: {'page': 1},
+      ),
+    );
+    expect(result.isError, isNot(true));
+    expect(result.structuredContent?['entries'], hasLength(20));
+    await second.$2.terminateSession();
+  });
+
+  test('旧客户端未断开也能建立新会话，迟到的 DELETE 不影响新会话', () async {
+    final first = await _openClient(service);
+    final firstSession = first.$2.sessionId;
+    final second = await _openClient(service);
+    addTearDown(second.$1.close);
+    final secondSession = second.$2.sessionId;
+    expect(firstSession, isNotNull);
+    expect(secondSession, isNotNull);
+    expect(secondSession, isNot(firstSession));
+
+    await first.$2.terminateSession();
+    await first.$1.close();
+
+    expect(second.$2.sessionId, secondSession);
+    expect((await second.$1.listTools()).tools.single.name, 'get_ecard_bills');
+    final result = await second.$1.callTool(
+      const mcp.CallToolRequest(
+        name: 'get_ecard_bills',
+        arguments: {'page': 1},
+      ),
+    );
+    expect(result.isError, isNot(true));
+    await second.$2.terminateSession();
+  });
+
+  test('DELETE 必须匹配会话：无会话和未知会话返回 4xx，GET 仍不支持', () async {
+    final headers = {'Authorization': 'Bearer ${service.token}'};
+    final get = await http.get(service.endpoint, headers: headers);
+    expect(get.statusCode, HttpStatus.methodNotAllowed);
+    expect(get.headers['allow'], contains('DELETE'));
+    expect(
+      (await http.delete(service.endpoint, headers: headers)).statusCode,
+      400,
+    );
+    expect(
+      (await http.delete(
+        service.endpoint,
+        headers: {...headers, 'mcp-session-id': 'missing-session'},
       )).statusCode,
       404,
     );

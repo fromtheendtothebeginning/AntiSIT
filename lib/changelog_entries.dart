@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.5-dev.3',
+    date: '2027-01-01',
+    notes: [
+      '「电脑连接（MCP）」改名为「MCP 连接」并重构页面：DSH Go 卡片上移，提示词正文不再显示，只保留「复制安装提示词」按钮；连接后可一键复制连接配置。',
+      '打开 MCP 连接后默认开启全部可用的只读权限，可写权限默认全部关闭（暂未开放）；权限管理移到「访问权限」二级页面，支持逐项勾选与全选/取消全选，连接运行中可查看但不能修改。',
+      '修复 DSH Go 断开 AntiSIT 后再次连接报「无法与 AntiSIT 建立 MCP 会话」的问题：手机 MCP 服务改为每个客户端独立会话，支持断开、重连与旧会话清理；已安装的 DSH Go 插件 0.1.0 无需重装。',
+      '未真机验收。发布时没有可用的 Android 设备；DSH Go 断开重连、跨聊天会话使用及权限二级页面待真机确认。',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.5-dev.2',
     date: '2027-01-01',
     notes: [

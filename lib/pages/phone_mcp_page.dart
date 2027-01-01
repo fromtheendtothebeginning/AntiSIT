@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../host_text.dart';
+import '../mcp_permissions.dart';
 import '../phone_mcp.dart';
 import '../phone_mcp_background.dart';
 import '../phone_mcp_install_prompt.dart';
+import 'mcp_permissions_page.dart';
 
 class PhoneMcpPage extends StatefulWidget {
   const PhoneMcpPage({
@@ -35,9 +37,9 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
     (Duration(minutes: 180), 'phoneMcp.ttl3h'),
   ];
 
-  final _selected = <CampusScope>{};
   late final AppLifecycleListener _lifecycle;
   late final bool _canBackground;
+  McpPermissions _permissions = McpPermissions.defaults();
   PhoneMcp? _service;
   Timer? _expiry;
   DateTime? _until;
@@ -72,6 +74,11 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
     PluginRegistry.I.addListener(_stop);
   }
 
+  Set<CampusScope> _availableScopes() => CampusReadApi(
+    PluginRegistry.I,
+    allowed: CampusScope.values.toSet(),
+  ).queries.map((q) => q.scope).toSet();
+
   void _onSession() {
     if (_service?.active == false) _stop();
   }
@@ -81,6 +88,20 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
     if (!mounted) return;
     if (_service == null && !_starting) return;
     _stop();
+  }
+
+  Future<void> _openPermissions(Set<CampusScope> available) async {
+    final next = await Navigator.of(context).push<McpPermissions>(
+      MaterialPageRoute(
+        builder: (_) => McpPermissionsPage(
+          available: available,
+          initial: _permissions,
+          locked: _service != null || _starting,
+        ),
+      ),
+    );
+    if (!mounted || next == null) return;
+    setState(() => _permissions = next);
   }
 
   Future<void> _copyInstallPrompt() async {
@@ -109,6 +130,8 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
   }
 
   Future<void> _start() async {
+    final available = _availableScopes();
+    if (available.where(_permissions.read.contains).isEmpty) return;
     final generation = ++_generation;
     setState(() {
       _failed = false;
@@ -132,7 +155,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
         }
       }
       service = await PhoneMcp.start(
-        CampusReadApi(PluginRegistry.I, allowed: _selected),
+        CampusReadApi(PluginRegistry.I, allowed: _permissions.read),
         port: widget.port,
         ttl: background ? _selectedTtl : PhoneMcp.defaultTtl,
       );
@@ -187,7 +210,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
     _show = false;
     _background = false;
     _until = null;
-    _selected.clear();
+    _permissions = McpPermissions.defaults();
     if (_canBackground && wasBackground && hadSession) {
       unawaited(PhoneMcpBackground.stop());
     }
@@ -208,11 +231,10 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
   @override
   Widget build(BuildContext context) {
     final inset = glassTopInset(context);
-    final scopes = CampusReadApi(
-      PluginRegistry.I,
-      allowed: CampusScope.values.toSet(),
-    ).queries.map((q) => q.scope).toSet();
+    final available = _availableScopes();
+    final selectedAvailable = available.where(_permissions.read.contains);
     final service = _service;
+    final theme = Theme.of(context);
     final status = service != null
         ? ht('phoneMcp.running', [
             TimeOfDay.fromDateTime(_until!).format(context),
@@ -230,7 +252,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(status, style: Theme.of(context).textTheme.titleMedium),
+                  Text(status, style: theme.textTheme.titleMedium),
                   if (AppState.I.demo) Text(ht('phoneMcp.demo')),
                   if (_failed)
                     Text(
@@ -242,15 +264,152 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                       style: TextStyle(color: SemColors.danger),
                     ),
                   const SizedBox(height: 12),
-                  if (service != null) ...[
+                  if (service != null)
+                    OutlinedButton(
+                      onPressed: _stop,
+                      child: Text(ht('phoneMcp.stop')),
+                    )
+                  else
+                    FilledButton(
+                      onPressed: _starting || selectedAvailable.isEmpty
+                          ? null
+                          : _start,
+                      child: Text(ht('phoneMcp.start')),
+                    ),
+                  if (_canBackground && service == null)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(ht('phoneMcp.background')),
+                      subtitle: Text(ht('phoneMcp.backgroundDesc')),
+                      value: _background,
+                      onChanged: _starting
+                          ? null
+                          : (value) => setState(() => _background = value),
+                    ),
+                  if (_canBackground && service == null && _background) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      ht('phoneMcp.duration'),
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final option in _ttlOptions)
+                          ChoiceChip(
+                            label: Text(ht(option.$2)),
+                            selected: _selectedTtl == option.$1,
+                            onSelected: _starting
+                                ? null
+                                : (_) =>
+                                      setState(() => _selectedTtl = option.$1),
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (service == null && available.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        ht('phoneMcp.permissionsNoneAvailable'),
+                        style: TextStyle(color: SemColors.danger),
+                      ),
+                    )
+                  else if (service == null &&
+                      selectedAvailable.isEmpty &&
+                      available.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        ht('phoneMcp.noReadSelected'),
+                        style: TextStyle(color: SemColors.danger),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    ht('phoneMcp.dshgoPluginTitle'),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(ht('phoneMcp.dshgoPluginDesc')),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (service != null)
+                        FilledButton.icon(
+                          onPressed: _copyPairingConfig,
+                          icon: const Icon(Icons.link_outlined),
+                          label: Text(ht('phoneMcp.copyPairing')),
+                        ),
+                      if (service != null)
+                        OutlinedButton.icon(
+                          onPressed: _copyInstallPrompt,
+                          icon: const Icon(Icons.copy_all_outlined),
+                          label: Text(ht('phoneMcp.copyInstallPrompt')),
+                        )
+                      else
+                        FilledButton.icon(
+                          onPressed: _copyInstallPrompt,
+                          icon: const Icon(Icons.copy_all_outlined),
+                          label: Text(ht('phoneMcp.copyInstallPrompt')),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.verified_user_outlined),
+                title: Text(ht('mcpPermissions.title')),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 2),
+                    Text(
+                      ht('phoneMcp.permissionsReadSummary', [
+                        '${selectedAvailable.length}',
+                        '${available.length}',
+                      ]),
+                    ),
+                    Text(ht('phoneMcp.permissionsWriteSummary')),
+                  ],
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _starting ? null : () => _openPermissions(available),
+              ),
+            ),
+            if (service != null) ...[
+              const SizedBox(height: 12),
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      ht('phoneMcp.manualInfoTitle'),
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 10),
                     if (_background) ...[
                       Text(
                         ht('phoneMcp.backgroundRunning'),
-                        style: Theme.of(context).textTheme.bodyMedium,
+                        style: theme.textTheme.bodyMedium,
                       ),
                       const SizedBox(height: 8),
-                      Text(ht('phoneMcp.dshgoHint')),
-                      const SizedBox(height: 12),
                     ] else
                       _field(
                         'adb',
@@ -278,52 +437,10 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                         service.token,
                         style: const TextStyle(fontFamily: 'monospace'),
                       ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: _stop,
-                      child: Text(ht('phoneMcp.stop')),
-                    ),
-                  ] else
-                    FilledButton(
-                      onPressed: _starting || _selected.isEmpty ? null : _start,
-                      child: Text(ht('phoneMcp.start')),
-                    ),
-                  if (_canBackground && service == null)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(ht('phoneMcp.background')),
-                      subtitle: Text(ht('phoneMcp.backgroundDesc')),
-                      value: _background,
-                      onChanged: _starting
-                          ? null
-                          : (value) => setState(() => _background = value),
-                    ),
-                  if (_canBackground && service == null && _background) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      ht('phoneMcp.duration'),
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final option in _ttlOptions)
-                          ChoiceChip(
-                            label: Text(ht(option.$2)),
-                            selected: _selectedTtl == option.$1,
-                            onSelected: _starting
-                                ? null
-                                : (_) =>
-                                      setState(() => _selectedTtl = option.$1),
-                          ),
-                      ],
-                    ),
                   ],
-                ],
+                ),
               ),
-            ),
+            ],
             PageNotes(
               lines: [
                 ht('phoneMcp.note'),
@@ -331,72 +448,6 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                   _background ? 'phoneMcp.expiryBackground' : 'phoneMcp.expiry',
                 ),
               ],
-            ),
-            AppCard(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(
-                children: [
-                  ListTile(
-                    title: Text(
-                      ht(scopes.isEmpty ? 'phoneMcp.empty' : 'phoneMcp.scopes'),
-                    ),
-                  ),
-                  for (final scope in scopes)
-                    if (service == null || _selected.contains(scope))
-                      CheckboxListTile(
-                        title: Text(scope.label),
-                        value: _selected.contains(scope),
-                        onChanged: service != null || _starting
-                            ? null
-                            : (checked) => setState(() {
-                                if (checked == true) {
-                                  _selected.add(scope);
-                                } else {
-                                  _selected.remove(scope);
-                                }
-                              }),
-                      ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    ht('phoneMcp.dshgoPluginTitle'),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(ht('phoneMcp.dshgoPluginDesc')),
-                  const SizedBox(height: 8),
-                  SelectableText(
-                    dshGoPluginInstallPrompt(),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: _copyInstallPrompt,
-                        icon: const Icon(Icons.copy_all_outlined),
-                        label: Text(ht('phoneMcp.copyInstallPrompt')),
-                      ),
-                      if (service != null)
-                        OutlinedButton.icon(
-                          onPressed: _copyPairingConfig,
-                          icon: const Icon(Icons.link_outlined),
-                          label: Text(ht('phoneMcp.copyPairing')),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
             ),
           ],
         ),

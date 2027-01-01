@@ -133,7 +133,7 @@ NOTES_FILE="$TMP_DIR/notes.txt"
   echo
   echo "### DSH Go 桥接插件"
   echo
-  echo "- 附件 \`$PLUGIN_NAME\`（校验 \`$PLUGIN_NAME.sha256\`）随本 Release 一起发布；在 AntiSIT 的「电脑连接（MCP）」页面点「复制安装提示词」，即可让 DSH Go 本机引擎下载安装。"
+  echo "- 附件 \`$PLUGIN_NAME\`（校验 \`$PLUGIN_NAME.sha256\`）随本 Release 一起发布；在 AntiSIT 的「MCP 连接」页面「DSH Go」卡片点「复制安装提示词」，即可让 DSH Go 本机引擎下载安装。"
   echo
   echo "### 本次更新"
   # 优先用 App 更新日志里这一版的条目（写给用户看的人话）；取不到才退回 git log。

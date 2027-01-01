@@ -3,7 +3,7 @@ import 'dart:convert';
 /// DSH Go 桥接插件随 AntiSIT 的测试版 Release 一起发布。
 const dshGoPluginVersion = '0.1.0';
 const dshGoPluginAssetName = 'dsh-antisit-bridge-0.1.0.tgz';
-const dshGoPluginReleaseTag = 'dev-1.49.5-dev.2';
+const dshGoPluginReleaseTag = 'dev-1.49.5-dev.3';
 
 const _githubRelease =
     'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/';
@@ -25,7 +25,7 @@ String dshGoPluginInstallPrompt() {
     '- GitHub：$githubTgz',
     '  校验：$githubTgz.sha256',
     '请下载并校验 SHA-256，然后按 DSH Go 插件安装流程安装到当前本机引擎并启用；需要重启引擎时告诉我。',
-    '安装完成后请提醒我：回到 AntiSIT 的「电脑连接（MCP）」复制连接配置，再在 DSH Go 输入框上方点「连接 AntiSIT」。',
+    '安装完成后请提醒我：回到 AntiSIT 的「MCP 连接」复制连接配置，再在 DSH Go 输入框上方点「连接 AntiSIT」。',
   ].join('\n');
 }
 
