@@ -1,0 +1,72 @@
+{
+  "name": "dsh-antisit-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DSH Go native plugin bridge for AntiSIT's read-only phone MCP server.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.js",
+    "prepack": "npm run build"
+  },
+  "engines": {
+    "node": ">=22.19",
+    "dsh": ">=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.2.1-rc.2 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "esbuild": "0.28.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1,
+    "title": {
+      "zh": "AntiSIT 桥接",
+      "en": "AntiSIT Bridge"
+    },
+    "icon": "school",
+    "wants": [
+      "clipboard"
+    ],
+    "contributes": {
+      "composer.actions": [
+        {
+          "id": "antisit-connect",
+          "label": {
+            "zh": "连接 AntiSIT",
+            "en": "Connect"
+          },
+          "icon": "link"
+        },
+        {
+          "id": "antisit-disconnect",
+          "label": {
+            "zh": "断开 AntiSIT",
+            "en": "Disconnect"
+          },
+          "icon": "clear"
+        }
+      ]
+    }
+  }
+}

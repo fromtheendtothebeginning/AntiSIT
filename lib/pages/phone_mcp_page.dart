@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:campus_core/campus_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../host_text.dart';
 import '../phone_mcp.dart';
 import '../phone_mcp_background.dart';
+import '../phone_mcp_install_prompt.dart';
 
 class PhoneMcpPage extends StatefulWidget {
   const PhoneMcpPage({
@@ -25,7 +27,13 @@ class PhoneMcpPage extends StatefulWidget {
 }
 
 class _PhoneMcpPageState extends State<PhoneMcpPage> {
-  static const _backgroundTtl = Duration(minutes: 60);
+  static const _ttlOptions = <(Duration, String)>[
+    (Duration(minutes: 15), 'phoneMcp.ttl15m'),
+    (Duration(minutes: 30), 'phoneMcp.ttl30m'),
+    (Duration(minutes: 60), 'phoneMcp.ttl1h'),
+    (Duration(minutes: 120), 'phoneMcp.ttl2h'),
+    (Duration(minutes: 180), 'phoneMcp.ttl3h'),
+  ];
 
   final _selected = <CampusScope>{};
   late final AppLifecycleListener _lifecycle;
@@ -37,6 +45,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
   bool _failed = false;
   bool _notificationDenied = false;
   bool _background = false;
+  Duration _selectedTtl = const Duration(minutes: 60);
   bool _requestingNotification = false;
   bool _starting = false;
   int _generation = 0;
@@ -74,6 +83,31 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
     _stop();
   }
 
+  Future<void> _copyInstallPrompt() async {
+    await Clipboard.setData(ClipboardData(text: dshGoPluginInstallPrompt()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ht('phoneMcp.copyInstallPromptDone'))),
+    );
+  }
+
+  Future<void> _copyPairingConfig() async {
+    final service = _service;
+    if (service == null) return;
+    await Clipboard.setData(
+      ClipboardData(
+        text: dshGoPairingConfig(
+          endpoint: service.endpoint.toString(),
+          token: service.token,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(ht('phoneMcp.copyPairingDone'))));
+  }
+
   Future<void> _start() async {
     final generation = ++_generation;
     setState(() {
@@ -100,7 +134,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
       service = await PhoneMcp.start(
         CampusReadApi(PluginRegistry.I, allowed: _selected),
         port: widget.port,
-        ttl: background ? _backgroundTtl : PhoneMcp.defaultTtl,
+        ttl: background ? _selectedTtl : PhoneMcp.defaultTtl,
       );
       if (background) {
         try {
@@ -264,6 +298,29 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                           ? null
                           : (value) => setState(() => _background = value),
                     ),
+                  if (_canBackground && service == null && _background) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      ht('phoneMcp.duration'),
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final option in _ttlOptions)
+                          ChoiceChip(
+                            label: Text(ht(option.$2)),
+                            selected: _selectedTtl == option.$1,
+                            onSelected: _starting
+                                ? null
+                                : (_) =>
+                                      setState(() => _selectedTtl = option.$1),
+                          ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -275,7 +332,6 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
             AppCard(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Column(
@@ -300,6 +356,45 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                                 }
                               }),
                       ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    ht('phoneMcp.dshgoPluginTitle'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(ht('phoneMcp.dshgoPluginDesc')),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    dshGoPluginInstallPrompt(),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: _copyInstallPrompt,
+                        icon: const Icon(Icons.copy_all_outlined),
+                        label: Text(ht('phoneMcp.copyInstallPrompt')),
+                      ),
+                      if (service != null)
+                        OutlinedButton.icon(
+                          onPressed: _copyPairingConfig,
+                          icon: const Icon(Icons.link_outlined),
+                          label: Text(ht('phoneMcp.copyPairing')),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),

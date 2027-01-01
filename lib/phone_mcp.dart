@@ -12,6 +12,9 @@ class PhoneMcp {
 
   static const defaultPort = 17653;
   static const defaultTtl = Duration(minutes: 15);
+
+  /// 单次连接允许的最长有效期；后台模式可在 UI 中选择，最高 3 小时。
+  static const maxTtl = Duration(hours: 3);
   final HttpServer _http;
   final CampusReadApi _api;
   final String token;
@@ -37,8 +40,12 @@ class PhoneMcp {
     Duration ttl = defaultTtl,
   }) async {
     if (api.queries.isEmpty) throw const CampusReadError('unavailable');
-    if (ttl <= Duration.zero) {
-      throw ArgumentError.value(ttl, 'ttl', 'must be positive');
+    if (ttl <= Duration.zero || ttl > maxTtl) {
+      throw ArgumentError.value(
+        ttl,
+        'ttl',
+        'must be positive and at most 3 hours',
+      );
     }
     final session = CampusReadSession();
     final expiresAt = DateTime.now().add(ttl);

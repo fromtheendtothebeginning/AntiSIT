@@ -390,4 +390,132 @@ void main() {
     expect(find.text('停止连接'), findsNothing);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
+
+  testWidgets('复制安装提示词包含 GitHub/Gitee 附件地址且不含令牌', (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? clipboard;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(const MaterialApp(home: PhoneMcpPage(port: 0)));
+    final copy = find.text('复制安装提示词');
+    await tester.scrollUntilVisible(
+      copy,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(clipboard, isNotNull);
+    expect(
+      clipboard,
+      contains(
+        'https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.2/dsh-antisit-bridge-0.1.0.tgz',
+      ),
+    );
+    expect(
+      clipboard,
+      contains(
+        'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.2/dsh-antisit-bridge-0.1.0.tgz',
+      ),
+    );
+    expect(clipboard, contains('.sha256'));
+    expect(clipboard, isNot(contains('Bearer')));
+    expect(find.text('已复制安装提示词，请到 DSH Go 粘贴发送。'), findsOneWidget);
+  });
+
+  testWidgets('后台模式可选最长 3 小时并复制连接配置', (tester) async {
+    const channel = MethodChannel('antisit/phone_mcp_background');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    int? expiresAtMs;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'ensureNotificationPermission':
+          return true;
+        case 'start':
+          expiresAtMs = call.arguments['expiresAtMs'] as int?;
+          return true;
+        case 'stop':
+          return true;
+      }
+      return null;
+    });
+    String? clipboard;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
+    );
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pump();
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pump();
+    for (final label in ['15 分钟', '30 分钟', '1 小时', '2 小时', '3 小时']) {
+      expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
+    }
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '1 小时'))
+          .selected,
+      isTrue,
+    );
+    await tester.tap(find.widgetWithText(ChoiceChip, '3 小时'));
+    await tester.pump();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '3 小时'))
+          .selected,
+      isTrue,
+    );
+    final start = find.widgetWithText(FilledButton, '开启只读连接');
+    final run =
+        tester.widget<FilledButton>(start).onPressed!
+            as Future<void> Function();
+    await tester.runAsync(run);
+    await tester.pumpAndSettle();
+    expect(expiresAtMs, isNotNull);
+    final ttl = expiresAtMs! - DateTime.now().millisecondsSinceEpoch;
+    expect(ttl, greaterThan(179 * 60 * 1000));
+    expect(ttl, lessThanOrEqualTo(180 * 60 * 1000));
+    expect(find.byType(ChoiceChip), findsNothing);
+    final copy = find.text('复制连接配置');
+    await tester.scrollUntilVisible(
+      copy,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    final config = jsonDecode(clipboard!) as Map<String, dynamic>;
+    expect(config['kind'], 'antisit-mcp');
+    expect(config['v'], 1);
+    expect(config['url'], startsWith('http://127.0.0.1:'));
+    expect(config['url'], endsWith('/mcp'));
+    expect((config['token'] as String).length, 32);
+    expect(find.text('已复制连接配置，请到 DSH Go 点「连接 AntiSIT」。'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    expect(find.text('停止连接'), findsOneWidget);
+    await tester.tap(find.text('停止连接'));
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
 }

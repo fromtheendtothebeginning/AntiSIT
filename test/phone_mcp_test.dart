@@ -103,10 +103,21 @@ void main() {
     );
   });
 
-  test('非正数有效期被拒绝', () async {
+  test('非正数或超过 3 小时的有效期被拒绝，3 小时整可接受', () async {
     await expectLater(
       PhoneMcp.start(api, port: 0, ttl: Duration.zero),
       throwsArgumentError,
+    );
+    await expectLater(
+      PhoneMcp.start(api, port: 0, ttl: const Duration(hours: 3, seconds: 1)),
+      throwsArgumentError,
+    );
+    final longest = await PhoneMcp.start(api, port: 0, ttl: PhoneMcp.maxTtl);
+    addTearDown(longest.close);
+    expect(longest.active, isTrue);
+    expect(
+      longest.expiresAt.difference(DateTime.now()),
+      lessThanOrEqualTo(const Duration(hours: 3)),
     );
   });
 

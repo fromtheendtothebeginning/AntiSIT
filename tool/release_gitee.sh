@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 把当前版本同步发布到 Gitee：建仓库（如不存在）→ 推 main/tag → 建 Release → 上传 APK。
+# 把当前版本同步发布到 Gitee：建仓库（如不存在）→ 推 main/tag → 建 Release → 上传 APK 与 DSH Go 插件包。
 # 用法：
 #   GITEE_TOKEN=xxx tool/release_gitee.sh    # 完整发布（建仓库 + 推代码 + Release + APK）
 #   tool/release_gitee.sh                    # 只推代码和 tag（仓库需已存在；Release 到网页建）
@@ -40,6 +40,8 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 OUT_DIR="$TMP_DIR"
 OUT_NAME="AntiSIT-$VERSION.apk"
 OUT="$OUT_DIR/$OUT_NAME"
+PLUGIN_DIR="dsh_plugin"
+PLUGIN_NAME="dsh-antisit-bridge-0.1.0.tgz"
 
 [ -n "$VERSION" ] || { echo "读不到 pubspec.yaml 的 version" >&2; exit 1; }
 
@@ -93,6 +95,13 @@ else
 fi
 cp "$APK" "$OUT"
 (cd "$OUT_DIR" && sha256sum "$OUT_NAME" > "$OUT_NAME.sha256")
+# DSH Go 桥接插件与 App 一起发版：使用仓库里已构建的 dist，不在这里重新安装依赖或编译。
+[ -f "$PLUGIN_DIR/package.json" ] || { echo "找不到 $PLUGIN_DIR/package.json，无法打包 DSH Go 插件" >&2; exit 1; }
+command -v npm >/dev/null 2>&1 || { echo "找不到 npm，无法打包 DSH Go 插件" >&2; exit 1; }
+(cd "$PLUGIN_DIR" && npm pack --ignore-scripts --silent >/dev/null)
+[ -f "$PLUGIN_DIR/$PLUGIN_NAME" ] || { echo "插件打包失败：没有生成 $PLUGIN_DIR/$PLUGIN_NAME" >&2; exit 1; }
+cp "$PLUGIN_DIR/$PLUGIN_NAME" "$OUT_DIR/$PLUGIN_NAME"
+(cd "$OUT_DIR" && sha256sum "$PLUGIN_NAME" > "$PLUGIN_NAME.sha256")
 REL_JSON="$TMP_DIR/release.json"
 # Gitee 对「tag 还没有 Release」返回 200 + null（不是 404），不能只看 curl 退出码
 curl -fsS "$API/repos/$REPO/releases/tags/$TAG?access_token=$TOKEN" -o "$REL_JSON" || true
@@ -121,6 +130,10 @@ NOTES_FILE="$TMP_DIR/notes.txt"
   echo "- 同一把发布密钥签名的版本可直接覆盖安装；覆盖安装会保留数据（登录态、课表）"
   echo "- 从本机 \`flutter run\` / debug 构建换过来，或此前装的是其它签名的包，需先卸载"
   echo "- 校验下载：\`sha256sum -c $OUT_NAME.sha256\`"
+  echo
+  echo "### DSH Go 桥接插件"
+  echo
+  echo "- 附件 \`$PLUGIN_NAME\`（校验 \`$PLUGIN_NAME.sha256\`）随本 Release 一起发布；在 AntiSIT 的「电脑连接（MCP）」页面点「复制安装提示词」，即可让 DSH Go 本机引擎下载安装。"
   echo
   echo "### 本次更新"
   # 优先用 App 更新日志里这一版的条目（写给用户看的人话）；取不到才退回 git log。
@@ -188,7 +201,7 @@ try:
 except Exception:
     d = None
 print("\n".join(a.get("name", "") for a in (d.get("assets", []) if isinstance(d, dict) else [])))' "$REL_JSON")
-for f in "$OUT" "$OUT.sha256"; do
+for f in "$OUT" "$OUT.sha256" "$OUT_DIR/$PLUGIN_NAME" "$OUT_DIR/$PLUGIN_NAME.sha256"; do
   name=$(basename "$f")
   if printf '%s\n' "$EXISTING" | grep -Fxq "$name"; then
     echo "跳过已存在附件：$name"
