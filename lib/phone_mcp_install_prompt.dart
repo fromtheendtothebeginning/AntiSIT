@@ -3,7 +3,7 @@ import 'dart:convert';
 /// DSH Go 桥接插件随 AntiSIT 的测试版 Release 一起发布。
 const dshGoPluginVersion = '0.2.0';
 const dshGoPluginAssetName = 'dsh-antisit-bridge-0.2.0.tgz';
-const dshGoPluginReleaseTag = 'dev-1.49.5-dev.4';
+const dshGoPluginReleaseTag = 'dev-1.49.5-dev.5';
 
 const _githubRelease =
     'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/';

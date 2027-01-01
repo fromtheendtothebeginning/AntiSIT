@@ -19,7 +19,7 @@ DSH Go 原生插件：把 AntiSIT 手机端只读 MCP 服务代理成 DSH 工具
 ## 前置条件
 
 - Android 手机，DSH Go 使用**本机引擎**（不是电脑/SSH/中转）。DSH Go 远程主机里的 `127.0.0.1` 指向远程主机，不是手机。
- - AntiSIT **1.49.5-dev.4 或更高**（包含「MCP 连接」页面），启用「我的 → 配置 → MCP 连接」中的：
+ - AntiSIT **1.49.5-dev.5 或更高**（包含「MCP 连接」页面），启用「我的 → 配置 → MCP 连接」中的：
    - 「允许本机其他应用连接（后台运行）」；
    - 至少一个已授权的只读范围（默认只读权限全开，可在「访问权限」二级页面关闭部分范围；可写权限当前全部关闭）；
    - 「开启连接」；Android 13+ 需允许 AntiSIT 的通知权限。
@@ -37,8 +37,8 @@ DSH Go 原生插件：把 AntiSIT 手机端只读 MCP 服务代理成 DSH 工具
 
 插件包随 AntiSIT 的测试版 Release 发布，与 App 版本一起更新。下载 `dsh-antisit-bridge-0.2.0.tgz` 及同名的 `.tgz.sha256`：
 
-- GitHub：`https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.4/dsh-antisit-bridge-0.2.0.tgz`
-- Gitee：`https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.4/dsh-antisit-bridge-0.2.0.tgz`
+- GitHub：`https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.5/dsh-antisit-bridge-0.2.0.tgz`
+- Gitee：`https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.5/dsh-antisit-bridge-0.2.0.tgz`
 
 先校验 SHA-256，再把 `.tgz` 放到手机存储，然后在 DSH Go → 设置 → 插件 → 从本地导入（仅在连接 Android 本机引擎且允许安装插件时出现），核对包名 `dsh-antisit-bridge`、版本 `0.2.0` 与来源后安装。如果没有出现「连接 AntiSIT」胶囊，重启 DSH Go 本机引擎后再看。
 

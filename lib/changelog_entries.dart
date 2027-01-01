@@ -19,6 +19,15 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.5-dev.5',
+    date: '2027-01-01',
+    notes: [
+      '修复「MCP 连接」页 DSH Go 卡片的按钮排版：「复制连接配置」与「复制安装提示词」改为等宽全宽纵向排列，消除右侧留白和宽度不一致；未连接时「复制安装提示词」同样占满宽度。',
+      'DSH Go 桥接插件仍为 0.2.0，已安装 0.2.0 的用户无需重装；从旧版本升级的用户仍需按提示词升级插件。',
+      '未真机验收。发布时没有可用的 Android 设备；页面按钮排版仅在自动化测试中验证，待真机确认。',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.5-dev.4',
     date: '2027-01-01',
     notes: [

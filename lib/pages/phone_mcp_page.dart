@@ -342,23 +342,22 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                   const SizedBox(height: 6),
                   Text(ht('phoneMcp.dshgoPluginDesc')),
                   const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (service != null)
+                      if (service != null) ...[
                         FilledButton.icon(
                           onPressed: _copyPairingConfig,
                           icon: const Icon(Icons.link_outlined),
                           label: Text(ht('phoneMcp.copyPairing')),
                         ),
-                      if (service != null)
+                        const SizedBox(height: 8),
                         OutlinedButton.icon(
                           onPressed: _copyInstallPrompt,
                           icon: const Icon(Icons.copy_all_outlined),
                           label: Text(ht('phoneMcp.copyInstallPrompt')),
-                        )
-                      else
+                        ),
+                      ] else
                         FilledButton.icon(
                           onPressed: _copyInstallPrompt,
                           icon: const Icon(Icons.copy_all_outlined),

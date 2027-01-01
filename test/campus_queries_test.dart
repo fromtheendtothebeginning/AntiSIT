@@ -417,13 +417,13 @@ void main() {
     expect(
       clipboard,
       contains(
-        'https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.4/dsh-antisit-bridge-0.2.0.tgz',
+        'https://gitee.com/ender123/AntiSIT/releases/download/dev-1.49.5-dev.5/dsh-antisit-bridge-0.2.0.tgz',
       ),
     );
     expect(
       clipboard,
       contains(
-        'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.4/dsh-antisit-bridge-0.2.0.tgz',
+        'https://github.com/fromtheendtothebeginning/AntiSIT/releases/download/dev-1.49.5-dev.5/dsh-antisit-bridge-0.2.0.tgz',
       ),
     );
     expect(clipboard, contains('.sha256'));
@@ -501,6 +501,22 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
+    final pairingRect = tester.getRect(
+      find.ancestor(
+        of: copy,
+        matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+      ),
+    );
+    final installRect = tester.getRect(
+      find.ancestor(
+        of: find.text('复制安装提示词'),
+        matching: find.byWidgetPredicate((widget) => widget is OutlinedButton),
+      ),
+    );
+    expect(pairingRect.left, installRect.left);
+    expect(pairingRect.right, installRect.right);
+    expect(pairingRect.width, greaterThan(250));
+    expect(installRect.top, greaterThan(pairingRect.bottom));
     await tester.tap(copy);
     await tester.pumpAndSettle();
     final config = jsonDecode(clipboard!) as Map<String, dynamic>;
