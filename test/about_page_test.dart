@@ -34,6 +34,50 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('只在主动打开退出记录后查询，复制仅含时间和系统数值摘要', (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const system = MethodChannel('antisit/system');
+    var queries = 0;
+    String? clipboard;
+    messenger.setMockMethodCallHandler(system, (call) async {
+      expect(call.method, 'recentProcessExits');
+      queries++;
+      return [
+        {
+          'time': 1767225600000,
+          'reason': 4,
+          'status': 0,
+          'importance': 100,
+          'pss': 1234,
+          'description': 'private',
+        },
+      ];
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(system, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    await pumpAbout(tester);
+    expect(queries, 0);
+    await tester.tap(find.text('应用退出记录'));
+    await tester.pumpAndSettle();
+    expect(queries, 1);
+    expect(clipboard, isNull);
+    await tester.tap(find.text('复制记录'));
+    await tester.pumpAndSettle();
+    expect(clipboard, contains('应用异常'));
+    expect(clipboard, contains('reason=4'));
+    expect(clipboard, contains('PSS=1234 KiB'));
+    expect(clipboard, isNot(contains('private')));
+  });
+
   testWidgets('备案号配置了就显示，未配置则整条隐藏', (tester) async {
     await pumpAbout(tester, beian: '豫ICP备2026032132号-2A');
     expect(find.text('备案号'), findsOneWidget);

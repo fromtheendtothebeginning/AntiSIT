@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -75,6 +76,66 @@ class _AboutPageState extends State<AboutPage> {
 
   Future<void> _openGitee() =>
       _openLink(giteeRepoUrl, ht('about.copyGiteeLink'));
+
+  Future<void> _showExits() async {
+    const channel = MethodChannel('antisit/system');
+    List<dynamic>? records;
+    try {
+      records = await channel.invokeListMethod<dynamic>('recentProcessExits');
+    } on PlatformException {
+      // 部分系统不允许读取历史记录。
+    } on MissingPluginException {
+      // 较旧的宿主没有这个接口。
+    }
+    if (!mounted) return;
+    final report = records == null
+        ? ht('about.exitsUnavailable')
+        : records.isEmpty
+        ? ht('about.exitsEmpty')
+        : records.whereType<Map>().map(_formatExit).join('\n\n');
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(ht('about.exitHistory')),
+        content: SelectableText(report, style: const TextStyle(fontSize: 14)),
+        actions: [
+          if (records?.isNotEmpty == true)
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: report));
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: Text(ht('about.exitCopy')),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Android ApplicationExitInfo。只展示约定的数值字段，保留原始代码供排查。
+  String _formatExit(Map record) {
+    final time = DateTime.fromMillisecondsSinceEpoch(record['time'] as int);
+    final reason = record['reason'] as int;
+    final label = switch (reason) {
+      1 => 'exitSelf',
+      2 => 'exitSignal',
+      3 => 'exitMemory',
+      4 => 'exitCrash',
+      5 => 'exitNative',
+      6 => 'exitAnr',
+      10 || 11 => 'exitUser',
+      16 => 'exitUpdate',
+      _ => 'exitOther',
+    };
+    return '${time.toString().split('.').first}  ${ht('about.$label')}\n'
+        'reason=$reason  status=${record['status']}  '
+        'importance=${record['importance']}  PSS=${record['pss']} KiB';
+  }
 
   /// 「更新与迁移」条目：平时显示当前版本，查到新版本就地标出来。
   Widget _updateTile() => ListenableBuilder(
@@ -177,6 +238,14 @@ class _AboutPageState extends State<AboutPage> {
               child: Column(
                 children: [
                   _updateTile(),
+                  if (!kIsWeb &&
+                      defaultTargetPlatform == TargetPlatform.android)
+                    ListTile(
+                      leading: const Icon(Icons.history),
+                      title: Text(ht('about.exitHistory')),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _showExits,
+                    ),
                   if (beian.isNotEmpty)
                     ListTile(
                       leading: const Icon(Icons.verified_outlined),
