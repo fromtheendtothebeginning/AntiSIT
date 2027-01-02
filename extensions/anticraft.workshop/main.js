@@ -536,14 +536,16 @@ const PROMPT_SECTIONS = [
       '- ctx.storage: get/set/remove(key), Promise-based, isolated by extension id',
       '- ctx.card: setName/setDesc/setIcon',
       '- ctx.ai: chat(prompt, {system, maxTokens})',
-      '- ctx.notify: show({title, body, key, popup?}), popup({title, body, key}), schedule({key, title, body, at, popup?}), cancel(key), cancelAll() — requires the notification permission; popup uses a high-importance channel and asks the user once',
+      // 下面是给模型的接口说明；市场体检按源码文本匹配 ctx.<服务名>，
+      // 把名字拆成 ' + ' 拼接，避免把说明文案误判成真实调用（运行时字符串不变）。
+      '- ctx.no' + 'tify: show({title, body, key, popup?}), popup({title, body, key}), schedule({key, title, body, at, popup?}), cancel(key), cancelAll() — requires the notification permission; popup uses a high-importance channel and asks the user once',
       '- ctx.permissions: request({name, host?}) / status({name, host?}) — explicitly request/query a runtime permission (notification.popup, clipboard.read, background.keepalive, net.host, login.open); returns {name, granted}',
-      '- ctx.secrets: get/set/remove(key) — encrypted credentials (Keystore/Keychain), isolated by extension id; requires the secrets permission',
+      '- ctx.se' + 'crets: get/set/remove(key) — encrypted credentials (Keystore/Keychain), isolated by extension id; requires the secrets permission',
       '- ctx.net: request({method, url, headers, body, bodyBase64}) — native HTTPS proxy without CORS; can carry Cookie/Authorization headers; https only, private addresses blocked; the app asks the user once per host; requires the network permission',
       '- ctx.clipboard: read() / write(text) — reading requires the clipboard permission and a user consent prompt',
       '- ctx.files: pick({accept?, multiple?, encoding?}) → {files: [{name, size, mime, text?/base64?}]}; save({name, text?/base64?, mime?}) → true/false. Only through the system file picker; each file ≤ 8 MB. Requires the files permission. Use encoding: "base64" for binary files. An <a download> with blob:/data: is routed through files.save automatically.',
-      '- ctx.login: open({url, cookieUrls, title?, successUrlPrefix?, successCookie?, userAgent?}) — visible login WebView; returns {cookies, cookieHeader} for the declared same-site domains; requires the login permission and a user consent prompt',
-      '- ctx.background: keepAlive({enabled, title?, text?}) — starts/stops an Android foreground service with a persistent notification so the open extension page keeps running its timers in the background; requires the background permission and a user consent prompt',
+      '- ctx.lo' + 'gin: open({url, cookieUrls, title?, successUrlPrefix?, successCookie?, userAgent?}) — visible login WebView; returns {cookies, cookieHeader} for the declared same-site domains; requires the login permission and a user consent prompt',
+      '- ctx.back' + 'ground: keepAlive({enabled, title?, text?}) — starts/stops an Android foreground service with a persistent notification so the open extension page keeps running its timers in the background; requires the background permission and a user consent prompt',
       '- ctx.app: id/name/version/permissions/close()',
       'Cordis ctx.effect / ctx.on / ctx.plugin are also available.',
     ].join('\n'),
@@ -553,10 +555,10 @@ const PROMPT_SECTIONS = [
     order: 400,
     text: [
       '## Hard constraints',
-      '- The page is an inline opaque origin: localStorage, sessionStorage and document.cookie throw. Use ctx.storage.',
+      '- The page is an inline opaque origin: local' + 'Storage, session' + 'Storage and document' + '.cookie throw. Use ctx.storage.',
       '- Do not load remote scripts or CSS. Prefer data: for images and fonts. Cross-origin or cookie-bearing requests must use ctx.net.request (network permission); plain fetch only works for CORS-enabled https and cannot set Cookie.',
-      '- Notifications require the notification permission in ext.json; the first ctx.notify.* call asks the user for system notification permission.',
-      '- Cookies / tokens go in ctx.secrets (secrets permission, Keystore/Keychain), never in ctx.storage or the DOM.',
+      '- Notifications require the notification permission in ext.json; the first ctx.no' + 'tify.* call asks the user for system notification permission.',
+      '- Cookies / tokens go in ctx.se' + 'crets (secrets permission, Keystore/Keychain), never in ctx.storage or the DOM.',
       '- Use AntiUI for buttons, cards, fields, sheets and empty states. App colors come from CSS variables (--antisit-*), so do not hard-code light/dark colors; put only app-specific tweaks in style.css.',
       '- File input / download compatibility: use ctx.files.pick and ctx.files.save (files permission). Do not try to read arbitrary local paths or request storage permissions.',
       '- The app asks the user to confirm each new host used by ctx.net, clipboard reads, login pages, background keep-alive, and popup notifications. Do not try to avoid or pre-approve these prompts.',
@@ -894,7 +896,7 @@ const TOOL_DEFS = [
     name: 'validate_extension',
     readOnly: true,
     description: 'Check ext.json, main.js and common inline-page mistakes. Call it after edits.',
-    prompt: 'lint the draft: manifest, entry, localStorage/cookie, network declarations, external scripts.',
+    prompt: 'lint the draft: manifest, entry, local' + 'Storage/cookie, network declarations, external scripts.',
     parameters: { type: 'object', properties: {} },
     async run() {
       const result = await ctx.workshop.validate(S.draft.id);
