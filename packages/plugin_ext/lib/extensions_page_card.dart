@@ -300,9 +300,6 @@ class ExtensionCard extends StatelessWidget {
     if (updatable) {
       return Capsule(etx('ext.card.updatable'), color: SemColors.warning);
     }
-    if (e.builtin) {
-      return Capsule(etx('ext.card.builtin'), color: SemColors.textMuted);
-    }
     return Capsule(etx('ext.card.installed'), color: SemColors.success);
   }
 
@@ -362,7 +359,7 @@ class ExtensionCard extends StatelessWidget {
     double size = 30,
     double iconSize = 18,
   }) => Tooltip(
-    message: e.builtin ? etx('ext.card.detail') : etx('ext.card.editOrDelete'),
+    message: etx('ext.card.editOrDelete'),
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onMore,

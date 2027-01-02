@@ -25,7 +25,6 @@ void main() {
     // path_provider 在单测里没有实现：拓展解压目录直接指到临时目录
     ExtensionStore.documentsDirectory = () async => tempDir.path;
     ExtensionStore.I = ExtensionStore();
-    ExtensionStore.builtins = const [];
     SiteIcon.loader = SiteIcon.forPage;
     SiteIcon.clearCache();
     MarketSource.I = MarketSource();
@@ -57,7 +56,10 @@ void main() {
   Future<String> sign(List<int> bytes, Map<String, String> signer) async {
     final kp = SimpleKeyPairData(
       base64Decode(signer['seed']!),
-      publicKey: SimplePublicKey(base64Decode(signer['full']!), type: KeyPairType.ed25519),
+      publicKey: SimplePublicKey(
+        base64Decode(signer['full']!),
+        type: KeyPairType.ed25519,
+      ),
       type: KeyPairType.ed25519,
     );
     final sig = await Ed25519().sign(bytes, keyPair: kp);
@@ -82,12 +84,14 @@ void main() {
     String minAppVersion = '1.0.0',
     Map<String, String>? files,
   }) async {
-    final zip = makeZip(files ??
-        {
-          'ext.json':
-              '{"id":"sit.demo-counter","name":"$name","version":"$version","main":"main.js","permissions":["storage"]}',
-          'main.js': 'export default { apply() {} }',
-        });
+    final zip = makeZip(
+      files ??
+          {
+            'ext.json':
+                '{"id":"sit.demo-counter","name":"$name","version":"$version","main":"main.js","permissions":["storage"]}',
+            'main.js': 'export default { apply() {} }',
+          },
+    );
     final sha = hex(zip);
     final catalog = {
       'schema': 1,
@@ -108,10 +112,12 @@ void main() {
           'size': zip.length,
           'permissions': ['storage'],
           'minAppVersion': minAppVersion,
-        }
+        },
       ],
     };
-    final bytes = utf8.encode('${const JsonEncoder.withIndent('  ').convert(catalog)}\n');
+    final bytes = utf8.encode(
+      '${const JsonEncoder.withIndent('  ').convert(catalog)}\n',
+    );
     return (bytes, await sign(bytes, signer), zip);
   }
 
@@ -138,7 +144,11 @@ void main() {
       final signer = await newSigner();
       MarketSource.publicKeys = {'k-test': signer['pub']!};
       final (catalog, sig, zip) = await makeCatalog(signer: signer);
-      serveMirror(catalog: catalog, sig: sig, files: {'dist/sit.demo-counter/1.0.0.zip': zip});
+      serveMirror(
+        catalog: catalog,
+        sig: sig,
+        files: {'dist/sit.demo-counter/1.0.0.zip': zip},
+      );
 
       await MarketSource.I.load();
       expect(MarketSource.I.status, MarketStatus.ready);
@@ -152,7 +162,9 @@ void main() {
       MarketSource.publicKeys = {'k-test': signer['pub']!};
       final (catalog, sig, _) = await makeCatalog(signer: signer);
       // 改一个字：把简介换掉，签名还是老的
-      final tampered = utf8.encode(utf8.decode(catalog).replaceAll('数数小工具', '别人的东西'));
+      final tampered = utf8.encode(
+        utf8.decode(catalog).replaceAll('数数小工具', '别人的东西'),
+      );
       serveMirror(catalog: tampered, sig: sig);
 
       await MarketSource.I.load();
@@ -188,13 +200,18 @@ void main() {
       final signer = await newSigner();
       MarketSource.publicKeys = {'k-test': signer['pub']!};
       final (catalog, sig, zip) = await makeCatalog(signer: signer);
-      serveMirror(catalog: catalog, sig: sig, files: {'dist/sit.demo-counter/1.0.0.zip': zip});
+      serveMirror(
+        catalog: catalog,
+        sig: sig,
+        files: {'dist/sit.demo-counter/1.0.0.zip': zip},
+      );
       await MarketSource.I.load();
       expect(MarketSource.I.ready, isTrue);
 
       // 换个实例（模拟重启）且网络全挂
       MarketSource.I = MarketSource();
-      MarketSource.fetcher = (Uri url) async => throw const SocketException('没网');
+      MarketSource.fetcher = (Uri url) async =>
+          throw const SocketException('没网');
       await MarketSource.I.load();
       expect(MarketSource.I.ready, isTrue);
       expect(MarketSource.I.entries.single.id, 'sit.demo-counter');
@@ -205,13 +222,21 @@ void main() {
       final signer = await newSigner();
       MarketSource.publicKeys = {'k-test': signer['pub']!};
       final (catalog, sig, zip) = await makeCatalog(signer: signer);
-      serveMirror(catalog: catalog, sig: sig, files: {'dist/sit.demo-counter/1.0.0.zip': zip});
+      serveMirror(
+        catalog: catalog,
+        sig: sig,
+        files: {'dist/sit.demo-counter/1.0.0.zip': zip},
+      );
       await MarketSource.I.load();
 
       final sp = await SharedPreferences.getInstance();
-      await sp.setString('plugin.ext.market.sig', base64Encode(List<int>.filled(64, 7)));
+      await sp.setString(
+        'plugin.ext.market.sig',
+        base64Encode(List<int>.filled(64, 7)),
+      );
       MarketSource.I = MarketSource();
-      MarketSource.fetcher = (Uri url) async => throw const SocketException('没网');
+      MarketSource.fetcher = (Uri url) async =>
+          throw const SocketException('没网');
       await MarketSource.I.load();
       expect(MarketSource.I.status, MarketStatus.failed);
     });
@@ -240,27 +265,40 @@ void main() {
       expect(MarketSource.I.ready, isTrue);
       expect(seen, isNotEmpty);
       for (final uri in seen) {
-        expect(uri.queryParameters.containsKey('t'), isTrue,
-            reason: '目录与签名都要带时间戳：${uri.host}${uri.path}');
+        expect(
+          uri.queryParameters.containsKey('t'),
+          isTrue,
+          reason: '目录与签名都要带时间戳：${uri.host}${uri.path}',
+        );
       }
     });
   });
 
   group('安装', () {
-    Future<MarketEntry> readyEntry(Map<String, String> signer,
-        {String version = '1.0.0', String minAppVersion = '1.0.0', Map<String, String>? files}) async {
+    Future<MarketEntry> readyEntry(
+      Map<String, String> signer, {
+      String version = '1.0.0',
+      String minAppVersion = '1.0.0',
+      Map<String, String>? files,
+    }) async {
       MarketSource.publicKeys = {'k-test': signer['pub']!};
       final (catalog, sig, zip) = await makeCatalog(
-          signer: signer,
-          version: version,
-          minAppVersion: minAppVersion,
-          files: files ??
-              {
-                'ext.json':
-                    '{"id":"sit.demo-counter","name":"记一笔","version":"$version","main":"main.js"}',
-                'main.js': 'export default { apply() {} }',
-              });
-      serveMirror(catalog: catalog, sig: sig, files: {'dist/sit.demo-counter/$version.zip': zip});
+        signer: signer,
+        version: version,
+        minAppVersion: minAppVersion,
+        files:
+            files ??
+            {
+              'ext.json':
+                  '{"id":"sit.demo-counter","name":"记一笔","version":"$version","main":"main.js"}',
+              'main.js': 'export default { apply() {} }',
+            },
+      );
+      serveMirror(
+        catalog: catalog,
+        sig: sig,
+        files: {'dist/sit.demo-counter/$version.zip': zip},
+      );
       await MarketSource.I.load(force: true); // 每次都是新目录，强制重拉
       return MarketSource.I.entries.single;
     }
@@ -297,7 +335,13 @@ void main() {
 
       await expectLater(
         installer.install(entry),
-        throwsA(isA<StateError>().having((e) => e.message, 'message', contains('升级 App'))),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('升级 App'),
+          ),
+        ),
       );
       expect(downloads, 0, reason: '版本门在下载之前');
       expect(ExtensionStore.I.items, isEmpty);
@@ -308,8 +352,10 @@ void main() {
       final entry = await readyEntry(signer);
       // 下载时给一份被改过的包
       MarketSource.fetcher = (Uri url) async => utf8.encode('这不是那个 zip');
-      await expectLater(MarketInstaller().install(entry),
-          throwsA(predicate((e) => '$e'.contains('不一致'))));
+      await expectLater(
+        MarketInstaller().install(entry),
+        throwsA(predicate((e) => '$e'.contains('不一致'))),
+      );
       expect(ExtensionStore.I.items, isEmpty);
       final dir = Directory('${tempDir.path}/ext/sit.demo-counter');
       expect(dir.existsSync(), isFalse, reason: '校验在解压之前：连目录都不该建');
@@ -322,13 +368,15 @@ void main() {
       await ExtensionStore.I.dataSet('sit.demo-counter', 'count', 7);
       await ExtensionStore.I.setCard('sit.demo-counter', name: '我改的名字');
 
-      final v2 = await readyEntry(signer,
-          version: '1.1.0',
-          files: {
-            'ext.json':
-                '{"id":"sit.demo-counter","name":"记一笔","version":"1.1.0","main":"main.js"}',
-            'main.js': 'export default { apply() { /* 新版本 */ } }',
-          });
+      final v2 = await readyEntry(
+        signer,
+        version: '1.1.0',
+        files: {
+          'ext.json':
+              '{"id":"sit.demo-counter","name":"记一笔","version":"1.1.0","main":"main.js"}',
+          'main.js': 'export default { apply() { /* 新版本 */ } }',
+        },
+      );
       expect(MarketInstaller().hasUpdate(v2), isTrue);
       await MarketInstaller().install(v2);
 
@@ -336,8 +384,11 @@ void main() {
       expect(after.version, '1.1.0');
       expect(after.sha256, v2.sha256);
       expect(after.name, '我改的名字', reason: '卡片上改过的名字不该被更新冲掉');
-      expect(await ExtensionStore.I.dataGet('sit.demo-counter', 'count'), 7,
-          reason: '更新只换内容，数据留着');
+      expect(
+        await ExtensionStore.I.dataGet('sit.demo-counter', 'count'),
+        7,
+        reason: '更新只换内容，数据留着',
+      );
       expect(File(after.url).readAsStringSync(), contains('新版本'));
     });
 
@@ -346,13 +397,15 @@ void main() {
       final v1 = await readyEntry(signer, version: '1.0.0');
       await MarketInstaller().install(v1);
 
-      final same = await readyEntry(signer,
-          version: '1.0.0',
-          files: {
-            'ext.json':
-                '{"id":"sit.demo-counter","name":"记一笔","version":"1.0.0","main":"main.js"}',
-            'main.js': 'export default { apply() { /* 改了点东西 */ } }',
-          });
+      final same = await readyEntry(
+        signer,
+        version: '1.0.0',
+        files: {
+          'ext.json':
+              '{"id":"sit.demo-counter","name":"记一笔","version":"1.0.0","main":"main.js"}',
+          'main.js': 'export default { apply() { /* 改了点东西 */ } }',
+        },
+      );
       expect(MarketInstaller().hasUpdate(same), isTrue);
     });
 
@@ -378,39 +431,30 @@ void main() {
       expect(await ExtensionStore.I.dataGet(entry.id, 'count'), isNull);
       expect(File(item.url).existsSync(), isFalse);
     });
-
-    test('与内置拓展 id 冲突 → 装不了（不会把内置项改掉）', () async {
-      final signer = await newSigner();
-      final entry = await readyEntry(signer);
-      ExtensionStore.builtins = const [
-        ExtensionItem(id: 'sit.demo-counter', name: '内置同名', url: 'https://x.com'),
-      ];
-      await ExtensionStore.I.load();
-      await expectLater(MarketInstaller().install(entry),
-          throwsA(predicate((e) => '$e'.contains('冲突'))));
-    });
   });
 
   group('网址型', () {
     test('只记一条网址；没有版本，也就没有更新', () async {
       final signer = await newSigner();
       MarketSource.publicKeys = {'k-test': signer['pub']!};
-      final catalog = utf8.encode(jsonEncode({
-        'schema': 1,
-        'keyId': 'k-test',
-        'extensions': [
-          {
-            'id': 'sit.web-tool',
-            'name': '校园站点',
-            'desc': '第三方网址',
-            'author': 'AntiSIT',
-            'category': '学习',
-            'type': 'web',
-            'url': 'https://example.com/tool',
-            'permissions': [],
-          }
-        ],
-      }));
+      final catalog = utf8.encode(
+        jsonEncode({
+          'schema': 1,
+          'keyId': 'k-test',
+          'extensions': [
+            {
+              'id': 'sit.web-tool',
+              'name': '校园站点',
+              'desc': '第三方网址',
+              'author': 'AntiSIT',
+              'category': '学习',
+              'type': 'web',
+              'url': 'https://example.com/tool',
+              'permissions': [],
+            },
+          ],
+        }),
+      );
       serveMirror(catalog: catalog, sig: await sign(catalog, signer));
 
       await MarketSource.I.load();
@@ -420,8 +464,11 @@ void main() {
       expect(item.bundled, isFalse);
       expect(item.fromMarket, isTrue, reason: '市场来源要记着，权限门按它生效');
       expect(MarketInstaller().hasUpdate(entry), isFalse);
-      await expectLater(MarketSource.I.download(entry.zip), throwsA(isA<StateError>()),
-          reason: '网址型没有下载地址');
+      await expectLater(
+        MarketSource.I.download(entry.zip),
+        throwsA(isA<StateError>()),
+        reason: '网址型没有下载地址',
+      );
     });
   });
 
@@ -430,9 +477,9 @@ void main() {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(const MaterialApp(
-        home: Scaffold(body: MarketView()),
-      ));
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: MarketView())),
+      );
       await tester.pumpAndSettle();
     }
 
@@ -440,7 +487,11 @@ void main() {
       final signer = await newSigner();
       MarketSource.publicKeys = {'k-test': signer['pub']!};
       final (catalog, sig, zip) = await makeCatalog(signer: signer);
-      serveMirror(catalog: catalog, sig: sig, files: {'dist/sit.demo-counter/1.0.0.zip': zip});
+      serveMirror(
+        catalog: catalog,
+        sig: sig,
+        files: {'dist/sit.demo-counter/1.0.0.zip': zip},
+      );
       var fetches = 0;
       final baseFetcher = MarketSource.fetcher;
       MarketSource.fetcher = (url) async {
@@ -452,15 +503,22 @@ void main() {
       final before = fetches;
       await tester.tap(find.text('刷新源'));
       await tester.pumpAndSettle();
-      expect(fetches, greaterThan(before),
-          reason: '「刷新源」必须同时强制重拉官方目录，而不只是第三方源');
+      expect(
+        fetches,
+        greaterThan(before),
+        reason: '「刷新源」必须同时强制重拉官方目录，而不只是第三方源',
+      );
     });
 
     testWidgets('列出来源与版本，装之前把需要的敏感权限摊给用户看', (tester) async {
       final signer = await newSigner();
       MarketSource.publicKeys = {'k-test': signer['pub']!};
       final (catalog, sig, zip) = await makeCatalog(signer: signer);
-      serveMirror(catalog: catalog, sig: sig, files: {'dist/sit.demo-counter/1.0.0.zip': zip});
+      serveMirror(
+        catalog: catalog,
+        sig: sig,
+        files: {'dist/sit.demo-counter/1.0.0.zip': zip},
+      );
 
       await pumpMarket(tester);
       expect(find.text('记一笔'), findsOneWidget);
@@ -474,24 +532,33 @@ void main() {
       expect(find.text('安装「记一笔」？'), findsOneWidget);
       expect(find.textContaining('插件市场 · AntiSIT'), findsOneWidget);
       expect(find.text('它需要的敏感权限'), findsOneWidget);
-      expect(find.textContaining('在本机保存数据'), findsOneWidget,
-          reason: '声明的 storage 权限要翻成人话');
+      expect(
+        find.textContaining('在本机保存数据'),
+        findsOneWidget,
+        reason: '声明的 storage 权限要翻成人话',
+      );
     });
 
     testWidgets('确认安装：入列，「安装」变成「打开」', (tester) async {
       final signer = await newSigner();
       MarketSource.publicKeys = {'k-test': signer['pub']!};
       final (catalog, sig, zip) = await makeCatalog(signer: signer);
-      serveMirror(catalog: catalog, sig: sig, files: {'dist/sit.demo-counter/1.0.0.zip': zip});
+      serveMirror(
+        catalog: catalog,
+        sig: sig,
+        files: {'dist/sit.demo-counter/1.0.0.zip': zip},
+      );
 
       await pumpMarket(tester);
       await tester.tap(find.text('安装'));
       await tester.pumpAndSettle();
       // 弹窗里的那个「安装」（卡片上也有一个同名的）
-      await tester.tap(find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.widgetWithText(FilledButton, '安装'),
-      ));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(FilledButton, '安装'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(ExtensionStore.I.items.single.id, 'sit.demo-counter');
@@ -503,16 +570,30 @@ void main() {
       final signer = await newSigner();
       final v1 = await (() async {
         MarketSource.publicKeys = {'k-test': signer['pub']!};
-        final (catalog, sig, zip) = await makeCatalog(signer: signer, version: '1.0.0');
-        serveMirror(catalog: catalog, sig: sig, files: {'dist/sit.demo-counter/1.0.0.zip': zip});
+        final (catalog, sig, zip) = await makeCatalog(
+          signer: signer,
+          version: '1.0.0',
+        );
+        serveMirror(
+          catalog: catalog,
+          sig: sig,
+          files: {'dist/sit.demo-counter/1.0.0.zip': zip},
+        );
         await MarketSource.I.load(force: true);
         return MarketSource.I.entries.single;
       })();
       await MarketInstaller().install(v1);
 
       // 换成 1.1.0 的目录，重新进页面
-      final (catalog2, sig2, zip2) = await makeCatalog(signer: signer, version: '1.1.0');
-      serveMirror(catalog: catalog2, sig: sig2, files: {'dist/sit.demo-counter/1.1.0.zip': zip2});
+      final (catalog2, sig2, zip2) = await makeCatalog(
+        signer: signer,
+        version: '1.1.0',
+      );
+      serveMirror(
+        catalog: catalog2,
+        sig: sig2,
+        files: {'dist/sit.demo-counter/1.1.0.zip': zip2},
+      );
       MarketSource.I = MarketSource();
       await pumpMarket(tester);
 
@@ -528,17 +609,31 @@ void main() {
       final signer = await newSigner();
       final v1 = await (() async {
         MarketSource.publicKeys = {'k-test': signer['pub']!};
-        final (catalog, sig, zip) = await makeCatalog(signer: signer, version: '1.0.0');
-        serveMirror(catalog: catalog, sig: sig, files: {'dist/sit.demo-counter/1.0.0.zip': zip});
+        final (catalog, sig, zip) = await makeCatalog(
+          signer: signer,
+          version: '1.0.0',
+        );
+        serveMirror(
+          catalog: catalog,
+          sig: sig,
+          files: {'dist/sit.demo-counter/1.0.0.zip': zip},
+        );
         await MarketSource.I.load(force: true);
         return MarketSource.I.entries.single;
       })();
       await MarketInstaller().install(v1);
 
       // 目录升到 1.1.0，但这一版要求 App ≥9.9.9
-      final (catalog2, sig2, zip2) =
-          await makeCatalog(signer: signer, version: '1.1.0', minAppVersion: '9.9.9');
-      serveMirror(catalog: catalog2, sig: sig2, files: {'dist/sit.demo-counter/1.1.0.zip': zip2});
+      final (catalog2, sig2, zip2) = await makeCatalog(
+        signer: signer,
+        version: '1.1.0',
+        minAppVersion: '9.9.9',
+      );
+      serveMirror(
+        catalog: catalog2,
+        sig: sig2,
+        files: {'dist/sit.demo-counter/1.1.0.zip': zip2},
+      );
       MarketSource.I = MarketSource();
       await pumpMarket(tester);
 
@@ -553,10 +648,15 @@ void main() {
       final signer = await newSigner();
       MarketSource.publicKeys = {'k-test': signer['pub']!};
 
-      Future<(List<int>, String, Map<String, Uint8List>)> catalogFor(String version) async {
+      Future<(List<int>, String, Map<String, Uint8List>)> catalogFor(
+        String version,
+      ) async {
         final zips = <String, Uint8List>{};
         final entries = <Map<String, dynamic>>[];
-        for (final (id, name) in [('sit.demo-counter', '记一笔'), ('sit.other', '另一个')]) {
+        for (final (id, name) in [
+          ('sit.demo-counter', '记一笔'),
+          ('sit.other', '另一个'),
+        ]) {
           final zip = makeZip({
             'ext.json':
                 '{"id":"$id","name":"$name","version":"$version","main":"main.js"}',
@@ -581,7 +681,9 @@ void main() {
           });
         }
         final catalog = {'schema': 1, 'keyId': 'k-test', 'extensions': entries};
-        final bytes = utf8.encode('${const JsonEncoder.withIndent('  ').convert(catalog)}\n');
+        final bytes = utf8.encode(
+          '${const JsonEncoder.withIndent('  ').convert(catalog)}\n',
+        );
         return (bytes, await sign(bytes, signer), zips);
       }
 
@@ -593,7 +695,10 @@ void main() {
         await MarketInstaller().install(e);
       }
       await ExtensionStore.I.dataSet('sit.demo-counter', 'note', 'v1-data');
-      expect(ExtensionStore.I.items.map((e) => e.version), everyElement('1.0.0'));
+      expect(
+        ExtensionStore.I.items.map((e) => e.version),
+        everyElement('1.0.0'),
+      );
 
       // 目录升到 1.1.0，重新进市场页
       final (c2, s2, z2) = await catalogFor('1.1.0');
@@ -605,16 +710,24 @@ void main() {
       await tester.tap(find.text('全部更新'));
       await tester.pumpAndSettle();
       expect(find.text('更新全部拓展？'), findsOneWidget);
-      await tester.tap(find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.widgetWithText(FilledButton, '更新'),
-      ));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(FilledButton, '更新'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(ExtensionStore.I.items, hasLength(2));
-      expect(ExtensionStore.I.items.map((e) => e.version), everyElement('1.1.0'));
-      expect(await ExtensionStore.I.dataGet('sit.demo-counter', 'note'), 'v1-data',
-          reason: '更新保留拓展自己的数据');
+      expect(
+        ExtensionStore.I.items.map((e) => e.version),
+        everyElement('1.1.0'),
+      );
+      expect(
+        await ExtensionStore.I.dataGet('sit.demo-counter', 'note'),
+        'v1-data',
+        reason: '更新保留拓展自己的数据',
+      );
       expect(find.text('2 个拓展有新版'), findsNothing, reason: '更新完横幅消失');
     });
 
@@ -635,16 +748,27 @@ void main() {
 
   group('权限门', () {
     /// 起一份最简的 ExtBridge（只要 context 挂上了就行）。
-    Future<ExtBridge> bridgeFor(WidgetTester tester, ExtensionItem? item) async {
+    Future<ExtBridge> bridgeFor(
+      WidgetTester tester,
+      ExtensionItem? item,
+    ) async {
       late ExtBridge b;
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: Builder(builder: (ctx) {
-            b = ExtBridge(extId: 'sit.demo-counter', context: ctx, item: item);
-            return const SizedBox();
-          }),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) {
+                b = ExtBridge(
+                  extId: 'sit.demo-counter',
+                  context: ctx,
+                  item: item,
+                );
+                return const SizedBox();
+              },
+            ),
+          ),
         ),
-      ));
+      );
       return b;
     }
 
@@ -659,10 +783,14 @@ void main() {
           permissions: [], // 没声明
         ),
       );
-      await expectLater(b.call('storage.set', {'key': 'n', 'value': 1}),
-          throwsA(predicate((e) => '$e'.contains('没有声明'))));
-      await expectLater(b.call('storage.get', {'key': 'n'}),
-          throwsA(predicate((e) => '$e'.contains('没有声明'))));
+      await expectLater(
+        b.call('storage.set', {'key': 'n', 'value': 1}),
+        throwsA(predicate((e) => '$e'.contains('没有声明'))),
+      );
+      await expectLater(
+        b.call('storage.get', {'key': 'n'}),
+        throwsA(predicate((e) => '$e'.contains('没有声明'))),
+      );
       // 基础接口不受影响
       expect(await b.call('theme', null), isA<Map>());
     });
@@ -678,7 +806,10 @@ void main() {
           permissions: ['storage'],
         ),
       );
-      expect(await declared.call('storage.set', {'key': 'n', 'value': 1}), isTrue);
+      expect(
+        await declared.call('storage.set', {'key': 'n', 'value': 1}),
+        isTrue,
+      );
 
       // 自己填网址加的：来源是他自己选的，不设限（老行为不变）
       final mine = await bridgeFor(
@@ -693,22 +824,24 @@ void main() {
     test('要求更高版本的 App → 这个版本装不了', () async {
       final signer = await newSigner();
       MarketSource.publicKeys = {'k-test': signer['pub']!};
-      final catalog = utf8.encode(jsonEncode({
-        'schema': 1,
-        'keyId': 'k-test',
-        'extensions': [
-          {
-            'id': 'sit.future',
-            'name': '未来的拓展',
-            'desc': '需要新内核',
-            'author': 'AntiSIT',
-            'category': '工具',
-            'type': 'web',
-            'url': 'https://example.com',
-            'minAppVersion': '9.9.9',
-          }
-        ],
-      }));
+      final catalog = utf8.encode(
+        jsonEncode({
+          'schema': 1,
+          'keyId': 'k-test',
+          'extensions': [
+            {
+              'id': 'sit.future',
+              'name': '未来的拓展',
+              'desc': '需要新内核',
+              'author': 'AntiSIT',
+              'category': '工具',
+              'type': 'web',
+              'url': 'https://example.com',
+              'minAppVersion': '9.9.9',
+            },
+          ],
+        }),
+      );
       serveMirror(catalog: catalog, sig: await sign(catalog, signer));
       await MarketSource.I.load();
 

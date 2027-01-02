@@ -1,17 +1,51 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
 
+/// 拓展工坊不再编译进 App：源码在 `extensions/anticraft.workshop`，作为官方市场包安装。
+/// 这里验清单是市场包字段、宿主资产里没有它，以及装上后能拼出 Cordis 页面。
 void main() {
   setUpExtensionEnv();
 
-  group('拓展工坊（内置 Cordis 拓展）', () {
-    test('内置工坊的 asset 能拼出 Cordis 页面，main.js 不裸奔', () async {
-      final item = kBuiltinExtensions.first;
-      expect(item.id, 'builtin.workshop');
-      expect(item.runtime, ExtensionItem.runtimeCordis);
+  group('拓展工坊（官方市场包）', () {
+    test('源码清单是完整的市场包字段，宿主资产里没有内置拓展', () {
+      final manifest =
+          jsonDecode(File('$workshopSourceDir/ext.json').readAsStringSync())
+              as Map<String, dynamic>;
+      expect(manifest['id'], 'anticraft.workshop');
+      expect(manifest['id'], ExtBridge.workshopExtId, reason: '桥接的特权 id 要对得上');
+      expect(manifest['type'], 'bundle');
+      expect(manifest['runtime'], 'cordis');
+      expect(manifest['main'], 'main.js');
+      expect(manifest['style'], 'style.css');
+      expect(manifest['version'], matches(RegExp(r'^\d+\.\d+\.\d+$')));
+      expect(manifest['author'], isNotEmpty);
+      expect(manifest['category'], isNotEmpty);
+      expect(manifest['minAppVersion'], matches(RegExp(r'^\d+\.\d+\.\d+')));
+      expect(
+        manifest['permissions'],
+        containsAll(<String>['storage', 'ai', 'files', 'voice', 'clipboard']),
+        reason: '工坊用到的接口权限都要声明：它现在和别的市场包一样走权限门',
+      );
+      for (final f in ['ext.json', 'main.js', 'style.css']) {
+        expect(File('$workshopSourceDir/$f').existsSync(), isTrue, reason: f);
+      }
+      final pubspec = File(
+        'packages/plugin_ext/pubspec.yaml',
+      ).readAsStringSync();
+      expect(pubspec, isNot(contains('assets/builtin')));
+      expect(
+        Directory('packages/plugin_ext/assets/builtin').existsSync(),
+        isFalse,
+      );
+    });
+
+    test('官方市场包装上后能拼出 Cordis 页面，main.js 不裸奔', () async {
+      final item = await installWorkshopSource();
+      expect(item.official, isTrue, reason: '官方目录装的才算官方，才有 workshop.*');
       final page = await CordisBundleLoader.load(item, appVersion: '1.25.0');
       expect(page.html, contains('正在启动「拓展工坊」'));
       expect(page.html, contains('workshop.list'), reason: '宿主服务已注入');
@@ -117,4 +151,3 @@ void main() {
     });
   });
 }
-

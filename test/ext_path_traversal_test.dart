@@ -13,20 +13,22 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ExtensionStore.I = ExtensionStore();
-    ExtensionStore.builtins = const [];
   });
 
-  MarketEntry? parse(Map<String, Object?> entry) =>
-      MarketEntry.tryParse(entry, base: 'https://example.com/', sourceId: 'src');
+  MarketEntry? parse(Map<String, Object?> entry) => MarketEntry.tryParse(
+    entry,
+    base: 'https://example.com/',
+    sourceId: 'src',
+  );
 
   Map<String, Object?> bundle(String id) => {
-        'id': id,
-        'type': 'bundle',
-        'name': '恶意',
-        'version': '1.0.0',
-        'zip': 'dist/$id.zip',
-        'sha256': 'a' * 64,
-      };
+    'id': id,
+    'type': 'bundle',
+    'name': '恶意',
+    'version': '1.0.0',
+    'zip': 'dist/$id.zip',
+    'sha256': 'a' * 64,
+  };
 
   test('目录条目 id 带路径分隔符 / .. / 盘符：整条跳过', () {
     for (final bad in [
@@ -50,13 +52,12 @@ void main() {
   });
 
   test('parseCatalog 会把非法 id 的条目整条剔掉', () {
-    final catalog = utf8.encode(jsonEncode({
-      'schema': 1,
-      'extensions': [
-        bundle('sit.good'),
-        bundle('../../evil'),
-      ],
-    }));
+    final catalog = utf8.encode(
+      jsonEncode({
+        'schema': 1,
+        'extensions': [bundle('sit.good'), bundle('../../evil')],
+      }),
+    );
     final entries = parseCatalog(catalog);
     expect(entries.map((e) => e.id), ['sit.good']);
   });
@@ -70,7 +71,10 @@ void main() {
     // 合法 id 正常拼进 ext/ 下（分隔符随平台，只比结尾）
     final dir = (await store.bundleDir('sit.good')).replaceAll('\\', '/');
     expect(dir.endsWith('/ext/sit.good'), isTrue, reason: '实际：$dir');
-    await expectLater(store.bundleDir('../../evil'), throwsA(isA<StateError>()));
+    await expectLater(
+      store.bundleDir('../../evil'),
+      throwsA(isA<StateError>()),
+    );
     await expectLater(store.bundleDir(''), throwsA(isA<StateError>()));
     await expectLater(store.bundleDir('a/b'), throwsA(isA<StateError>()));
   });

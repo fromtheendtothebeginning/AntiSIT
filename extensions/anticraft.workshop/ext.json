@@ -1,0 +1,16 @@
+{
+  "id": "anticraft.workshop",
+  "name": "拓展工坊",
+  "desc": "和 Agent 一起写 Cordis 拓展：改代码、预览、安装",
+  "author": "AntiSIT",
+  "category": "工具",
+  "icon": "line:code",
+  "type": "bundle",
+  "runtime": "cordis",
+  "version": "1.3.0",
+  "main": "main.js",
+  "style": "style.css",
+  "homepage": "https://github.com/fromtheendtothebeginning/AntiSIT",
+  "permissions": ["storage", "ai", "files", "voice", "clipboard"],
+  "minAppVersion": "1.49.5-dev.7"
+}

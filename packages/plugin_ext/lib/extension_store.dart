@@ -7,7 +7,6 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'builtin_extensions.dart';
 import 'ext_consent.dart';
 import 'ext_keys.dart';
 import 'ext_notification.dart';
@@ -17,45 +16,37 @@ import 'ext_text.dart';
 
 /// 拓展清单 + 每个拓展自己的键值存储。
 ///
-/// 清单 = [kBuiltinExtensions]（编译前固定，不落盘）+ 用户自己加的（`plugin.ext.items`）；
-/// 每个拓展的键值数据在 `plugin.ext.data.<id>.*`，解压文件在 `<文档目录>/ext/<id>/`。
+/// 清单全部来自用户（`plugin.ext.items`）；每个拓展的键值数据在 `plugin.ext.data.<id>.*`，
+/// 解压文件在 `<文档目录>/ext/<id>/`。
 class ExtensionStore extends ChangeNotifier {
   ExtensionStore();
 
   /// 宿主启动时换成真实实例；测试里换成干净的（与 `PluginRegistry.I` 同一个套路）。
   static ExtensionStore I = ExtensionStore();
 
-  /// 编译前固定的内置拓展（单测里可换成临时清单来验「内置不可删改」）。
-  /// 测试可覆盖的内置清单；不覆盖时每次按当前文案表生成（文案在 init() 里才加载）。
-  static List<ExtensionItem>? _builtinsOverride;
-  static List<ExtensionItem> get builtins =>
-      _builtinsOverride ?? kBuiltinExtensions;
-  static set builtins(List<ExtensionItem> value) => _builtinsOverride = value;
-
   static const String _kItems = 'plugin.ext.items';
   static const String _kOrder = 'plugin.ext.order';
   static const String _kSizes = 'plugin.ext.sizes';
   static const String _kHideUrls = 'plugin.ext.hide_urls';
-  static const String _kBuiltinCard = 'plugin.ext.builtin_card';
   static const String _kDataPrefix = 'plugin.ext.data.';
+
+  /// 改过 id 的拓展（旧 → 新）。旧 id 下的键值数据、授权记录、卡片排序与尺寸在
+  /// [load] 时一次性搬到新 id 下；搬完旧键就没了，重复启动不会再搬。
+  static const Map<String, String> _renamedIds = {
+    'builtin.workshop': 'anticraft.workshop',
+  };
 
   List<ExtensionItem> _items = [];
   bool _legacyKeysMigrated = false;
 
-  /// 接口给**内置拓展**改的卡片显示值（extId → {name / desc / icon}）。
-  /// 内置项本身不落盘，改动只能另存这一层（用户自己加的走清单条目，见 [setCard]）。
-  Map<String, Map<String, String>> _builtinCard = {};
-
-  /// 卡片的自定义排序（按拓展 id 记）：空 = 默认顺序（内置在前，其后按添加先后）。
+  /// 卡片的自定义排序（按拓展 id 记）：空 = 默认顺序（按添加先后）。
   List<String> _order = [];
 
   /// 卡片的自定义尺寸（按拓展 id 记）：空 = 全部默认 2x3。
   Map<String, GridCardSize> _sizes = <String, GridCardSize>{};
 
-  /// 当前的拓展清单（副本，外部改不动）：内置在前，按 [_order] 排，内置项已套上覆盖值。
-  List<ExtensionItem> get items => List.unmodifiable(
-    _applyOrder([for (final e in _items) e.builtin ? _withBuiltinCard(e) : e]),
-  );
+  /// 当前的拓展清单（副本，外部改不动），按 [_order] 排。
+  List<ExtensionItem> get items => List.unmodifiable(_applyOrder(_items));
 
   /// 按 [_order] 重排：排过的在前（按存的先后），没排过的保持原顺序接在后面。
   List<ExtensionItem> _applyOrder(List<ExtensionItem> all) {
@@ -153,8 +144,9 @@ class ExtensionStore extends ChangeNotifier {
   /// 是否已经从本地读过一次（页面据此决定要不要 load）。
   bool loaded = false;
 
-  /// 内置拓展（编译前固定）：用户端不给删、不给改。
-  bool isBuiltin(String id) => builtins.any((e) => e.id == id);
+  /// 这个 id 归官方拓展（已装的官方目录包）：别的包不能顶着它装，
+  /// 否则草稿 / 扫码包能替换官方拓展的文件却沿用它的官方标记。
+  bool isOfficial(String id) => _items.any((e) => e.id == id && e.official);
 
   Future<void> load() async {
     // 旧版把「弹不出来」存成了「用户拒绝」：先按新规则清一遍假拒绝（幂等，只跑一次）
@@ -165,15 +157,14 @@ class ExtensionStore extends ChangeNotifier {
     }
     final sp = await SharedPreferences.getInstance();
     // 旧版本工坊安装的草稿没写 permissionsEnforced，落盘再读回来会绕过权限门。
-    // 这类条目（bundled Cordis、非市场来源、非内置）统一补标并回写。
+    // 这类条目（bundled Cordis、非市场来源）统一补标并回写。
     var gateMigrated = false;
     final stored = <ExtensionItem>[];
     for (final raw in sp.getStringList(_kItems) ?? <String>[]) {
       for (final e in _tryParseOne(raw)) {
         if (e.bundled &&
-            !e.builtin &&
-            e.runtime == ExtensionItem.runtimeCordis &&
             !e.fromMarket &&
+            e.runtime == ExtensionItem.runtimeCordis &&
             !e.permissionsEnforced) {
           stored.add(e.copyWith(permissionsEnforced: true));
           gateMigrated = true;
@@ -182,17 +173,17 @@ class ExtensionStore extends ChangeNotifier {
         }
       }
     }
-    _items = [...builtins, ...stored];
+    _items = stored;
     await _migrateLegacyKeys();
     _order = sp.getStringList(_kOrder) ?? [];
     hideUrls = sp.getBool(_kHideUrls) ?? false;
-    _builtinCard = _parseBuiltinCard(sp.getString(_kBuiltinCard));
+    _sizes = _parseSizes(sp.getString(_kSizes));
+    await _migrateRenamedIds(sp);
     // 尺寸只留清单里还存在的拓展；默认尺寸没有存的必要
     final alive = {for (final e in _items) e.id};
-    _sizes = _parseSizes(sp.getString(_kSizes))
-      ..removeWhere(
-        (id, size) => !alive.contains(id) || size == GridCardSize.standard,
-      );
+    _sizes.removeWhere(
+      (id, size) => !alive.contains(id) || size == GridCardSize.standard,
+    );
     // 演示模式：种一条「市场装的旧版」假拓展，配合演示目录走「可更新 → 跳市场 → 更新」；
     // 退出演示时清掉 demo-* 条目（已更新到 v2.0.0 后不自动降回，靠 demoResetNote 手动重置）。
     if (AppState.I.demo) {
@@ -253,16 +244,14 @@ class ExtensionStore extends ChangeNotifier {
   }
 
   Future<void> update(ExtensionItem item) async {
-    if (isBuiltin(item.id)) return; // 内置的改动由发行方在源码清单里做
     _items = [for (final e in _items) e.id == item.id ? item : e];
     await _persist();
     notifyListeners();
   }
 
-  /// 删除：内置的不给删；压缩包导入的连同解压出来的文件一起清掉，
+  /// 删除：压缩包导入的连同解压出来的文件一起清掉，
   /// 它的键值数据（`plugin.ext.data.<id>.*`）也一起清——删除弹窗就是这么跟用户说的。
   Future<void> remove(String id) async {
-    if (isBuiltin(id)) return;
     final gone = [
       for (final e in _items)
         if (e.id == id) e,
@@ -285,7 +274,7 @@ class ExtensionStore extends ChangeNotifier {
   }
 
   /// 换掉某条拓展卡片上的显示值（网页用 `card.setName` / `setDesc` / `setIcon` 改自己的
-  /// 卡片）；找不到这条拓展返回 false。用户加的改清单条目，内置的落在 [_builtinCard] 覆盖层。
+  /// 卡片）；找不到这条拓展返回 false。
   Future<bool> setCard(
     String id, {
     String? name,
@@ -294,52 +283,8 @@ class ExtensionStore extends ChangeNotifier {
   }) async {
     final i = _items.indexWhere((e) => e.id == id);
     if (i < 0) return false;
-    if (!_items[i].builtin) {
-      await update(_items[i].withCard(name: name, desc: desc, icon: icon));
-      return true;
-    }
-    final merged = {...?_builtinCard[id]};
-    if (name != null) merged['name'] = name;
-    if (desc != null) merged['desc'] = desc;
-    if (icon != null) merged['icon'] = icon;
-    _builtinCard = {..._builtinCard, id: merged};
-    await _persistBuiltinCard();
-    notifyListeners();
+    await update(_items[i].withCard(name: name, desc: desc, icon: icon));
     return true;
-  }
-
-  /// 给内置项套上接口覆盖值（没被接口改过的字段仍用清单里的值）。
-  ExtensionItem _withBuiltinCard(ExtensionItem e) {
-    final o = _builtinCard[e.id];
-    if (o == null || o.isEmpty) return e;
-    return e.withCard(name: o['name'], desc: o['desc'], icon: o['icon']);
-  }
-
-  Future<void> _persistBuiltinCard() async {
-    await (await SharedPreferences.getInstance()).setString(
-      _kBuiltinCard,
-      jsonEncode(_builtinCard),
-    );
-  }
-
-  /// 读覆盖层：坏数据整份忽略（不让它把拓展列表带崩）。
-  static Map<String, Map<String, String>> _parseBuiltinCard(String? raw) {
-    if (raw == null || raw.isEmpty) return {};
-    try {
-      final j = jsonDecode(raw);
-      if (j is! Map) return {};
-      return {
-        for (final e in j.entries)
-          if (e.value is Map)
-            '${e.key}': {
-              for (final f in (e.value as Map).entries)
-                if (f.value is String) '${f.key}': f.value as String,
-            },
-      };
-    } catch (err) {
-      debugPrint('[ext] 卡片覆盖值解析失败已忽略：$err');
-      return {};
-    }
   }
 
   /// 拓展解压目录的根目录来源（`<文档目录>/ext/<id>`）；单测里 path_provider 没实现，
@@ -424,10 +369,14 @@ class ExtensionStore extends ChangeNotifier {
   }
 
   /// 旧版直接用 '.' 拼 `data.<extId>.<key>` / `secret.*` / `consent.*`，id 含点号时
-  /// 会跨拓展撞键。加载清单后一次性把所有已装拓展的旧键迁到新命名空间并停用旧键回退。
+  /// 会跨拓展撞键。加载清单后一次性把所有已装拓展（含改过 id 的旧 id）的旧键迁到
+  /// 新命名空间并停用旧键回退。
   Future<void> _migrateLegacyKeys() async {
     final sp = await SharedPreferences.getInstance();
-    final ids = extIdsLongestFirst([for (final e in _items) e.id]);
+    final ids = extIdsLongestFirst([
+      for (final e in _items) e.id,
+      ..._renamedIds.keys,
+    ]);
     final keys = [
       for (final k in sp.getKeys())
         if (k.startsWith(_kDataPrefix) && !k.startsWith('$_kDataPrefix@')) k,
@@ -448,12 +397,38 @@ class ExtensionStore extends ChangeNotifier {
     await ExtConsentService.migrateLegacy(ids);
   }
 
-  /// 只写用户自己加的（内置的在源码清单里，不落盘——改清单升级 App 就生效）。
+  /// 把改过 id 的拓展在本机留下的东西搬到新 id 下：键值数据、授权记录、卡片排序与尺寸。
+  /// 新 id 下已有的键不动（用户可能已经在新 id 下用过）；旧内置卡片的覆盖值随内置拓展一起清掉。
+  Future<void> _migrateRenamedIds(SharedPreferences sp) async {
+    for (final t in _renamedIds.entries) {
+      final from = extNamespacedPrefix(_kDataPrefix, t.key);
+      final to = extNamespacedPrefix(_kDataPrefix, t.value);
+      for (final k in sp.getKeys().toList()) {
+        if (!k.startsWith(from)) continue;
+        final nk = '$to${k.substring(from.length)}';
+        final raw = sp.get(k);
+        if (!sp.containsKey(nk) && raw is String) await sp.setString(nk, raw);
+        await sp.remove(k);
+      }
+      await ExtConsentService.renameExt(t.key, t.value);
+      if (_order.contains(t.key)) {
+        _order = [for (final id in _order) id == t.key ? t.value : id];
+        await sp.setStringList(_kOrder, _order);
+      }
+      final size = _sizes.remove(t.key);
+      if (size != null) {
+        _sizes[t.value] = size;
+        await _persistSizes();
+      }
+    }
+    await sp.remove('plugin.ext.builtin_card');
+  }
+
+  /// 写回用户清单里的全部条目。
   Future<void> _persist() async {
     final sp = await SharedPreferences.getInstance();
     await sp.setStringList(_kItems, [
-      for (final e in _items)
-        if (!e.builtin) jsonEncode(e.toJson()),
+      for (final e in _items) jsonEncode(e.toJson()),
     ]);
   }
 

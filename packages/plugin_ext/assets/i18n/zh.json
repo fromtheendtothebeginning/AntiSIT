@@ -23,15 +23,12 @@
       "card": "改自己在列表里那张卡片的名字 / 简介 / 图标"
     },
     "workshop": {
-      "name": "拓展工坊",
-      "desc": "和 Agent 一起写 Cordis 拓展：改代码、预览、安装",
       "mcpUrl": "MCP 地址要以 http:// 或 https:// 开头（手机版不支持 stdio）",
       "mcpMissing": "没有这台 MCP 服务器：{0}",
       "mcpCallTitle": "调用 MCP 工具",
       "mcpCallDetail": "服务器：{0}\n工具：{1}\n参数：\n{2}",
       "mcpDenied": "用户拒绝调用 MCP 工具",
       "unnamed": "未命名拓展",
-      "builtinNoDelete": "内置拓展不能删除",
       "installedNoDelete": "「{0}」已安装：先到「拓展」页卸载，再删除拓展",
       "deleteTitle": "删除拓展「{0}」",
       "deleteDetail": "整个拓展目录（含文件与全部对话记录）会被删除，不可恢复。",
@@ -52,7 +49,7 @@
       "skillDeleteDenied": "用户拒绝删除技能",
       "fullAccessTitle": "开启完全访问模式",
       "fullAccessDetail": "开启后，Agent 写入 / 删除文件、安装拓展和技能将不再逐次弹确认。\n只在你完全信任当前任务时使用；随时可以在工坊顶部关掉。",
-      "builtinIdTaken": "这是内置拓展的 id，换一个 id 再安装",
+      "officialIdTaken": "这是官方拓展的 id，换一个 id 再安装",
       "installTitle": "安装「{0}」",
       "installDetail": "会把当前拓展复制并加入「拓展」列表。\nid：{0}\nversion：{1}\npermissions：{2}",
       "installDenied": "用户拒绝安装",
@@ -133,22 +130,19 @@
       "noManifest": "缺少 ext.json",
       "entryMismatch": "拓展入口与 ext.json 的 main 不一致，请重新导入",
       "styleOutside": "ext.json 的 style 不能指向目录外",
-      "builtinEntryMismatch": "内置拓展入口与 ext.json 的 main 不一致",
-      "builtinMainTooBig": "内置拓展 main.js 超过大小上限",
-      "builtinStyleTooBig": "内置拓展 style.css 超过大小上限",
       "fileTooBig": "{0} 太大（{1} KB，上限 {2} KB）"
     },
     "background": {
       "androidOnly": "后台保活目前只支持 Android"
     },
     "bridge": {
-      "workshopOnly": "workshop.* 只允许内置「拓展工坊」调用",
+      "workshopOnly": "workshop.* 只允许官方「拓展工坊」调用",
       "storageSetArgs": "storage.set 要带 {key, value}",
       "secretsSetArgs": "secrets.set 要带 {key, value}",
       "netRequestArgs": "net.request 要带 {url}",
       "netCampusArgs": "net.campus 要带 {url}",
       "netCampusProxyForbidden": "net.campus 的代理由 App 管理，拓展不能自己指定 proxy",
-      "aiSetModelOnly": "ai.setModel 只允许内置「拓展工坊」调用",
+      "aiSetModelOnly": "ai.setModel 只允许官方「拓展工坊」调用",
       "unknownMethod": "未知接口：{0}",
       "noPermission": "这条拓展没有声明「{0}」权限（{1}），接口已拒",
       "cardSetArgs": "card.set{0} 要带 {text}",
@@ -422,15 +416,12 @@
     "card": {
       "needNewerApp": "需升级 App",
       "updatable": "可更新",
-      "builtin": "内置",
       "installed": "已安装",
       "localCordis": "本地 Cordis",
-      "detail": "详情",
       "editOrDelete": "编辑 / 删除"
     },
     "dialog": {
       "detailTitle": "详情",
-      "detailSubtitleBuiltin": "内置拓展：随 App 发布，不能改",
       "detailSubtitleReadOnly": "看完整信息",
       "permissionTitle": "权限",
       "permissionSubtitle": "静态权限 + 运行时授权",
@@ -440,8 +431,7 @@
       "urlInvalid": "网址要能打开：填完整域名（没写协议会按 https 补）",
       "detailTitleLong": "拓展详情",
       "editTitleLong": "编辑拓展",
-      "entryBundled": "内置 / 本地拓展：入口是一个本地文件",
-      "entryBuiltin": "内置拓展：随 App 发布，不能在这里改",
+      "entryBundled": "本地拓展：入口是一个本地文件",
       "nameLabel": "名称",
       "nameHint": "例如：课程表工具",
       "entryLabel": "入口文件",
@@ -762,7 +752,6 @@
       "tooBig": "拓展包太大（超过 {0} MB）",
       "hashMismatch": "下载到的内容和二维码里的 sha256 不一致，已放弃安装",
       "idMismatch": "拓展包里的 id（{0}）与二维码里的（{1}）不一致，已放弃安装",
-      "builtinConflict": "拓展 id「{0}」与内置拓展冲突，装不了",
       "idExists": "已存在 id 为「{0}」的拓展，请先卸载或让作者换一个 id",
       "downloadFailed": "下载失败：HTTP {0}"
     },

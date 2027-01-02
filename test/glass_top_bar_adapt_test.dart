@@ -16,7 +16,6 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ExtensionStore.I = ExtensionStore();
-    ExtensionStore.builtins = const [];
     PluginRegistry.I = PluginRegistry(
       features: const [WebViewPlugin(), ExtPlugin()],
       themes: const [GlassTheme()],

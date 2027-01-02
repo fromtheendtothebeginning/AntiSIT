@@ -6,7 +6,7 @@ import 'ext_text.dart';
 
 /// 一条拓展：名字 + 打开内容（远程网址，或导入压缩包的本地入口）。
 ///
-/// 内置拓展随包发布（见 [kBuiltinExtensions]），其余靠用户自己加或从市场装。
+/// 没有编译进 App 的拓展：全部靠用户自己加或从市场装（官方拓展也走市场）。
 class ExtensionItem {
   const ExtensionItem({
     required this.id,
@@ -15,7 +15,6 @@ class ExtensionItem {
     this.desc = '',
     this.icon = '',
     this.bundled = false,
-    this.builtin = false,
     this.version = '',
     this.sha256 = '',
     this.permissions = const [],
@@ -56,9 +55,6 @@ class ExtensionItem {
   /// 来自导入的压缩包（[url] 是本地入口文件路径，不是网址）。
   final bool bundled;
 
-  /// 编译前固定的内置拓展：随包发布，用户不能删改（接口仍可改卡片显示值）。
-  final bool builtin;
-
   /// 市场里装的才有：清单里的版本号（`''` = 没写）；版本或 [sha256] 变了都算有更新。
   final String version;
 
@@ -85,6 +81,10 @@ class ExtensionItem {
   /// 装它的是哪个源：官方目录是 `''`，第三方源是那个源的 id；
   /// 用来挡住「另一个源拿同一 id 把已装的插件顶掉」。
   final String sourceId;
+
+  /// 内容有维护者背书：从官方签名目录装的（zip 的 sha256 由签名目录背书）。
+  /// 第三方源 / 扫码 / 导入 / 手填网址都不算；`workshop.*` 这类特权接口按它放行。
+  bool get official => fromMarket && sourceId.isEmpty;
 
   /// 跑这条拓展需要的最低 App 版本（`''` = 没要求）：装不了 / 标「需升级 App」/ 打开拦截。
   final String minAppVersion;
@@ -140,7 +140,6 @@ class ExtensionItem {
     desc: desc ?? this.desc,
     icon: icon ?? this.icon,
     bundled: bundled ?? this.bundled,
-    builtin: builtin,
     version: version ?? this.version,
     sha256: sha256 ?? this.sha256,
     permissions: permissions ?? this.permissions,
@@ -184,7 +183,6 @@ class ExtensionItem {
     if (sourceId.isNotEmpty) 'source': sourceId,
     if (minAppVersion.isNotEmpty) 'minAppVersion': minAppVersion,
     if (runtime != runtimeWeb) 'runtime': runtime,
-    // builtin 不落盘：只有编译前的固定清单能置这个标记
   };
 
   /// 生成一个 id：时间戳只到微秒（一次导入多条会撞 id），末尾再加进程内自增序号区分。
@@ -206,8 +204,8 @@ class ExtensionItem {
     return uri.toString();
   }
 
-  /// 解析一条（导入 / 落盘回读）：缺 id 现生成、缺名字用域名、网址必须合法，
-  /// `builtin` 一律忽略；市场字段缺省即为「不是市场装的」。
+  /// 解析一条（导入 / 落盘回读）：缺 id 现生成、缺名字用域名、网址必须合法；
+  /// 市场字段缺省即为「不是市场装的」。
   static ExtensionItem parse(Object? raw) {
     if (raw is! Map) throw FormatException(etx('ext.item.jsonObject'));
     final bundled = raw['bundled'] == true;

@@ -9,7 +9,6 @@ import 'ext_auto_refresh.dart';
 import 'ext_bridge.dart';
 import 'ext_bridge_consent.dart';
 import 'extension_item.dart';
-import 'extension_store.dart';
 import 'ext_text.dart';
 
 /// 打开一条拓展：把入口内容拿给 WebView 内核，带上这条拓展自己的接口通道。
@@ -180,13 +179,11 @@ Future<CampusOpenPlan> campusOpenPlan(ExtensionItem e) async {
   return (intranet: true, proxy: '');
 }
 
-/// 删除 / 卸载一条拓展前跟用户确认：说清会连带清掉什么。
-/// 确认返回 true。内置拓展不能删（返回 false，调用方自己别显示入口）。
+/// 删除 / 卸载一条拓展前跟用户确认：说清会连带清掉什么。确认返回 true。
 Future<bool> confirmRemoveExtension(
   BuildContext context,
   ExtensionItem e,
 ) async {
-  if (ExtensionStore.I.isBuiltin(e.id)) return false;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(

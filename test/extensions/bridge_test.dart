@@ -216,49 +216,6 @@ void main() {
     expect(ExtensionStore.I.items.single.icon, isEmpty);
   });
 
-  testWidgets('接口：内置拓展的卡片字段也能改（落在覆盖值里，源码清单不动）', (tester) async {
-    ExtensionStore.builtins = const [
-      ExtensionItem(
-        id: 'b1',
-        name: '内置甲',
-        url: 'https://a.example.com',
-        builtin: true,
-      ),
-    ];
-    await ExtensionStore.I.load();
-    await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: SizedBox())),
-    );
-    final bridge = ExtBridge(
-      extId: 'b1',
-      context: tester.element(find.byType(SizedBox)),
-      store: ExtensionStore.I,
-    );
-
-    await bridge.call('card.setDesc', {'text': '上次同步 3 条'});
-    await bridge.call('card.setName', {'text': '内置甲（改过）'});
-    expect(ExtensionStore.I.items.single.desc, '上次同步 3 条');
-    expect(ExtensionStore.I.items.single.name, '内置甲（改过）');
-    expect(ExtensionStore.builtins.single.name, '内置甲', reason: '源码清单里的定义不动');
-
-    ExtensionStore.I = ExtensionStore(); // 模拟重启
-    await ExtensionStore.I.load();
-    expect(ExtensionStore.I.items.single.desc, '上次同步 3 条', reason: '覆盖值落盘了');
-
-    // 用户端仍然改不了内置项本身
-    await ExtensionStore.I.update(
-      const ExtensionItem(
-        id: 'b1',
-        name: '用户改的',
-        url: 'https://a.example.com',
-        builtin: true,
-      ),
-    );
-    expect(ExtensionStore.I.items.single.name, '内置甲（改过）', reason: '内置项不给用户改');
-    await ExtensionStore.I.remove('b1');
-    expect(ExtensionStore.I.items, hasLength(1), reason: '内置项不给用户删');
-  });
-
   testWidgets('卡片跟着接口改：回列表就是新简介 / 名称 / 图标', (tester) async {
     await PluginRegistry.I.enable('ext');
     await ExtensionStore.I.add(
@@ -284,4 +241,3 @@ void main() {
     expect(find.text('🛠'), findsOneWidget, reason: '接口给的文字图标直接上卡片');
   });
 }
-

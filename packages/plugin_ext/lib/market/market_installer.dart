@@ -96,7 +96,7 @@ class MarketInstaller {
   /// 装 / 更新一条：`bundle` 走下载校验解压入列，`web` 只记一条网址。
   ///
   /// 抛 [StateError] 时消息可以直接给用户看（App 版本不够 / 哈希不对 / 包坏了 /
-  /// 与内置冲突）；版本门在这里再拦一道，「全部更新」这类批量路径绕不过去。
+  /// 与已装的同 id 不同源）；版本门在这里再拦一道，「全部更新」这类批量路径绕不过去。
   Future<ExtensionItem> install(MarketEntry entry) async {
     // 演示模式：假拓展没有真实包可下，直接把「已装版本」推进到目录版本。
     // 内容路径写成 demo:// 标记（真去打开会提示不存在，演示流程不依赖它）。
@@ -135,11 +135,6 @@ class MarketInstaller {
           entry.name,
           entry.minAppVersion,
         ]),
-      );
-    }
-    if (store.isBuiltin(entry.id)) {
-      throw StateError(
-        etx('ext.market.installer.builtinConflict', [entry.name, entry.id]),
       );
     }
     final have = installed(entry.id);
@@ -328,8 +323,7 @@ class MarketInstaller {
 
   /// 已装拓展的 id → 版本（算依赖是否满足用）。
   Map<String, String> installedVersions() => {
-    for (final e in store.items)
-      if (!e.builtin) e.id: e.version,
+    for (final e in store.items) e.id: e.version,
   };
 
   /// 这个目录条目要装的东西（含依赖），按拓扑序排好。

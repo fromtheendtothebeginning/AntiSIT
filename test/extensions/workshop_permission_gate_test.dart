@@ -14,7 +14,6 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ExtensionStore.I = ExtensionStore();
-    ExtensionStore.builtins = const [];
     dir = Directory.systemTemp.createTempSync('ext_workshop_gate_');
     ExtensionStore.documentsDirectory = () async => dir.path;
   });

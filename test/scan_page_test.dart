@@ -23,7 +23,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     AppState.I.demo = false;
     ScanPage.debugCamera = (context) => const ColoredBox(
-        color: Colors.green, child: Center(child: Text('假相机')));
+      color: Colors.green,
+      child: Center(child: Text('假相机')),
+    );
     // 扫码页用活动插件的能力、入口测试用扫一扫插件的能力；相机走 debugCamera 替身，不注册真摄像头能力。
     PluginRegistry.I = PluginRegistry(
       features: const [ActivitiesPlugin(), ScanPlugin()],
@@ -36,21 +38,23 @@ void main() {
     // widget 测试里平台通道没人应答会永远等下去，给剪贴板挂个 mock
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') {
-        clipboard = (call.arguments as Map)['text'] as String?;
-        return null;
-      }
-      if (call.method == 'Clipboard.getData') {
-        return <String, dynamic>{'text': clipboard};
-      }
-      return null;
-    });
+          if (call.method == 'Clipboard.setData') {
+            clipboard = (call.arguments as Map)['text'] as String?;
+            return null;
+          }
+          if (call.method == 'Clipboard.getData') {
+            return <String, dynamic>{'text': clipboard};
+          }
+          return null;
+        });
     // url_launcher 通道没人应答时 Future 永不完成：挂个必抛的 mock，让 openExternalUrl 稳定走「复制链接」兜底。
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-            const MethodChannel('plugins.flutter.io/url_launcher'), (call) async {
-      throw PlatformException(code: 'test-no-browser');
-    });
+          const MethodChannel('plugins.flutter.io/url_launcher'),
+          (call) async {
+            throw PlatformException(code: 'test-no-browser');
+          },
+        );
   });
 
   tearDown(() {
@@ -62,7 +66,10 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, null);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/url_launcher'), null);
+        .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/url_launcher'),
+          null,
+        );
   });
 
   Future<void> pumpScanPage(WidgetTester tester) async {
@@ -79,20 +86,22 @@ void main() {
 
   testWidgets('capture 模式：识到第一枚码就关页，把原文交回调用方', (tester) async {
     ScanOutcome? outcome;
-    await tester.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (ctx) => TextButton(
-          onPressed: () async {
-            outcome = await Navigator.of(ctx).push<ScanOutcome>(
-              MaterialPageRoute(
-                builder: (_) => const ScanPage(mode: ScanMode.capture),
-              ),
-            );
-          },
-          child: const Text('open'),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (ctx) => TextButton(
+            onPressed: () async {
+              outcome = await Navigator.of(ctx).push<ScanOutcome>(
+                MaterialPageRoute(
+                  builder: (_) => const ScanPage(mode: ScanMode.capture),
+                ),
+              );
+            },
+            child: const Text('open'),
+          ),
         ),
       ),
-    ));
+    );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     final state = tester.state(find.byType(ScanPage));
@@ -158,8 +167,11 @@ void main() {
       await tester.tap(find.text('打开链接'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('已复制链接'), findsOneWidget,
-          reason: 'launchUrl 在测试环境必失败 → 走复制兜底，证明没走内核');
+      expect(
+        find.textContaining('已复制链接'),
+        findsOneWidget,
+        reason: 'launchUrl 在测试环境必失败 → 走复制兜底，证明没走内核',
+      );
       expect(clipboard, 'https://example.com/fallback');
     });
 
@@ -218,13 +230,20 @@ void main() {
     testWidgets('一张图识出多个码：弹选择面板，点选哪个就用哪个', (tester) async {
       await pumpScanPage(tester);
       ScanPage.debugPickImage = () async => '/tmp/multi.png';
-      ScanPage.debugAnalyzeImage = (path) async => ['code-b', 'code-a', 'code-b'];
+      ScanPage.debugAnalyzeImage = (path) async => [
+        'code-b',
+        'code-a',
+        'code-b',
+      ];
 
       await tester.tap(find.text('相册识别'));
       await tester.pumpAndSettle();
 
-      expect(find.text('识别到 2 个二维码，点选要用的一个'), findsOneWidget,
-          reason: '重复码去重后 2 个，弹选择面板');
+      expect(
+        find.text('识别到 2 个二维码，点选要用的一个'),
+        findsOneWidget,
+        reason: '重复码去重后 2 个，弹选择面板',
+      );
       expect(find.text('code-a'), findsOneWidget);
       expect(find.text('code-b'), findsOneWidget);
 
@@ -237,14 +256,20 @@ void main() {
     });
 
     testWidgets('多码里混着签到码：点选后走签到面板', (tester) async {
-      const signQr = 'https://xg.sit.edu.cn/hdgl/hdxq/qd/'
+      const signQr =
+          'https://xg.sit.edu.cn/hdgl/hdxq/qd/'
           '94b69a40f38eedd060cf9ecec1fe78cd/'
           'c4f2a32a171df39ee5ba8834c8a425ee/1793874178304';
       await pumpScanPage(tester);
       ScanPage.debugPickImage = () async => '/tmp/multi2.png';
-      ScanPage.debugAnalyzeImage = (path) async => [signQr, 'https://example.com/other'];
-      ScanPage.debugSign = (hdId, hdActId) async =>
-          {'ok': true, 'data': {'msg': '签到成功'}};
+      ScanPage.debugAnalyzeImage = (path) async => [
+        signQr,
+        'https://example.com/other',
+      ];
+      ScanPage.debugSign = (hdId, hdActId) async => {
+        'ok': true,
+        'data': {'msg': '签到成功'},
+      };
 
       await tester.tap(find.text('相册识别'));
       await tester.pumpAndSettle();
@@ -258,44 +283,66 @@ void main() {
   });
 
   group('二课签到码（第二课堂活动的签到 / 签退）', () {
-    const signQr = 'https://xg.sit.edu.cn/hdgl/hdxq/qd/'
+    const signQr =
+        'https://xg.sit.edu.cn/hdgl/hdxq/qd/'
         '94b69a40f38eedd060cf9ecec1fe78cd/'
         'c4f2a32a171df39ee5ba8834c8a425ee/1793874178304';
 
     test('识别规则：qd / qt 变体都算，别的网址不算', () {
       expect(ScanPage.dektSignRe.hasMatch(signQr), isTrue);
-      expect(ScanPage.dektSignRe.hasMatch(
-          'https://xg.sit.edu.cn/hdgl/hdxq/qt/abc-def/abc-def/1793874178304'), isTrue);
-      expect(ScanPage.dektSignRe.hasMatch(
-          'https://example.com/hdgl/hdxq/qd/a/b/1793874178304'), isFalse);
-      expect(ScanPage.dektSignRe.hasMatch(
-          'https://xg.sit.edu.cn/hdgl/hdxq/qd/a/b'), isFalse, reason: '缺时间戳段');
+      expect(
+        ScanPage.dektSignRe.hasMatch(
+          'https://xg.sit.edu.cn/hdgl/hdxq/qt/abc-def/abc-def/1793874178304',
+        ),
+        isTrue,
+      );
+      expect(
+        ScanPage.dektSignRe.hasMatch(
+          'https://example.com/hdgl/hdxq/qd/a/b/1793874178304',
+        ),
+        isFalse,
+      );
+      expect(
+        ScanPage.dektSignRe.hasMatch('https://xg.sit.edu.cn/hdgl/hdxq/qd/a/b'),
+        isFalse,
+        reason: '缺时间戳段',
+      );
     });
 
     test('识别规则：报名（培训）码 pxqd 两段也算', () {
       expect(
-          ScanPage.dektTrainSignRe.hasMatch(
-              'https://xg.sit.edu.cn/hdgl/pxqd/ee49d370b72dceef4c7b5a6d3580ebfc/a50571f3af113b02945b5309fe815f93'),
-          isTrue);
+        ScanPage.dektTrainSignRe.hasMatch(
+          'https://xg.sit.edu.cn/hdgl/pxqd/ee49d370b72dceef4c7b5a6d3580ebfc/a50571f3af113b02945b5309fe815f93',
+        ),
+        isTrue,
+      );
       expect(
-          ScanPage.dektTrainSignRe.hasMatch(
-              'https://xg.sit.edu.cn/hdgl/hdxq/qd/a/b/1793874178304'),
-          isFalse,
-          reason: '签到码走 signInOrSignOut，不混用');
+        ScanPage.dektTrainSignRe.hasMatch(
+          'https://xg.sit.edu.cn/hdgl/hdxq/qd/a/b/1793874178304',
+        ),
+        isFalse,
+        reason: '签到码走 signInOrSignOut，不混用',
+      );
       expect(
-          ScanPage.dektTrainSignRe.hasMatch(
-              'https://xg.sit.edu.cn/hdgl/pxqd/a/b/1793874178304'),
-          isFalse,
-          reason: '报名码没有时间戳段，多出来的不是报名码');
+        ScanPage.dektTrainSignRe.hasMatch(
+          'https://xg.sit.edu.cn/hdgl/pxqd/a/b/1793874178304',
+        ),
+        isFalse,
+        reason: '报名码没有时间戳段，多出来的不是报名码',
+      );
     });
 
     testWidgets('报名（培训）码：走报名签到面板，提交走另一个接口', (tester) async {
-      const trainQr = 'https://xg.sit.edu.cn/hdgl/pxqd/'
+      const trainQr =
+          'https://xg.sit.edu.cn/hdgl/pxqd/'
           'ee49d370b72dceef4c7b5a6d3580ebfc/a50571f3af113b02945b5309fe815f93';
       final calls = <(String, String)>[];
       ScanPage.debugSign = (hdId, pxId) async {
         calls.add((hdId, pxId));
-        return {'ok': true, 'data': {'msg': '签到成功'}};
+        return {
+          'ok': true,
+          'data': {'msg': '签到成功'},
+        };
       };
       await pumpScanPage(tester);
       await detect(tester, trainQr);
@@ -307,29 +354,51 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(calls, const [
-        ('ee49d370b72dceef4c7b5a6d3580ebfc', 'a50571f3af113b02945b5309fe815f93'),
+        (
+          'ee49d370b72dceef4c7b5a6d3580ebfc',
+          'a50571f3af113b02945b5309fe815f93',
+        ),
       ]);
       expect(find.text('签到成功'), findsOneWidget);
     });
 
     test('识别规则：活动详情码（门户包装 / 裸路径）都解析出 hdId', () {
-      const raw = 'https://xg.sit.edu.cn/login?redirect=/hdgl/hdxq/'
+      const raw =
+          'https://xg.sit.edu.cn/login?redirect=/hdgl/hdxq/'
           '94b69a40f38eedd060cf9ecec1fe78cd';
-      expect(ScanPage.dektDetailId(raw),
-          '94b69a40f38eedd060cf9ecec1fe78cd', reason: '用户实测的门户包装形态');
-      expect(ScanPage.dektDetailId('https://xg.sit.edu.cn/login'
-          '?redirect=%2Fhdgl%2Fhdxq%2F94b69a40f38eedd060cf9ecec1fe78cd'),
-          '94b69a40f38eedd060cf9ecec1fe78cd', reason: '整段百分号编码也兼容');
-      expect(ScanPage.dektDetailId(
-          'https://xg.sit.edu.cn/hdgl/hdxq/94b69a40f38eedd060cf9ecec1fe78cd'),
-          '94b69a40f38eedd060cf9ecec1fe78cd', reason: '裸路径形态');
-      expect(ScanPage.dektDetailId('https://other.com/login?redirect=/hdgl/hdxq/abc'),
-          isNull, reason: '别的域名不认');
+      expect(
+        ScanPage.dektDetailId(raw),
+        '94b69a40f38eedd060cf9ecec1fe78cd',
+        reason: '用户实测的门户包装形态',
+      );
+      expect(
+        ScanPage.dektDetailId(
+          'https://xg.sit.edu.cn/login'
+          '?redirect=%2Fhdgl%2Fhdxq%2F94b69a40f38eedd060cf9ecec1fe78cd',
+        ),
+        '94b69a40f38eedd060cf9ecec1fe78cd',
+        reason: '整段百分号编码也兼容',
+      );
+      expect(
+        ScanPage.dektDetailId(
+          'https://xg.sit.edu.cn/hdgl/hdxq/94b69a40f38eedd060cf9ecec1fe78cd',
+        ),
+        '94b69a40f38eedd060cf9ecec1fe78cd',
+        reason: '裸路径形态',
+      );
+      expect(
+        ScanPage.dektDetailId(
+          'https://other.com/login?redirect=/hdgl/hdxq/abc',
+        ),
+        isNull,
+        reason: '别的域名不认',
+      );
       expect(ScanPage.dektDetailId('https://xg.sit.edu.cn/login'), isNull);
     });
 
     testWidgets('活动详情码：面板给出「查看活动详情」，点开推入 App 的活动详情页', (tester) async {
-      const raw = 'https://xg.sit.edu.cn/login?redirect=/hdgl/hdxq/'
+      const raw =
+          'https://xg.sit.edu.cn/login?redirect=/hdgl/hdxq/'
           '94b69a40f38eedd060cf9ecec1fe78cd';
       await pumpScanPage(tester);
       await detect(tester, raw);
@@ -341,8 +410,11 @@ void main() {
       await tester.tap(find.text('查看活动详情'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(ActivityDetailPage), findsOneWidget,
-          reason: '推入 App 自己的活动详情页（报名在详情页里完成）');
+      expect(
+        find.byType(ActivityDetailPage),
+        findsOneWidget,
+        reason: '推入 App 自己的活动详情页（报名在详情页里完成）',
+      );
       expect(find.text('复制码内容'), findsNothing);
     });
 
@@ -350,12 +422,18 @@ void main() {
       AppState.I.demo = true; // 元信息按 hdId 从演示活动列表里捞
       addTearDown(() => AppState.I.demo = false);
       await pumpScanPage(tester);
-      await detect(tester, 'https://xg.sit.edu.cn/login?redirect=/hdgl/hdxq/a001');
+      await detect(
+        tester,
+        'https://xg.sit.edu.cn/login?redirect=/hdgl/hdxq/a001',
+      );
       await tester.tap(find.text('查看活动详情'));
       await tester.pumpAndSettle();
 
-      expect(find.text('AI 赋能学习效率提升讲座'), findsOneWidget,
-          reason: '元信息按 hdId 从活动列表捞到并带进详情页，页面不开天窗');
+      expect(
+        find.text('AI 赋能学习效率提升讲座'),
+        findsOneWidget,
+        reason: '元信息按 hdId 从活动列表捞到并带进详情页，页面不开天窗',
+      );
       expect(find.textContaining('报名'), findsWidgets);
     });
 
@@ -363,7 +441,10 @@ void main() {
       final calls = <(String, String)>[];
       ScanPage.debugSign = (hdId, hdActId) async {
         calls.add((hdId, hdActId));
-        return {'ok': true, 'data': {'msg': '签到成功'}};
+        return {
+          'ok': true,
+          'data': {'msg': '签到成功'},
+        };
       };
       await pumpScanPage(tester);
       await detect(tester, signQr);
@@ -376,7 +457,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(calls, const [
-        ('94b69a40f38eedd060cf9ecec1fe78cd', 'c4f2a32a171df39ee5ba8834c8a425ee'),
+        (
+          '94b69a40f38eedd060cf9ecec1fe78cd',
+          'c4f2a32a171df39ee5ba8834c8a425ee',
+        ),
       ], reason: 'hdId / hdActId 取自二维码路径段');
       expect(find.text('签到成功'), findsOneWidget, reason: '学校判定原文直接展示');
       expect(find.text('完成签到 / 签退'), findsNothing, reason: '成功后按钮收起，防重复提交');
@@ -394,13 +478,11 @@ void main() {
       expect(find.text('您未报名该活动，无法进行该活动签到签退操作！'), findsOneWidget);
       expect(find.text('完成签到 / 签退'), findsOneWidget, reason: '失败后按钮还在，可重试');
     });
-
   });
 
   group('入口：右上角镂空扫码图标（扫一扫能力）', () {
     Future<void> pumpExt(WidgetTester tester, {bool withScan = true}) async {
       ExtensionStore.I = ExtensionStore();
-      ExtensionStore.builtins = const [];
       MarketSource.I = MarketSource();
       // 市场目录不真发网络请求（失败即可，别让 loading 的不定动画卡住 settle）
       MarketSource.fetcher = (Uri url) => throw Exception('offline');
@@ -470,25 +552,28 @@ void main() {
       WidgetTester tester, {
       required void Function(ScanOutcome?) onResult,
     }) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () async {
-                  final r = await Navigator.of(context).push<ScanOutcome>(
-                    MaterialPageRoute(
-                      builder: (_) => const ScanPage(mode: ScanMode.addExtension),
-                    ),
-                  );
-                  onResult(r);
-                },
-                child: const Text('打开扫码'),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () async {
+                    final r = await Navigator.of(context).push<ScanOutcome>(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            const ScanPage(mode: ScanMode.addExtension),
+                      ),
+                    );
+                    onResult(r);
+                  },
+                  child: const Text('打开扫码'),
+                ),
               ),
             ),
           ),
         ),
-      ));
+      );
       await tester.tap(find.text('打开扫码'));
       await tester.pumpAndSettle();
     }
@@ -505,38 +590,52 @@ void main() {
     test('安装码格式：https + 64 位 sha256 才算；普通网址按链接；坏格式不算', () {
       final bundle = ScanPage.extensionOutcome(bundleCode);
       expect(bundle, isA<ScanBundleOutcome>());
-      expect((bundle as ScanBundleOutcome).url, 'https://example.com/sit.demo.zip');
+      expect(
+        (bundle as ScanBundleOutcome).url,
+        'https://example.com/sit.demo.zip',
+      );
       expect(bundle.sha256, sha);
       expect(bundle.name, '扫码演示');
       expect(bundle.id, 'sit.demo');
 
-      expect(ScanPage.extensionOutcome('https://example.com/a'),
-          isA<ScanLinkOutcome>());
-      expect(ScanPage.extensionOutcome('http://example.com/a'),
-          isA<ScanLinkOutcome>(), reason: '普通 http 网址仍是可添加的链接');
+      expect(
+        ScanPage.extensionOutcome('https://example.com/a'),
+        isA<ScanLinkOutcome>(),
+      );
+      expect(
+        ScanPage.extensionOutcome('http://example.com/a'),
+        isA<ScanLinkOutcome>(),
+        reason: '普通 http 网址仍是可添加的链接',
+      );
       expect(ScanPage.extensionOutcome('ftp://example.com/a'), isNull);
       expect(ScanPage.extensionOutcome('hello'), isNull);
       expect(
-          ScanPage.extensionOutcome(
-              '{"antisit":"ext","url":"http://example.com/x.zip","sha256":"$sha"}'),
-          isNull,
-          reason: '安装包只认 https');
+        ScanPage.extensionOutcome(
+          '{"antisit":"ext","url":"http://example.com/x.zip","sha256":"$sha"}',
+        ),
+        isNull,
+        reason: '安装包只认 https',
+      );
       expect(
-          ScanPage.extensionOutcome(
-              '{"antisit":"ext","url":"https://example.com/x.zip","sha256":"abc"}'),
-          isNull,
-          reason: 'sha256 不是 64 位就不算安装码');
+        ScanPage.extensionOutcome(
+          '{"antisit":"ext","url":"https://example.com/x.zip","sha256":"abc"}',
+        ),
+        isNull,
+        reason: 'sha256 不是 64 位就不算安装码',
+      );
       expect(ScanPage.looksLikeExtensionCode('{"antisit":"ext"}'), isTrue);
       expect(ScanPage.looksLikeExtensionCode('{"hello":1}'), isFalse);
     });
 
     test('源安装码：repo + 可选指纹；owner/repo 与 https 地址都认，坏格式不算', () {
-      final outcome = ScanPage.extensionOutcome(jsonEncode({
-        'antisit': 'source',
-        'repo': 'someone/antisit-plugins',
-        'fingerprint': 'abcd-ef01-2345',
-        'name': '小明的源',
-      }));
+      final outcome = ScanPage.extensionOutcome(
+        jsonEncode({
+          'antisit': 'source',
+          'repo': 'someone/antisit-plugins',
+          'fingerprint': 'abcd-ef01-2345',
+          'name': '小明的源',
+        }),
+      );
       expect(outcome, isA<ScanSourceOutcome>());
       final source = outcome as ScanSourceOutcome;
       expect(source.repo, 'someone/antisit-plugins');
@@ -544,23 +643,29 @@ void main() {
       expect(source.name, '小明的源');
 
       expect(
-          ScanPage.extensionOutcome(
-              '{"antisit":"source","repo":"https://cdn.example.com/market/"}'),
-          isA<ScanSourceOutcome>());
+        ScanPage.extensionOutcome(
+          '{"antisit":"source","repo":"https://cdn.example.com/market/"}',
+        ),
+        isA<ScanSourceOutcome>(),
+      );
       expect(
-          ScanPage.extensionOutcome(
-              '{"antisit":"source","repo":"http://example.com/market/"}'),
-          isNull,
-          reason: '完整地址只认 https');
+        ScanPage.extensionOutcome(
+          '{"antisit":"source","repo":"http://example.com/market/"}',
+        ),
+        isNull,
+        reason: '完整地址只认 https',
+      );
       expect(
-          ScanPage.extensionOutcome(
-              '{"antisit":"source","repo":"not a repo"}'),
-          isNull);
+        ScanPage.extensionOutcome('{"antisit":"source","repo":"not a repo"}'),
+        isNull,
+      );
       expect(
-          ScanPage.extensionOutcome(
-              '{"antisit":"source","repo":"a/b","fingerprint":"xyz"}'),
-          isNull,
-          reason: '指纹必须是 12 位十六进制');
+        ScanPage.extensionOutcome(
+          '{"antisit":"source","repo":"a/b","fingerprint":"xyz"}',
+        ),
+        isNull,
+        reason: '指纹必须是 12 位十六进制',
+      );
     });
 
     testWidgets('扫到网址：给「添加链接」，点下去带着网址回到调用方', (tester) async {
@@ -570,12 +675,17 @@ void main() {
 
       expect(find.text('网址'), findsOneWidget);
       expect(find.text('下载拓展'), findsNothing);
-      final button = tester.widget<FilledButton>(find.ancestor(
-        of: find.text('添加链接'),
-        matching: find.bySubtype<FilledButton>(),
-      ));
-      expect(button.style?.backgroundColor?.resolve({}), SemColors.success,
-          reason: '「添加链接」用成功绿，和「下载拓展」区分开');
+      final button = tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text('添加链接'),
+          matching: find.bySubtype<FilledButton>(),
+        ),
+      );
+      expect(
+        button.style?.backgroundColor?.resolve({}),
+        SemColors.success,
+        reason: '「添加链接」用成功绿，和「下载拓展」区分开',
+      );
 
       await tester.tap(find.text('添加链接'));
       await tester.pumpAndSettle();
@@ -591,12 +701,17 @@ void main() {
 
       expect(find.text('拓展安装码'), findsOneWidget);
       expect(find.text('添加链接'), findsNothing);
-      final button = tester.widget<FilledButton>(find.ancestor(
-        of: find.text('下载拓展'),
-        matching: find.bySubtype<FilledButton>(),
-      ));
-      expect(button.style?.backgroundColor?.resolve({}), SemColors.accent,
-          reason: '「下载拓展」用主题强调色');
+      final button = tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text('下载拓展'),
+          matching: find.bySubtype<FilledButton>(),
+        ),
+      );
+      expect(
+        button.style?.backgroundColor?.resolve({}),
+        SemColors.accent,
+        reason: '「下载拓展」用主题强调色',
+      );
 
       await tester.tap(find.text('下载拓展'));
       await tester.pumpAndSettle();
@@ -610,7 +725,9 @@ void main() {
     testWidgets('安装码字段不合法：提示格式不对，不弹结果面板', (tester) async {
       await pumpScan(tester, onResult: (_) {});
       await detect(
-          tester, '{"antisit":"ext","url":"http://example.com/x.zip","sha256":"$sha"}');
+        tester,
+        '{"antisit":"ext","url":"http://example.com/x.zip","sha256":"$sha"}',
+      );
 
       expect(find.textContaining('格式不对'), findsOneWidget);
       expect(find.text('下载拓展'), findsNothing);
@@ -621,7 +738,6 @@ void main() {
   group('拓展页：扫码结果直接落库', () {
     Future<void> pumpExtWith(WidgetTester tester, ScanOutcome? outcome) async {
       ExtensionStore.I = ExtensionStore();
-      ExtensionStore.builtins = const [];
       MarketSource.I = MarketSource();
       MarketSource.fetcher = (Uri url) => throw Exception('offline');
       PluginRegistry.I = PluginRegistry(
@@ -641,14 +757,20 @@ void main() {
 
     testWidgets('扫码得到网址：弹添加弹窗，确认后成为 web 拓展', (tester) async {
       await pumpExtWith(
-          tester, const ScanLinkOutcome(url: 'https://example.com/app', raw: 'qr'));
+        tester,
+        const ScanLinkOutcome(url: 'https://example.com/app', raw: 'qr'),
+      );
       await tester.tap(find.byIcon(Icons.qr_code_scanner_outlined));
       await tester.pumpAndSettle();
 
       expect(find.text('添加拓展'), findsOneWidget);
       final values = tester
-          .widgetList<TextField>(find.descendant(
-              of: find.byType(AlertDialog), matching: find.byType(TextField)))
+          .widgetList<TextField>(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(TextField),
+            ),
+          )
           .map((f) => f.controller?.text)
           .toList();
       expect(values, contains('https://example.com/app'), reason: '网址预填');
@@ -672,9 +794,11 @@ void main() {
       });
 
       final bytes = _makeZip({
-        'ext.json': '{"id":"sit.qr-ui","name":"扫码拓展","desc":"扫码装的",'
+        'ext.json':
+            '{"id":"sit.qr-ui","name":"扫码拓展","desc":"扫码装的",'
             '"version":"2.0.0","main":"main.js","permissions":["notification"]}',
-        'main.js': 'export default { apply(ctx) { ctx.ui.root.textContent = "hi" } }',
+        'main.js':
+            'export default { apply(ctx) { ctx.ui.root.textContent = "hi" } }',
       });
       ScannedBundleInstaller.debugDownload = (_) async => bytes;
       final raw = jsonEncode({
@@ -716,9 +840,10 @@ class _OutcomeScanCapability extends ScanCapability {
   final ScanOutcome? outcome;
 
   @override
-  Future<ScanOutcome?> open(BuildContext context,
-          {ScanMode mode = ScanMode.generic}) async =>
-      outcome;
+  Future<ScanOutcome?> open(
+    BuildContext context, {
+    ScanMode mode = ScanMode.generic,
+  }) async => outcome;
 }
 
 /// 扫一扫替身：推一页带标志文本的页面，证明入口真的打开了扫码功能，不把真 ScanPage 拖进来。
@@ -726,13 +851,14 @@ class _StubScanCapability extends ScanCapability {
   const _StubScanCapability();
 
   @override
-  Future<ScanOutcome?> open(BuildContext context,
-          {ScanMode mode = ScanMode.generic}) =>
-      Navigator.of(context).push<ScanOutcome>(
-        MaterialPageRoute<ScanOutcome>(
-            builder: (_) => const Scaffold(
-                body: Center(child: Text('扫码页替身')))),
-      );
+  Future<ScanOutcome?> open(
+    BuildContext context, {
+    ScanMode mode = ScanMode.generic,
+  }) => Navigator.of(context).push<ScanOutcome>(
+    MaterialPageRoute<ScanOutcome>(
+      builder: (_) => const Scaffold(body: Center(child: Text('扫码页替身'))),
+    ),
+  );
 }
 
 /// WebView 内核替身：只记录 openPage 收到的网址，不真的建 WebView。
@@ -748,14 +874,16 @@ class _FakeWebViewCapability extends WebViewCapability {
   Widget view({String? url, String? html}) => const SizedBox.shrink();
 
   @override
-  Future<void> openPage(BuildContext context,
-      {String? url,
-      String? html,
-      String title = '',
-      WebBridge? bridge,
-      String proxy = '',
-      bool treatAsWeb = false,
-      bool cashier = false}) async {
+  Future<void> openPage(
+    BuildContext context, {
+    String? url,
+    String? html,
+    String title = '',
+    WebBridge? bridge,
+    String proxy = '',
+    bool treatAsWeb = false,
+    bool cashier = false,
+  }) async {
     onOpen(url);
   }
 }

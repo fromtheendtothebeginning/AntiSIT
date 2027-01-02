@@ -9,7 +9,6 @@ import 'ext_text.dart';
 Future<String?> showExtensionItemMenu(
   BuildContext context,
   ExtensionItem e, {
-  required bool builtin,
   required bool demo,
 }) => showModalBottomSheet<String>(
   context: context,
@@ -21,9 +20,7 @@ Future<String?> showExtensionItemMenu(
           leading: Icon(Icons.info_outline),
           title: Text(etx('ext.dialog.detailTitle')),
           subtitle: Text(
-            builtin
-                ? etx('ext.dialog.detailSubtitleBuiltin')
-                : etx('ext.dialog.detailSubtitleReadOnly'),
+            etx('ext.dialog.detailSubtitleReadOnly'),
             style: TextStyle(fontSize: 12),
           ),
           onTap: () => Navigator.pop(ctx, 'detail'),
@@ -48,21 +45,19 @@ Future<String?> showExtensionItemMenu(
             onTap: () => Navigator.pop(ctx, 'demo-downgrade'),
           ),
         ],
-        if (!builtin) ...[
-          ListTile(
-            leading: Icon(Icons.edit_outlined),
-            title: Text(etx('ext.dialog.editTitle')),
-            onTap: () => Navigator.pop(ctx, 'edit'),
+        ListTile(
+          leading: Icon(Icons.edit_outlined),
+          title: Text(etx('ext.dialog.editTitle')),
+          onTap: () => Navigator.pop(ctx, 'edit'),
+        ),
+        ListTile(
+          leading: Icon(Icons.link_off_rounded, color: SemColors.danger),
+          title: Text(
+            etx('common.delete'),
+            style: TextStyle(color: SemColors.danger),
           ),
-          ListTile(
-            leading: Icon(Icons.link_off_rounded, color: SemColors.danger),
-            title: Text(
-              etx('common.delete'),
-              style: TextStyle(color: SemColors.danger),
-            ),
-            onTap: () => Navigator.pop(ctx, 'delete'),
-          ),
-        ],
+          onTap: () => Navigator.pop(ctx, 'delete'),
+        ),
       ],
     ),
   ),
@@ -81,7 +76,7 @@ class ExtensionEditDialog extends StatefulWidget {
   final ExtensionItem? item;
   final bool isNew;
 
-  /// 内置拓展的详情（只看不改）。
+  /// 详情模式（只看不改）。
   final bool readOnly;
 
   @override
@@ -168,13 +163,11 @@ class _ExtensionEditDialogState extends State<ExtensionEditDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (ro)
+            if (ro && _bundled)
               Padding(
                 padding: EdgeInsets.only(bottom: 10),
                 child: Text(
-                  _bundled
-                      ? etx('ext.dialog.entryBundled')
-                      : etx('ext.dialog.entryBuiltin'),
+                  etx('ext.dialog.entryBundled'),
                   style: TextStyle(fontSize: 12, color: SemColors.textMuted),
                 ),
               ),

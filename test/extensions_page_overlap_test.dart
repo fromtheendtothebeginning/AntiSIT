@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,16 +18,18 @@ void main() {
         name: '拓展 $i',
         url: 'https://example$i.test/page',
         desc: '说明 $i',
-        builtin: true,
         version: '1.0.0',
       ),
   ];
 
   Future<void> pumpWith(WidgetTester tester, int count) async {
-    ExtensionStore.builtins = items(count);
     // 第 2、3 张改成 1x3 横条：截图里 anticlass / anticraft 就是这种矮条
     SharedPreferences.setMockInitialValues({
-      'plugin.ext.sizes': '{"e0":"2x3","e1":"2x3","e2":"1x3","e3":"1x3",'
+      'plugin.ext.items': [
+        for (final e in items(count)) jsonEncode(e.toJson()),
+      ],
+      'plugin.ext.sizes':
+          '{"e0":"2x3","e1":"2x3","e2":"1x3","e3":"1x3",'
           '"e4":"2x3","e5":"2x3","e6":"2x3","e7":"2x3"}',
     });
     ExtensionStore.I = ExtensionStore();

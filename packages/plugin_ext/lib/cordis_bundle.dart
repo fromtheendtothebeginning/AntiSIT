@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'cordis_runtime.dart';
@@ -165,9 +164,6 @@ class CordisBundleLoader {
     required String appVersion,
     bool headless = false,
   }) async {
-    if (item.url.startsWith('asset:')) {
-      return _loadAsset(item, appVersion, headless: headless);
-    }
     final mainFile = File(item.url);
     final dir = mainFile.parent;
     final manifestFile = File(p.join(dir.path, 'ext.json'));
@@ -197,43 +193,6 @@ class CordisBundleLoader {
       mainJs: mainJs,
       css: css,
       allowNetwork: item.gated && item.permissions.contains('network'),
-      appVersion: appVersion,
-      headless: headless,
-    );
-  }
-
-  /// 内置 Cordis 拓展直接读 Flutter asset（`asset:<main.js 的 key>`）。
-  static Future<CordisPage> _loadAsset(
-    ExtensionItem item,
-    String appVersion, {
-    bool headless = false,
-  }) async {
-    final mainKey = item.url.substring('asset:'.length);
-    final dirKey = p.url.dirname(mainKey);
-    final manifestKey = p.url.join(dirKey, 'ext.json');
-    final manifestRaw = await rootBundle.loadString(manifestKey);
-    final manifest = CordisManifest.parse(jsonDecode(manifestRaw));
-    final expected = p.url.normalize(p.url.join(dirKey, manifest.main));
-    if (p.url.normalize(mainKey) != expected) {
-      throw FormatException(etx('ext.manifest.builtinEntryMismatch'));
-    }
-    final mainJs = await rootBundle.loadString(mainKey);
-    if (mainJs.length > maxMainBytes) {
-      throw FormatException(etx('ext.manifest.builtinMainTooBig'));
-    }
-    var css = '';
-    if (manifest.style.isNotEmpty) {
-      css = await rootBundle.loadString(p.url.join(dirKey, manifest.style));
-      if (css.length > maxStyleBytes) {
-        throw FormatException(etx('ext.manifest.builtinStyleTooBig'));
-      }
-    }
-    return CordisRuntime.buildPage(
-      item: item,
-      mainJs: mainJs,
-      css: css,
-      // 内置拓展只走 antiSIT 通道，不需要页面自己联网。
-      allowNetwork: false,
       appVersion: appVersion,
       headless: headless,
     );

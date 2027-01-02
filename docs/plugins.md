@@ -320,8 +320,9 @@ const PluginBundle pluginBundle = PluginBundle(providers: [DeepSeekProvider()]);
 
 「拓展」（`plugin_ext`，**默认开启**、硬依赖 WebView 内核 `webview`）把跑在 Cordis 里的
 小工具挂进底栏：用户可以添加网址（网页书签）、导入 Cordis 压缩包（`ext.json` + `main.js`）、
-粘贴网页书签 JSON，发行方还能在源码里放**编译前固定的内置拓展**（用户端只读），也可以从
-插件市场安装或用拓展工坊生成。Cordis 拓展的 `main.js` 在内核加载的自包含页面里运行，
+粘贴网页书签 JSON，也可以从插件市场安装（官方目录 / 第三方源）或用拓展工坊生成；
+App 不再内置任何拓展，官方的「拓展工坊」也是市场包（源码在仓库根 `extensions/anticraft.workshop/`）。
+Cordis 拓展的 `main.js` 在内核加载的自包含页面里运行，
 通过 `ExtBridge` 的 `antiSIT` 通道使用宿主能力（配色、提示、通知、文件、相机、AI、课表等）；
 通道契约 `WebBridge` 在 campus_core，内核（`plugin_webview`）负责收发，支持哪些方法由前端
 （`plugin_ext`）决定。写法、接口表与最小示例见 [拓展（Cordis 插件）](extensions.md)。

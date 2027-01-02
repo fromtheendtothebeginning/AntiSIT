@@ -175,38 +175,6 @@ void main() {
     );
   });
 
-  testWidgets('内置拓展：带「内置」标记、没有删除入口、详情只读', (tester) async {
-    ExtensionStore.builtins = const [
-      ExtensionItem(
-        id: 'b1',
-        name: '内置甲',
-        url: 'https://a.example.com',
-        desc: '随包发布的固定网站',
-        builtin: true,
-      ),
-    ];
-    await PluginRegistry.I.enable('ext');
-    await pumpPage(tester);
-
-    expect(find.text('内置'), findsOneWidget, reason: '卡片上有标记');
-    expect(find.text('随包发布的固定网站'), findsOneWidget);
-
-    await tester.tap(find.byIcon(Icons.more_horiz));
-    await tester.pumpAndSettle();
-    expect(find.text('删除'), findsNothing, reason: '内置的不给删');
-    await tester.tap(find.text('详情'));
-    await tester.pumpAndSettle();
-    expect(find.text('拓展详情'), findsOneWidget);
-    expect(find.text('保存'), findsNothing, reason: '只读，没有保存');
-
-    await ExtensionStore.I.remove('b1');
-    expect(
-      ExtensionStore.I.items.any((e) => e.id == 'b1'),
-      isTrue,
-      reason: 'store 层面也删不掉',
-    );
-  });
-
   testWidgets('卡片菜单能删掉一条', (tester) async {
     await PluginRegistry.I.enable('ext');
     await ExtensionStore.I.add(
@@ -227,4 +195,3 @@ void main() {
     expect(find.text('还没有拓展'), findsOneWidget, reason: '删空回到空态');
   });
 }
-

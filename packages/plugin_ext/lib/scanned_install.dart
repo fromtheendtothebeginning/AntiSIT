@@ -71,9 +71,6 @@ class ScannedBundleInstaller {
 
   Future<ExtensionItem> install(ScannedBundle bundle) async {
     final manifest = bundle.manifest;
-    if (store.isBuiltin(manifest.id)) {
-      throw StateError(etx('ext.scanned.builtinConflict', [manifest.id]));
-    }
     if (store.items.any((e) => e.id == manifest.id)) {
       throw StateError(etx('ext.scanned.idExists', [manifest.id]));
     }

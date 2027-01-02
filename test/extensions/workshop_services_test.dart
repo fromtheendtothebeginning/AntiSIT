@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +11,7 @@ void main() {
   setUpExtensionEnv();
 
   test('工坊页面注入了模型切换、语音与技能导入用的服务', () async {
-    final item = kBuiltinExtensions.first;
+    final item = await installWorkshopSource();
     final page = await CordisBundleLoader.load(item, appVersion: '1.25.0');
 
     for (final method in [
@@ -27,16 +28,17 @@ void main() {
   });
 
   test('工坊清单声明了 files 与 voice（用到才不报没权限）', () {
-    final item = kBuiltinExtensions.first;
-    expect(item.permissions, contains('files'));
-    expect(item.permissions, contains('voice'));
-    expect(item.permissions, contains('ai'));
+    final manifest =
+        jsonDecode(File('$workshopSourceDir/ext.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final permissions = [for (final p in manifest['permissions'] as List) '$p'];
+    expect(permissions, contains('files'));
+    expect(permissions, contains('voice'));
+    expect(permissions, contains('ai'));
   });
 
-  test('内置工坊的 main.js 里有目标 / 计划工具与卡片', () async {
-    final file = File(
-      'packages/plugin_ext/assets/builtin/workshop/main.js',
-    );
+  test('工坊的 main.js 里有目标 / 计划工具与卡片', () async {
+    final file = File('$workshopSourceDir/main.js');
     expect(file.existsSync(), isTrue);
     final js = await file.readAsString();
     for (final token in [

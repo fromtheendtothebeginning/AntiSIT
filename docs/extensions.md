@@ -9,8 +9,10 @@
 通过 `inject` 声明自己要用的服务，通过 `ctx.effect()` 注册可逆副作用。
 App 不再执行任意 `index.html`；旧的 html 压缩包会标成「旧版网页拓展（需迁移）」。
 
-App 内置一个 **「拓展工坊」**（`builtin.workshop`）：它本身也是一个 Cordis 拓展，
-用 Agent 帮你写新的 Cordis 拓展（见下文）。
+App **不再内置任何拓展**：全部靠用户自己加或从插件市场装。官方出的 **「拓展工坊」**
+（`anticraft.workshop`）也是官方目录里的一个 Cordis 拓展包，从市场安装后用 Agent
+帮你写新的 Cordis 拓展（见下文）；它的 `workshop.*` 特权接口按「是不是官方目录装的」放行
+（`ExtensionItem.official`：`fromMarket` 且 `sourceId` 为空），不按是否随包发布。
 
 ## 加法
 
@@ -20,8 +22,8 @@ App 内置一个 **「拓展工坊」**（`builtin.workshop`）：它本身也�
 | 导入 Cordis 压缩包 | zip 根目录放 `ext.json` + `main.js`（可选 `style.css`），导入后解压到本地 |
 | 导入 JSON | 粘贴网页书签（单条或数组）；Cordis 拓展请用压缩包 |
 | 扫码添加 | 「拓展」页右上角扫一扫：普通网址 →「添加链接」；规定格式的安装码 →「下载拓展」 |
-| 编译前固定 | 在 `packages/plugin_ext/lib/builtin_extensions.dart` 的 `kBuiltinExtensions` 里加 |
-| 拓展工坊 | 在「拓展」页打开内置工坊，用自然语言让 Agent 写一个 Cordis 拓展 |
+| 插件市场 | 「拓展 → 市场」里安装官方目录或第三方源的拓展包（含拓展工坊） |
+| 拓展工坊 | 从市场装好后在「拓展」页打开，用自然语言让 Agent 写一个 Cordis 拓展 |
 
 拓展卡片默认按添加先后排列；「我的」标题栏的**排序**入口可以拖动自定义顺序，
 「恢复默认」回原始顺序。排序结果存在本机，重启 App 不变；新加的拓展排在最后。
@@ -55,7 +57,7 @@ App 内置一个 **「拓展工坊」**（`builtin.workshop`）：它本身也�
 
 安装码只认 **https**，并且必须带 sha256：下载后先核对内容，对不上连解压都不做；
 校验通过后把包里的名称 / id / 版本 / 权限列给用户，确认后才解压入列。
-已存在同 id / 与内置拓展冲突会拒绝（先卸载或让作者换 id）。
+已存在同 id 会拒绝（先卸载或让作者换 id）。
 生成二维码时把上面这段 JSON 直接编码即可，不需要 App 专用 scheme。
 
 * **第三方插件源安装码** → 主题强调色「**添加第三方源**」：二维码内容是一段 JSON：
@@ -142,7 +144,7 @@ JSON 同形（带当前固定的公钥指纹），复制出来的就是二维码
   * `api` 字段在目录条目和包内 `ext.json` 中都会被解析；市场安装 / 更新时，宿主把包内
     `ext.json` 的 `api` 登记到当前进程的内存表
     `packages/plugin_ext/lib/api_registry.dart`（`ExtApiRegistry`），卸载时撤销；
-  * App 启动不会从已装拓展重建注册表；ZIP 导入、内置拓展不会登记到这里；
+  * App 启动不会从已装拓展重建注册表；ZIP 导入不会登记到这里；
   * 宿主还没有按 `ext.<提供方 id>.<接口名>` 分发调用的入口，拓展无法在运行时通过接口名调用提供方；
   * 目前没有生产代码调用 `byName` / `apisOf` / `missingApisFor`，也没有「缺少依赖插件」的界面提示或降级；
     已装依赖插件卸载后只会清掉内存登记表中的记录。
@@ -229,7 +231,7 @@ export default {
 | `ctx.ecard` | `bills({month?, page?})` | 按月分页读取消费与充值记录，需 `ecard_bills` 和运行时授权 |
 | `ctx.campus` | `list()` / `call(name, args?)` | 列出和调用当前拓展可用的[校园查询](#校园查询)，按查询类型授权 |
 | `ctx.couple` | `status()` / `invite()` / `join(code)` / `sync(data?)` / `leave()` | 情侣课表配对：同一 Wi-Fi / 热点下设备直连，只传课表快照；需 `couple` 权限 |
-| `ctx.workshop` | `list` / `create` / `deleteDraft` / `files` / `read` / `write` / `remove` / `validate` / `install` / `preview` / `publish` | **只给内置「拓展工坊」**，其他拓展调用会被拒。`read` 返回 `{content, version}`；`write` / `remove` 要带 `expectedVersion`（读后写）；`publish` 打开原生发布页 |
+| `ctx.workshop` | `list` / `create` / `deleteDraft` / `files` / `read` / `write` / `remove` / `validate` / `install` / `preview` / `publish` | **只给官方「拓展工坊」**（官方目录装的 `anticraft.workshop`），其他拓展——包括第三方源 / 扫码顶着同一 id 的包——调用会被拒。`read` 返回 `{content, version}`；`write` / `remove` 要带 `expectedVersion`（读后写）；`publish` 打开原生发布页 |
 | | `listConversations` / `createConversation` / `deleteConversation` / `loadSession` / `saveSession` | 一个草稿多段对话；`saveSession` 带 `conversationId` |
 | | `listSkills` / `readSkill` / `installSkill` / `deleteSkill` | Agent 技能库（可复用指令文档，全局共享） |
 | | `setFullAccess(enabled)` | 完全访问：写入 / 删除 / 安装不再逐次弹原生确认 |
@@ -859,7 +861,10 @@ RFC1918 内网地址（10/8、172.16/12、192.168/16）。后者是为了让已�
 
 ## 拓展工坊（Agent）
 
-「拓展工坊」是 App 内置的 Cordis 拓展（id `builtin.workshop`），内部是一个轻量版的
+「拓展工坊」是官方出的 Cordis 拓展（id `anticraft.workshop`），源码在本仓库
+`extensions/anticraft.workshop/`，经官方目录签名后从市场安装（不在 App 包里）；
+旧版内置时的 id 是 `builtin.workshop`，升级后键值数据 / 授权 / 卡片排序与尺寸一次性搬到新 id。
+内部是一个轻量版的
 **DSH Agent 架构**：会话是 append-only 事件日志，模型请求从日志派生，而不是维护一份
 随时可能和界面不同步的 `messages` 数组。
 
@@ -973,8 +978,9 @@ Agent 用 `set_goal` / `update_plan` 把「这条对话要做什么」「走到�
 `<应用文档目录>/ext-workshop/<id>/`，只能读写 `js/json/css/html/md/txt`，单文件 ≤ 256 KB。
 `.workshop/` 是隐藏目录，不会出现在文件树、也不会被安装。
 
-工坊自己也是一个 Cordis 拓展：它的 `workshop.*` 接口只对 `builtin.workshop` 开放，
-别的拓展即使知道方法名也会被拒。
+工坊自己也是一个 Cordis 拓展：它的 `workshop.*` 接口只对官方目录装的 `anticraft.workshop`
+开放（`ExtensionItem.official`），别的拓展——包括第三方源 / 扫码顶着同一 id 的包——
+即使知道方法名也会被拒；Agent 写的草稿也不能顶着已装官方拓展的 id 安装。
 
 模型调用走用户在「AI 设置」里的提供商，优先用原生 function calling；提供商不支持 tools 时
 自动退回「每次输出一个 JSON 工具调用」的文本协议，不需要用户改配置。

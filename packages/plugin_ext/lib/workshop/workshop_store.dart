@@ -441,8 +441,8 @@ class WorkshopStore {
     final problems = await validate(draftId);
     if (problems.isNotEmpty) throw FormatException(problems.join('\n'));
     final store = ExtensionStore.I;
-    if (store.isBuiltin(draft.id)) {
-      throw FormatException(etx('ext.workshop.builtinIdTaken'));
+    if (store.isOfficial(draft.id)) {
+      throw FormatException(etx('ext.workshop.officialIdTaken'));
     }
     final target = await store.bundleDir(draft.id);
     final targetDir = Directory(target);

@@ -21,7 +21,6 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ExtensionStore.I = ExtensionStore();
-    ExtensionStore.builtins = const [];
     dir = Directory.systemTemp.createTempSync('ext_gate_');
     ExtensionStore.documentsDirectory = () async => dir.path;
   });
@@ -42,17 +41,20 @@ void main() {
 
   test('扫码安装的条目带上「权限门生效」标记，并随清单落盘/读回', () async {
     final bytes = makeZip({
-      'ext.json': '{"id":"sit.qr-gate","name":"扫码拓展","version":"1.0.0",'
+      'ext.json':
+          '{"id":"sit.qr-gate","name":"扫码拓展","version":"1.0.0",'
           '"main":"main.js","permissions":["notification"]}',
       'main.js': 'export default {}',
     });
     ScannedBundleInstaller.debugDownload = (_) async => bytes;
-    final bundle = await ScannedBundleInstaller().download(ScanBundleOutcome(
-      url: 'https://example.com/sit.qr-gate.zip',
-      sha256: sha256.convert(bytes).toString(),
-      id: 'sit.qr-gate',
-      raw: 'qr',
-    ));
+    final bundle = await ScannedBundleInstaller().download(
+      ScanBundleOutcome(
+        url: 'https://example.com/sit.qr-gate.zip',
+        sha256: sha256.convert(bytes).toString(),
+        id: 'sit.qr-gate',
+        raw: 'qr',
+      ),
+    );
     final item = await ScannedBundleInstaller().install(bundle);
 
     expect(item.gated, isTrue, reason: '扫码装的包是别人写的代码，必须受权限门约束');
@@ -69,14 +71,18 @@ void main() {
   testWidgets('扫码装的拓展没声明 storage：storage.* 被拒；声明了就放行', (tester) async {
     Future<ExtBridge> bridgeFor(ExtensionItem item) async {
       late ExtBridge b;
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: Builder(builder: (ctx) {
-            b = ExtBridge(extId: item.id, context: ctx, item: item);
-            return const SizedBox();
-          }),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) {
+                b = ExtBridge(extId: item.id, context: ctx, item: item);
+                return const SizedBox();
+              },
+            ),
+          ),
         ),
-      ));
+      );
       return b;
     }
 
@@ -107,18 +113,26 @@ void main() {
 
   testWidgets('用户自己填网址的远程书签仍然全量放行（不误伤）', (tester) async {
     late ExtBridge b;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: Builder(builder: (ctx) {
-          b = ExtBridge(
-            extId: 'e1',
-            context: ctx,
-            item: const ExtensionItem(id: 'e1', name: '我的', url: 'https://x.example'),
-          );
-          return const SizedBox();
-        }),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) {
+              b = ExtBridge(
+                extId: 'e1',
+                context: ctx,
+                item: const ExtensionItem(
+                  id: 'e1',
+                  name: '我的',
+                  url: 'https://x.example',
+                ),
+              );
+              return const SizedBox();
+            },
+          ),
+        ),
       ),
-    ));
+    );
     expect(await b.call('storage.set', {'key': 'n', 'value': 2}), isTrue);
   });
 }

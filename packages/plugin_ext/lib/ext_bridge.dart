@@ -43,8 +43,8 @@ class ExtBridge extends WebBridge {
   }) : store = store ?? ExtensionStore.I,
        workshop = workshop ?? WorkshopStore();
 
-  /// 内置「拓展工坊」的固定 id：`workshop.*` 只给它用。
-  static const String workshopExtId = 'builtin.workshop';
+  /// 官方「拓展工坊」的固定 id（市场包）：`workshop.*` 只给它用。
+  static const String workshopExtId = 'anticraft.workshop';
 
   final String extId;
   final BuildContext context;
@@ -94,8 +94,9 @@ class ExtBridge extends WebBridge {
   /// 工坊草稿工作区（只有 [workshopExtId] 能碰）。
   final WorkshopStore workshop;
 
+  /// 官方的那个工坊（内置或官方目录装的）；第三方源 / 扫码顶着同一个 id 也不算。
   bool get _isWorkshop =>
-      extId == workshopExtId && item?.id == extId && item?.builtin == true;
+      extId == workshopExtId && item?.id == extId && item?.official == true;
 
   /// 内核 → 网页的下行通道（流式 AI 增量、主题切换用）；页面关掉后为 null。
   WebBridgeEventSink? _events;
@@ -374,7 +375,7 @@ class ExtBridge extends WebBridge {
       case 'ai.current':
         return _ai.current(args);
       case 'ai.setModel':
-        // 换模型是改用户全局配置的副作用操作：只允许内置「拓展工坊」调。
+        // 换模型是改用户全局配置的副作用操作：只允许官方「拓展工坊」调。
         if (!_isWorkshop) {
           throw ArgumentError(etx('ext.bridge.aiSetModelOnly'));
         }

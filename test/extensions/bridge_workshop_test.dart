@@ -9,7 +9,7 @@ import 'harness.dart';
 void main() {
   setUpExtensionEnv();
 
-  group('接口：workshop.*（只给内置「拓展工坊」）', () {
+  group('接口：workshop.*（只给官方「拓展工坊」）', () {
     late Directory dir;
     late WorkshopStore workshop;
 
@@ -25,13 +25,16 @@ void main() {
       if (dir.existsSync()) dir.deleteSync(recursive: true);
     });
 
+    /// 工坊本身按「官方目录装的」条目来（它不再内置）；别的拓展不带 item。
     Future<ExtBridge> bridge(WidgetTester tester, String extId) async {
       await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: SizedBox())),
       );
       return ExtBridge(
         extId: extId,
-        item: kBuiltinExtensions.where((item) => item.id == extId).firstOrNull,
+        item: extId == ExtBridge.workshopExtId
+            ? await installWorkshopSource()
+            : null,
         context: tester.element(find.byType(SizedBox)),
         workshop: workshop,
       );
@@ -67,6 +70,39 @@ void main() {
       expect(await ws.call('mcp.remove', {'id': id}), {'servers': []});
     });
 
+    testWidgets('官方目录装的工坊同样放行；第三方源 / 扫码包顶着同一 id 也拒', (tester) async {
+      final other = await bridge(tester, 'other');
+      ExtBridge withItem(ExtensionItem item) => ExtBridge(
+        extId: ExtBridge.workshopExtId,
+        context: other.context,
+        item: item,
+        workshop: workshop,
+      );
+      const base = ExtensionItem(
+        id: ExtBridge.workshopExtId,
+        name: 'test',
+        url: '',
+        bundled: true,
+        runtime: ExtensionItem.runtimeCordis,
+        permissions: ['storage'],
+      );
+      // 官方签名目录装的：zip 的 sha256 由目录签名背书，信任上与内置等价。
+      final official = withItem(base.copyWith(fromMarket: true));
+      expect(await official.call('workshop.list', null), isA<Map>());
+      expect(await official.call('mcp.list', {}), isA<Map>());
+      // 第三方源：目录没有维护者签名，内容不被背书。
+      final thirdParty = withItem(
+        base.copyWith(fromMarket: true, sourceId: 'gh:someone/market'),
+      );
+      await expectLater(
+        thirdParty.call('workshop.list', null),
+        throwsArgumentError,
+      );
+      // 扫码 / 导入的包：只保证 sha256 一致，不保证作者。
+      final scanned = withItem(base.copyWith(permissionsEnforced: true));
+      await expectLater(scanned.call('mcp.list', {}), throwsArgumentError);
+    });
+
     testWidgets('别的拓展调 workshop.* 直接拒；工坊能建草稿、读文件、自检', (tester) async {
       final draft = await workshop.create(name: '喝水记录');
       final other = await bridge(tester, 'e1');
@@ -76,7 +112,7 @@ void main() {
           isA<ArgumentError>().having(
             (e) => e.message,
             'message',
-            contains('只允许内置「拓展工坊」调用'),
+            contains('只允许官方「拓展工坊」调用'),
           ),
         ),
       );

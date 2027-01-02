@@ -16,7 +16,7 @@ import 'ext_text.dart';
 
 /// 「拓展工坊」通道：把 `workshop.*` 方法分派到 [WorkshopStore]。
 ///
-/// 只给内置工坊（`ExtBridge.workshopExtId`）用；写入 / 删除 / 安装默认都要
+/// 只给官方工坊（`ExtBridge.workshopExtId`，见 [ExtensionItem.official]）用；写入 / 删除 / 安装默认都要
 /// [fullAccess] 之外的逐次原生确认。
 class WorkshopChannel {
   WorkshopChannel({
@@ -191,9 +191,6 @@ class WorkshopChannel {
 
       case 'workshop.deleteDraft':
         final id = extArgString(a, 'draftId');
-        if (ExtensionStore.I.isBuiltin(id)) {
-          throw ArgumentError(etx('ext.workshop.builtinNoDelete'));
-        }
         if (ExtensionStore.I.items.any((e) => e.id == id)) {
           throw ArgumentError(etx('ext.workshop.installedNoDelete', [id]));
         }
@@ -427,8 +424,9 @@ class WorkshopChannel {
         if (draft == null) {
           throw ArgumentError(etx('ext.workshop.missingManifest'));
         }
-        if (ExtensionStore.I.isBuiltin(draft.id)) {
-          throw ArgumentError(etx('ext.workshop.builtinIdTaken'));
+        // 草稿是 Agent 写的代码：不能顶着官方拓展的 id 装，否则装完还沿用官方标记。
+        if (ExtensionStore.I.isOfficial(draft.id)) {
+          throw ArgumentError(etx('ext.workshop.officialIdTaken'));
         }
         final problems = await workshop.validate(draft.id);
         if (problems.isNotEmpty) throw FormatException(problems.join('\n'));

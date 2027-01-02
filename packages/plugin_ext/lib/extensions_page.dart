@@ -256,14 +256,8 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
       );
 
   Future<void> _itemMenu(ExtensionItem e) async {
-    final builtin = _store.isBuiltin(e.id);
     if (!mounted) return;
-    final pick = await showExtensionItemMenu(
-      context,
-      e,
-      builtin: builtin,
-      demo: AppState.I.demo,
-    );
+    final pick = await showExtensionItemMenu(context, e, demo: AppState.I.demo);
     if (!mounted) return;
     switch (pick) {
       case 'demo-downgrade':

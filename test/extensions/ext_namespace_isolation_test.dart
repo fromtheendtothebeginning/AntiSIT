@@ -20,7 +20,6 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ExtensionStore.I = ExtensionStore();
-    ExtensionStore.builtins = const [];
     SecureStore.I = MemorySecureStore();
   });
 

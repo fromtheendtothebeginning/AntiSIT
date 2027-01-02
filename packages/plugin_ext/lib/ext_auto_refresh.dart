@@ -204,7 +204,7 @@ class ExtAutoRefresh with WidgetsBindingObserver {
   /// 读拓展目录里的 ext.json，确认作者声明了 "autoRefresh": true。
   static bool manifestAutoRefresh(ExtensionItem item) {
     final url = item.url.trim();
-    if (url.isEmpty || url.startsWith('asset:') || url.startsWith('demo://')) {
+    if (url.isEmpty || url.startsWith('demo://')) {
       return false;
     }
     try {

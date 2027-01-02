@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_ext/plugin_ext.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 扫码安装：下载后先核对二维码里的 sha256、装进来的拓展带 bundled / sha256 / 权限、同 id 与内置 id 不能覆盖。
+/// 扫码安装：下载后先核对二维码里的 sha256、装进来的拓展带 bundled / sha256 / 权限、同 id 不能覆盖。
 void main() {
   late Directory dir;
   late Future<String> Function() savedDocs;
@@ -16,7 +16,6 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ExtensionStore.I = ExtensionStore();
-    ExtensionStore.builtins = const [];
     dir = Directory.systemTemp.createTempSync('scanned_install_');
     savedDocs = ExtensionStore.documentsDirectory;
     ExtensionStore.documentsDirectory = () async => dir.path;
@@ -37,21 +36,25 @@ void main() {
     return ZipEncoder().encode(archive);
   }
 
-  const extJson = '{"id":"sit.qr-demo","name":"扫码拓展","desc":"扫码装的",'
+  const extJson =
+      '{"id":"sit.qr-demo","name":"扫码拓展","desc":"扫码装的",'
       '"version":"1.0.0","main":"main.js","permissions":["notification"]}';
 
   Future<ScannedBundle> downloadedBundle() async {
     final bytes = makeZip({
       'ext.json': extJson,
-      'main.js': 'export default { apply(ctx) { ctx.ui.root.textContent = "hi" } }',
+      'main.js':
+          'export default { apply(ctx) { ctx.ui.root.textContent = "hi" } }',
     });
     ScannedBundleInstaller.debugDownload = (_) async => bytes;
-    return ScannedBundleInstaller().download(ScanBundleOutcome(
-      url: 'https://example.com/sit.qr-demo.zip',
-      sha256: sha256.convert(bytes).toString(),
-      id: 'sit.qr-demo',
-      raw: 'qr',
-    ));
+    return ScannedBundleInstaller().download(
+      ScanBundleOutcome(
+        url: 'https://example.com/sit.qr-demo.zip',
+        sha256: sha256.convert(bytes).toString(),
+        id: 'sit.qr-demo',
+        raw: 'qr',
+      ),
+    );
   }
 
   test('下载校验通过后安装：解压入列，sha256 / 权限 / 版本都落进清单', () async {
@@ -73,56 +76,63 @@ void main() {
   });
 
   test('sha256 对不上：直接拒，清单里不会多一条', () async {
-    final bytes = makeZip({'ext.json': extJson, 'main.js': 'export default {}'});
+    final bytes = makeZip({
+      'ext.json': extJson,
+      'main.js': 'export default {}',
+    });
     ScannedBundleInstaller.debugDownload = (_) async => bytes;
 
     await expectLater(
-      ScannedBundleInstaller().download(ScanBundleOutcome(
-        url: 'https://example.com/x.zip',
-        sha256: '0' * 64,
-        raw: 'qr',
-      )),
-      throwsA(isA<StateError>()
-          .having((e) => e.message, 'message', contains('sha256'))),
+      ScannedBundleInstaller().download(
+        ScanBundleOutcome(
+          url: 'https://example.com/x.zip',
+          sha256: '0' * 64,
+          raw: 'qr',
+        ),
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('sha256'),
+        ),
+      ),
     );
     expect(ExtensionStore.I.items, isEmpty);
   });
 
   test('包里的 id 与二维码 id 不一致：拒装', () async {
-    final bytes = makeZip({'ext.json': extJson, 'main.js': 'export default {}'});
+    final bytes = makeZip({
+      'ext.json': extJson,
+      'main.js': 'export default {}',
+    });
     ScannedBundleInstaller.debugDownload = (_) async => bytes;
 
     await expectLater(
-      ScannedBundleInstaller().download(ScanBundleOutcome(
-        url: 'https://example.com/x.zip',
-        sha256: sha256.convert(bytes).toString(),
-        id: 'sit.other',
-        raw: 'qr',
-      )),
-      throwsA(isA<StateError>()
-          .having((e) => e.message, 'message', contains('不一致'))),
+      ScannedBundleInstaller().download(
+        ScanBundleOutcome(
+          url: 'https://example.com/x.zip',
+          sha256: sha256.convert(bytes).toString(),
+          id: 'sit.other',
+          raw: 'qr',
+        ),
+      ),
+      throwsA(
+        isA<StateError>().having((e) => e.message, 'message', contains('不一致')),
+      ),
     );
   });
 
-  test('已存在同 id / 内置 id：不覆盖，提示先卸载或换 id', () async {
+  test('已存在同 id：不覆盖，提示先卸载或换 id', () async {
     final bundle = await downloadedBundle();
     final installer = ScannedBundleInstaller();
     await installer.install(bundle);
 
     await expectLater(
       installer.install(bundle),
-      throwsA(isA<StateError>()
-          .having((e) => e.message, 'message', contains('已存在'))),
-    );
-
-    ExtensionStore.builtins = const [
-      ExtensionItem(
-          id: 'sit.qr-demo', name: '内置', url: 'https://a.example.com', builtin: true),
-    ];
-    await expectLater(
-      installer.install(bundle),
-      throwsA(isA<StateError>()
-          .having((e) => e.message, 'message', contains('内置'))),
+      throwsA(
+        isA<StateError>().having((e) => e.message, 'message', contains('已存在')),
+      ),
     );
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -21,6 +22,9 @@ export 'package:plugin_webview/plugin_webview.dart' hide pluginBundle;
 Finder dialogFields() =>
     find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
 
+/// 拓展工坊的源码目录（它不再内置，是市场包）。
+const workshopSourceDir = 'extensions/anticraft.workshop';
+
 /// 每个用例的环境：内存存档 + 干净的单例 + 只装 WebView 内核与拓展的注册表。
 void setUpExtensionEnv() {
   // 有 testWidgets 的文件本来就会在声明期装好绑定；Cordis 页面要读 asset，纯 test 文件也得先装。
@@ -28,7 +32,6 @@ void setUpExtensionEnv() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     ExtensionStore.I = ExtensionStore();
-    ExtensionStore.builtins = const [];
     SiteIcon.loader = SiteIcon.forPage;
     SiteIcon.clearCache();
     PluginRegistry.I = PluginRegistry(
@@ -37,6 +40,37 @@ void setUpExtensionEnv() {
       capabilities: const {PluginIds.webview: WebViewCapabilityImpl()},
     );
   });
+}
+
+/// 把工坊源码复制到临时目录，返回指向它的「官方目录装的」条目——工坊靠 [ExtensionItem.official]
+/// 拿特权接口，测试按真实来源（官方市场包）来验它。
+Future<ExtensionItem> installWorkshopSource() async {
+  final dir = Directory.systemTemp.createTempSync('ext_workshop_src_');
+  addTearDown(() {
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  });
+  final target = Directory('${dir.path}/ext/${ExtBridge.workshopExtId}')
+    ..createSync(recursive: true);
+  final manifest =
+      jsonDecode(File('$workshopSourceDir/ext.json').readAsStringSync())
+          as Map<String, dynamic>;
+  for (final f in [
+    'ext.json',
+    manifest['main'],
+    if (manifest['style'] != null) manifest['style'],
+  ]) {
+    File('$workshopSourceDir/$f').copySync('${target.path}/$f');
+  }
+  return ExtensionItem(
+    id: ExtBridge.workshopExtId,
+    name: manifest['name'] as String,
+    url: '${target.path}/${manifest['main']}',
+    bundled: true,
+    runtime: ExtensionItem.runtimeCordis,
+    version: manifest['version'] as String,
+    permissions: [for (final p in manifest['permissions'] as List) '$p'],
+    fromMarket: true,
+  );
 }
 
 Future<void> pumpPage(WidgetTester tester) async {

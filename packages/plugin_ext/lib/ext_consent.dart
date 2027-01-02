@@ -96,6 +96,22 @@ class ExtConsentService {
     _legacyReadAllowed = false;
   }
 
+  /// 拓展改了 id：把旧 id 下的授权记录搬到新 id 下（新 id 已有的不动），旧记录清掉。
+  static Future<void> renameExt(String from, String to) async {
+    final prefs = await SharedPreferences.getInstance();
+    final oldPrefix = extNamespacedPrefix(_prefix, from);
+    final newPrefix = extNamespacedPrefix(_prefix, to);
+    for (final key in prefs.getKeys().toList()) {
+      if (!key.startsWith(oldPrefix)) continue;
+      final value = prefs.getBool(key);
+      final nk = '$newPrefix${key.substring(oldPrefix.length)}';
+      if (value != null && !prefs.containsKey(nk)) {
+        await prefs.setBool(nk, value);
+      }
+      await prefs.remove(key);
+    }
+  }
+
   Future<void> revoke(String extId, String capability) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_key(extId, capability));

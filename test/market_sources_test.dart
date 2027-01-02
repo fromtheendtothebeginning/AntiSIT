@@ -23,7 +23,6 @@ void main() {
     tempDir = Directory.systemTemp.createTempSync('ext_source');
     ExtensionStore.documentsDirectory = () async => tempDir.path;
     ExtensionStore.I = ExtensionStore();
-    ExtensionStore.builtins = const [];
     MarketSource.I = MarketSource();
     ExtSourceStore.I = ExtSourceStore();
     MarketSource.publicKeys = kMarketPublicKeys;
