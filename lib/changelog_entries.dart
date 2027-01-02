@@ -19,6 +19,17 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.5-dev.8',
+    date: '2027-01-02',
+    notes: [
+      '「电脑连接（MCP）」新增可写权限「安装拓展」：在「我的 → 配置 → MCP 连接 → 访问权限 → 可写权限」里勾选，默认关闭；该权限包含只读的 search_extensions（在官方目录与已添加的第三方源里按名称 / id / 简介查找，返回已装版本与是否可更新）和 inspect_extension（下载并校验 https 地址、必须带 sha256 的 Cordis 拓展包，只展示清单与权限，不安装）。',
+      'install_extension 每次都要在手机上确认：method=market 按 id 从市场安装或更新（source 省略为官方目录，否则限定第三方源的 id / 输入或标签）；method=url 安装 https 地址的 zip（可传 inspect_extension 返回的短期 ref 免二次下载，或 url + sha256）；method=bookmark 只添加网址书签，不安装代码。不需要校园登录；同 id 已被其他源占用、已有同 id 拓展、包要求更高的 App 版本、下载或校验失败时明确拒绝；引用只在当前客户端会话内有效，写入不自动重试，演示模式不安装真实包。',
+      'DSH Go 桥接插件仍为 0.3.0，但本版 Release 提供的 dsh-antisit-bridge-0.3.0.tgz 更新了写入工具白名单（加入 install_extension）：已装过旧 0.3.0 的用户请在「MCP 连接」页重新复制安装提示词，重装随本版发布的插件包并重启 DSH Go 本机引擎，否则电脑端无法转发 install_extension。',
+      '「校园卡消费明细」支持在页面上左右横滑切换月份：左滑看下个月、右滑看上个月；慢拖需超过半屏、快甩需达到约每秒一屏才切换，其余视为误触回弹，本月再左滑不动，与月份卡片两侧按钮同一动作。',
+      '未真机验收：发布时没有可用的 Android 设备；MCP 安装拓展的手机确认与三种安装方式、DSH Go 对 install_extension 的真实转发，以及消费明细横滑手势均只经自动化测试验证，待真机确认。',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.5-dev.7',
     date: '2027-01-02',
     notes: [
