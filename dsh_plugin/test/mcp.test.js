@@ -27,7 +27,7 @@ test('initializes the MCP session, follows pagination, and filters unrecognized 
 });
 
 test('only forwards explicitly advertised writes once and reports uncertain outcomes', async () => {
-  const names = ['adjust_timetable', 'recharge_electricity', 'signup_activity', 'submit_evaluation', 'add_to_grab_plan'];
+  const names = ['adjust_timetable', 'recharge_electricity', 'signup_activity', 'submit_evaluation', 'add_to_grab_plan', 'install_extension'];
   const tools = names.map(name => ({
     name, inputSchema: { type: 'object' },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

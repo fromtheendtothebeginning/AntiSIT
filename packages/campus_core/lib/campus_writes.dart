@@ -4,7 +4,14 @@ import 'dart:math';
 import 'campus_queries.dart';
 import 'campus_tool_data.dart';
 
-enum CampusWrite { timetable, electricity, activities, evaluation, coursePlan }
+enum CampusWrite {
+  timetable,
+  electricity,
+  activities,
+  evaluation,
+  coursePlan,
+  extension,
+}
 
 /// 插件在准备阶段只读。宿主核对身份、获得本机确认后才能调用 submit。
 class CampusWritePlan {

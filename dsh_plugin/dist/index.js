@@ -19136,7 +19136,8 @@ var WRITE_TOOLS = /* @__PURE__ */ new Set([
   "recharge_electricity",
   "signup_activity",
   "submit_evaluation",
-  "add_to_grab_plan"
+  "add_to_grab_plan",
+  "install_extension"
 ]);
 function authorizedTools(tools) {
   return (tools ?? []).filter((tool) => {

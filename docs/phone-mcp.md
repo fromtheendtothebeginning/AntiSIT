@@ -45,8 +45,9 @@ adb forward tcp:17653 tcp:17653
 | 报名活动 | `signup_activity(name, start?)` | 用 `get_activities` 的完整活动名，同名时加原始开始时间。须唯一匹配，并复核详情、窗口、名额和报名状态。 |
 | 提交学生评教 | `get_evaluation_form(targetRef?)`、`submit_evaluation(formRef, scores, comment?)` | 第一次不传参数列待评和已保存项，再传教师对应的引用获取题目。按题序填写本人指定的整数分数，提交不可撤销。提交后复查同一教师。若校方要求先读须知，请先在手机评教页完成。 |
 | 加入待抢计划 | `search_grab_sections(query)`、`add_to_grab_plan(sectionRef)` | 按课名搜教学班，结果截断时缩小关键词。核对重复与冲突后加入本次登录的内存计划，子教学班可在抢课页补选。返回 `planned` 和 `started: false`，只能由用户在抢课页启动。退出账号或结束 App 进程后计划失效。 |
+| 安装拓展 | `search_extensions(query?, source?)`、`inspect_extension(url, sha256)`、`install_extension(method, ...)` | 三种方式：`method=market` 按 `id`（可选 `source`，省略为官方目录，否则为第三方源的 id / 输入或标签）从插件市场安装或更新；`method=url` 安装 https 地址的 Cordis 拓展 zip，传 `inspect_extension` 的 `ref` 免二次下载，或 `url` + `sha256`；`method=bookmark` 只添加网址书签（`name`、`url`），不安装代码。市场条目由签名目录与 sha256 背书；网址 zip 校验 sha256、走权限门，装前先在手机上列出包内清单与权限。不需要校园登录；同 id 已被别的源占用、已有同 id 拓展，或清单里的 `minAppVersion` 高于本机时拒绝。 |
 
-评教和待抢计划权限各自包含对应的只读查找工具。引用只在同一客户端会话内有效，失效后重新查找。课表和活动的常规查询需另开相应读取权限。演示模式不提交电费、报名或评教。
+评教、待抢计划与安装拓展权限各自包含对应的只读查找工具。引用只在同一客户端会话内有效，失效后重新查找。课表和活动的常规查询需另开相应读取权限。演示模式不提交电费、报名或评教，演示目录里的市场安装直接落到已装状态。
 
 ## 同一手机上的 DSH Go（本机直连）
 

@@ -27,6 +27,14 @@ class ScannedBundle {
   final String sha256;
 }
 
+/// 下载 / 校验 / 入列没过：[code] 是稳定的原因码（MCP 按它回错误），[message] 给用户看。
+class ScannedInstallError extends StateError {
+  ScannedInstallError(this.code, String message) : super(message);
+
+  /// `too_big` / `hash_mismatch` / `id_mismatch` / `download_failed` / `id_exists`。
+  final String code;
+}
+
 /// 扫码安装：二维码 → 下载 → **校验 sha256** → 读 ext.json → 解压入列。
 ///
 /// 只接受 https 且必须带 sha256（二维码可能被换成另一张图），对不上连解压都不做。
@@ -56,15 +64,24 @@ class ScannedBundleInstaller {
         ? await debugDownload!(uri)
         : await _httpDownload(uri);
     if (bytes.length > maxBytes) {
-      throw StateError(etx('ext.scanned.tooBig', [maxBytes ~/ 1024 ~/ 1024]));
+      throw ScannedInstallError(
+        'too_big',
+        etx('ext.scanned.tooBig', [maxBytes ~/ 1024 ~/ 1024]),
+      );
     }
     final actual = sha256.convert(bytes).toString();
     if (actual != spec.sha256.toLowerCase()) {
-      throw StateError(etx('ext.scanned.hashMismatch'));
+      throw ScannedInstallError(
+        'hash_mismatch',
+        etx('ext.scanned.hashMismatch'),
+      );
     }
     final manifest = readBundleManifest(bytes);
     if (spec.id != null && spec.id!.isNotEmpty && spec.id != manifest.id) {
-      throw StateError(etx('ext.scanned.idMismatch', [manifest.id, spec.id]));
+      throw ScannedInstallError(
+        'id_mismatch',
+        etx('ext.scanned.idMismatch', [manifest.id, spec.id]),
+      );
     }
     return ScannedBundle(bytes: bytes, manifest: manifest, sha256: actual);
   }
@@ -72,7 +89,10 @@ class ScannedBundleInstaller {
   Future<ExtensionItem> install(ScannedBundle bundle) async {
     final manifest = bundle.manifest;
     if (store.items.any((e) => e.id == manifest.id)) {
-      throw StateError(etx('ext.scanned.idExists', [manifest.id]));
+      throw ScannedInstallError(
+        'id_exists',
+        etx('ext.scanned.idExists', [manifest.id]),
+      );
     }
     final dir = await store.bundleDir(manifest.id);
     final ExtBundle extracted;
@@ -112,7 +132,10 @@ class ScannedBundleInstaller {
         )
         .timeout(const Duration(seconds: 30));
     if (res.statusCode != 200) {
-      throw StateError(etx('ext.scanned.downloadFailed', [res.statusCode]));
+      throw ScannedInstallError(
+        'download_failed',
+        etx('ext.scanned.downloadFailed', [res.statusCode]),
+      );
     }
     return res.bodyBytes;
   }

@@ -598,7 +598,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('只读权限：已开启 10 / 10 项'), findsOneWidget);
-    expect(find.text('可写权限：已开启 0 / 5 项'), findsOneWidget);
+    expect(find.text('可写权限：已开启 0 / 6 项'), findsOneWidget);
     expect(dshGo, findsOneWidget);
     expect(
       tester.getTopLeft(dshGo).dy,
@@ -617,6 +617,17 @@ void main() {
       );
     }
     // 「完成」悬浮在底部，不随列表滚动；两张卡片各有自己的全选按钮。
+    await tester.scrollUntilVisible(
+      _toggleAllIn('只读权限', '取消全选'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    // scrollUntilVisible 会把目标贴到视口顶边，被 extendBodyBehindAppBar 的顶栏盖住；挪到中间。
+    await Scrollable.ensureVisible(
+      tester.element(_toggleAllIn('只读权限', '取消全选')),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(_toggleAllIn('只读权限', '取消全选'));
     await tester.pump();
     for (final tile in tester.widgetList<CheckboxListTile>(
@@ -640,6 +651,16 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(permissions);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      _toggleAllIn('只读权限', '全选'),
+      120,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await Scrollable.ensureVisible(
+      tester.element(_toggleAllIn('只读权限', '全选')),
+      alignment: 0.5,
+    );
     await tester.pumpAndSettle();
     await tester.tap(_toggleAllIn('只读权限', '全选'));
     await tester.pump();

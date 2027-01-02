@@ -69,7 +69,7 @@ void main() {
     AppState.I.demo = false;
   });
 
-  test('五项写权限单独注册，查询助手不授予普通读权限，待抢计划必须手动启动', () async {
+  test('六项写权限单独注册，查询助手不授予普通读权限，待抢计划必须手动启动', () async {
     final registry = buildAppRegistry();
     final read = CampusReadApi(registry, allowed: {});
     final approvals = <CampusWrite>[];
@@ -91,7 +91,7 @@ void main() {
       unorderedEquals(PhoneWriteTool.values.map((t) => t.tool)),
     );
     final writes = tools.where((t) => t.annotations?.readOnlyHint == false);
-    expect(writes, hasLength(5));
+    expect(writes, hasLength(6));
     expect(
       writes.every(
         (t) =>

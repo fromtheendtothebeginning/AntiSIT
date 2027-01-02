@@ -5,6 +5,7 @@ import 'package:campus_core/campus_core.dart';
 
 import 'ext_notification.dart';
 import 'ext_auto_refresh.dart';
+import 'ext_mcp.dart';
 import 'extension_store.dart';
 import 'extensions_page.dart';
 import 'ext_text.dart';
@@ -26,6 +27,15 @@ class ExtPlugin extends FeaturePlugin {
   String get description => etx('ext.plugin.desc');
   @override
   List<String> get dependencies => const [PluginIds.webview];
+
+  /// MCP 安装拓展：市场 / 网址 zip / 网址书签三种方式，每次都要在手机上确认。
+  @override
+  Map<CampusWrite, CampusWriteHandler> get campusWrites => const {
+    CampusWrite.extension: CampusWriteHandler(
+      prepareExtensionInstall,
+      lookup: lookupExtension,
+    ),
+  };
 
   /// AI 是软依赖：`ai.chat` 只在 AI 插件可用时工作，没装 / 停用 / 没配置就报错回网页。
   /// 扫一扫同理：插件在就显示右上角入口。

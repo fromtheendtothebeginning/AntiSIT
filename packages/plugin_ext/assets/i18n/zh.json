@@ -761,7 +761,14 @@
       "httpError": "MCP 服务器 {0} 返回 HTTP {1}",
       "emptyResponse": "MCP 服务器 {0} 没有返回内容",
       "error": "MCP 返回错误：{0}",
-      "noJsonInSse": "MCP 的 SSE 响应里没有 JSON"
+      "noJsonInSse": "MCP 的 SSE 响应里没有 JSON",
+      "officialSource": "官方目录",
+      "noPermissions": "（无）",
+      "marketTitle": "安装拓展 · 插件市场（{0}）",
+      "urlTitle": "安装拓展 · 网址下载",
+      "bookmarkTitle": "添加网址书签",
+      "author": "作者 {0}",
+      "permissions": "权限：{0}"
     },
     "themePublish": {
       "page": {

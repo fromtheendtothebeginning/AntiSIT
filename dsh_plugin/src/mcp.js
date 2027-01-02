@@ -64,6 +64,7 @@ export function mapFailure(error, { connecting = false } = {}) {
 
 const WRITE_TOOLS = new Set([
   'adjust_timetable', 'recharge_electricity', 'signup_activity', 'submit_evaluation', 'add_to_grab_plan',
+  'install_extension',
 ]);
 
 function authorizedTools(tools) {

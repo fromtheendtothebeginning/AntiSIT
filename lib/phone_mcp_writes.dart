@@ -20,7 +20,15 @@ enum _Field {
   scores,
   comment,
   query,
-  sectionRef;
+  sectionRef,
+  id,
+  method,
+  source,
+  ref,
+  url,
+  sha256;
+
+  static const _installMethods = ['market', 'url', 'bookmark'];
 
   CampusJson get schema => switch (this) {
     startMin || endMin => {'type': 'integer', 'minimum': 0, 'maximum': 1439},
@@ -36,12 +44,19 @@ enum _Field {
       'maxItems': 200,
       'items': {'type': 'integer', 'minimum': 0, 'maximum': 100},
     },
+    method => {'type': 'string', 'enum': _installMethods},
+    url => {'type': 'string', 'format': 'uri', 'maxLength': 2048},
+    sha256 => {'type': 'string', 'pattern': r'^[0-9a-fA-F]{64}$'},
     _ => {
       'type': 'string',
       'minLength': 1,
       'maxLength': this == comment ? 2000 : 256,
     },
   };
+
+  static final _controlChars = RegExp(
+    r'[\x00-\x09\x0b-\x1f\u202a-\u202e\u2066-\u2069]',
+  );
 
   bool accepts(Object? value) {
     switch (this) {
@@ -59,13 +74,21 @@ enum _Field {
             value.isNotEmpty &&
             value.length <= 200 &&
             value.every((v) => v is int && v >= 0 && v <= 100);
+      case method:
+        return value is String && _installMethods.contains(value);
+      case sha256:
+        return value is String && RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(value);
+      // 协议留给各方式自己管：书签由 normalizeUrl 补 https，zip 在准备阶段只认 https。
+      case url:
+        return value is String &&
+            value.length <= 2048 &&
+            RegExp(r'^\S+$').hasMatch(value) &&
+            !_controlChars.hasMatch(value);
       default:
         return value is String &&
             value.trim().isNotEmpty &&
             value.length <= (this == comment ? 2000 : 256) &&
-            !RegExp(
-              r'[\x00-\x09\x0b-\x1f\u202a-\u202e\u2066-\u2069]',
-            ).hasMatch(value) &&
+            !_controlChars.hasMatch(value) &&
             (this == comment || !value.contains('\n'));
     }
   }
@@ -119,6 +142,35 @@ enum PhoneWriteTool {
     CampusWrite.coursePlan,
     '使用 search_grab_sections 的 sectionRef 加入待抢计划。仅由用户在抢课页启动，子教学班也在该页选择。',
     [_Field.sectionRef],
+  ),
+  searchExtensions(
+    'search_extensions',
+    CampusWrite.extension,
+    '在插件市场（官方目录 + 已添加的第三方源）里找拓展：query 按名称 / id / 简介匹配，source 限定来源。返回条目、已装版本与是否可更新；装之前先用它确认 id。',
+    [],
+    optional: [_Field.query, _Field.source],
+    lookup: true,
+  ),
+  inspectExtension(
+    'inspect_extension',
+    CampusWrite.extension,
+    '下载并校验一个 Cordis 拓展 zip（只认 https，必须带 sha256），返回包内清单与权限，不安装。返回的 ref 可交给 install_extension（method=url）免二次下载。',
+    [_Field.url, _Field.sha256],
+    lookup: true,
+  ),
+  installExtension(
+    'install_extension',
+    CampusWrite.extension,
+    '在 AntiSIT 安装拓展，每次都要在手机上确认。method=market：按 id 从插件市场安装或更新（source 省略为官方目录，否则为第三方源的 id 或标签）；method=url：安装 https 地址的 zip，传 inspect_extension 的 ref，或 url + sha256；method=bookmark：只添加一个网址书签（name + url），不安装代码。',
+    [_Field.method],
+    optional: [
+      _Field.id,
+      _Field.source,
+      _Field.ref,
+      _Field.url,
+      _Field.sha256,
+      _Field.name,
+    ],
   );
 
   const PhoneWriteTool(
@@ -192,7 +244,10 @@ class PhoneMcpWrites {
           McpPermissions.availableWrites(registry)[action] != handler) {
         throw const CampusReadError('unavailable');
       }
-      if (action != CampusWrite.timetable && !AppState.I.loggedIn) {
+      // 课表在本机、拓展装在本机：这两项不需要校园登录。
+      if (action != CampusWrite.timetable &&
+          action != CampusWrite.extension &&
+          !AppState.I.loggedIn) {
         throw const CampusReadError('login_required');
       }
     }
