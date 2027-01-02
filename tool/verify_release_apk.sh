@@ -26,7 +26,8 @@ find_sdk_tool() {
   for sdk in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "${LOCALAPPDATA:-}/Android/Sdk" "$HOME/Android/Sdk"; do
     [ -n "$sdk" ] || continue
     cand=$(
-      for f in "$sdk"/build-tools/*/"$tool" "$sdk"/build-tools/*/"$tool".exe; do
+      for f in "$sdk"/build-tools/*/"$tool" "$sdk"/build-tools/*/"$tool".exe \
+        "$sdk"/build-tools/*/"$tool".bat "$sdk"/build-tools/*/"$tool".cmd; do
         [ -f "$f" ] && printf '%s\n' "$f"
       done | sort -V | tail -1
     )
