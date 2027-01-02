@@ -71,15 +71,15 @@ App 的 ICP 备案号是构建期参数（`--dart-define=ICP_BEIAN=...`），不
 
 ### 发布签名
 
-仓库**不含签名私钥**。本地构建从 `android/key.properties`（不进仓库，模板见 [android/key.properties.example](android/key.properties.example)）读取密钥，CI 从 Secrets 读 `RELEASE_KEYSTORE_BASE64` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD` / `RELEASE_CERT_SHA1`；缺配置时 release 构建直接失败，不会产出不可安装的包。**换钥后旧版本无法覆盖安装**，老用户须卸载重装（本机数据会丢）。
+仓库**不含签名私钥**。发布 APK 由本机 `tool/release.sh` 构建，签名从 `android/key.properties`（不进仓库，模板见 [android/key.properties.example](android/key.properties.example)）读取；GitHub Actions 只下载并校验已暂存的产物，不再持有签名密钥。GitHub 仓库只需保留 `RELEASE_CERT_SHA1`（发布证书 SHA-1，去冒号小写）用于发布前核对，旧流程的 `RELEASE_KEYSTORE_BASE64` / 签名密码 / `ICP_BEIAN` 不再参与 CI 构建。缺配置时本地 release 构建直接失败，不会产出不可安装的包。**换钥后旧版本无法覆盖安装**，老用户须卸载重装（本机数据会丢）。
 
 ### 发版
 
-`pubspec.yaml` 升版本号 → `dart run tool/check_version.dart` 体检 → 提交推送 → 打同名 tag（`git tag v1.48.1 && git push origin v1.48.1`），[release.yml](.github/workflows/release.yml) 会构建、校验签名指纹并发布 Release。
+`pubspec.yaml` 升版本号并补好 `lib/changelog_entries.dart` 的更新日志 → 提交推送 → 本机执行 `tool/release.sh beta`（稳定版用 `stable`）。脚本会跑体检与测试、构建 APK、校验版本与签名、把 APK 与 DSH Go 插件包暂存到 `anticraft.top/apk/staging/<版本>/`、打 tag 推送，再发布 Gitee；[release.yml](.github/workflows/release.yml) 只下载暂存产物、核对哈希与签名并创建 GitHub Release，不再在 Actions 里编译 Android。
 
-- 版本号体检（[tool/check_version.dart](tool/check_version.dart)，规则与单测在 [lib/version_rules.dart](lib/version_rules.dart) / [test/version_rules_test.dart](test/version_rules_test.dart)）拦三类「发出去却收不到更新」的错误：内测版基线不高于最新稳定版、构建号（`+N`）没往上涨、内测版漏写构建号。release.yml 与 `release_gitee.sh` 都会先跑它，不合格直接失败。
+- 版本号体检（[tool/check_version.dart](tool/check_version.dart)，规则与单测在 [lib/version_rules.dart](lib/version_rules.dart) / [test/version_rules_test.dart](test/version_rules_test.dart)）拦三类「发出去却收不到更新」的错误：内测版基线不高于最新稳定版、构建号（`+N`）没往上涨、内测版漏写构建号。`tool/release.sh` 与 `release_gitee.sh` 都会先跑它，不合格直接失败。
 
-- 发布到 Gitee 与自建镜像：[tool/release_gitee.sh](tool/release_gitee.sh)（推代码 + tag + Release + APK）与 [tool/upload_mirror.sh](tool/upload_mirror.sh)（`anticraft.top/apk` 直链 + `latest.json` 兜底更新源）。
+- 发布到 Gitee 与自建镜像：[tool/release_gitee.sh](tool/release_gitee.sh)（推代码 + tag + Release + APK）与 [tool/upload_mirror.sh](tool/upload_mirror.sh)（`anticraft.top/apk` 直链 + `latest.json` 兜底更新源）。内测版只发 GitHub / Gitee，不更新稳定版 `latest.json`；稳定版在 GitHub Release 可见后执行 `bash tool/upload_mirror.sh <版本> build/app/outputs/flutter-apk/app-release.apk`。
 - Gitee Release 附件合计仅 1 GB，发版脚本会先跑 [tool/gitee_prune.py](tool/gitee_prune.py) 只保留最近 5 个版本（`GITEE_KEEP_VERSIONS` 可调），更老的 APK 删除——源码都在 git tag 里，更新链路只分发最新版。
 
 ### 调试：本地模拟校园服务（仅 debug 构建）

@@ -41,7 +41,9 @@ OUT_DIR="$TMP_DIR"
 OUT_NAME="AntiSIT-$VERSION.apk"
 OUT="$OUT_DIR/$OUT_NAME"
 PLUGIN_DIR="dsh_plugin"
-PLUGIN_NAME="dsh-antisit-bridge-0.3.0.tgz"
+PLUGIN_VERSION=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$PLUGIN_DIR/package.json" | head -1 | tr -d '\r')
+[ -n "$PLUGIN_VERSION" ] || { echo "读不到 $PLUGIN_DIR/package.json 的 version" >&2; exit 1; }
+PLUGIN_NAME="dsh-antisit-bridge-${PLUGIN_VERSION}.tgz"
 
 [ -n "$VERSION" ] || { echo "读不到 pubspec.yaml 的 version" >&2; exit 1; }
 
@@ -118,34 +120,7 @@ except Exception:
 print(d.get("id", "") if isinstance(d, dict) else "")' "$REL_JSON"
 }
 NOTES_FILE="$TMP_DIR/notes.txt"
-{
-  echo "## AntiSIT $VERSION"
-  echo
-  if [ "$CHANNEL" = "dev" ]; then
-    echo "**内测版**：会收到正在开发中的改动，可能不稳定；App 的「内测版」渠道只跟带预发布段的版本。"
-    echo
-  fi
-  echo "APK 直装（Android 7.0+）：下载 \`$OUT_NAME\` 安装，首次需允许「未知来源」。"
-  echo
-  echo "- 同一把发布密钥签名的版本可直接覆盖安装；覆盖安装会保留数据（登录态、课表）"
-  echo "- 从本机 \`flutter run\` / debug 构建换过来，或此前装的是其它签名的包，需先卸载"
-  echo "- 校验下载：\`sha256sum -c $OUT_NAME.sha256\`"
-  echo
-  echo "### DSH Go 桥接插件"
-  echo
-  echo "- 附件 \`$PLUGIN_NAME\`（校验 \`$PLUGIN_NAME.sha256\`）随本 Release 一起发布；在 AntiSIT 的「MCP 连接」页面「DSH Go」卡片点「复制安装提示词」，即可让 DSH Go 本机引擎下载安装。"
-  echo
-  echo "### 本次更新"
-  # 优先用 App 更新日志里这一版的条目（写给用户看的人话）；取不到才退回 git log。
-  if ! PYTHONIOENCODING=utf-8 bash tool/release_notes.sh "$VERSION" 2>/dev/null; then
-    PREV=$(git describe --tags --abbrev=0 'HEAD^' 2>/dev/null || true)
-    if [ -n "$PREV" ]; then
-      git log --no-merges --pretty='- %s' "$PREV..HEAD"
-    else
-      git log --no-merges --pretty='- %s' -n 10
-    fi
-  fi
-} > "$NOTES_FILE"
+bash tool/release_body.sh "$VERSION" > "$NOTES_FILE"
 
 REL_ID=$(rel_id)
 if [ -z "$REL_ID" ]; then

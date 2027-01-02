@@ -1,7 +1,7 @@
 name: CI
 
 # 每次 push / PR 跑静态分析与全量测试（本地 30 秒左右跑完，成本极低）。
-# 发版构建仍走 release.yml（打 tag 触发），两条流水线互不影响。
+# 发版走 release.yml（打 tag 触发，只发布本机暂存的产物），两条流水线互不影响。
 on:
   push:
     branches: [main]

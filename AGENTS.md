@@ -107,8 +107,9 @@ tool/site_shots.sh                   # 官网展示图：真机/模拟器截图 
 
 ## 发版
 
-- 稳定版：`pubspec.yaml` 升到 `1.48.0+206` → 打 `v1.48.0` tag → `release.yml` 发正式 Release。
-- 内测版：version 写成 `1.48.0-dev.2+207` → 打 `dev-1.48.0-dev.2` tag → 发 prerelease。
+- 稳定版：`pubspec.yaml` 升到 `1.48.0+206` 并补更新日志 → 提交推送 → `tool/release.sh stable` 本机构建、暂存、打 `v1.48.0` tag；`release.yml` 只下载暂存产物发正式 Release，镜像随后用 `tool/upload_mirror.sh` 同步。
+- 内测版：version 写成 `1.48.0-dev.2+207` 并补更新日志 → `tool/release.sh beta` → 本机构建、暂存、打 `dev-1.48.0-dev.2` tag 并发布 Gitee，`release.yml` 发 GitHub prerelease；内测版不更新稳定版镜像。
+- 发布流水线：GitHub Actions 不再编译 Android，也不再需要签名密钥 / 备案号 Secrets，只保留 `RELEASE_CERT_SHA1` 核对签名；本机需配置 `android/key.properties` 与 `dart_defines.json`。
 - Gitee / 镜像：`tool/release_gitee.sh`（自动按版本号决定 tag 前缀）与 `tool/upload_mirror.sh`。
 - 发版后 App 侧「我的 → 更新与迁移」二级页会按渠道比较；稳定版与新内测版各自独立提示。
 
