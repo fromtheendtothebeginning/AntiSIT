@@ -96,7 +96,6 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
   bool _show = false;
   bool _failed = false;
   bool _notificationDenied = false;
-  bool _background = false;
   Duration _selectedTtl = const Duration(minutes: 60);
   bool _requestingNotification = false;
   bool _starting = false;
@@ -110,11 +109,9 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
     _lifecycle = AppLifecycleListener(
       onStateChange: (state) {
         if (state == AppLifecycleState.resumed) return;
-        // 只有已经启动的后台会话允许继续；申请通知权限时系统弹窗会让页面短暂
-        // inactive，不能把这次启动取消掉。普通模式或真正切到后台时一律停止。
-        if (_canBackground &&
-            _background &&
-            (_service != null || _requestingNotification)) {
+        // 已启动的后台会话允许继续；申请通知权限时系统弹窗会让页面短暂
+        // inactive，不能把这次启动取消掉。真正切到后台时只有不支持后台的平台才停止。
+        if (_canBackground && (_service != null || _requestingNotification)) {
           return;
         }
         _stop();
@@ -203,7 +200,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
     var background = false;
     PhoneMcp? service;
     try {
-      background = _canBackground && _background;
+      background = _canBackground;
       if (background) {
         _requestingNotification = true;
         final granted = await PhoneMcpBackground.ensureNotificationPermission();
@@ -268,17 +265,15 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
     if (route != null && route.isActive) route.navigator?.removeRoute(route);
     _expiry?.cancel();
     _expiry = null;
-    final wasBackground = _background;
     final hadSession = _service != null || _starting;
     unawaited(_service?.close());
     _service = null;
     _starting = false;
     _requestingNotification = false;
     _show = false;
-    _background = false;
     _until = null;
     _permissions = McpPermissions.defaults();
-    if (_canBackground && wasBackground && hadSession) {
+    if (_canBackground && hadSession) {
       unawaited(PhoneMcpBackground.stop());
     }
   }
@@ -335,28 +330,8 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                       style: TextStyle(color: SemColors.danger),
                     ),
                   const SizedBox(height: 12),
-                  if (service != null)
-                    OutlinedButton(
-                      onPressed: _stop,
-                      child: Text(ht('phoneMcp.stop')),
-                    )
-                  else
-                    FilledButton(
-                      onPressed: _starting || noneSelected ? null : _start,
-                      child: Text(ht('phoneMcp.start')),
-                    ),
-                  if (_canBackground && service == null)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(ht('phoneMcp.background')),
-                      subtitle: Text(ht('phoneMcp.backgroundDesc')),
-                      value: _background,
-                      onChanged: _starting
-                          ? null
-                          : (value) => setState(() => _background = value),
-                    ),
-                  if (_canBackground && service == null && _background) ...[
-                    const SizedBox(height: 4),
+                  // 不支持后台保活的平台只能前台 15 分钟，不显示时长。
+                  if (_canBackground && service == null) ...[
                     Text(
                       ht('phoneMcp.duration'),
                       style: theme.textTheme.labelLarge,
@@ -377,7 +352,18 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                           ),
                       ],
                     ),
+                    const SizedBox(height: 12),
                   ],
+                  if (service != null)
+                    OutlinedButton(
+                      onPressed: _stop,
+                      child: Text(ht('phoneMcp.stop')),
+                    )
+                  else
+                    FilledButton(
+                      onPressed: _starting || noneSelected ? null : _start,
+                      child: Text(ht('phoneMcp.start')),
+                    ),
                   if (service == null && noneAvailable)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -474,17 +460,18 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
                       style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: 10),
-                    if (_background) ...[
+                    // 后台模式下 adb 转发同样可用（同一回环端口），电脑端命令始终给出。
+                    if (_canBackground) ...[
                       Text(
                         ht('phoneMcp.backgroundRunning'),
                         style: theme.textTheme.bodyMedium,
                       ),
                       const SizedBox(height: 8),
-                    ] else
-                      _field(
-                        'adb',
-                        'adb forward tcp:${service.endpoint.port} tcp:${service.endpoint.port}',
-                      ),
+                    ],
+                    _field(
+                      'adb',
+                      'adb forward tcp:${service.endpoint.port} tcp:${service.endpoint.port}',
+                    ),
                     _field('endpoint', service.endpoint.toString()),
                     Row(
                       children: [
@@ -515,7 +502,9 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
               lines: [
                 ht('phoneMcp.note'),
                 ht(
-                  _background ? 'phoneMcp.expiryBackground' : 'phoneMcp.expiry',
+                  _canBackground
+                      ? 'phoneMcp.expiryBackground'
+                      : 'phoneMcp.expiry',
                 ),
               ],
             ),

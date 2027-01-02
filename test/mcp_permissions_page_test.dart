@@ -4,6 +4,12 @@ import 'package:campus_service/pages/mcp_permissions_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+/// 某张卡片（按标题找）内的「全选 / 取消全选」按钮；读取与可写两张卡片各有一个。
+Finder _toggleAllIn(String cardTitle, String label) => find.descendant(
+  of: find.ancestor(of: find.text(cardTitle), matching: find.byType(AppCard)),
+  matching: find.widgetWithText(TextButton, label),
+);
+
 void main() {
   const available = {
     CampusScope.timetable,
@@ -27,6 +33,11 @@ void main() {
       ),
     );
     expect(find.text('访问权限'), findsOneWidget);
+    // 可写权限卡片排在只读权限上方。
+    expect(
+      tester.getTopLeft(find.text('可写权限')).dy,
+      lessThan(tester.getTopLeft(find.text('只读权限')).dy),
+    );
     for (final scope in available) {
       final tile = find.widgetWithText(CheckboxListTile, scope.label);
       expect(tile, findsOneWidget);
@@ -38,23 +49,117 @@ void main() {
     );
     expect(find.byType(Switch), findsNothing);
     expect(find.text('当前没有可用的写入权限。'), findsOneWidget);
-    expect(find.text('取消全选'), findsOneWidget);
+    expect(_toggleAllIn('只读权限', '取消全选'), findsOneWidget);
+    // 没有可用写入时，可写区的全选按钮禁用。
+    expect(
+      tester.widget<TextButton>(_toggleAllIn('可写权限', '全选')).onPressed,
+      isNull,
+    );
 
-    await tester.tap(find.text('取消全选'));
+    await tester.tap(_toggleAllIn('只读权限', '取消全选'));
     await tester.pump();
     for (final scope in available) {
       final tile = find.widgetWithText(CheckboxListTile, scope.label);
       expect(tester.widget<CheckboxListTile>(tile).value, isFalse);
     }
-    expect(find.text('全选'), findsOneWidget);
+    expect(_toggleAllIn('只读权限', '全选'), findsOneWidget);
 
-    await tester.tap(find.text('全选'));
+    await tester.tap(_toggleAllIn('只读权限', '全选'));
     await tester.pump();
     for (final scope in available) {
       final tile = find.widgetWithText(CheckboxListTile, scope.label);
       expect(tester.widget<CheckboxListTile>(tile).value, isTrue);
     }
-    expect(find.text('取消全选'), findsOneWidget);
+    expect(_toggleAllIn('只读权限', '取消全选'), findsOneWidget);
+  });
+
+  testWidgets('可写权限全选和取消全选不影响只读权限，完成后返回写入集合', (tester) async {
+    const writes = {CampusWrite.activities, CampusWrite.electricity};
+    McpPermissions? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                result = await Navigator.push<McpPermissions>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => McpPermissionsPage(
+                      available: const {CampusScope.bills},
+                      availableWrites: writes,
+                      initial: McpPermissions.defaults(),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('打开'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开'));
+    await tester.pumpAndSettle();
+    final signup = find.widgetWithText(CheckboxListTile, '报名活动');
+    final recharge = find.widgetWithText(CheckboxListTile, '充值电费');
+    final bills = find.widgetWithText(
+      CheckboxListTile,
+      CampusScope.bills.label,
+    );
+    expect(tester.widget<CheckboxListTile>(signup).value, isFalse);
+    expect(_toggleAllIn('可写权限', '全选'), findsOneWidget);
+
+    await tester.tap(_toggleAllIn('可写权限', '全选'));
+    await tester.pump();
+    expect(tester.widget<CheckboxListTile>(signup).value, isTrue);
+    expect(tester.widget<CheckboxListTile>(recharge).value, isTrue);
+    expect(tester.widget<CheckboxListTile>(bills).value, isTrue);
+    expect(_toggleAllIn('可写权限', '取消全选'), findsOneWidget);
+
+    await tester.tap(_toggleAllIn('可写权限', '取消全选'));
+    await tester.pump();
+    expect(tester.widget<CheckboxListTile>(signup).value, isFalse);
+    expect(tester.widget<CheckboxListTile>(recharge).value, isFalse);
+    expect(tester.widget<CheckboxListTile>(bills).value, isTrue);
+
+    await tester.tap(_toggleAllIn('可写权限', '全选'));
+    await tester.pump();
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(result!.write, writes);
+    expect(result!.read, CampusScope.values.toSet());
+  });
+
+  testWidgets('完成按钮悬浮在底部操作条，不随列表滚动', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: McpPermissionsPage(
+          available: CampusScope.values.toSet(),
+          initial: McpPermissions.defaults(),
+        ),
+      ),
+    );
+    final done = find.widgetWithText(FilledButton, '完成');
+    expect(done, findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(ListView), matching: done),
+      findsNothing,
+    );
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).bottomNavigationBar,
+      isNotNull,
+    );
+    final rect = tester.getRect(done);
+    expect(
+      rect.bottom,
+      greaterThan(tester.getRect(find.byType(Scaffold)).bottom - 120),
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(done), rect);
+    await tester.tap(done);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('取消选中后完成会返回新的只读权限集合', (tester) async {
@@ -135,7 +240,6 @@ void main() {
     await tester.tap(find.text('取消全选'));
     await tester.pumpAndSettle();
     expect(tester.widget<CheckboxListTile>(signup).value, isTrue);
-    await tester.ensureVisible(find.text('完成'));
     await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(result!.read, isNot(contains(CampusScope.bills)));
@@ -201,9 +305,14 @@ void main() {
           .onChanged,
       isNull,
     );
-    final toggle = tester.widget<TextButton>(
-      find.widgetWithText(TextButton, '取消全选'),
+    // 读取区的「取消全选」与可写区的「全选」都禁用。
+    expect(
+      tester.widget<TextButton>(_toggleAllIn('只读权限', '取消全选')).onPressed,
+      isNull,
     );
-    expect(toggle.onPressed, isNull);
+    expect(
+      tester.widget<TextButton>(_toggleAllIn('可写权限', '全选')).onPressed,
+      isNull,
+    );
   });
 }

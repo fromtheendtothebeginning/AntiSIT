@@ -26,6 +26,12 @@ class _Probe extends FeaturePlugin {
   };
 }
 
+/// 访问权限页里某张卡片（按标题找）内的「全选 / 取消全选」按钮。
+Finder _toggleAllIn(String cardTitle, String label) => find.descendant(
+  of: find.ancestor(of: find.text(cardTitle), matching: find.byType(AppCard)),
+  matching: find.widgetWithText(TextButton, label),
+);
+
 void main() {
   final old = PluginRegistry.I;
   final denied = throwsA(isA<CampusReadError>());
@@ -239,13 +245,18 @@ void main() {
     await expectLater(ext.call('campus.call', args), throwsArgumentError);
   });
 
-  testWidgets('MCP 连接默认关闭且只读权限全开，切后台立即撤销', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: PhoneMcpPage(port: 0)));
+  testWidgets('不支持后台的平台：MCP 连接默认关闭且只读权限全开，切后台立即撤销', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PhoneMcpPage(port: 0, backgroundSupported: false),
+      ),
+    );
     expect(find.text('MCP 连接'), findsOneWidget);
     final start = find.widgetWithText(FilledButton, '开启连接');
     expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
     expect(find.text('显示令牌'), findsNothing);
     expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.byType(ChoiceChip), findsNothing);
     final run =
         tester.widget<FilledButton>(start).onPressed!
             as Future<void> Function();
@@ -304,8 +315,9 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
     );
-    await tester.tap(find.byType(SwitchListTile));
-    await tester.pump();
+    // 没有「允许本机其他应用连接」开关：支持后台时始终后台运行，时长直接可选。
+    expect(find.byType(SwitchListTile), findsNothing);
+    expect(find.byType(ChoiceChip), findsNWidgets(5));
     final start = find.widgetWithText(FilledButton, '开启连接');
     final run =
         tester.widget<FilledButton>(start).onPressed!
@@ -338,7 +350,8 @@ void main() {
     await tester.pump();
     expect(find.text('停止连接'), findsNothing);
     expect(calls, contains('stop'));
-    expect(find.byType(SwitchListTile), findsOneWidget);
+    expect(find.byType(SwitchListTile), findsNothing);
+    expect(find.byType(ChoiceChip), findsNWidgets(5));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
 
@@ -355,8 +368,6 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
     );
-    await tester.tap(find.byType(SwitchListTile));
-    await tester.pump();
     final start = find.widgetWithText(FilledButton, '开启连接');
     final run =
         tester.widget<FilledButton>(start).onPressed!
@@ -384,8 +395,6 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
     );
-    await tester.tap(find.byType(SwitchListTile));
-    await tester.pump();
     final start = find.widgetWithText(FilledButton, '开启连接');
     final run =
         tester.widget<FilledButton>(start).onPressed!
@@ -492,8 +501,7 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: PhoneMcpPage(port: 0, backgroundSupported: true)),
     );
-    await tester.tap(find.byType(SwitchListTile));
-    await tester.pump();
+    // 不需要先开任何开关，五个时长选项直接可选。
     for (final label in ['15 分钟', '30 分钟', '1 小时', '2 小时', '3 小时']) {
       expect(find.widgetWithText(ChoiceChip, label), findsOneWidget);
     }
@@ -528,6 +536,9 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    // scrollUntilVisible 会把目标贴到视口顶边，正好被 extendBodyBehindAppBar 的顶栏盖住
+    // 而点不到；先挪到视口中间。
+    await Scrollable.ensureVisible(tester.element(copy), alignment: 0.5);
     await tester.pumpAndSettle();
     final pairingRect = tester.getRect(
       find.ancestor(
@@ -554,6 +565,13 @@ void main() {
     expect(config['url'], endsWith('/mcp'));
     expect((config['token'] as String).length, 32);
     expect(find.text('已复制连接配置，请到 DSH Go 点「连接 AntiSIT」。'), findsOneWidget);
+    // 后台模式下电脑端的 adb 转发命令同样给出（同一回环端口）。
+    await tester.scrollUntilVisible(
+      find.textContaining('adb forward tcp:'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('后台运行中'), findsOneWidget);
     await tester.drag(find.byType(ListView), const Offset(0, 1000));
     await tester.pumpAndSettle();
     expect(find.text('停止连接'), findsOneWidget);
@@ -562,7 +580,11 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   });
   testWidgets('权限在二级页管理：默认只读全开、全选切换、运行中锁定与停止后还原', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: PhoneMcpPage(port: 0)));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PhoneMcpPage(port: 0, backgroundSupported: false),
+      ),
+    );
     final start = find.widgetWithText(FilledButton, '开启连接');
     expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
     expect(find.byType(CheckboxListTile), findsNothing);
@@ -594,19 +616,14 @@ void main() {
         CampusScope.values.any((s) => s.label == (tile.title as Text).data),
       );
     }
-    await tester.tap(find.text('取消全选'));
+    // 「完成」悬浮在底部，不随列表滚动；两张卡片各有自己的全选按钮。
+    await tester.tap(_toggleAllIn('只读权限', '取消全选'));
     await tester.pump();
     for (final tile in tester.widgetList<CheckboxListTile>(
       find.byType(CheckboxListTile),
     )) {
       expect(tile.value, isFalse);
     }
-    await tester.scrollUntilVisible(
-      find.text('完成'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
     await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(find.text('只读权限：已开启 0 / 10 项'), findsOneWidget);
@@ -624,7 +641,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(permissions);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('全选'));
+    await tester.tap(_toggleAllIn('只读权限', '全选'));
     await tester.pump();
     await tester.scrollUntilVisible(
       find.widgetWithText(CheckboxListTile, CampusScope.bills.label),
@@ -635,12 +652,6 @@ void main() {
       find.widgetWithText(CheckboxListTile, CampusScope.bills.label),
     );
     await tester.pump();
-    await tester.scrollUntilVisible(
-      find.text('完成'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
     await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(find.text('只读权限：已开启 9 / 10 项'), findsOneWidget);

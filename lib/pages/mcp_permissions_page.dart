@@ -40,6 +40,10 @@ class _McpPermissionsPageState extends State<McpPermissionsPage> {
   bool get _allSelected =>
       widget.available.isNotEmpty && widget.available.every(_selected.contains);
 
+  bool get _allWritesSelected =>
+      widget.availableWrites.isNotEmpty &&
+      widget.availableWrites.every(_writes.contains);
+
   void _toggleAll() {
     if (widget.locked || widget.available.isEmpty) return;
     setState(() {
@@ -51,6 +55,17 @@ class _McpPermissionsPageState extends State<McpPermissionsPage> {
     });
   }
 
+  void _toggleAllWrites() {
+    if (widget.locked || widget.availableWrites.isEmpty) return;
+    setState(() {
+      if (_allWritesSelected) {
+        _writes.removeAll(widget.availableWrites);
+      } else {
+        _writes.addAll(widget.availableWrites);
+      }
+    });
+  }
+
   void _save() {
     if (widget.locked) return;
     Navigator.of(
@@ -58,22 +73,49 @@ class _McpPermissionsPageState extends State<McpPermissionsPage> {
     ).pop(widget.initial.copyWith(read: _selected, write: _writes));
   }
 
+  /// 卡片标题行：左侧标题，右侧全选 / 取消全选；没有可用项或锁定时按钮禁用。
+  Widget _header(
+    String title, {
+    required bool all,
+    VoidCallback? onToggleAll,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        TextButton(
+          onPressed: onToggleAll,
+          child: Text(
+            ht(all ? 'mcpPermissions.clearAll' : 'mcpPermissions.selectAll'),
+          ),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final inset = glassTopInset(context);
     final ordered = CampusScope.values
         .where(widget.available.contains)
         .toList(growable: false);
+    final writes = CampusWrite.values.where(widget.availableWrites.contains);
     final theme = Theme.of(context);
+    final locked = widget.locked;
+    // 悬浮「完成」底栏：留白要在建 Scaffold 之前算（body 里的 MediaQuery 已被扣过一遍）。
+    final bottomInset = locked ? 0.0 : glassBottomInset(context);
     return Scaffold(
       extendBodyBehindAppBar: glassTopBarEnabled,
+      extendBody: !locked && glassBottomBarEnabled,
       appBar: glassAppBar(context, title: Text(ht('mcpPermissions.title'))),
       body: GlassFadedBody(
         barHeight: inset,
         child: ListView(
-          padding: EdgeInsets.fromLTRB(12, inset + 4, 12, 32),
+          padding: EdgeInsets.fromLTRB(12, inset + 4, 12, 32 + bottomInset),
           children: [
-            if (widget.locked) ...[
+            if (locked) ...[
               AppCard(
                 child: Row(
                   children: [
@@ -90,76 +132,28 @@ class _McpPermissionsPageState extends State<McpPermissionsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            ht('mcpPermissions.readOnly'),
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: widget.locked || ordered.isEmpty
-                              ? null
-                              : _toggleAll,
-                          child: Text(
-                            ht(
-                              _allSelected
-                                  ? 'mcpPermissions.clearAll'
-                                  : 'mcpPermissions.selectAll',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (ordered.isEmpty)
-                    ListTile(title: Text(ht('mcpPermissions.empty')))
-                  else
-                    for (final scope in ordered)
-                      CheckboxListTile(
-                        title: Text(scope.label),
-                        value: _selected.contains(scope),
-                        onChanged: widget.locked
-                            ? null
-                            : (checked) => setState(() {
-                                if (checked == true) {
-                                  _selected.add(scope);
-                                } else {
-                                  _selected.remove(scope);
-                                }
-                              }),
-                      ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
+                  _header(
                     ht('mcpPermissions.writeOnly'),
-                    style: theme.textTheme.titleMedium,
+                    all: _allWritesSelected,
+                    onToggleAll: locked || writes.isEmpty
+                        ? null
+                        : _toggleAllWrites,
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    ht(
-                      widget.availableWrites.isEmpty
-                          ? 'mcpPermissions.writeUnavailable'
-                          : 'mcpPermissions.writeNotice',
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                    child: Text(
+                      ht(
+                        writes.isEmpty
+                            ? 'mcpPermissions.writeUnavailable'
+                            : 'mcpPermissions.writeNotice',
+                      ),
                     ),
                   ),
-                  for (final action in CampusWrite.values.where(
-                    widget.availableWrites.contains,
-                  ))
+                  for (final action in writes)
                     CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
                       title: Text(ht('mcpPermissions.${action.name}')),
                       value: _writes.contains(action),
-                      onChanged: widget.locked
+                      onChanged: locked
                           ? null
                           : (checked) => setState(() {
                               if (checked == true) {
@@ -172,16 +166,49 @@ class _McpPermissionsPageState extends State<McpPermissionsPage> {
                 ],
               ),
             ),
-            if (!widget.locked) ...[
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _save,
-                child: Text(ht('mcpPermissions.done')),
+            const SizedBox(height: 12),
+            AppCard(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _header(
+                    ht('mcpPermissions.readOnly'),
+                    all: _allSelected,
+                    onToggleAll: locked || ordered.isEmpty ? null : _toggleAll,
+                  ),
+                  if (ordered.isEmpty)
+                    ListTile(title: Text(ht('mcpPermissions.empty')))
+                  else
+                    for (final scope in ordered)
+                      CheckboxListTile(
+                        title: Text(scope.label),
+                        value: _selected.contains(scope),
+                        onChanged: locked
+                            ? null
+                            : (checked) => setState(() {
+                                if (checked == true) {
+                                  _selected.add(scope);
+                                } else {
+                                  _selected.remove(scope);
+                                }
+                              }),
+                      ),
+                ],
               ),
-            ],
+            ),
           ],
         ),
       ),
+      bottomNavigationBar: locked
+          ? null
+          : glassBottomBar(
+              context,
+              child: FilledButton(
+                onPressed: _save,
+                child: Text(ht('mcpPermissions.done')),
+              ),
+            ),
     );
   }
 }
