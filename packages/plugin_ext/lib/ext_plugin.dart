@@ -10,6 +10,7 @@ import 'ext_share.dart';
 import 'extension_store.dart';
 import 'extensions_page.dart';
 import 'ext_text.dart';
+import 'market/market_page.dart';
 
 /// 拓展：Cordis 小工具与网址书签，用户自己添加、从插件市场安装或用拓展工坊生成。
 ///
@@ -17,6 +18,17 @@ import 'ext_text.dart';
 /// 没有随包发布的拓展，全部靠用户自己加或从市场装（拓展工坊也在市场）。
 class ExtPlugin extends FeaturePlugin {
   const ExtPlugin();
+
+  @override
+  List<UsageTip> usageTips(PluginRegistry registry) => [
+    UsageTip(
+      'ext.market',
+      Icons.storefront_outlined,
+      etx('tips.title'),
+      etx('tips.detail'),
+      page: (_) => const MarketPage(),
+    ),
+  ];
 
   static const pluginId = 'ext';
 

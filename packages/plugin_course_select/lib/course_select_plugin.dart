@@ -12,6 +12,18 @@ import 'course_select_text.dart';
 class CourseSelectPlugin extends FeaturePlugin {
   const CourseSelectPlugin();
 
+  @override
+  List<UsageTip> usageTips(PluginRegistry registry) => [
+    if (registry.isEnabled(PluginIds.ai))
+      UsageTip(
+        'course_select.ai',
+        Icons.auto_awesome_outlined,
+        crs('tips.title'),
+        crs('tips.detail'),
+        page: (_) => const CourseSelectPage(),
+      ),
+  ];
+
   static const pluginId = 'course_select';
 
   @override

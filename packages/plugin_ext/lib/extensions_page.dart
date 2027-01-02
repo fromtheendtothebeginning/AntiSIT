@@ -178,6 +178,7 @@ class _ExtensionsPageState extends State<ExtensionsPage> {
 
   /// 打开独立的插件市场页。
   Future<void> _openMarketPage() async {
+    TipProgress.instance.learn('ext.market');
     await Navigator.of(
       context,
     ).push(MaterialPageRoute(builder: (_) => MarketPage(onInstalled: _toast)));

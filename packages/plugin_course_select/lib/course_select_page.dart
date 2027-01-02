@@ -135,6 +135,7 @@ class _CourseSelectPageState extends State<CourseSelectPage>
       _toast(crs('ai.notReady'));
       return;
     }
+    TipProgress.instance.learn('course_select.ai');
     final targets = await Navigator.of(context).push<List<CourseGrabTarget>>(
       MaterialPageRoute<List<CourseGrabTarget>>(
         builder: (_) => CourseAiPage(
@@ -458,7 +459,14 @@ class _CourseSelectPageState extends State<CourseSelectPage>
               IconButton(
                 tooltip: crs('page.aiTooltip'),
                 onPressed: _openAi,
-                icon: const Icon(Icons.auto_awesome_outlined),
+                icon: TipAnchor(
+                  id: 'course_select.ai',
+                  message: crs('tips.hint'),
+                  active:
+                      _activeGrabIds.isEmpty &&
+                      PluginRegistry.I.isEnabled(PluginIds.ai),
+                  child: const Icon(Icons.auto_awesome_outlined),
+                ),
               ),
               IconButton(
                 tooltip: crs('page.planTooltip'),

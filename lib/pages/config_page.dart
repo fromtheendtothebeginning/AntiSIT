@@ -102,7 +102,11 @@ class _ConfigPageState extends State<ConfigPage> {
                         onTap: () => _pickInterval(context),
                       ),
                       ListTile(
-                        leading: const Icon(Icons.devices_outlined),
+                        leading: TipAnchor(
+                          id: 'host.mcp',
+                          message: ht('tips.mcpHint'),
+                          child: const Icon(Icons.devices_outlined),
+                        ),
                         title: Text(ht('phoneMcp.title')),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.of(context).push(

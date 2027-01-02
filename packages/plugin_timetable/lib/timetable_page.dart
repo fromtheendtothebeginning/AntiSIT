@@ -518,7 +518,13 @@ class _TimetablePageState extends State<TimetablePage> {
                 _dayView ? _dayPager(courses) : _weekPager(courses),
             navBar: () => ListenableBuilder(
               listenable: _position,
-              builder: (_, _) => _dayView ? _dayNav() : _weekNav(),
+              builder: (_, _) => TipAnchor(
+                id: 'timetable.week',
+                message: tts('tips.hint'),
+                below: false,
+                active: _todayWeek != null && _shownWeek != _todayWeek,
+                child: _dayView ? _dayNav() : _weekNav(),
+              ),
             ),
           ),
         );
@@ -680,6 +686,7 @@ class _TimetablePageState extends State<TimetablePage> {
         _lastNavTap != null &&
         now.difference(_lastNavTap!) < const Duration(milliseconds: 500);
     _lastNavTap = twice ? null : now;
+    if (twice) TipProgress.instance.learn('timetable.week');
     return twice;
   }
 

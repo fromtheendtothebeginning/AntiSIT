@@ -14,6 +14,16 @@ import 'timetable_settings_page.dart';
 class TimetablePlugin extends FeaturePlugin {
   const TimetablePlugin();
 
+  @override
+  List<UsageTip> usageTips(PluginRegistry registry) => [
+    UsageTip(
+      'timetable.week',
+      Icons.calendar_month_outlined,
+      tts('tips.title'),
+      tts('tips.detail'),
+    ),
+  ];
+
   static const pluginId = 'timetable';
 
   @override

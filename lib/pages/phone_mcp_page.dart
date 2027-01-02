@@ -238,6 +238,7 @@ class _PhoneMcpPageState extends State<PhoneMcpPage> {
         return;
       }
       final expiresAt = service.expiresAt;
+      TipProgress.instance.learn('host.mcp');
       _expiry = Timer(expiresAt.difference(DateTime.now()), _stop);
       setState(() {
         _service = service;

@@ -4,6 +4,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:campus_core/campus_core.dart';
 import '../host_text.dart';
 import '../update_check.dart';
+import 'usage_tips_page.dart';
 import 'profile_dialogs.dart';
 import 'profile_sections.dart';
 import 'profile_settings_section.dart';
@@ -158,6 +159,7 @@ class _ProfilePageState extends State<ProfilePage> {
                       !st.direct)
                     profileCaptchaBanner(),
                 ],
+                const TipRecommendation(),
                 profileSettingsCard(
                   context,
                   st: st,

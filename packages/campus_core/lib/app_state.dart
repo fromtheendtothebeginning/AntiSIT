@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'usage_tip.dart';
 import 'core_text.dart';
 import 'course_select_cache.dart';
 import 'direct/school.dart';
@@ -159,6 +160,7 @@ class AppState extends ChangeNotifier {
     loaded = false;
     final sp = await SharedPreferences.getInstance();
     _startupPrefs = sp;
+    TipProgress.instance.load(sp);
     StartupTrace.mark('state.prefs.instance');
     serverUrl = sp.getString('server_url') ?? '';
     demo = kDebugMode && (sp.getBool('demo') ?? false); // 演示模式仅 debug 构建可用

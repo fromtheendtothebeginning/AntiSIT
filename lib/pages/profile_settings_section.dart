@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:campus_core/campus_core.dart';
 import '../host_text.dart';
 
+import 'usage_tips_page.dart';
 import 'config_page.dart';
 import 'plugin_manager_page.dart';
 import 'about_page.dart';
@@ -29,6 +30,17 @@ Widget profileSettingsCard(
     (_orderConnect, [_connectTile(context, st, onOpenConnect)]),
     (_orderConfig, [_configTile(context)]),
     (_orderPluginManager, [_pluginManagerTile(context)]),
+    (
+      90,
+      [
+        ListTile(
+          leading: const Icon(Icons.lightbulb_outline),
+          title: Text(ht('tips.title')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => openTips(context),
+        ),
+      ],
+    ),
     (_orderAbout, [_aboutTile(context, version)]),
     ...PluginRegistry.I.settingsTileGroups(context),
   ];
@@ -80,9 +92,12 @@ Widget _pluginManagerTile(BuildContext context) => ListTile(
     style: const TextStyle(fontSize: 12),
   ),
   trailing: const Icon(Icons.chevron_right),
-  onTap: () => Navigator.of(
-    context,
-  ).push(MaterialPageRoute(builder: (_) => const PluginManagerPage())),
+  onTap: () {
+    TipProgress.instance.learn('host.plugins');
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const PluginManagerPage()));
+  },
 );
 
 Widget _aboutTile(BuildContext context, String? version) => ListTile(

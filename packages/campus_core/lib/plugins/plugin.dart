@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../usage_tip.dart';
 import '../widgets/common.dart';
 import '../campus_queries.dart';
 import '../campus_writes.dart';
@@ -76,6 +77,8 @@ abstract class FeaturePlugin {
     PluginRegistry registry,
     ValueListenable<int> tab,
   ) => const [];
+
+  List<UsageTip> usageTips(PluginRegistry registry) => const [];
 
   /// 「工具」宫格卡片。
   List<PluginTool> tools(PluginRegistry registry) => const [];

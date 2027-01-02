@@ -16,6 +16,15 @@ import '../widgets/update_dialog.dart';
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
+  static void showPlugin(BuildContext context, String id) {
+    final shell = context.findAncestorStateOfType<_HomePageState>();
+    if (shell == null) return;
+    final index = PluginRegistry.I
+        .navPages(shell.tab)
+        .indexWhere((e) => e.$1.id == id);
+    if (index >= 0) shell.tab.value = index;
+  }
+
   @override
   State<HomePage> createState() => _HomePageState();
 }
