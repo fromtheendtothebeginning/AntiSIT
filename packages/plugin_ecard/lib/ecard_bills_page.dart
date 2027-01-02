@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:campus_core/campus_core.dart';
 
@@ -19,7 +20,7 @@ String formatEcardBillTime(DateTime? time) {
 String _amountText(double? amount) =>
     amount == null ? '—' : '¥${amount.toStringAsFixed(2)}';
 
-/// 校园卡消费明细：按月查看只读收支流水、月度合计与分页加载。
+/// 校园卡消费明细：按月查看只读收支流水、月度合计与分页加载；左右横滑换月。
 class EcardBillsPage extends StatefulWidget {
   const EcardBillsPage({super.key, this.initialMonth, this.loader, this.cache});
 
@@ -58,6 +59,12 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
 
   /// 每次重新加载／换月递增；迟到响应代次不同即丢弃。
   int _generation = 0;
+
+  /// 本页横滑累计位移（逻辑像素）：松手时据此判「拖过半屏」。
+  double _dragDx = 0;
+
+  /// 换月方向（+1 下个月 / -1 上个月）：内容朝手势来的一侧滑入。
+  int _slideDir = 0;
 
   bool get _useCache => widget.loader == null || widget.cache != null;
 
@@ -297,11 +304,36 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
     }
   }
 
-  void _stepMonth(int delta) {
+  /// 换到相对当前月 [delta] 个月的月份；越过当前月时不动并返回 false。
+  bool _stepMonth(int delta) {
     final target = DateTime(_month.year, _month.month + delta);
-    if (delta > 0 && _monthAfter(target, DateTime.now())) return;
-    setState(() => _month = target);
+    if (delta > 0 && _monthAfter(target, DateTime.now())) return false;
+    setState(() {
+      _slideDir = delta;
+      _month = target;
+    });
     _loadFirst();
+    return true;
+  }
+
+  /// 页面横滑换月：左滑看下个月、右滑看上个月，与月份卡片两侧按钮同一动作。
+  /// 慢拖拖过半屏、或快甩（≥ 1 屏/秒）才算，其余当作误触。
+  void _onHorizontalDragStart(DragStartDetails _) => _dragDx = 0;
+
+  void _onHorizontalDragUpdate(DragUpdateDetails d) => _dragDx += d.delta.dx;
+
+  void _onHorizontalDragEnd(DragEndDetails d) {
+    final w = MediaQuery.sizeOf(context).width;
+    if (w <= 0) return;
+    // 手指向左 = 下一个月，取负号把方向翻成与 [_stepMonth] 的 delta 一致。
+    final moved = -_dragDx / w;
+    final flung = -d.velocity.pixelsPerSecond.dx / w;
+    final step = moved.abs() >= 0.5
+        ? moved.sign
+        : (flung.abs() >= 1.0 ? flung.sign : 0.0);
+    if (step != 0 && _stepMonth(step.round())) {
+      HapticFeedback.selectionClick();
+    }
   }
 
   Widget _monthCard() {
@@ -620,6 +652,57 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
     );
   }
 
+  /// 月份卡片、月度合计与当月流水的滚动列表（横滑换月时整块跟着滑入）。
+  Widget _listView(double topInset) => ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
+    children: [
+      if (_hasSnapshot || _refreshing)
+        ToolRefreshBar(
+          refreshing: _loading || _refreshing,
+          fromCache: _fromCache,
+          failed: _refreshFailed,
+          onRefresh: _refresh,
+        ),
+      _monthCard(),
+      _summaryCard(),
+      if (_loading)
+        Padding(
+          padding: const EdgeInsets.only(top: 54),
+          child: Column(
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 12),
+              Text(
+                ec('bills.loading'),
+                style: TextStyle(fontSize: 12, color: SemColors.textMuted),
+              ),
+            ],
+          ),
+        )
+      else if (_error != null && _entries.isEmpty)
+        _messageState(
+          Icons.receipt_long_outlined,
+          ec('bills.loadFailed'),
+          _error,
+          action: OutlinedButton(
+            onPressed: _loadFirst,
+            child: Text(ec('bills.retry')),
+          ),
+        )
+      else if (_entries.isEmpty)
+        _messageState(
+          Icons.receipt_long_outlined,
+          ec('bills.empty'),
+          ec('bills.emptyHint'),
+        )
+      else ...[
+        for (final entry in _entries) _entryCard(entry),
+        _footer(),
+      ],
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -631,60 +714,26 @@ class _EcardBillsPageState extends State<EcardBillsPage> {
           appBar: glassAppBar(context, title: Text(ec('bills.title'))),
           body: GlassFadedBody(
             barHeight: topInset,
-            child: RefreshIndicator(
-              edgeOffset: topInset,
-              onRefresh: _refresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(12, 8 + topInset, 12, 24),
-                children: [
-                  if (_hasSnapshot || _refreshing)
-                    ToolRefreshBar(
-                      refreshing: _loading || _refreshing,
-                      fromCache: _fromCache,
-                      failed: _refreshFailed,
-                      onRefresh: _refresh,
-                    ),
-                  _monthCard(),
-                  _summaryCard(),
-                  if (_loading)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 54),
-                      child: Column(
-                        children: [
-                          const CircularProgressIndicator(),
-                          const SizedBox(height: 12),
-                          Text(
-                            ec('bills.loading'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: SemColors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else if (_error != null && _entries.isEmpty)
-                    _messageState(
-                      Icons.receipt_long_outlined,
-                      ec('bills.loadFailed'),
-                      _error,
-                      action: OutlinedButton(
-                        onPressed: _loadFirst,
-                        child: Text(ec('bills.retry')),
-                      ),
-                    )
-                  else if (_entries.isEmpty)
-                    _messageState(
-                      Icons.receipt_long_outlined,
-                      ec('bills.empty'),
-                      ec('bills.emptyHint'),
-                    )
-                  else ...[
-                    for (final entry in _entries) _entryCard(entry),
-                    _footer(),
-                  ],
-                ],
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragStart: _onHorizontalDragStart,
+              onHorizontalDragUpdate: _onHorizontalDragUpdate,
+              onHorizontalDragEnd: _onHorizontalDragEnd,
+              child: RefreshIndicator(
+                edgeOffset: topInset,
+                onRefresh: _refresh,
+                // 换月后内容朝手势来的一侧滑入；按月份设 key，换月即重播。
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(_month),
+                  tween: Tween(begin: _slideDir * 0.12, end: 0),
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  builder: (_, dx, child) => FractionalTranslation(
+                    translation: Offset(dx, 0),
+                    child: child,
+                  ),
+                  child: _listView(topInset),
+                ),
               ),
             ),
           ),

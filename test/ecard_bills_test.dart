@@ -506,6 +506,83 @@ void main() {
       expect(calls, 4);
     });
 
+    testWidgets('左右横滑换月：右滑到上月、左滑回本月，本月再左滑不动', (tester) async {
+      final now = DateTime.now();
+      final prev = DateTime(now.year, now.month - 1);
+      final asked = <DateTime>[];
+      await pump(
+        tester,
+        EcardBillsPage(
+          initialMonth: now,
+          loader: (month, page) async {
+            asked.add(month);
+            return _page([_entry()]);
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      final list = find.byType(ListView);
+      // 视口 450 逻辑像素宽：300px 慢拖过半屏，速度 0.67 屏/秒不到快甩门槛。
+      const slow = Duration(milliseconds: 1000);
+
+      // 手指向右 = 上个月
+      await tester.timedDrag(list, const Offset(300, 0), slow);
+      await tester.pumpAndSettle();
+      expect(find.text('${prev.year}年${prev.month}月'), findsOneWidget);
+      expect(asked.last, prev);
+
+      // 手指向左 = 下个月：回到当前月
+      await tester.timedDrag(list, const Offset(-300, 0), slow);
+      await tester.pumpAndSettle();
+      expect(find.text('${now.year}年${now.month}月'), findsOneWidget);
+
+      // 当前月再左滑：未来月份不可选，不动也不再请求
+      final calls = asked.length;
+      await tester.timedDrag(list, const Offset(-300, 0), slow);
+      await tester.pumpAndSettle();
+      expect(find.text('${now.year}年${now.month}月'), findsOneWidget);
+      expect(asked.length, calls);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('横滑判定：慢速小幅拖动不换月，快甩换月', (tester) async {
+      final now = DateTime.now();
+      final prev = DateTime(now.year, now.month - 1);
+      var calls = 0;
+      await pump(
+        tester,
+        EcardBillsPage(
+          initialMonth: now,
+          loader: (month, page) async {
+            calls++;
+            return _page([_entry()]);
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      final list = find.byType(ListView);
+
+      // 不到 1/10 屏、约 0.09 屏/秒：当作误触
+      await tester.timedDrag(
+        list,
+        const Offset(40, 0),
+        const Duration(milliseconds: 1000),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('${now.year}年${now.month}月'), findsOneWidget);
+      expect(calls, 1);
+
+      // 不到半屏但约 4.4 屏/秒：快甩借一格
+      await tester.timedDrag(
+        list,
+        const Offset(200, 0),
+        const Duration(milliseconds: 100),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('${prev.year}年${prev.month}月'), findsOneWidget);
+      expect(calls, 2);
+    });
+
     testWidgets('加载更多：追加分页、失败保留记录并原处重试、末页停止', (tester) async {
       var page2Calls = 0;
       final pages = <int>[];
