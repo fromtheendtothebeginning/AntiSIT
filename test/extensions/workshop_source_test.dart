@@ -43,6 +43,40 @@ void main() {
       );
     });
 
+    test('版本门槛对齐：当前 App 满足工坊要求，最后一个旧版被挡住', () {
+      final manifest =
+          jsonDecode(File('$workshopSourceDir/ext.json').readAsStringSync())
+              as Map<String, dynamic>;
+      final min = '${manifest['minAppVersion']}';
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      final versionLine = RegExp(
+        r'^version:\s*(\S+)\s*$',
+        multiLine: true,
+      ).firstMatch(pubspec)!.group(1)!;
+      final appVersion = versionLine.split('+').first;
+      expect(
+        compareVersions(appVersion, min),
+        greaterThanOrEqualTo(0),
+        reason: '当前 pubspec 版本 $appVersion 必须满足工坊 minAppVersion $min',
+      );
+      final item = ExtensionItem(
+        id: manifest['id'] as String,
+        name: manifest['name'] as String,
+        url: '',
+        bundled: true,
+        runtime: ExtensionItem.runtimeCordis,
+        minAppVersion: min,
+      );
+      expect(
+        item.needsNewerApp('1.49.5-dev.6'),
+        isTrue,
+        reason: '旧版 App 会拒绝非内置包的 workshop.*，市场必须在下载前拦住',
+      );
+      expect(item.needsNewerApp(appVersion), isFalse);
+      expect(item.needsNewerApp('1.49.5-dev.8'), isFalse);
+      expect(item.needsNewerApp('1.49.5-dev.10'), isFalse, reason: '数字段按数值比较');
+    });
+
     test('官方市场包装上后能拼出 Cordis 页面，main.js 不裸奔', () async {
       final item = await installWorkshopSource();
       expect(item.official, isTrue, reason: '官方目录装的才算官方，才有 workshop.*');

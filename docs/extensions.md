@@ -862,7 +862,9 @@ RFC1918 内网地址（10/8、172.16/12、192.168/16）。后者是为了让已�
 ## 拓展工坊（Agent）
 
 「拓展工坊」是官方出的 Cordis 拓展（id `anticraft.workshop`），源码在本仓库
-`extensions/anticraft.workshop/`，经官方目录签名后从市场安装（不在 App 包里）；
+`extensions/anticraft.workshop/`，经官方目录签名后从市场安装（不在 App 包里），
+清单里的 `minAppVersion` 是 `1.49.5-dev.7`：旧版 App 不认官方目录来源、会拒绝非内置包的
+`workshop.*`，所以旧版会在市场看到「需更新 App」并被拦住下载。
 旧版内置时的 id 是 `builtin.workshop`，升级后键值数据 / 授权 / 卡片排序与尺寸一次性搬到新 id。
 内部是一个轻量版的
 **DSH Agent 架构**：会话是 append-only 事件日志，模型请求从日志派生，而不是维护一份
