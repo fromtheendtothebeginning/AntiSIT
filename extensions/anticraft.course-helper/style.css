@@ -1,0 +1,561 @@
+/* 「学习通签到」AntiSIT 第三方 Cordis 拓展 */
+
+:root {
+  --ch-muted: var(--antisit-text-muted, rgba(127, 127, 127, 0.9));
+  --ch-border: var(--antisit-border, rgba(127, 127, 127, 0.25));
+  --ch-border-strong: var(--antisit-border-strong, rgba(127, 127, 127, 0.4));
+  --ch-accent: var(--antisit-accent, #4f6ef7);
+  --ch-danger: var(--antisit-danger, #d33a3a);
+}
+
+.ch {
+  min-height: 100vh;
+  padding: 12px 14px 28px;
+  box-sizing: border-box;
+  color: var(--antisit-fg, #1b1b1f);
+  font-family: -apple-system, "Noto Sans SC", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+}
+
+/* ── 顶栏与页签 ── */
+.ch-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 2px 8px;
+}
+
+.ch-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.ch-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ch-muted);
+  line-height: 1.5;
+}
+
+.ch-tabs {
+  margin: 2px 0 12px;
+}
+
+.ch-content {
+  min-height: 40px;
+}
+
+.ch-foot {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ch-border);
+  color: var(--ch-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.ch-note {
+  padding: 2px 6px;
+  color: var(--ch-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* ── 通用按钮与文字 ── */
+.ch-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.ch-btn-row .au-btn {
+  flex: 0 1 auto;
+}
+
+.ch-btn-row--split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ch-btn-row--split .au-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.ch-mini {
+  padding: 5px 10px !important;
+  font-size: 12px !important;
+  min-height: 0 !important;
+}
+
+.ch-center {
+  display: flex;
+  justify-content: center;
+  padding: 18px 0;
+}
+
+.ch-muted {
+  color: var(--ch-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 6px;
+}
+
+.ch-inline {
+  margin-top: 0;
+}
+
+.ch-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ch-check-input {
+  width: 18px !important;
+  height: 18px !important;
+  accent-color: var(--ch-accent);
+  flex: 0 0 auto;
+}
+
+.ch-section-label {
+  margin-top: 6px;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+  color: var(--ch-muted);
+}
+
+/* ── 账号头部 ── */
+.ch-account-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ch-account-main,
+.ch-acc-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ch-account-name {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+  word-break: break-all;
+}
+
+.ch-account-meta {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--ch-muted);
+  word-break: break-all;
+}
+
+.ch-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--antisit-accent-soft, rgba(79, 110, 247, 0.16));
+  color: var(--ch-accent);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ch-scan-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 12px;
+}
+
+/* ── 活动列表 ── */
+.ch-act-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ch-act {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ch-border);
+  background: var(--antisit-input-fill, rgba(127, 127, 127, 0.08));
+}
+
+.ch-act-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ch-act-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ch-act-title {
+  font-size: 14px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.ch-type-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--antisit-accent-soft, rgba(79, 110, 247, 0.14));
+  color: var(--ch-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ch-act-desc {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--ch-muted);
+  word-break: break-all;
+}
+
+/* ── 账号列表 ── */
+.ch-acc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ch-acc-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--ch-border);
+  background: var(--antisit-input-fill, rgba(127, 127, 127, 0.06));
+}
+
+.ch-acc-item.is-active {
+  border-color: var(--ch-accent);
+}
+
+.ch-acc-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ch-acc-name {
+  font-size: 14px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.ch-acc-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ch-muted);
+  word-break: break-all;
+}
+
+.ch-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.ch-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--antisit-accent-soft, rgba(79, 110, 247, 0.15));
+  color: var(--ch-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ch-badge--muted {
+  background: rgba(127, 127, 127, 0.14);
+  color: var(--ch-muted);
+}
+
+/* ── 签到面板 ── */
+.ch-panel {
+  min-height: 100%;
+}
+
+.ch-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 4px;
+}
+
+.ch-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  cursor: pointer;
+}
+
+.ch-check-inline {
+  margin-top: 10px;
+  padding: 6px 2px;
+}
+
+.ch-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ch-accent);
+  flex: 0 0 auto;
+}
+
+.ch-check-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ch-check-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.ch-check-sub {
+  font-size: 11px;
+  color: var(--ch-muted);
+}
+
+.ch-loc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ── 地图选点 ── */
+.ch-map-viewport {
+  position: relative;
+  height: 270px;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--ch-border);
+  background: rgba(127, 127, 127, 0.16);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.ch-map-viewport.is-dragging {
+  cursor: grabbing;
+}
+
+.ch-map-tiles {
+  position: absolute;
+  inset: 0;
+  filter: contrast(1.06) saturate(1.08);
+}
+
+.ch-map-tile {
+  position: absolute;
+  width: 256px !important;
+  height: 256px !important;
+  max-width: none !important;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.ch-map-pin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -94%);
+  z-index: 2;
+  color: var(--ch-accent);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
+  pointer-events: none;
+  line-height: 0;
+}
+
+.ch-map-attr {
+  position: absolute;
+  right: 6px;
+  bottom: 5px;
+  z-index: 2;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.78);
+  color: rgba(0, 0, 0, 0.55);
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.ch-map-chip {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 3;
+  max-width: calc(100% - 60px);
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1b1b1f;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  pointer-events: none;
+}
+
+.ch-map-chip.is-ok {
+  color: var(--ch-accent);
+}
+
+.ch-map-chip.is-err {
+  color: var(--ch-danger);
+}
+
+.ch-map-zoom {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ch-map-zbtn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: rgba(255, 255, 255, 0.95);
+  color: #1b1b1f;
+  font-size: 18px;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+}
+
+.ch-map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ch-map-status {
+  min-height: 18px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ch-muted);
+}
+
+.ch-map-status.is-ok {
+  color: var(--ch-accent);
+}
+
+.ch-map-status.is-err {
+  color: var(--ch-danger);
+}
+
+/* ── 常用位置预设 ── */
+.ch-presets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ch-presets-title {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ch-muted);
+}
+
+.ch-preset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ch-border);
+}
+
+.ch-preset-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ch-preset-title {
+  font-size: 13px;
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.ch-preset-desc {
+  font-size: 11px;
+  color: var(--ch-muted);
+  word-break: break-all;
+}
+
+.ch-results {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ch-result-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ch-result-badge.is-ok {
+  background: var(--antisit-success-soft, rgba(24, 160, 88, 0.14));
+  color: var(--antisit-success, #18a058);
+}
+
+.ch-result-badge.is-warn {
+  background: var(--antisit-warning-soft, rgba(217, 119, 6, 0.14));
+  color: var(--antisit-warning, #d97706);
+}
+
+.ch-result-badge.is-err {
+  background: var(--antisit-danger-soft, rgba(211, 58, 58, 0.12));
+  color: var(--ch-danger);
+}
+
+.ch-submit-wrap {
+  margin-top: 14px;
+}

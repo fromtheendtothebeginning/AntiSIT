@@ -1,0 +1,16 @@
+{
+  "id": "anticraft.course-helper",
+  "name": "学习通签到",
+  "desc": "多账号切换、一次扫码同时签到、虚拟定位与免扫码手势码",
+  "author": "anticraft",
+  "category": "学习",
+  "icon": "line:checklist",
+  "type": "bundle",
+  "runtime": "cordis",
+  "version": "1.2.0",
+  "main": "main.js",
+  "style": "style.css",
+  "homepage": "https://anticraft.top",
+  "permissions": ["storage", "secrets", "network", "login", "camera", "clipboard"],
+  "minAppVersion": "1.48.3"
+}
