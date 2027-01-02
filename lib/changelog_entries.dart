@@ -19,6 +19,16 @@ class ChangelogEntry {
 /// versionName 一致；用户升级后第一次打开 App 时，比他上次见过的版本新的条目会弹窗展示。
 const List<ChangelogEntry> appChangelog = [
   ChangelogEntry(
+    version: '1.49.5-dev.9',
+    date: '2027-01-02',
+    notes: [
+      '系统分享单个文件给 AntiSIT 后先进入「接收文件」页，再选择处理方式：图片可选「课表调整」让 AI 识别校历，表格文件可导入 Excel 周课表。',
+      '已安装的 Cordis 拓展如果声明了 files 权限和匹配的 fileHandlers，也会出现在接收页的操作列表里；只有被选中的入口能在前台读取本次文件，退出接收页后宿主清理临时副本。XLSX 上限 10 MB，其他附件上限 20 MB。',
+      'DSH Go 桥接插件仍为 0.3.0，本版无需重装。',
+      '未真机验收：发布时没有可用的 Android 设备；系统分享入口、文件类型筛选、临时副本清理与拓展文件入口均只经自动化测试验证，待真机确认。',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.49.5-dev.8',
     date: '2027-01-02',
     notes: [
