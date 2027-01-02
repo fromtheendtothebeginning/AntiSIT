@@ -157,6 +157,7 @@ class WorkshopStore {
       main: m.main,
       style: m.style,
       permissions: m.permissions,
+      fileHandlers: m.fileHandlers,
       minAppVersion: m.minAppVersion,
     );
     File(p.join(dir, 'ext.json')).writeAsStringSync(

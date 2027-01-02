@@ -6,6 +6,7 @@ import 'package:campus_core/campus_core.dart';
 import 'ext_notification.dart';
 import 'ext_auto_refresh.dart';
 import 'ext_mcp.dart';
+import 'ext_share.dart';
 import 'extension_store.dart';
 import 'extensions_page.dart';
 import 'ext_text.dart';
@@ -98,4 +99,7 @@ class ExtPlugin extends FeaturePlugin {
 
 /// 插件包入口：清单生成器（tool/gen_plugins.dart）按包名登记这个常量。
 /// 编译期开关为真时（--dart-define=EXCLUDE_EXT=true）这条连同包内代码一起不可达，被摇树丢掉。
-const PluginBundle pluginBundle = PluginBundle(features: [ExtPlugin()]);
+const PluginBundle pluginBundle = PluginBundle(
+  features: [ExtPlugin()],
+  capabilities: {PluginIds.ext: ExtShareCapability()},
+);

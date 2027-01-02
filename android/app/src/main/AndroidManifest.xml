@@ -109,21 +109,18 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- 分享目标使用独立别名，系统选择器只显示「AI调课」，不改桌面上的应用名。
-             只接单附件；xlsx 分享器有时给 octet-stream，最终由原生桥按名字、魔数与大小确认。 -->
+        <!-- 保留旧别名，文件交由接收页分派。 -->
         <activity-alias
             android:name=".AiAdjustShareActivity"
             android:targetActivity=".MainActivity"
             android:exported="true"
-            android:label="AI调课"
+            android:label="AntiSIT"
             android:launchMode="singleTop"
             android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.intent.action.SEND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="image/*"/>
-                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>
-                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="*/*"/>
             </intent-filter>
         </activity-alias>
         <!-- 拓展拍照的「文档取景」页：Camera2 自绘预览 + A4 取景框，拍完把框在照片里的

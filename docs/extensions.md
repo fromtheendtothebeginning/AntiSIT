@@ -151,6 +151,53 @@ JSON 同形（带当前固定的公钥指纹），复制出来的就是二维码
 
 ## 写一个 Cordis 拓展
 
+### 接收转发文件
+
+Android 分享单个附件给 AntiSIT 后，用户在「接收文件」页选择操作。已安装的 Cordis 拓展可在 `ext.json` 中声明多个入口。包和安装权限都需包含 `files`，市场发布时也要在目录条目中声明。示例为一个本地文本预览器。
+
+```json
+{
+  "id": "demo.text",
+  "name": "文本工具",
+  "main": "main.js",
+  "permissions": ["files"],
+  "fileHandlers": [
+    {
+      "id": "preview",
+      "title": "预览文本",
+      "subtitle": "UTF-8",
+      "icon": "document",
+      "accept": ["text/*", ".md", ".txt"]
+    }
+  ]
+}
+```
+
+`main.js` 根据本次选中的操作分派。文件名和内容均来自外部，按不可信输入处理。
+
+```js
+export default {
+  name: 'demo-text',
+  inject: ['ui', 'files'],
+  async apply(ctx) {
+    const file = await ctx.files.received();
+    if (file?.handler !== 'preview') {
+      ctx.ui.root.textContent = '尚未接收文件';
+      return;
+    }
+    const preview = document.createElement('pre');
+    preview.textContent = new TextDecoder().decode(await file.bytes());
+    ctx.ui.root.replaceChildren(preview);
+  }
+};
+```
+
+- 每个拓展最多读前 8 个入口。`id` 在包内唯一，限 1–48 个英文字母、数字、点、下划线或连字符。`title` 必填，最多 32 字符，`subtitle` 可选，最多 64 字符。图标可选 `document`、`image`、`table`、`calendar`，默认拓展图标。
+- `accept` 前 32 项中任意一项匹配即显示，忽略大小写。支持后缀、完整 MIME、`image/*` 等类型通配和 `*/*`。匹配仅用于筛选，解析前仍需验证内容。
+- `received()` 返回 `{handler, name, mime, size, bytes}`，大小以字节计。`await file.bytes()` 按需读取为 `Uint8Array`。仅本次被选中的前台页面可读，后台不可用。退出接收页后宿主清理临时副本。XLSX 上限 10 MB，其他附件 20 MB。
+
+### Cordis 入口
+
 `main.js` 必须 `export default` 一个 Cordis 插件（函数，或带 `apply` 的对象）：
 
 ```js
@@ -206,6 +253,7 @@ export default {
 | `ctx.net` | `request({method?, url, headers?, body?, bodyBase64?})` | 原生 HTTPS 代理，不受 CORS 限制、可带 Cookie；需 `network` 权限 |
 | | `campus({method?, url, headers?, body?})` | 校内**明文 http** 通道：只允许 http、目标可以是内网（仍拒本机 / 回环 / CGNAT）；服务器模式下 App 自动用已连上的校园隧道代理，设备不必在校园网；不跟随重定向；需 `campus_net` 权限 |
 | `ctx.clipboard` | `read()` / `write(text)` | 读写剪贴板；`read` 需 `clipboard` 权限并会弹窗确认 |
+| `ctx.files` | `received()` | 获取本次转发的文件，普通打开返回 `null`，详见下文「接收转发文件」 |
 | `ctx.files` | `pick({accept?, multiple?, encoding?})` / `save({name, text?, base64?, mime?})` | 读写用户通过系统文件选择器明确选中的文件；需 `files` 权限，单文件 ≤ 8 MB |
 | `ctx.login` | `open({url, cookieUrls, title?, successUrlPrefix?, successCookie?, userAgent?})` | 打开可见登录页；返回 `{cookies, cookieHeader}`；给了 `successUrlPrefix` 时必须真的跳进该前缀才自动完成（只看 Cookie 会被残留登录态误判） |需 `login` 权限并会弹窗确认 |
 | | `clear({cookieUrls})` | 退出登录：逐域征求同意，只清同意站点的 Cookie（含 `Domain=` 父域与常见子路径）和对应 origin 的 WebStorage；返回 `{ok, scoped, skipped?, needsFullClear?}`。按域清不干净时 App 会明确弹窗询问是否清空本机全部 WebView 数据：确认才全局清（`scoped=false`）；拒绝保留域内部分结果（`ok=false, scoped=true, needsFullClear=true`）；需 `login` 权限 |
@@ -455,7 +503,7 @@ const full = await ctx.ai.chatToolsStream({
 | `notification` | 给你发通知（即时 / 定时，App 没开也能收到）；不声明就调用 `ctx.notify.*` → Promise reject |
 | `secrets` | 在本机保存 Cookie / Token 这类登录凭据（系统加密存储，按拓展隔离）；不声明就调用 `ctx.secrets.*` → Promise reject |
 | `clipboard` | 读写剪贴板；读取时会在首次 / 未记住时再弹一次确认 |
-| `files` | 通过系统文件选择器读取 / 保存用户选中的文件；不扫描本机、不拿路径 |
+| `files` | 通过系统文件选择器读写文件，或接收用户点选交给此拓展的文件；不提供路径 |
 | `login` | 打开可见登录页并读取拓展声明域名的 Cookie；打开前会再弹一次确认 |
 | `background` | 在后台保持运行（前台服务 + 常驻通知）；开启前会再弹一次确认 |
 | `voice` | 语音输入（`ctx.voice.*`）：用户点麦克风时申请录音权限，识别结果只回填输入框，录音不落盘 |

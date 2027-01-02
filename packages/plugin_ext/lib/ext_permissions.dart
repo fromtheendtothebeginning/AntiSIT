@@ -92,6 +92,7 @@ const Map<String, String> kMethodPermissions = {
   'login.open': 'login',
   'login.clear': 'login',
   'background.keepAlive': 'background',
+  'files.received': 'files',
   'files.pick': 'files',
   'files.save': 'files',
   'voice.start': 'voice',

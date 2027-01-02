@@ -6,24 +6,26 @@ import 'package:flutter/services.dart';
 
 import 'package:campus_core/campus_core.dart';
 
-/// 系统分享收件 → 直达课表调整。原生已把内容复制到私有缓存；这里只分派、排队和清理。
+import 'pages/share_receive_page.dart';
+
+/// 系统分享收件 → 文件接收页。原生已把内容复制到私有缓存；这里只分派、排队和清理。
 ///
 /// 页面一次只开一个：识别／预览进行中再来的分享留在队列里，当前页返回后才交付，
 /// 不覆盖用户正在编辑的选择。分派入口可注入，路由与原生协议可分别测试。
 class ShareIntakeCoordinator {
   ShareIntakeCoordinator({
     MethodChannel? channel,
-    Future<void> Function(BuildContext, TimetableIntake)? openAdjustment,
+    Future<void> Function(BuildContext, ShareAttachment)? openReceiver,
     void Function(String)? report,
   }) : _channel = channel ?? const MethodChannel(channelName),
-       _open = openAdjustment ?? _defaultOpen,
+       _open = openReceiver ?? _defaultOpen,
        _report = report;
 
   static const channelName = 'antisit/share_intake';
   static final ShareIntakeCoordinator instance = ShareIntakeCoordinator();
 
   final MethodChannel _channel;
-  final Future<void> Function(BuildContext, TimetableIntake) _open;
+  final Future<void> Function(BuildContext, ShareAttachment) _open;
   final void Function(String)? _report;
   final List<Map<String, dynamic>> _incoming = [];
   final List<String> _earlyNotices = [];
@@ -33,15 +35,11 @@ class ShareIntakeCoordinator {
 
   static Future<void> _defaultOpen(
     BuildContext context,
-    TimetableIntake input,
+    ShareAttachment input,
   ) async {
-    final capability = PluginRegistry.I.capability<TimetableCapability>(
-      PluginIds.timetable,
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => ShareReceivePage(file: input)),
     );
-    if (capability == null) {
-      throw StateError('课表插件未启用，无法打开 AI调课');
-    }
-    await capability.openAdjustment(context, intake: input);
   }
 
   /// 在 runApp 前登记处理器，再告诉原生可以投递；尚未就绪的结果由原生排队。
@@ -93,14 +91,14 @@ class ShareIntakeCoordinator {
     while (_incoming.isNotEmpty) {
       final input = _parse(_incoming.removeAt(0));
       if (input == null) {
-        _notice('分享的文件信息不完整，无法打开 AI调课');
+        _notice('分享的文件信息不完整，无法打开文件');
         continue;
       }
       _dispatching = true;
       unawaited(
         _open(context, input)
             .catchError((Object e) {
-              _notice(e is StateError ? e.message : '暂时无法打开 AI调课：$e');
+              _notice(e is StateError ? e.message : '暂时无法打开文件：$e');
             })
             .whenComplete(() {
               _cleanup(input.path);
@@ -112,29 +110,30 @@ class ShareIntakeCoordinator {
     }
   }
 
-  TimetableIntake? _parse(Map<String, dynamic> raw) {
-    final kind = switch (raw['kind']) {
-      'image' => TimetableIntakeKind.image,
-      'xlsx' => TimetableIntakeKind.spreadsheet,
-      _ => null,
-    };
+  ShareAttachment? _parse(Map<String, dynamic> raw) {
     final path = raw['path'];
     final name = raw['name'];
     final mime = raw['mime'];
-    if (kind == null || path is! String || name is! String || mime is! String) {
+    if (path is! String || name is! String || mime is! String) {
       return null;
     }
+    final stat = File(path).statSync();
     if (path.isEmpty ||
         name.isEmpty ||
         mime.isEmpty ||
-        !File(path).existsSync()) {
+        stat.type != FileSystemEntityType.file) {
       return null;
     }
-    return TimetableIntake(
+    return ShareAttachment(
       path: path,
       displayName: name,
       mime: mime,
-      kind: kind,
+      size: stat.size,
+      kind: switch (raw['kind']) {
+        'image' => AttachmentKind.image,
+        'xlsx' => AttachmentKind.xlsx,
+        _ => AttachmentKind.other,
+      },
     );
   }
 
@@ -170,9 +169,9 @@ class ShareIntakeCoordinator {
   }
 
   static String errorText(String code) => switch (code) {
-    'unsupported' => '这个文件不是可识别的校历图片或 Excel 课表，未打开',
-    'multiple' => '一次只能分享一个文件，请选择一个校历图片或 Excel 课表',
-    'too_large' => '文件超过大小限制（课表表格 10 MB、图片 20 MB），未打开',
+    'unsupported' => '无法接收此文件',
+    'multiple' => '一次只能分享一个文件',
+    'too_large' => '文件超过大小限制（Excel 课表 10 MB、其他文件 20 MB），未打开',
     'empty' => '分享里没有文件，请重新选择',
     _ => '无法读取分享的文件，请重新分享或先保存到本机',
   };

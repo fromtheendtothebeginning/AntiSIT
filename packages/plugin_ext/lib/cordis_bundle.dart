@@ -8,6 +8,68 @@ import 'extension_item.dart';
 import 'ext_text.dart';
 import 'package:campus_core/campus_core.dart';
 
+/// 声明只提供展示信息与匹配规则，不允许指定脚本或文件路径。
+class FileHandler {
+  const FileHandler(this.id, this.title, this.subtitle, this.icon, this.accept);
+  final String id, title, subtitle, icon;
+  final List<String> accept;
+
+  static List<FileHandler> parseList(Object? raw) {
+    if (raw is! List) return const [];
+    final result = <FileHandler>[];
+    for (final entry in raw.take(8)) {
+      if (entry is! Map || entry['accept'] is! List) continue;
+      String field(String key) =>
+          entry[key] is String ? (entry[key] as String).trim() : '';
+      final id = field('id'),
+          title = field('title'),
+          subtitle = field('subtitle');
+      if (!RegExp(r'^[a-zA-Z0-9._-]{1,48}$').hasMatch(id) ||
+          result.any((h) => h.id == id) ||
+          title.isEmpty ||
+          title.length > 32 ||
+          subtitle.length > 64) {
+        continue;
+      }
+      final accept = (entry['accept'] as List)
+          .take(32)
+          .whereType<String>()
+          .map((s) => s.trim().toLowerCase())
+          .where(
+            (s) => RegExp(
+              r'^(?:\.[a-z0-9._+-]+|[a-z0-9.+_-]+/(?:[a-z0-9.+_-]+|\*)|\*/\*)$',
+            ).hasMatch(s),
+          )
+          .toList();
+      if (accept.isNotEmpty) {
+        result.add(FileHandler(id, title, subtitle, field('icon'), accept));
+      }
+    }
+    return result;
+  }
+
+  bool matches(ShareAttachment file) {
+    final mime = file.mime.split(';').first.trim().toLowerCase();
+    return accept.any(
+      (s) =>
+          s == '*/*' ||
+          (s.startsWith('.')
+              ? file.displayName.toLowerCase().endsWith(s)
+              : s.endsWith('/*')
+              ? mime.startsWith(s.substring(0, s.length - 1))
+              : mime == s),
+    );
+  }
+
+  Map<String, Object> toJson() => {
+    'id': id,
+    'title': title,
+    'accept': accept,
+    if (subtitle.isNotEmpty) 'subtitle': subtitle,
+    if (icon.isNotEmpty) 'icon': icon,
+  };
+}
+
 /// Cordis 拓展的清单（`ext.json`）。
 class CordisManifest {
   const CordisManifest({
@@ -22,6 +84,7 @@ class CordisManifest {
     this.role = 'application',
     this.requires = const [],
     this.api = const [],
+    this.fileHandlers = const [],
   });
 
   final String id;
@@ -42,6 +105,7 @@ class CordisManifest {
   /// 本插件对外声明的接口名；当前仅市场安装/更新时把这里的名字登记到接口注册表，
   /// 运行时调用尚未接入。
   final List<String> api;
+  final List<FileHandler> fileHandlers;
 
   static const int nameMaxLength = ExtensionItem.nameMaxLength;
   static const int descMaxLength = ExtensionItem.descMaxLength;
@@ -123,6 +187,7 @@ class CordisManifest {
           for (final r in rawRequires)
             if (r is String && r.trim().isNotEmpty) r.trim(),
       ],
+      fileHandlers: FileHandler.parseList(json['fileHandlers']),
       api: [
         if (rawApi is List)
           for (final a in rawApi)
@@ -142,6 +207,8 @@ class CordisManifest {
     if (minAppVersion.isNotEmpty) 'minAppVersion': minAppVersion,
     if (role != 'application') 'role': role,
     if (requires.isNotEmpty) 'requires': requires,
+    if (fileHandlers.isNotEmpty)
+      'fileHandlers': [for (final h in fileHandlers) h.toJson()],
     if (api.isNotEmpty) 'api': api,
   };
 }

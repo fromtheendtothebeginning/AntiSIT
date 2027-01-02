@@ -7,6 +7,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_timetable/plugin_timetable.dart';
+import 'package:plugin_ext/plugin_ext.dart' show ExtPlugin;
+
+class _TestReceiver implements ShareCapability {
+  int calls = 0;
+  @override
+  Future<List<ShareAction>> actions(ShareAttachment file) async => [
+    ShareAction(
+      title: '打开文档',
+      source: '阅读器',
+      icon: Icons.article,
+      open: (_) async {
+        calls++;
+      },
+    ),
+  ];
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -58,11 +74,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(navigatorKey: navKey, home: const Scaffold()),
     );
-    final opened = <TimetableIntake>[];
+    final opened = <ShareAttachment>[];
     final gates = <Completer<void>>[];
     final notices = <String>[];
     final coordinator = ShareIntakeCoordinator(
-      openAdjustment: (_, input) async {
+      openReceiver: (_, input) async {
         opened.add(input);
         final gate = Completer<void>();
         gates.add(gate);
@@ -112,7 +128,7 @@ void main() {
   test('原生拒绝原因映射为提示，不打开页面也不留下半份文件', () async {
     final notices = <String>[];
     final coordinator = ShareIntakeCoordinator(
-      openAdjustment: (_, __) async => fail('错误结果不应打开页面'),
+      openReceiver: (_, __) async => fail('错误结果不应打开页面'),
       report: notices.add,
     );
     await coordinator.start();
@@ -129,7 +145,7 @@ void main() {
     expect(ShareIntakeCoordinator.errorText('empty'), contains('没有文件'));
   });
 
-  testWidgets('默认路由从根 Navigator 压栈，真实课表能力直达预览', (tester) async {
+  testWidgets('默认路由从根 Navigator 压栈，选择课表调整后才打开预览', (tester) async {
     PluginRegistry.I = PluginRegistry(
       features: const [TimetablePlugin()],
       capabilities: const {PluginIds.timetable: TimetableCapabilityImpl()},
@@ -179,6 +195,10 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('接收文件'), findsOneWidget);
+    expect(find.text('确认调整'), findsNothing);
+    await tester.tap(find.text('课表调整'));
+    await tester.pumpAndSettle();
     expect(find.text('确认调整'), findsOneWidget);
     // 返回预览、再返回调课页，原页面仍在栈底；分享副本等调课页结束后才清理。
     await tester.pageBack();
@@ -190,8 +210,44 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('接收文件'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     expect(find.text('原页面'), findsOneWidget);
     expect(copy.existsSync(), isFalse, reason: '整个分享页退出后释放缓存副本');
+  });
+
+  testWidgets('普通附件只交给用户点选的拓展，退出后清理', (tester) async {
+    final receiver = _TestReceiver();
+    PluginRegistry.I = PluginRegistry(
+      features: const [ExtPlugin()],
+      capabilities: {PluginIds.ext: receiver},
+    );
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: navKey, home: const Scaffold()),
+    );
+    final copy = staged('pdf');
+    final coordinator = ShareIntakeCoordinator();
+    await coordinator.start();
+    coordinator.uiReady();
+    await deliver('onShare', {
+      'kind': 'file',
+      'path': copy.path,
+      'name': '附件.pdf',
+      'mime': 'application/pdf',
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('附件.pdf'), findsOneWidget);
+    expect(find.text('拓展 · 阅读器'), findsOneWidget);
+    expect(find.text('课表调整'), findsNothing);
+    expect(receiver.calls, 0);
+    await tester.tap(find.text('打开文档'));
+    await tester.pumpAndSettle();
+    expect(receiver.calls, 1);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(copy.existsSync(), isFalse);
   });
 
   testWidgets('页面打不开时给提示，仍释放收件副本且不卡住后续分享', (tester) async {
@@ -201,7 +257,7 @@ void main() {
     final notices = <String>[];
     var attempts = 0;
     final coordinator = ShareIntakeCoordinator(
-      openAdjustment: (_, __) async {
+      openReceiver: (_, __) async {
         attempts++;
         if (attempts == 1) throw StateError('课表插件未启用，无法打开 AI调课');
       },

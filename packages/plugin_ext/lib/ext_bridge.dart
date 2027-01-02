@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -38,6 +39,7 @@ class ExtBridge extends WebBridge {
     required this.context,
     this.item,
     this.headless = false,
+    this.received,
     ExtensionStore? store,
     WorkshopStore? workshop,
   }) : store = store ?? ExtensionStore.I,
@@ -46,6 +48,7 @@ class ExtBridge extends WebBridge {
   /// 官方「拓展工坊」的固定 id（市场包）：`workshop.*` 只给它用。
   static const String workshopExtId = 'anticraft.workshop';
 
+  final ({String handler, ShareAttachment file})? received;
   final String extId;
   final BuildContext context;
 
@@ -72,6 +75,7 @@ class ExtBridge extends WebBridge {
     'login.clear',
     'clipboard.read',
     'clipboard.write',
+    'files.received',
     'files.pick',
     'files.save',
     'voice.start',
@@ -327,6 +331,32 @@ class ExtBridge extends WebBridge {
         await Clipboard.setData(ClipboardData(text: text));
         return true;
       // 文件：只通过系统选择器拿 / 存用户明确选中的文件，不暴露任意路径
+      case 'files.received':
+        final input = received;
+        if (input == null || item?.isCordis != true) return null;
+        final file = input.file;
+        // 分块跨 WebView 传输，避免大附件产生多份完整的 Base64 副本。
+        final offset = args is Map ? args['offset'] : null;
+        if (offset == null) {
+          return {
+            'handler': input.handler,
+            'name': file.displayName,
+            'mime': file.mime,
+            'size': file.size,
+          };
+        }
+        if (offset is! int || offset < 0 || offset >= file.size) {
+          throw ArgumentError('offset');
+        }
+        final reader = await File(file.path).open();
+        try {
+          await reader.setPosition(offset);
+          final bytes = await reader.read(192 * 1024);
+          if (bytes.isEmpty) throw StateError('文件读取失败');
+          return base64Encode(bytes);
+        } finally {
+          await reader.close();
+        }
       case 'files.pick':
         return ExtFilesService.I.pick(args);
       case 'files.save':

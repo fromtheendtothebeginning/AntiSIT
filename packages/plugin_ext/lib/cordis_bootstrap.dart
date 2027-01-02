@@ -334,6 +334,20 @@ String buildCordisBootstrap({
         constructor(c) { super(c, 'files'); }
         // {accept?, multiple?, encoding?} → {files: [{name, size, mime, text?/base64?}]}
         pick(options) { return call('files.pick', options || {}); }
+        async received() {
+          const file = await call('files.received', {});
+          if (!file) return null;
+          file.bytes = async () => {
+            const bytes = new Uint8Array(file.size);
+            for (let offset = 0; offset < bytes.length;) {
+              const chunk = atob(await call('files.received', { offset }));
+              if (!chunk.length) throw new Error(UI.downloadUnreadable);
+              for (let i = 0; i < chunk.length; i++) bytes[offset++] = chunk.charCodeAt(i);
+            }
+            return bytes;
+          };
+          return Object.freeze(file);
+        }
         // {name, text?/base64?, mime?} → true / false（用户取消）
         save(options) { return call('files.save', options || {}); }
       }

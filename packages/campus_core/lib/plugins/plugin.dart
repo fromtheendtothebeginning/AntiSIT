@@ -191,6 +191,7 @@ abstract final class PluginIds {
 
   /// 成绩单：按学期查成绩；绩点计算器挂在它下面（进入点只有它右上角那张图标）。
   static const grades = 'grades';
+  static const ext = 'ext';
   static const webview = 'webview';
 
   /// 学生评教助手：内嵌教务评教页，一键同分 / 逐项调分。

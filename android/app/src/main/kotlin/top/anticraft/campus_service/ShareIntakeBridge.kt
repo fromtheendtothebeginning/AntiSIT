@@ -18,7 +18,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 /**
- * 其他应用分享给「AI调课」的单附件入口。只负责安全收件，不解析课表、不碰业务数据。
+ * 其他应用分享给「AntiSIT」的单附件入口。只负责安全收件，不解析课表、不碰业务数据。
  *
  * 系统给的是临时 content:// 授权；这里立刻复制到私有缓存，再把文件信息交给 Dart。
  * 原生在 Dart 说 ready 前缓存结果，冷启动不丢；每个 intent 只投递一次。分享文字不传。
@@ -72,10 +72,6 @@ class ShareIntakeBridge private constructor(
         if (intent.action != Intent.ACTION_SEND) return failure("unsupported")
         if ((intent.clipData?.itemCount ?: 0) > 1) return failure("multiple")
         val rawType = intent.type?.lowercase(Locale.ROOT).orEmpty()
-        val isImageType = rawType.startsWith("image/")
-        val isXlsxType = rawType == XLSX_MIME
-        val isGeneric = rawType.isEmpty() || rawType == "application/octet-stream"
-        if (!isImageType && !isXlsxType && !isGeneric) return failure("unsupported")
 
         @Suppress("DEPRECATION")
         val fromExtra = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
@@ -85,23 +81,30 @@ class ShareIntakeBridge private constructor(
             return failure(if (uri == null) "empty" else "unsupported")
         }
 
+        if (uri.authority == "${appContext.packageName}.fileprovider") return failure("unsupported")
+        val type = if (rawType.isEmpty() || rawType == "application/octet-stream" || '*' in rawType) {
+            runCatching { appContext.contentResolver.getType(uri) }.getOrNull()
+                ?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } ?: rawType
+        } else rawType
+        val isImageType = type.startsWith("image/")
+        val isXlsxType = type == XLSX_MIME
         val displayName = queryText(uri, OpenableColumns.DISPLAY_NAME)
             ?.let(::safeName)
             ?.takeIf { it.isNotEmpty() }
-            ?: if (isImageType) "分享的图片" else "分享的课表.xlsx"
+            ?: if (isImageType) "分享的图片" else if (isXlsxType) "分享的课表.xlsx" else "分享的文件"
         val xlsxByName = displayName.lowercase(Locale.ROOT).endsWith(".xlsx")
-        val isXlsx = isXlsxType || (isGeneric && xlsxByName)
-        if (!isImageType && !isXlsx) return failure("unsupported")
-        val maxBytes = if (isXlsx) XLSX_MAX_BYTES else IMAGE_MAX_BYTES
+        val isXlsx = isXlsxType || xlsxByName
+
+        val maxBytes = if (isXlsx) XLSX_MAX_BYTES else FILE_MAX_BYTES
         val declared = querySize(uri)
         if (declared > maxBytes) return failure("too_large")
 
         val dir = File(appContext.cacheDir, "shared_intake/${UUID.randomUUID()}")
         if (!dir.mkdirs()) return failure("unreadable")
-        val ext = if (isXlsx) ".xlsx" else ".img"
+        val ext = if (isXlsx) ".xlsx" else ".bin"
         val target = File(dir, "incoming$ext")
-        var kind = if (isXlsx) "xlsx" else "image"
-        var mime = if (isXlsx) XLSX_MIME else rawType.ifEmpty { "image/*" }
+        var kind = "file"
+        var mime = if (isXlsx) XLSX_MIME else type.ifBlank { "application/octet-stream" }
         try {
             val input = appContext.contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("stream")
@@ -109,10 +112,10 @@ class ShareIntakeBridge private constructor(
             val actual = sniff(target)
             if (isXlsx) {
                 if (!actual.zip) throw UnsafeContent()
-            } else {
-                val image = actual.imageMime ?: throw UnsafeContent()
+                kind = "xlsx"
+            } else if (actual.imageMime != null) {
                 kind = "image"
-                mime = image
+                mime = actual.imageMime
             }
             return mapOf(
                 "kind" to kind,
@@ -201,7 +204,7 @@ class ShareIntakeBridge private constructor(
         private const val XLSX_MIME =
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         private const val XLSX_MAX_BYTES = 10L * 1024 * 1024
-        private const val IMAGE_MAX_BYTES = 20L * 1024 * 1024
+        private const val FILE_MAX_BYTES = 20L * 1024 * 1024
         private const val MAX_NAME_CHARS = 120
         private val pool = Executors.newSingleThreadExecutor()
         private val waiting = ArrayDeque<Intent>()

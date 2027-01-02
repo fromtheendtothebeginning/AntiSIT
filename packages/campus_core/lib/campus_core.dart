@@ -79,6 +79,7 @@ export 'timetable_models.dart';
 export 'timetable_preview.dart';
 export 'timetable_segments.dart';
 export 'timetable_store.dart';
+export 'plugins/share_capability.dart';
 export 'plugins/timetable_capability.dart';
 export 'tool_page_cache.dart';
 export 'widgets/balance_chart.dart';

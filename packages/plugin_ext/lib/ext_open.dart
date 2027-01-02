@@ -19,6 +19,7 @@ Future<void> openExtension(
   BuildContext context,
   ExtensionItem e, {
   void Function(String)? onMessage,
+  ({String handler, ShareAttachment file})? received,
 }) async {
   void say(String msg) => onMessage?.call(msg);
 
@@ -75,7 +76,12 @@ Future<void> openExtension(
       url: e.isCordis ? null : e.url,
       html: html,
       title: e.name,
-      bridge: ExtBridge(extId: e.id, context: context, item: e),
+      bridge: ExtBridge(
+        extId: e.id,
+        context: context,
+        item: e,
+        received: received,
+      ),
       proxy: plan.proxy,
     );
   } finally {
