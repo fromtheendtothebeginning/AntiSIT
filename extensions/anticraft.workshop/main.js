@@ -556,7 +556,7 @@ const PROMPT_SECTIONS = [
     text: [
       '## Hard constraints',
       '- The page is an inline opaque origin: local' + 'Storage, session' + 'Storage and document' + '.cookie throw. Use ctx.storage.',
-      '- Do not load remote scripts or CSS. Prefer data: for images and fonts. Cross-origin or cookie-bearing requests must use ctx.net.request (network permission); plain fetch only works for CORS-enabled https and cannot set Cookie.',
+      '- Do not load remote scripts or CSS. Prefer data: for images and fonts. Cross-origin or cookie-bearing requests must use ctx.net' + '.request (network permission); plain fetch only works for CORS-enabled https and cannot set Cookie.',
       '- Notifications require the notification permission in ext.json; the first ctx.no' + 'tify.* call asks the user for system notification permission.',
       '- Cookies / tokens go in ctx.se' + 'crets (secrets permission, Keystore/Keychain), never in ctx.storage or the DOM.',
       '- Use AntiUI for buttons, cards, fields, sheets and empty states. App colors come from CSS variables (--antisit-*), so do not hard-code light/dark colors; put only app-specific tweaks in style.css.',
